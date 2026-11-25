@@ -41,9 +41,9 @@ defmodule Argus.Graph.ValuesTest do
     %{dir: dir, store: Path.join(dir, "store")}
   end
 
-  defp write!(dir, name, opts \\ []) do
+  defp write!(dir, name) do
     {:ok, path} =
-      Argus.FlowLog.write(Herbrand.Link.trace!(Callees), Path.join(dir, name <> ".dl"), opts)
+      Argus.FlowLog.write(Herbrand.Link.trace!(Callees), Path.join(dir, name <> ".dl"))
 
     path
   end
@@ -77,6 +77,22 @@ defmodule Argus.Graph.ValuesTest do
     assert Map.keys(results) |> Enum.sort() == ["erlang_caller", "named_callee"]
   end
 
+  test "a facts directory's solve answers the same values",
+       %{dir: dir, store: store} do
+    path = write!(dir, "callees")
+    {:ok, on_graph} = Argus.analyze(@modules, {:custom, path}, store: store)
+    {:ok, facts} = Argus.Analysis.extract_facts(@modules, [{:custom, path}], store: store)
+
+    try do
+      assert {:ok, over_facts} = Argus.Analysis.run_rules(facts, {:custom, path})
+
+      assert Map.new(over_facts, fn {name, rows} -> {name, Enum.sort(rows)} end) ==
+               Map.new(on_graph, fn {name, rows} -> {name, Enum.sort(rows)} end)
+    after
+      Argus.Test.Files.rm_rf!(Path.dirname(facts))
+    end
+  end
+
   defmodule Plain do
     @moduledoc "A program that declares no union: it includes none of argus's layers."
     use Herbrand.Rules
@@ -93,7 +109,7 @@ defmodule Argus.Graph.ValuesTest do
     path = write!(dir, "callees")
     sidecar = Values.sidecar(path)
 
-    assert {:ok, %{collision: "herbrand__collision", salt: 0, bits: 64}} = Values.read(path)
+    assert {:ok, %{types: %{"callee" => _}}} = Values.read(path)
 
     # Not a shipped program: each includes the schema's types, and so
     # declares a union (`source`) whether or not it holds a value.
@@ -148,7 +164,7 @@ defmodule Argus.Graph.ValuesTest do
 
     for program <- programs do
       path = Argus.Dl.path(program)
-      assert tree[program] =~ ".type source <: uint64"
+      assert tree[program] =~ ".type source <: id128"
 
       # What the engine loads, after FlowLog prunes what no output reaches.
       {:ok, manifest} = Argus.FlowLog.manifest(path)
@@ -165,18 +181,14 @@ defmodule Argus.Graph.ValuesTest do
         assert {:ok, plan} = Values.read(path)
         assert tree[Values.sidecar(program)] == Values.pack(plan)
 
-        # Lowered as the facts' ids are computed, and its given values
-        # taken as checked: all of the types it holds.
-        assert Values.ids(plan) == Argus.Values.default_ids()
-
-        assert Values.checked(plan) != [] and
-                 Values.checked(plan) -- types == []
+        # The values its inputs hold are of the schema's types.
+        assert plan.reads != [] and plan.reads -- types == []
 
         # One type limits its values, the points-to stage's `object`. A
         # program that builds one counts them, and answers the bound; any
         # other that holds one leaves the objects it is given to be
         # counted ahead of its solve, and has no bound to answer.
-        holds? = "object" in Values.checked(plan)
+        holds? = "object" in plan.reads
         builds? = holds? and plan.limited != %{}
         assert builds? == program in @publishing
         assert plan.bound != nil == builds?

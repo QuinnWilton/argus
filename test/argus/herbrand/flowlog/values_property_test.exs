@@ -4,10 +4,9 @@ defmodule Herbrand.FlowLog.ValuesPropertyTest do
   (`Herbrand.Test.GenerateValues`) after `Herbrand.Pass.Constructors`,
   given its inputs as ids and constructor rows and its ids read back,
   held to the reference engine, which evaluates values from their
-  definition; and the same with ids of a few bits, where an answer is
-  the definition's or a collision: in a program lowered to take its
-  given values as checked, and in programs that only compare the values
-  they are given with terms they write, checked or not.
+  definition: programs of every layer, programs that only compare the
+  values they are given with terms they write, and programs with a
+  limit.
 
   What needs no engine of these programs is held in `Herbrand.ValuesPropertyTest`.
   """
@@ -37,9 +36,7 @@ defmodule Herbrand.FlowLog.ValuesPropertyTest do
       reference = Answers.reference(program, inputs, check: false)
       flowlog = Engines.flowlog(program, inputs, timeout: 30_000)
 
-      # A stop the engine could not check for a collision (its collision
-      # output withheld) is the reference's stop, marked provisional.
-      assert flowlog in [reference, {:provisional, reference}],
+      assert flowlog == reference,
              """
              #{Property.show(program, :values)}
              inputs: #{inspect(inputs, limit: :infinity)}
@@ -49,10 +46,32 @@ defmodule Herbrand.FlowLog.ValuesPropertyTest do
     end
   end
 
-  # The case the property above was first failed by (seed 833996),
-  # shrunk to its one rule: at five bits the list the rule negates has
-  # the id of the list the input gives, and the lowered program read
-  # the given row as the negated one.
+  # Programs that build no value and hold the ones they are given to
+  # terms they write (`Herbrand.Test.GenerateValues.comparing/0`): a
+  # compared term is its id, held against the ids the inputs give.
+  @tag :flowlog
+  @tag timeout: @flowlog_timeout
+  property "FlowLog answers a comparing program's rows" do
+    check all(
+            %{program: program, inputs: inputs} <- GenerateValues.comparing(),
+            max_runs: Property.runs(80)
+          ) do
+      reference = Answers.reference(program, inputs, check: false)
+      flowlog = Engines.flowlog(program, inputs, timeout: 30_000)
+
+      assert flowlog == reference,
+             """
+             #{Property.show(program, :values)}
+             inputs: #{inspect(inputs, limit: :infinity)}
+             reference: #{inspect(reference, limit: :infinity)}
+             flowlog: #{inspect(flowlog, limit: :infinity)}
+             """
+    end
+  end
+
+  # A rule that negates a list of constants beside a given list that
+  # differs from it in one field: the two are two ids, and the negated
+  # row is not the given one.
   defmodule Negates do
     @moduledoc false
     use Herbrand.Rules
@@ -73,6 +92,49 @@ defmodule Herbrand.FlowLog.ValuesPropertyTest do
     end
   end
 
+  @tag :flowlog
+  test "a list of constants a rule negates is told from a given list" do
+    program = Link.link!(Negates)
+    inputs = %{"in_l" => [["c", [], [{0, []}]]], "in_s" => [["a"]]}
+
+    assert Answers.reference(program, inputs) == {:ok, %{"r" => [["a"]]}}
+    assert Engines.flowlog(program, inputs) == {:ok, %{"r" => [["a"]]}}
+  end
+
+  # A limit in a program that holds values: the engine stops at it, and
+  # the stop is read as the definition's (`Herbrand.FlowLog.answer/2`,
+  # which `Argus.FlowLog.solve/3` reads its engine through).
+  @tag :flowlog
+  @tag timeout: @flowlog_timeout
+  property "FlowLog answers a limited program's answer, and never another limit" do
+    check all(
+            %{program: program, inputs: inputs} <- GenerateValues.limited(),
+            max_runs: Property.runs(40)
+          ) do
+      reference = Answers.reference(program, inputs, check: false)
+      flowlog = Engines.flowlog(program, inputs, timeout: 30_000)
+
+      assert flowlog == reference,
+             """
+             #{Property.show(program, :values)}
+             inputs: #{inspect(inputs, limit: :infinity)}
+             reference: #{inspect(reference, limit: :infinity)}
+             flowlog: #{inspect(flowlog, limit: :infinity)}
+             """
+    end
+  end
+
   for name <- Herbrand.Test.LimitCases.names() do
+    @tag :flowlog
+    test "a limit is passed on FlowLog where the definition passes it, and not before: #{name}" do
+      alias Herbrand.Test.LimitCases
+
+      name = unquote(name)
+      program = LimitCases.program(name)
+      {:ok, rows} = Answers.reference(program, LimitCases.rows(name))
+
+      assert Engines.flowlog(program, LimitCases.rows(name)) == {:ok, rows}
+      assert Engines.flowlog(program, LimitCases.past(name)) == LimitCases.passed(name)
+    end
   end
 end

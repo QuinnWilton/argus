@@ -82,11 +82,10 @@ defmodule Herbrand.Reference do
   round keeping so; a union value is a tuple of its constructor's name
   and its fields' values and a list is a list (`Herbrand.Values`), a
   term in a head builds one, and a term matched with one is taken apart
-  field by field. No value has an id here, so no solve answers a
-  collision. A pass is held to the definition by solving a program here
-  before and after it, and `hash` is FlowLog's
-  (`Herbrand.Values.hash/1`), so a lowered program computes here the ids
-  it computes there.
+  field by field. No value has an id here. A pass is held to the
+  definition by solving a program here before and after it, and `hash`,
+  `hash128`, `id_with` and `id_low` are FlowLog's (`Herbrand.Values`),
+  so a lowered program computes here the ids it computes there.
 
   What it shares with the passes is what comes before any of them: a
   component's instances are made as the checker elaborates a program
@@ -788,6 +787,7 @@ defmodule Herbrand.Reference do
   defp of_type?(value, :symbol, _plan), do: is_binary(value) and String.valid?(value)
   defp of_type?(value, type, _plan) when type in [:f32, :f64], do: Value.float?(value)
   defp of_type?(value, :bool, _plan), do: is_boolean(value)
+  defp of_type?(value, :id128, _plan), do: Values.id?(value)
 
   defp of_type?(value, {:tuple, fields}, plan) do
     is_tuple(value) and tuple_size(value) == length(fields) and
@@ -1478,6 +1478,20 @@ defmodule Herbrand.Reference do
     end
   end
 
+  defp value({:hash128, args}, binding, env) do
+    case values(Enum.map(args, &elem(&1, 1)), binding, env) do
+      :none ->
+        :none
+
+      values ->
+        args
+        |> Enum.zip_with(values, fn {id?, _expr}, value ->
+          if id?, do: {:id, value}, else: value
+        end)
+        |> Values.hash128()
+    end
+  end
+
   defp value({:call, name, args}, binding, env) do
     case values(args, binding, env) do
       :none -> :none
@@ -1494,6 +1508,8 @@ defmodule Herbrand.Reference do
   defp call("to_number", [text]), do: Value.to_number(text)
   defp call("substr", [text, start, len]), do: Value.substr(text, start, len)
   defp call("hash", values), do: Values.hash(values)
+  defp call("id_with", [id, width, low]), do: Values.id_with(id, width, low)
+  defp call("id_low", [id]), do: Values.id_low(id)
 
   # A value a rule built, or the solve's end where it has more parts
   # than the solve allows. The walk stops where the allowance does, so

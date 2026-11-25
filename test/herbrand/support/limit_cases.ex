@@ -1,22 +1,19 @@
 defmodule Herbrand.Test.LimitCases do
   @moduledoc """
-  Programs in which two values under one id make a solve pass a limit
-  the definition stays within, one for each place the limit sits: on
-  the relation a recursion builds a limited type's values into, with
-  the two values met below the recursion (`Below`) and built by it
-  (`Within`), and on a relation of the program's own (`Budget`).
+  Programs that hold values and a limit, one for each place the limit
+  sits: on the relation a recursion builds a limited type's values
+  into, with the values that start it met below the recursion (`Below`)
+  and built by it (`Within`), and on a relation of the program's own
+  (`Budget`).
 
-  Each has inputs for which the definition answers rows (`rows/1`), an
-  id width and a salt at which exactly the two values that matter share
-  an id (`values/1`), and inputs for which the definition passes the
-  limit itself (`past/1`). `Herbrand.ValuesLimitsTest` holds the
-  reference engine to them, and where there is a FlowLog engine it is
-  held to the same.
+  Each has inputs for which the definition answers rows (`rows/1`) and
+  inputs for which the definition passes the limit (`past/1`).
+  `Herbrand.ValuesLimitsTest` holds the reference engine to them, and
+  where there is a FlowLog engine it is held to the same.
   """
 
   alias Herbrand.Link
   alias Herbrand.Reference
-  alias Herbrand.Values
 
   defmodule Below do
     @moduledoc false
@@ -150,53 +147,4 @@ defmodule Herbrand.Test.LimitCases do
   def passed(:below), do: {:bound, "chain"}
   def passed(:within), do: {:bound, "path"}
   def passed(:budget), do: {:limit, %{relation: "pairs", limit: 1}}
-
-  @doc "The type in which `rows/1`'s two values share an id at `values/1`."
-  @spec collides(name()) :: String.t()
-  def collides(:below), do: "where"
-  def collides(:within), do: "path"
-  def collides(:budget), do: "where"
-
-  @doc """
-  An id width and a salt at which the case's two values share an id and
-  no other values of the solve do.
-  """
-  @spec values(name()) :: [Values.id_option()]
-  def values(:below) do
-    salted(:below, 3, [{"where", [{:at, "s1"}, {:at, "s2"}]}], [
-      {"chain", [{:stop}, {:link, {:stop}}, {:link, {:link, {:stop}}}]}
-    ])
-  end
-
-  def values(:within) do
-    empty = {:empty}
-
-    salted(:within, 3, [{"path", [{:via, "b", empty}, {:via, "c", empty}]}], [
-      {"path", [empty, {:via, "b", empty}]}
-    ])
-  end
-
-  def values(:budget),
-    do: salted(:budget, 2, [{"where", [{:at, "s1"}, {:at, "s2"}]}], [])
-
-  defp salted(name, bits, together, apart) do
-    program = program(name)
-
-    ids = fn type, values, salt ->
-      Enum.map(values, &Values.id(&1, Values.type(program, type, salt: salt, bits: bits)))
-    end
-
-    salt =
-      Enum.find(0..10_000, fn salt ->
-        Enum.all?(together, fn {type, values} ->
-          length(Enum.uniq(ids.(type, values, salt))) == 1
-        end) and
-          Enum.all?(apart, fn {type, values} ->
-            ids = ids.(type, values, salt)
-            length(Enum.uniq(ids)) == length(ids)
-          end)
-      end)
-
-    [bits: bits, salt: salt]
-  end
 end

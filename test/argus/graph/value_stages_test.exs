@@ -26,21 +26,16 @@ defmodule Argus.Graph.ValueStagesTest do
 
   defp paths, do: Map.new(World.modules(), &{&1, &1 |> :code.which() |> List.to_string()})
 
-  defp write!(dir, module, values \\ []) do
+  defp write!(dir, module) do
     name = module |> Module.split() |> List.last() |> Macro.underscore()
-
-    {:ok, path} =
-      Argus.FlowLog.write(Herbrand.Link.trace!(module), Path.join(dir, name <> ".dl"),
-        values: values
-      )
-
+    {:ok, path} = Argus.FlowLog.write(Herbrand.Link.trace!(module), Path.join(dir, name <> ".dl"))
     path
   end
 
   # A database of its own store, the producer and the two stages set.
   # Its engines stop with the test's process, which opened it.
-  defp world(dir, values \\ []) do
-    programs = Map.new([StageA, StageB, Reader, Direct], &{&1, write!(dir, &1, values)})
+  defp world(dir) do
+    programs = Map.new([StageA, StageB, Reader, Direct], &{&1, write!(dir, &1)})
     db = Graph.new_db(paths(), store: :temporary)
 
     assert Argus.Graph.extend(db,
@@ -48,8 +43,6 @@ defmodule Argus.Graph.ValueStagesTest do
              stages: [programs[StageA], programs[StageB]]
            )
 
-    ids = Keyword.take(values, [:salt, :bits])
-    if ids != [], do: Argus.Graph.set_value_ids(db, ids)
     {db, programs}
   end
 
@@ -176,21 +169,39 @@ defmodule Argus.Graph.ValueStagesTest do
     assert {:ok, %{outputs: _, mode: nil, values: %{plan: plan}} = stage} =
              Solve.stage(db, {:test, :stage0})
 
-    assert "func_id" in plan.checked
+    assert "func_id" in plan.reads
     assert Solve.stage_values(db, {:test, :stage0}) == {:ok, stage.values}
   end
 
-  describe "programs that take their given values as checked" do
+  describe "programs that hold values" do
+    test "that read no constructor's rows answer as the reference engine does", %{tmp_dir: dir} do
+      {db, _programs} = world(dir)
+      joined = write!(dir, Joined)
+
+      # The program joins two relations on a value and takes none
+      # apart: it reads no constructor's rows but the functions' (its
+      # output names two, and a function is a value).
+      {:ok, io} = Programs.program_io(db, {:custom, joined})
+
+      assert io.values.given == %{
+               "func_id__mfa__given" => {"func_id", "mfa", [:symbol, :symbol, :int32]}
+             }
+
+      assert {:ok, answer} = Findings.results(db, :test, {:custom, joined})
+      {:ok, reference} = solve(Joined, expected())
+      assert sorted(answer) == sorted(reference)
+    end
+
     test "that build no value of a limited type have the facts' values of it counted for them",
          %{tmp_dir: dir} do
-      {db, _programs} = world(dir, given: :checked)
+      {db, _programs} = world(dir)
 
       callees =
         for [_caller, {:aimed, _site, callee}] <- expected()["value_call"], uniq: true, do: callee
 
       assert length(callees) > 1
 
-      few = write!(dir, World.FewCallees, given: :checked)
+      few = write!(dir, World.FewCallees)
       {:ok, io} = Programs.program_io(db, {:custom, few})
       # The program reads no row of the type, and counts none.
       refute Enum.any?(Map.keys(io.values.given), &String.starts_with?(&1, "callee__"))
@@ -200,39 +211,30 @@ defmodule Argus.Graph.ValueStagesTest do
       assert Findings.results(db, :test, {:custom, few}) ==
                {:error, {:value_limit, "callee", length(callees), 1}}
 
-      many = write!(dir, World.ManyCallees, given: :checked)
+      many = write!(dir, World.ManyCallees)
       assert {:ok, %{"same_target" => _rows}} = Findings.results(db, :test, {:custom, many})
-
-      # Lowered to answer for its given values itself, it counts them.
-      unchecked = write!(Path.join(dir, "unchecked"), World.FewCallees)
-      {:ok, io} = Programs.program_io(db, {:custom, unchecked})
-      assert io.values.uncounted == %{}
-
-      assert {:error, {:value_limit, "callee", _rows, 1}} =
-               Findings.results(db, :test, {:custom, unchecked})
     end
 
     test "that build no value of a limited type have a stage's values of it counted for them",
          %{tmp_dir: dir} do
-      {db, _programs} = world(dir, given: :checked)
+      {db, _programs} = world(dir)
       {:ok, %{"reach" => reach}} = solve(StageA, expected())
       hops = for [_caller, hop] <- reach, uniq: true, do: hop
       assert length(hops) > 1
 
-      few = write!(dir, World.FewHops, given: :checked)
+      few = write!(dir, World.FewHops)
       {:ok, io} = Programs.program_io(db, {:custom, few})
       assert io.values.uncounted == %{"hop" => 1}
 
       assert Findings.results(db, :test, {:custom, few}) ==
                {:error, {:value_limit, "hop", length(hops), 1}}
 
-      many = write!(dir, World.ManyHops, given: :checked)
+      many = write!(dir, World.ManyHops)
       assert {:ok, %{"same_hop" => _rows}} = Findings.results(db, :test, {:custom, many})
     end
 
     test "are given the rows of a value a stage handed on whole", %{tmp_dir: dir} do
-      values = [given: :checked]
-      [a, passed, reader] = Enum.map([StageA, Passed, PassedReader], &write!(dir, &1, values))
+      [a, passed, reader] = Enum.map([StageA, Passed, PassedReader], &write!(dir, &1))
       db = Graph.new_db(paths(), store: :temporary)
       assert Argus.Graph.extend(db, producers: [Extractor], stages: [a, passed])
 
@@ -256,6 +258,18 @@ defmodule Argus.Graph.ValueStagesTest do
       reference = from_reference(reference)
       assert reference["via"] != []
       assert sorted(answer) == sorted(reference)
+    end
+
+    test "tell two stages' values of one type apart without taking either apart",
+         %{tmp_dir: dir} do
+      [a, b, reader] = Enum.map([MintA, MintB, MintReader], &write!(dir, &1))
+      db = Graph.new_db(paths(), store: :temporary)
+      assert Argus.Graph.extend(db, stages: [a, b])
+
+      # Each stage holds one value, and the reader joins the two on it.
+      assert {:ok, _} = Solve.stage(db, {:test, {:custom, a}})
+      assert {:ok, _} = Solve.stage(db, {:test, {:custom, b}})
+      assert {:ok, %{"shared" => []}} = Findings.results(db, :test, {:custom, reader})
     end
   end
 

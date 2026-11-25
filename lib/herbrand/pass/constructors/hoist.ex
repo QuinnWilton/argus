@@ -55,8 +55,7 @@ defmodule Herbrand.Pass.Constructors.Hoist do
   # value stands for changes no answer (`docs/herbrand/semantics.md`,
   # "Identity"). Such a row is counted where values are counted, so a
   # type with a `bound:` and a list are built where the rule derives,
-  # as before; and it may share an id with another value, which the
-  # solve says as it says any collision.
+  # as before.
   #
   # It is done only for a constructor some recursion takes apart: one
   # whose relation a rule with its head in a recursion reads

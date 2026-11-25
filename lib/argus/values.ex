@@ -72,7 +72,7 @@ defmodule Argus.Values do
 
   ## Ids and given rows
 
-  A program lowered for FlowLog holds a value as a 64-bit id computed
+  A program lowered for FlowLog holds a value as a 128-bit id computed
   from its contents, and is given, for each constructor, the rows of the
   values an input holds: the relation `type__constructor__given`, a row
   of the id and the constructor's fields, a field that is itself a value
@@ -87,16 +87,13 @@ defmodule Argus.Values do
 
   The id is the one the lowered rules compute for the same contents,
 
-      id = hash(salt?, "type.constructor", fields...)
+      id = hash128("type.constructor", fields...)
 
-  held to its low `bits` bits, where `hash` is FlowLog's (the first
-  eight bytes of the SHA-256 of its arguments' encodings) and the salt
-  is left out when it is 0. A value of a type with several constructors
-  carries its constructor's place among them, as declared and counted
-  from 0, in its id's low bits, the hash's bits above them
-  (`Herbrand.Values`, "Ids"). `t:ids/0` is the salt and the width, and a
-  program reads the facts' values only when it was lowered with the same
-  (`t:Herbrand.Values.id_option/0`). This module computes it with no
+  where `hash128` is FlowLog's (the first sixteen bytes of the SHA-256
+  of its arguments' encodings). A value of a type with several
+  constructors carries its constructor's place among them, as declared
+  and counted from 0, in its id's low bits, the hash's bits above them
+  (`Herbrand.Values`, "Ids"). This module computes it with no
   code of Herbrand's (the graph's extraction is versioned by the code it
   reaches, `Herbrand.BoundaryTest`); `Argus.ValuesTest` holds it to
   `Herbrand.Values.encode/2`.
@@ -124,9 +121,6 @@ defmodule Argus.Values do
           optional(:limit) => pos_integer()
         }
 
-  @typedoc "How ids are computed: the salt, and how many low bits of the hash are kept."
-  @type ids :: {salt :: non_neg_integer(), bits :: 1..64}
-
   @typedoc """
   The types and the valued relations a run knows: each type by name,
   and the columns of each relation that has a column of a declared type
@@ -145,8 +139,6 @@ defmodule Argus.Values do
           columns: [{atom(), field_type()}]
         }
 
-  @default_ids {0, 64}
-
   # The type a function is a value of.
   @function :func_id
 
@@ -158,25 +150,6 @@ defmodule Argus.Values do
   # (`process_start.kind`): the words a started process's name begins
   # with.
   @start_kinds ["spawn", "server", "agent"]
-
-  @doc "The ids a run computes when nothing says otherwise: no salt, every bit."
-  @spec default_ids() :: ids()
-  def default_ids, do: @default_ids
-
-  @doc """
-  `t:ids/0` from the options a lowering takes
-  (`t:Herbrand.Values.id_option/0`).
-
-      iex> Argus.Values.ids(salt: 3)
-      {3, 64}
-  """
-  @spec ids(keyword() | ids()) :: ids()
-  def ids({salt, bits}) when is_integer(salt) and salt >= 0 and bits in 1..64, do: {salt, bits}
-
-  def ids(opts) when is_list(opts) do
-    {default_salt, default_bits} = @default_ids
-    ids({Keyword.get(opts, :salt, default_salt), Keyword.get(opts, :bits, default_bits)})
-  end
 
   # ── What is declared ────────────────────────────────────────────────
 
@@ -667,10 +640,12 @@ defmodule Argus.Values do
   # ── Ids ─────────────────────────────────────────────────────────────
 
   @doc """
-  FlowLog's `hash(v1, ..., vn)` of integers and strings: the first eight
-  bytes, big-endian, of the SHA-256 of the values' encodings laid end to
-  end, an integer as `i` and its 128-bit two's complement, a string as
-  `s`, its length in bytes as 64 bits and its bytes.
+  FlowLog's `hash128(v1, ..., vn)` of integers, strings and ids: the
+  first sixteen bytes, big-endian, of the SHA-256 of the values'
+  encodings laid end to end, an integer as `i` and its 128-bit two's
+  complement, a string as `s`, its length in bytes as 64 bits and its
+  bytes, and an id (`{:id, id}`: the id of a value inside the value
+  hashed) as `d` and its 128 bits.
 
   A string is hashed as an engine holds it (`Argus.Tsv.held/1`): UTF-8
   text as its bytes, and a byte that is no text as the character the
@@ -678,13 +653,14 @@ defmodule Argus.Values do
   such a byte (a binary literal, an atom's name) is the id a rule
   computes when it builds the value from the same field.
   """
-  @spec hash([integer() | String.t(), ...]) :: non_neg_integer()
-  def hash([_ | _] = values) do
-    <<id::unsigned-big-64, _rest::binary>> = :crypto.hash(:sha256, Enum.map(values, &hashed/1))
+  @spec hash128([integer() | String.t() | {:id, non_neg_integer()}, ...]) :: non_neg_integer()
+  def hash128([_ | _] = values) do
+    <<id::unsigned-big-128, _rest::binary>> = :crypto.hash(:sha256, Enum.map(values, &hashed/1))
     id
   end
 
   defp hashed(value) when is_integer(value), do: [?i, <<value::signed-big-128>>]
+  defp hashed({:id, id}) when is_integer(id), do: [?d, <<id::unsigned-big-128>>]
 
   # A string as the engine holds it: a byte that is not UTF-8 text is a
   # character of the engine's own there (`Argus.Tsv.held/1`), and the
@@ -699,19 +675,18 @@ defmodule Argus.Values do
   (see the moduledoc). Raises `ArgumentError` for a term that is no
   value of the type.
   """
-  @spec id(value(), atom(), declared() | %{atom() => type()}, ids()) :: non_neg_integer()
-  def id(value, type, declared, ids \\ @default_ids)
-  def id(value, type, %{types: types}, ids), do: id(value, type, types, ids)
+  @spec id(value(), atom(), declared() | %{atom() => type()}) :: non_neg_integer()
+  def id(value, type, %{types: types}), do: id(value, type, types)
 
-  def id(value, type, types, ids) when is_map(types) do
-    {id, _state} = built(value, type, types, ids, nil)
+  def id(value, type, types) when is_map(types) do
+    {id, _state} = built(value, type, types, nil)
     id
   end
 
   # A value's id, and with a state its row and the rows of the values
   # inside it put among the given rows. A value met before is its id,
   # looked up: a function's value stands in every row that names it.
-  defp built(value, type, types, ids, state) do
+  defp built(value, type, types, state) do
     case state do
       %{memo: %{{^type, ^value} => id}} ->
         {id, state}
@@ -719,27 +694,38 @@ defmodule Argus.Values do
       # A function is handed as its ID and a module as its text, and
       # each is met again under it.
       _ when type in @spelled and is_binary(value) ->
-        {id, state} = built(spelled(type, value), type, types, ids, state)
+        {id, state} = built(spelled(type, value), type, types, state)
         {id, state && %{state | memo: Map.put(state.memo, {type, value}, id)}}
 
       _ ->
         {constructor, fields} = constructor!(value, type, types)
 
+        # Each column as the row holds it, and as it is hashed: a value
+        # inside the value is its id, hashed as an id.
         {columns, state} =
           Enum.map_reduce(Enum.zip(fields, constructor.fields), state, fn
             {field, {_name, {:value, inner}}}, state ->
-              built(field, inner, types, ids, state)
+              {id, state} = built(field, inner, types, state)
+              {{id, {:id, id}}, state}
 
             {field, {_name, @function}}, state ->
-              built(field, @function, types, ids, state)
+              {id, state} = built(field, @function, types, state)
+              {{id, {:id, id}}, state}
 
             {field, {_name, kind}}, state ->
-              {scalar!(field, kind, value, type), state}
+              scalar = scalar!(field, kind, value, type)
+              {{scalar, scalar}, state}
           end)
 
-        hashed = hash(prefix(type, constructor.name, ids) ++ columns)
-        id = identify(hashed, ids, tag(Map.fetch!(types, type), constructor))
-        {id, remember(state, type, constructor.name, value, [id | columns])}
+        {held, hashed} = Enum.unzip(columns)
+
+        id =
+          identify(
+            hash128(["#{type}.#{constructor.name}" | hashed]),
+            tag(Map.fetch!(types, type), constructor)
+          )
+
+        {id, remember(state, type, constructor.name, value, [id | held])}
     end
   end
 
@@ -754,11 +740,6 @@ defmodule Argus.Values do
     }
   end
 
-  defp prefix(type, constructor, {salt, _bits}) do
-    tag = "#{type}.#{constructor}"
-    if salt == 0, do: [tag], else: [salt, tag]
-  end
-
   # A constructor's place among its type's, and the bits that tell
   # them apart; `nil` for a type's only constructor.
   defp tag(%{constructors: [_only]}, _constructor), do: nil
@@ -768,14 +749,12 @@ defmodule Argus.Values do
     {place, Enum.find(1..64, &(Bitwise.bsl(1, &1) >= length(constructors)))}
   end
 
-  defp identify(hash, {_salt, 64}, nil), do: hash
-  defp identify(hash, {_salt, bits}, nil), do: Bitwise.band(hash, Bitwise.bsl(1, bits) - 1)
+  # The hash, or the hash's bits above the constructor's place.
+  defp identify(hash, nil), do: hash
 
-  # The hash's bits above the constructor's place, `bits` of them or as
-  # many as 64 bits leave room for.
-  defp identify(hash, {_salt, bits}, {place, width}) do
-    kept = Bitwise.bsl(Bitwise.bsl(1, min(bits, 64 - width)) - 1, width)
-    Bitwise.bor(Bitwise.band(hash, kept), place)
+  defp identify(hash, {place, width}) do
+    low = Bitwise.bsl(1, width) - 1
+    Bitwise.bor(Bitwise.band(hash, Bitwise.bnot(low)), place)
   end
 
   defp constructor!(value, type, types) when is_tuple(value) and tuple_size(value) > 0 do
@@ -829,8 +808,8 @@ defmodule Argus.Values do
   type, for a word that is no member of its column's closed type, and
   for a row whose width is not its relation's.
   """
-  @spec encode(%{atom() => [list()]}, declared(), ids()) :: %{atom() => [[String.t()]]}
-  def encode(facts, declared, ids \\ @default_ids) when is_map(facts) do
+  @spec encode(%{atom() => [list()]}, declared()) :: %{atom() => [[String.t()]]}
+  def encode(facts, declared) when is_map(facts) do
     %{types: types, columns: columns} = declared
     closed = Argus.Schema.closed_columns()
 
@@ -845,7 +824,7 @@ defmodule Argus.Values do
           fields ->
             if Enum.any?(fields, &value_field?/1) do
               {rows, state} =
-                Enum.map_reduce(rows, state, &encode_row(relation, &1, fields, types, ids, &2))
+                Enum.map_reduce(rows, state, &encode_row(relation, &1, fields, types, &2))
 
               {{relation, rows}, state}
             else
@@ -877,11 +856,11 @@ defmodule Argus.Values do
     end)
   end
 
-  defp encode_row(_relation, row, fields, types, ids, state)
+  defp encode_row(_relation, row, fields, types, state)
        when length(row) == length(fields) do
     Enum.map_reduce(Enum.zip(row, fields), state, fn
       {value, {_name, {:value, type}}}, state ->
-        {id, state} = built(value, type, types, ids, state)
+        {id, state} = built(value, type, types, state)
         {Integer.to_string(id), state}
 
       {column, _field}, state ->
@@ -889,7 +868,7 @@ defmodule Argus.Values do
     end)
   end
 
-  defp encode_row(relation, row, fields, _types, _ids, _state) do
+  defp encode_row(relation, row, fields, _types, _state) do
     raise ArgumentError,
           "relation #{relation} expects #{length(fields)} fields, got row #{inspect(row)}"
   end
@@ -901,34 +880,14 @@ defmodule Argus.Values do
     end)
   end
 
-  # ── Two values under one id ─────────────────────────────────────────
-
-  @doc ~S"""
-  The first id that two different rows of one constructor's given
-  relation hold, or `nil`: two values under one id, which a program
-  that takes its given values as checked does not look for
-  (`Argus.Rules.tree/1`). `contents` are the relation's rows as the text
-  of each place that holds some (a fact file, a stage's output of the
-  constructor's rows), a row a line, the id its first column; a row two
-  of them hold is one row.
-
-  An id says its value's constructor (`Herbrand.Values`, "Ids"), so two
-  constructors of a type share none, and a type's values are checked a
-  constructor at a time.
-
-      iex> Argus.Values.collided(["7\ta\n9\tb\n", "7\ta\n"])
-      nil
-
-      iex> Argus.Values.collided(["7\ta\n9\tb\n", "7\tc\n"])
-      "7"
-  """
-  @spec collided([String.t()]) :: String.t() | nil
-  def collided(contents) when is_list(contents), do: contents |> rows() |> shared(nil)
+  # ── Given values counted ────────────────────────────────────────────
 
   @doc ~S"""
   How many values a constructor's given relation holds: its different
-  rows, over every place that holds some (`collided/1` says what
-  `contents` are). What a type's `bound:` counts, for a program that
+  rows, over every place that holds some. `contents` are the relation's
+  rows as the text of each place (a fact file, a stage's output of the
+  constructor's rows), a row a line, the id its first column; a row two
+  of them hold is one row. What a type's `bound:` counts, for a program that
   leaves its given values to be counted (`Argus.FlowLog.Values`,
   `uncounted`).
 
@@ -945,17 +904,6 @@ defmodule Argus.Values do
     |> :lists.usort()
   end
 
-  # Sorted, the rows of one id are neighbours: each begins with the id
-  # and a tab, and a tab sorts before any digit.
-  defp shared([], _id), do: nil
-
-  defp shared([line | rest], id) do
-    case :binary.split(line, "\t") do
-      [^id | _columns] -> id
-      [next | _columns] -> shared(rest, next)
-    end
-  end
-
   # ── Text to values ──────────────────────────────────────────────────
 
   @typedoc "Each type's values by id, as text: the constructor and its fields' columns."
@@ -963,42 +911,18 @@ defmodule Argus.Values do
 
   @doc """
   Each declared type's values by id, read from the given relations
-  among `rows` (by relation name, each row as text). Raises
-  `ArgumentError` for an id that two different rows hold.
+  among `rows` (by relation name, each row as text).
   """
   @spec tables(%{atom() => [[String.t()]]}, declared()) :: tables()
   def tables(rows, %{types: types}) when is_map(rows) do
     Map.new(types, fn {name, %{constructors: constructors}} ->
-      held =
-        for constructor <- constructors,
-            [id | columns] <- Map.get(rows, given_name(name, constructor.name), []),
-            reduce: %{} do
-          held -> hold(held, name, id, {constructor, columns})
-        end
-
-      {name, held}
+      {name,
+       for constructor <- constructors,
+           [id | columns] <- Map.get(rows, given_name(name, constructor.name), []),
+           into: %{} do
+         {id, {constructor, columns}}
+       end}
     end)
-  end
-
-  # A value two producers give is one row twice. An id with two
-  # different rows is two values under one id: a collision, which a
-  # solve over these facts refuses, and so does a reader of them.
-  defp hold(held, type, id, value) do
-    case held do
-      %{^id => ^value} ->
-        held
-
-      %{^id => {other, columns}} ->
-        {constructor, mine} = value
-
-        raise ArgumentError,
-              "the id #{id} of the type #{type} stands for two values " <>
-                "(#{other.name} #{inspect(columns)} and #{constructor.name} #{inspect(mine)}): " <>
-                "the facts' values collide under the salt and width they were written with"
-
-      _new ->
-        Map.put(held, id, value)
-    end
   end
 
   @doc """

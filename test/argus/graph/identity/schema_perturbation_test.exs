@@ -182,13 +182,7 @@ defmodule Argus.Graph.Identity.SchemaPerturbationTest do
       |> Task.async_stream(
         fn beam ->
           {:ok, %{status: :ok} = extraction} =
-            Argus.Pipeline.extract_module(beam,
-              producers: producers,
-              trace_imprecision: true,
-              # As the graph runs a producer once the schema has a column of
-              # a union type (`producer_code`): its values written as ids.
-              values: []
-            )
+            Argus.Pipeline.extract_module(beam, producers: producers, trace_imprecision: true)
 
           rows =
             Map.new(extraction.facts, fn {producer, rows} ->

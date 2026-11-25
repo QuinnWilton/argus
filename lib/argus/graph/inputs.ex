@@ -38,10 +38,6 @@ defmodule Argus.Graph.Inputs do
       unset.
     * `extension` (`:all`) — producers and stages of a caller's own
       (`Argus.Graph.Extension`), unset when there are none.
-    * `value_ids` (`:all`) — how the facts hold union values: the salt
-      and the width of their ids (`t:Argus.Values.ids/0`), unset for no
-      salt and every bit. A program reads the facts' values only when it
-      was lowered with the same.
 
   Durability: `program`, `beam`, `priors` and `project` move with the project and
   are `:medium`; the rest move with the toolchain and are `:high`, so a
@@ -63,5 +59,4 @@ defmodule Argus.Graph.Inputs do
   definput(:solver, durability: :high)
   definput(:dl_tree, durability: :high)
   definput(:extension, durability: :high)
-  definput(:value_ids, durability: :high)
 end

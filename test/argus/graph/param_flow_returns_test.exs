@@ -48,7 +48,7 @@ defmodule Argus.Graph.ParamFlowReturnsTest do
           {:ok, graph} = Runtime.query(session.db, :extraction_producer, {:fixture, ParamFlow})
           # Asked for values, as the graph asks the producer: a function is
           # written as its id, with its given row.
-          {:ok, fresh} = Argus.Pipeline.extract_module(beam, producers: [ParamFlow], values: [])
+          {:ok, fresh} = Argus.Pipeline.extract_module(beam, producers: [ParamFlow])
           assert rows(graph) == rows(Map.fetch!(fresh.facts, ParamFlow))
 
           for function <- ["caller", "mapped"] do
@@ -108,7 +108,7 @@ defmodule Argus.Graph.ParamFlowReturnsTest do
           {:ok, graph} = Runtime.query(session.db, :extraction_producer, {:fixture, ParamFlow})
           # Asked for values, as the graph asks the producer: a function is
           # written as its id, with its given row.
-          {:ok, fresh} = Argus.Pipeline.extract_module(beam, producers: [ParamFlow], values: [])
+          {:ok, fresh} = Argus.Pipeline.extract_module(beam, producers: [ParamFlow])
           assert rows(graph) == rows(Map.fetch!(fresh.facts, ParamFlow))
 
           actual =

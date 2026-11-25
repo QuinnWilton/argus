@@ -248,17 +248,12 @@ defmodule Herbrand.Conformance do
   `Herbrand.Reference.solve/3`'s shape) as a case's answer: what an
   engine's `solve` returns. How many rows a relation held when the solve
   stopped at its limit is the engine's own and no part of what the
-  semantics say, and a collision of ids is a refusal of the inputs, as
-  any error is. A stop whose collisions the engine withheld
-  (`{:provisional, stop}`) is no answer of the semantics either, and is
-  a refusal that says so.
+  semantics say.
   """
   @spec answer(Herbrand.FlowLog.answer()) :: Case.answer()
   def answer({:ok, rows}), do: {:ok, rows}
   def answer({:limit, %{relation: relation, limit: limit}}), do: {:limit, relation, limit}
   def answer({:bound, type}), do: {:bound, type}
-  def answer({:collision, type}), do: {:refused, {:collision, type}}
-  def answer({:provisional, stop}), do: {:refused, {:provisional, answer(stop)}}
   def answer({:error, reason}), do: {:refused, reason}
 
   @doc """

@@ -91,7 +91,7 @@ defmodule Herbrand do
 
   FlowLog (https://github.com/flowlog-rs/flowlog) is an incremental
   Datalog engine. Herbrand holds everything about running on it but the
-  engine: `Herbrand.FlowLog.prepare/2` lowers a checked program to the
+  engine: `Herbrand.FlowLog.prepare/1` lowers a checked program to the
   features FlowLog has and writes its text and manifest,
   `Herbrand.FlowLog.inputs/2` writes the inputs' rows as the engine
   reads them, and `Herbrand.FlowLog.answer/2` reads what the engine
@@ -115,7 +115,7 @@ defmodule Herbrand do
   process, and a FlowLog engine is a process a host keeps.
 
   What another engine needs is here all the same, as two things that
-  do not name FlowLog. `Herbrand.Pass.lower/3` lowers for whatever
+  do not name FlowLog. `Herbrand.Pass.lower/2` lowers for whatever
   holds the features it is given, so an engine that holds lattices,
   say, is given them. And `Herbrand.Conformance` is the contract: an
   engine's own test file runs every case its features cover with one
@@ -148,7 +148,7 @@ defmodule Herbrand do
   them. Each says so in its documentation. A caller pins `~> 0.1.0`:
 
     * `Herbrand.IR`, the program as data;
-    * `Herbrand.Pass` (`lower/3`, `flat_name/1`), `Herbrand.Lowered` and
+    * `Herbrand.Pass` (`lower/2`, `flat_name/1`), `Herbrand.Lowered` and
       `Herbrand.Values`;
     * `Herbrand.FlowLog.Emit`, FlowLog's text of a lowered program;
     * `Herbrand.Dl.Parser` and `Herbrand.Dl.Printer`, FlowLog's text

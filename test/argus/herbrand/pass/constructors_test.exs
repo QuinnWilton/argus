@@ -255,8 +255,7 @@ end
 defmodule Herbrand.Pass.ConstructorsTest do
   @moduledoc """
   `Herbrand.Pass.Constructors`: what union values and lists are
-  rewritten to, as FlowLog text, and what a solve of the rewritten
-  program answers when two values share an id. That the rewritten
+  rewritten to, as FlowLog text. That the rewritten
   program means the same is held elsewhere (`Herbrand.ValuesPropertyTest`,
   `Herbrand.ValuesSouffleTest`, and the conformance suite, which FlowLog
   runs lowered).
@@ -281,9 +280,9 @@ defmodule Herbrand.Pass.ConstructorsTest do
   alias Herbrand.Test.Engines
   alias Herbrand.Values
 
-  defp lowered(module, opts \\ []) do
+  defp lowered(module) do
     {program, written} = flat(Link.link!(module))
-    %{program: lowered} = Constructors.lowered(program, opts, written)
+    %{program: lowered} = Constructors.lowered(program, written)
     Emit.emit(lowered)
   end
 
@@ -311,17 +310,17 @@ defmodule Herbrand.Pass.ConstructorsTest do
     test "built in a head is its hash with its constructor's place, and its row is built beside the rule's own" do
       text = lowered(Cases.Equal)
 
-      assert text =~ ".type shape <: uint64\n"
+      assert text =~ ".type shape <: id128\n"
       assert text =~ ".decl shape__circle(id: shape, r: number)\n"
 
-      # `circle` is the first of the type's three constructors: two bits
-      # say which, and the hash keeps the rest.
+      # `circle` is the first of the type's three constructors: the id's
+      # two low bits say which, and the hash keeps the rest.
       # No recursion takes a circle apart, so none is built ahead of its
       # rule: each rule that holds one derives its row with its own.
       assert rule(text, "made(\"a\"") == """
              made("a", circle), shape__circle(circle, x) :-
                n(x),
-               circle = as((hash("shape.circle", as(x, number)) band 18446744073709551612 bor 0), shape).\
+               circle = as(id_with(hash128("shape.circle", as(x, number)), 2, 0), shape).\
              """
 
       assert rule(text, "made(\"b\"") =~ ~s|made("b", circle), shape__circle(circle, x) :-|
@@ -333,7 +332,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
              walk(y, via), path__via(via, y, p) :-
                walk(x, p),
                edge(x, y),
-               via = as((hash("path.via", y, as(p, path)) band 18446744073709551614 bor 1), path).\
+               via = as(id_with(hash128("path.via", y, as(p, path)), 1, 1), path).\
              """
     end
 
@@ -361,7 +360,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
              reaches(f, result) :-
                call(c, f, g),
                reaches(g, _),
-               result = as((hash("source.result", c) band 18446744073709551612 bor 1), source).\
+               result = as(id_with(hash128("source.result", c), 2, 1), source).\
              """
 
       # The value's row is built from the atom alone: for every call,
@@ -369,7 +368,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
       assert rule(text, "source__result(") == """
              source__result(id, call) :-
                call(call, _, _),
-               id = as((hash("source.result", call) band 18446744073709551612 bor 1), source).\
+               id = as(id_with(hash128("source.result", call), 2, 1), source).\
              """
 
       # Of two atoms that bind the variable the one outside the
@@ -425,7 +424,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
              reaches(f, result), source__result(result, c) :-
                call(c, f, g),
                entry(g),
-               result = as(hash("source.result", c), source).\
+               result = as(hash128("source.result", c), source).\
              """
 
       refute text =~ "\nsource__result(id, call) :-"
@@ -479,7 +478,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
              long(x) :-
                walk(x, via),
                path__via(via, _, via1),
-               as(via1, uint64) band 1 = 1.\
+               id_low(via1) band 1 = 1.\
              """
     end
 
@@ -504,7 +503,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
              unequal(x) :-
                made(_, v),
                n(x),
-               v != as((hash("shape.circle", as(x, number)) band 18446744073709551612 bor 0), shape).\
+               v != as(id_with(hash128("shape.circle", as(x, number)), 2, 0), shape).\
              """
 
       assert rule(lowered(Herbrand.Test.SpikeRules), "known_out(") == """
@@ -539,7 +538,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
       assert rule(lowered(Cases.Built), "twice(") == """
              twice(x, square, square), shape__square(square, x) :-
                n(x),
-               square = as((hash("shape.square", as(x, number)) band 18446744073709551612 bor 1), shape).\
+               square = as(id_with(hash128("shape.square", as(x, number)), 2, 1), shape).\
              """
     end
 
@@ -654,8 +653,19 @@ defmodule Herbrand.Pass.ConstructorsTest do
     test "declares every id's type first, whatever record names it" do
       text = lowered(Cases.Forward)
       [first, second | _] = String.split(text, "\n")
-      assert [first, second] == [".type labels <: uint64", ".type label <: uint64"]
+      assert [first, second] == [".type labels <: id128", ".type label <: id128"]
       assert text =~ ".type sized = (n: number, labels: labels)\n"
+    end
+
+    test "outputs the constructors an output's values reach, and no other relation of its own" do
+      text = lowered(Chain)
+      assert text =~ ".output path__here\n"
+      assert text =~ ".output path__via\n"
+
+      # No output holds a value: none is added.
+      plain = lowered(Cases.Arguments)
+      refute plain =~ ".output shape__"
+      refute plain =~ ".output herbrand__"
     end
 
     test "names an instance's relations with `__`, and the boundary keeps their names" do
@@ -667,7 +677,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
       refute text =~ ".comp"
 
       {flat, written} = flat(program)
-      boundary = Constructors.lowered(flat, [], written).boundary
+      boundary = Constructors.lowered(flat, written).boundary
       assert {"one__wrapped", [{:named, "shape"}]} = boundary.outputs["one.wrapped"]
       assert {"both", [:int32]} = boundary.outputs["both"]
     end
@@ -739,47 +749,45 @@ defmodule Herbrand.Pass.ConstructorsTest do
       assert Answers.reference(program, inputs) == expected
       assert Engines.flowlog(program, inputs) == expected
     end
-  end
 
-  describe "ids" do
-  end
+    test "gives a constructor an input's values reach an input of its own where a rule takes one apart, at level 0" do
+      text = lowered(Cases.Given)
 
-  describe "a collision" do
-    # Each engine's answer for a program lowered with these options: the
-    # reference engine's on the lowered program, and FlowLog's.
-    defp answers(module, inputs, values) do
-      program = Link.link!(module)
-      {:ok, lowered, boundary} = Answers.lowered(program, values)
-      {:ok, given} = Answers.given(inputs, boundary)
+      assert text =~ ".decl given(tag: symbol, shape: shape) mutable"
 
-      %{
-        written: Answers.reference(program, inputs),
-        reference: lowered |> Answers.reference(given) |> Answers.decoded(boundary),
-        flowlog: Engines.flowlog(program, inputs, values: values)
-      }
-    end
+      # The program takes a circle apart, and reads the given circles'
+      # rows. No rule takes a square or a dot apart, no output holds one
+      # and nothing counts the type's values: their rows are not read.
+      assert text =~ ".input shape__circle__given"
+      refute text =~ "shape__square__given"
+      refute text =~ "shape__dot__given"
 
-    # The least salt at which no two of `values` share an id, or at which
-    # some two do.
-    defp salt(program, type, values, bits, collide?) do
-      Enum.find(0..10_000, fn salt ->
-        ids = Enum.map(values, &Values.id(&1, Values.type(program, type, salt: salt, bits: bits)))
-        (length(Enum.uniq(ids)) < length(ids) or 0 in ids) == collide?
-      end)
+      assert text =~ ".decl shape__circle__given(id: shape, r: number) mutable"
+
+      assert rule(text, "shape__circle(id, r)") ==
+               "shape__circle(id, r) :-\n  shape__circle__given(id, r)."
+
+      assert rule(text, "radius(") ==
+               "radius(t, r) :-\n  given(t, circle),\n  shape__circle(circle, r)."
+
+      # A type no input's column reaches is given nothing.
+      refute text =~ "path__via__given"
+      refute text =~ "names__cons__given"
     end
   end
 
-  describe "a collision among values an input gives" do
-    # The least salt at which two of `values` share an id of `bits`
-    # bits, and the least at which no two do.
-    defp salts(program, type, values, bits) do
-      shared? = fn salt ->
-        ids = Enum.map(values, &Values.id(&1, Values.type(program, type, salt: salt, bits: bits)))
-        length(Enum.uniq(ids)) < length(ids)
-      end
+  # Each engine's answer for a program: the definition's, the reference
+  # engine's on the lowered program, and FlowLog's.
+  defp answers(module, inputs) do
+    program = Link.link!(module)
+    {:ok, lowered, boundary} = Answers.lowered(program)
+    {:ok, given} = Answers.given(inputs, boundary)
 
-      {Enum.find(0..10_000, shared?), Enum.find(0..10_000, &(not shared?.(&1)))}
-    end
+    %{
+      written: Answers.reference(program, inputs),
+      reference: lowered |> Answers.reference(given) |> Answers.decoded(boundary),
+      flowlog: Engines.flowlog(program, inputs)
+    }
   end
 
   describe "a bound over values an input gives" do
@@ -813,7 +821,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
         # the pass reads back as the type; the reference engine, solving
         # the lowered program, stops at the same limit.
         assert %{written: ^expected, flowlog: ^expected, reference: lowered} =
-                 answers(Bounds.GivenTrail, inputs, [])
+                 answers(Bounds.GivenTrail, inputs)
 
         case expected do
           {:ok, _rows} -> assert lowered == expected
@@ -831,32 +839,32 @@ defmodule Herbrand.Pass.ConstructorsTest do
              path(b, list), names__cons(list, a, seen) :-
                path(a, seen),
                edge(a, b),
-               length = (as(seen, uint64) band 255) + 1,
+               length = (id_low(seen) band 255) + 1,
                length <= 3,
-               list = as((hash("names", a, as(seen, names)) band #{Values.length_mask()} bor length), names).\
+               list = as(id_with(hash128("names", a, as(seen, names)), 8, length), names).\
              """
 
       assert rule(text, ~s|herbrand__bound("names")|) == """
              herbrand__bound("names") :-
                path(a, seen),
                edge(a, _),
-               length = (as(seen, uint64) band 255) + 1,
+               length = (id_low(seen) band 255) + 1,
                length > 3.\
              """
 
       assert text =~ ".output herbrand__bound"
 
-      assert Constructors.lowered(Link.link!(Bounds.Walk), []).boundary.bound ==
+      assert Constructors.lowered(Link.link!(Bounds.Walk)).boundary.bound ==
                Constructors.bound()
 
-      assert Constructors.lowered(Link.link!(Chain), []).boundary.bound == nil
+      assert Constructors.lowered(Link.link!(Chain)).boundary.bound == nil
     end
 
     test "on a list whose length the rule knows is tested here, and no engine asks" do
       text = lowered(Bounds.Tagged)
 
       # Two elements are within the bound of two, and three are not.
-      assert rule(text, "tagged(item), tags__cons(list, b, 0)") =~ "bor 2), tags)"
+      assert rule(text, "tagged(item), tags__cons(list, b, 0)") =~ ", 8, 2), tags)"
       refute text =~ "length"
 
       assert rule(text, ~s|herbrand__bound("tags")|) == """
@@ -889,10 +897,6 @@ defmodule Herbrand.Pass.ConstructorsTest do
                "went"
              ) == {:limit, "went"}
 
-      # Nothing is counted in a solve that finds two values under one
-      # id, and the output of bounds reads the count.
-      assert rule(text, ~s|trail__ids(id, "step")|) =~ "!herbrand__collision(_)."
-
       assert rule(text, ~s|herbrand__bound("trail")|) == """
              herbrand__bound("trail") :-
                trail__ids(id, one),
@@ -911,7 +915,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
              trail__step(step, b, how) :-
                went(a, how),
                edge(a, b),
-               step = as((hash("trail.step", b, as(how, trail)) band 18446744073709551614 bor 1), trail).\
+               step = as(id_with(hash128("trail.step", b, as(how, trail)), 1, 1), trail).\
              """
 
       assert rule(text, "went(b, step)") =~ "  trail__step(step, b, how)."
@@ -1178,7 +1182,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
       chain = fn count -> for i <- 1..count//1, do: ["n#{i}", "n#{i + 1}"] end
       kept = start.()
 
-      assert {{:stopped, %{relation: relation, limit: 4} = stop}, _out} =
+      assert {{:stopped, %{relation: relation, limit: 4}}, _out} =
                commit.(kept, chain.(4), "over")
 
       assert Herbrand.Lowered.stop(
@@ -1186,11 +1190,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
                relation
              ) == {:bound, "trail"}
 
-      # The relation that counts the type's values is past its limit
-      # outside any recursion: every output stands whole, the output of
-      # collisions among them, and holds no row.
-      assert stop.standing["herbrand__collision.csv"] == :whole
-      assert stop.sizes["herbrand__collision.csv"] == 0
+      # An engine a limit stopped takes no commit afterwards.
       assert {{:error, _stopped}, _out} = commit.(kept, chain.(3), "after")
       Engine.stop(kept)
 

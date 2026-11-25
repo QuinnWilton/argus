@@ -120,8 +120,6 @@ defmodule Argus.SourceValuesTest do
           facts = MapSet.new(Map.get(extracted, relation, []))
           # Every row the facts give is there.
           assert MapSet.subset?(facts, in_dir), "#{relation} lost a row of the facts'"
-          # One row for each id.
-          assert Argus.Values.collided([File.read!(Path.join(dir, "#{relation}.facts"))]) == nil
           {relation, MapSet.size(MapSet.difference(in_dir, facts))}
         end
 
@@ -195,7 +193,7 @@ defmodule Argus.SourceValuesTest do
       # Its given rows are routed from the facts and from the stage.
       {:ok, {:custom, path}} = Analysis.Catalog.written(@rules)
       {:ok, plan} = Argus.FlowLog.Values.read(path)
-      assert plan.checked == ["func_id", "object", "source"]
+      assert plan.reads == ["func_id", "object", "source"]
       assert is_map_key(plan.given, "source__load__given")
     end
 

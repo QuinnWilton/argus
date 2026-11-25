@@ -147,12 +147,16 @@ defmodule Herbrand.Check.Types do
     uint64: 0..0xFFFF_FFFF_FFFF_FFFF
   }
 
+  # An id is no number: it is compared with `=` and `!=` and joined, and
+  # an integer constant spells one.
+  @id_range 0..0xFFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF
+
   @integer_types [:int8, :int16, :int32, :int64, :uint8, :uint16, :uint32, :uint64]
   @numbers @integer_types ++ [:f32, :f64]
   @numeric_or_bool @numbers ++ [:bool]
 
   # Each built-in function: the types each argument may have, and the
-  # type of its value. `hash` takes one argument or more.
+  # type of its value. `hash` and `hash128` take one argument or more.
   @builtins %{
     "strlen" => {[[:symbol]], :int32},
     "substr" => {[[:symbol], [:int32], [:int32]], :symbol},
@@ -162,7 +166,10 @@ defmodule Herbrand.Check.Types do
     "to_float" => {[[:symbol | @numbers]], :f64},
     "trunc" => {[[:f32, :f64]], :int32},
     "cat" => {[[:symbol], [:symbol]], :symbol},
-    "hash" => {:variadic, [:symbol | @numeric_or_bool], :uint64}
+    "hash" => {:variadic, [:symbol | @numeric_or_bool], :uint64},
+    "hash128" => {:variadic, [:symbol, :id128 | @numeric_or_bool], :id128},
+    "id_with" => {[[:id128], @integer_types, @integer_types], :id128},
+    "id_low" => {[[:id128]], :uint64}
   }
 
   # The functions whose value has their arguments' one type: the types
@@ -1798,17 +1805,21 @@ defmodule Herbrand.Check.Types do
   @doc "The kind two kinds make together, or `nil` when they do not mix."
   @spec merge(kind(), kind()) :: kind() | nil
   def merge(same, same), do: same
-  def merge(:int_lit, other), do: if(integer?(other), do: other)
-  def merge(other, :int_lit), do: if(integer?(other), do: other)
+  def merge(:int_lit, other), do: if(spelled_by_integers?(other), do: other)
+  def merge(other, :int_lit), do: if(spelled_by_integers?(other), do: other)
   def merge(:float_lit, other) when other in [:f32, :f64], do: other
   def merge(other, :float_lit) when other in [:f32, :f64], do: other
   def merge(_one, _other), do: nil
 
   defp float?(kind), do: kind in [:f32, :f64, :float_lit]
 
+  # The types an integer constant writes a value of: the integer types,
+  # and `id128`, whose values are written as the numbers their bits make.
+  defp spelled_by_integers?(type), do: integer?(type) or type == :id128
+
   @doc "Whether a value of `kind` can stand where `expected` is held."
   @spec fits?(kind(), data()) :: boolean()
-  def fits?(:int_lit, expected), do: integer?(expected)
+  def fits?(:int_lit, expected), do: spelled_by_integers?(expected)
   def fits?(:float_lit, expected), do: expected in [:f32, :f64]
   def fits?(kind, expected), do: kind == expected
 
@@ -2050,6 +2061,7 @@ defmodule Herbrand.Check.Types do
   defp one_of(types) do
     cond do
       types == [:f32, :f64] -> "a float"
+      :id128 in types -> "a string, a number, a boolean or an id"
       :symbol in types and :bool in types -> "a string, a number or a boolean"
       :symbol in types -> "a string or a number"
       :bool in types -> "a number or a boolean"
@@ -2074,7 +2086,7 @@ defmodule Herbrand.Check.Types do
   # Gives every integer constant of a value the width `target` asks, which
   # it must fit. A function's arguments take their own types' widths.
   defp pin!(%IR.Int{value: value} = constant, target, _bindings, path) do
-    case @integers do
+    case Map.put(@integers, :id128, @id_range) do
       %{^target => range} ->
         if value not in range do
           first..last//_ = range

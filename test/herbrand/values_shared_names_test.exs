@@ -279,7 +279,7 @@ defmodule Herbrand.ValuesSharedNamesTest do
       lowered
       |> Answers.reference(inputs, check: false)
       |> Answers.decoded(boundary)
-      |> Answers.written(program, [])
+      |> Answers.written(program)
     end
   end
 
@@ -421,16 +421,9 @@ defmodule Herbrand.ValuesSharedNamesTest do
         Herbrand.Pass.lower(unchecked, :flowlog)
       end
 
-      # It is the program's fault and is answered as one, where an option
-      # that is no option is the caller's and raises.
+      # It is the program's fault and is answered as one.
       assert {:error, {:unlowered, message}} = Herbrand.FlowLog.prepare(unchecked)
       assert message =~ "H1111"
-
-      assert_raise ArgumentError, ~r/`given:`/, fn ->
-        Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(with_rule([])),
-          values: [given: :maybe]
-        )
-      end
     end
   end
 

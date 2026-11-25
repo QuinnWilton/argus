@@ -12,8 +12,8 @@ defmodule Argus.FlowLog.Hosted do
   engine's files read back as the program's answer. Between them the
   text and the inputs are written to a scratch directory, and the
   program is solved once in an engine of its own. A solve a limit stops
-  is read where the engine left it (`Argus.FlowLog.Engine`, "A commit a
-  limit stops"): no second solve settles it.
+  answers the limit, and nothing the engine wrote as it stopped is read
+  (`Argus.FlowLog.Engine`, "A commit a limit stops").
   """
 
   alias Argus.FlowLog
@@ -31,10 +31,9 @@ defmodule Argus.FlowLog.Hosted do
           keyword()
         ) :: Herbrand.FlowLog.answer()
   def solve(program, inputs, opts \\ []) do
-    {prepare, opts} = Keyword.split(opts, [:values])
     deadline = deadline(Keyword.get(opts, :timeout, FlowLog.default_timeout()))
 
-    with {:ok, prepared} <- prepared(program, prepare) do
+    with {:ok, prepared} <- prepared(program) do
       dir = scratch_dir()
 
       try do
@@ -99,8 +98,7 @@ defmodule Argus.FlowLog.Hosted do
           keyword()
         ) :: {:ok, Path.t()} | {:error, term()}
   def write(program, path, opts \\ []) do
-    with {:ok, prepared} <-
-           prepared(with_given(program, opts[:given]), Keyword.take(opts, [:values])) do
+    with {:ok, prepared} <- prepared(with_given(program, opts[:given])) do
       File.mkdir_p!(Path.dirname(path))
       File.write!(path, prepared.text)
       sidecar = FlowLog.Values.sidecar(path)
@@ -218,12 +216,8 @@ defmodule Argus.FlowLog.Hosted do
   """
   @spec plan(Herbrand.Values.Boundary.t()) :: FlowLog.Values.plan()
   def plan(%Herbrand.Values.Boundary{schema: schema} = boundary) do
-    checked = checked(boundary)
-
     %{
-      salt: boundary.salt,
-      bits: boundary.bits,
-      collision: boundary.collision,
+      format: FlowLog.Values.format(),
       bound: boundary.bound,
       limited: boundary.limited,
       uncounted: boundary.uncounted,
@@ -251,13 +245,26 @@ defmodule Argus.FlowLog.Hosted do
         Map.new(boundary.given, fn {constructor, relation} ->
           {relation, {constructor.type, constructor.name, declared(schema, constructor)}}
         end),
-      checked: checked,
-      held: given_relations(boundary, Enum.uniq(checked ++ Map.keys(boundary.uncounted)))
+      reads: reads(boundary),
+      held: given_relations(boundary, Map.keys(boundary.uncounted))
     }
   end
 
+  # The types a value in an input the program reads may be of, at any
+  # depth: a program that only joins two relations on a value holds
+  # values, and reads no constructor's rows.
+  defp reads(%Herbrand.Values.Boundary{schema: schema, inputs: inputs}) do
+    for {_name, {_relation, types, true}} <- inputs,
+        type <- types,
+        reached <- Schema.reached(schema, type),
+        uniq: true do
+      reached
+    end
+    |> Enum.sort()
+  end
+
   # The given relation of each constructor of each type whose given
-  # values are checked or counted for the program: the one it reads, or
+  # values are counted for the program: the one it reads, or
   # the one the lowering would have it read (`type__constructor__given`,
   # `Herbrand.Pass.Constructors`), since a value of a constructor the
   # program reads none of is still a value of the type.
@@ -268,21 +275,6 @@ defmodule Argus.FlowLog.Hosted do
          Map.get_lazy(given, constructor, fn -> "#{type}__#{constructor.name}__given" end)
        end}
     end)
-  end
-
-  # The types whose given values the program takes as checked: every
-  # union or list type a value in an input it reads may be of, at any
-  # depth, for a program lowered so (`t:Herbrand.Values.given_option/0`).
-  defp checked(%Herbrand.Values.Boundary{checked: false}), do: []
-
-  defp checked(%Herbrand.Values.Boundary{schema: schema, inputs: inputs}) do
-    for {_name, {_relation, types, true}} <- inputs,
-        type <- types,
-        reached <- Schema.reached(schema, type),
-        uniq: true do
-      reached
-    end
-    |> Enum.sort()
   end
 
   # What each column of a constructor's relation after the id is
@@ -372,24 +364,22 @@ defmodule Argus.FlowLog.Hosted do
   defp with_given(%Herbrand.IR.Program{} = program, rows),
     do: Herbrand.Program.given(program, rows)
 
-  defp prepared(%Prepared{} = prepared, _opts), do: {:ok, prepared}
+  defp prepared(%Prepared{} = prepared), do: {:ok, prepared}
 
   # A rule module is the program linked from it. One that does not link
   # raises `Herbrand.Link.Error`, as it does where it is compiled.
-  defp prepared(entry, opts) when is_atom(entry),
-    do: prepared(Herbrand.Link.trace!(entry), opts)
+  defp prepared(entry) when is_atom(entry), do: prepared(Herbrand.Link.trace!(entry))
 
-  defp prepared(%Herbrand.Elaborated{} = elaborated, opts),
-    do: Herbrand.FlowLog.prepare(elaborated, opts)
+  defp prepared(%Herbrand.Elaborated{} = elaborated), do: Herbrand.FlowLog.prepare(elaborated)
 
   # A program is checked once, here, for itself: what an engine needs of
   # its inputs and outputs is the engine's to say. A caller that has
   # checked it hands over what the checker answered, and it is not
   # checked again.
-  defp prepared(program, opts) do
+  defp prepared(program) do
     case Herbrand.Check.check(program, interface: false) do
       {:ok, elaborated} ->
-        Herbrand.FlowLog.prepare(elaborated, opts)
+        Herbrand.FlowLog.prepare(elaborated)
 
       {:error, diagnostics} ->
         {:error, {:unchecked, Enum.filter(diagnostics, &Herbrand.Diagnostic.error?/1)}}
@@ -439,16 +429,9 @@ defmodule Argus.FlowLog.Hosted do
   defp committed(prepared, {:ok, %{written: written}}, out),
     do: read_outputs(prepared.manifest, out, written)
 
-  # A stop is read no further than Herbrand reads it: the files it
-  # names, of those the engine still vouched for and wrote.
-  defp committed(prepared, {:stopped, %{standing: standing, written: written} = stop}, out) do
-    read = Enum.filter(Herbrand.FlowLog.stop_files(prepared), &(&1 in written))
-
-    with {:ok, files} <- read_outputs(prepared.manifest, out, read) do
-      exceeded = %{relation: stop.relation, limit: stop.limit, rows: stop.rows}
-      {:stopped, exceeded, %{standing: standing, files: files}}
-    end
-  end
+  # Nothing a stopped commit wrote is read: the answer is the limit.
+  defp committed(_prepared, {:stopped, stop}, _out),
+    do: {:stopped, %{relation: stop.relation, limit: stop.limit, rows: stop.rows}}
 
   defp committed(_prepared, {:error, _reason} = error, _out), do: error
 

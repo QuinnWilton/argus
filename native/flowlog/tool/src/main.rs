@@ -126,6 +126,7 @@ fn column(data_type: &DataType) -> Option<Column> {
         DataType::UInt64 => Column::UInt64,
         DataType::Float32 => Column::Float32,
         DataType::Float64 => Column::Float64,
+        DataType::Id128 => Column::Id128,
         DataType::Bool | DataType::FixedTuple(_) | DataType::IntLit | DataType::FloatLit => {
             return None;
         }
@@ -147,6 +148,8 @@ fn rust_type(column: Column) -> &'static str {
         Column::UInt64 => "u64",
         Column::Float32 => "f32",
         Column::Float64 => "f64",
+        // A compiled engine's API takes and hands back an id as its bits.
+        Column::Id128 => "u128",
     }
 }
 

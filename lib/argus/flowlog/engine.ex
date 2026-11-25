@@ -65,7 +65,7 @@ defmodule Argus.FlowLog.Engine do
 
   use GenServer
 
-  @protocol 2
+  @protocol 3
 
   @typedoc "An engine process."
   @type t :: pid()

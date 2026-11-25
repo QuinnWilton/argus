@@ -78,6 +78,7 @@ defmodule Herbrand.IR do
           | :f32
           | :f64
           | :bool
+          | :id128
 
   @typedoc """
   A type as a declaration names it: a primitive, a declared type by name
@@ -598,7 +599,8 @@ defmodule Herbrand.IR do
     :uint64,
     :f32,
     :f64,
-    :bool
+    :bool,
+    :id128
   ]
 
   @doc "Every primitive type."

@@ -81,17 +81,7 @@ defmodule Argus.Graph.Code do
         %{producers: producers} -> producers
       end
 
-    # A producer that hands union values (one that declares a column of
-    # a union type, or any, once the schema has such a column) is named
-    # with how they are written too (`value_ids`): its rows are other
-    # rows under another salt.
-    for {producer, digest} <- Map.merge(shipped, own), into: %{} do
-      extractors = if producer == :base, do: [], else: [producer]
-
-      if Argus.Values.any?(Argus.Values.declared(extractors)),
-        do: {producer, {digest, Extension.value_ids(db)}},
-        else: {producer, digest}
-    end
+    Map.merge(shipped, own)
   end
 
   defquery :analysis_code, key: analysis, code: {__MODULE__, :roots, []} do

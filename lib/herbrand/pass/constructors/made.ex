@@ -3,8 +3,8 @@ defmodule Herbrand.Pass.Constructors.Made do
 
   # The names of what `Herbrand.Pass.Constructors` makes: the relations of
   # a constructor (its rows, those built at a level, those an input
-  # gives, those only compared), the relation of a type's ids, the two
-  # outputs a host reads a stop from, and a name FlowLog's text takes for
+  # gives), the relation of a type's ids, the output a host reads a
+  # bound from, and a name FlowLog's text takes for
   # a variable or a column. One place, so that the rules that build a
   # relation and the statements that declare it cannot name it twice.
 
@@ -21,10 +21,6 @@ defmodule Herbrand.Pass.Constructors.Made do
 
   @typedoc "The levels at which rules build each constructor's rows."
   @type builders :: %{constructor() => [non_neg_integer()]}
-
-  @doc false
-  @spec collision() :: String.t()
-  def collision, do: "herbrand__collision"
 
   @doc false
   @spec bound() :: String.t()
@@ -48,13 +44,6 @@ defmodule Herbrand.Pass.Constructors.Made do
   @doc false
   @spec given(constructor()) :: String.t()
   def given(constructor), do: base(constructor) <> "__given"
-
-  # The relation that holds the terms of a constructor that rules only
-  # compare: each one's id and columns, as a row of the constructor's
-  # relation would hold them.
-  @doc false
-  @spec compared_name(constructor()) :: String.t()
-  def compared_name(constructor), do: base(constructor) <> "__compared"
 
   # The relation that holds a constructor's rows built at `at`.
   @doc false

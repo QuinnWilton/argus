@@ -4,13 +4,13 @@ defmodule Argus.FlowLog.Values do
   solve that holds each value as an id and the rows argus reads.
 
   A Herbrand program with a union or list type is lowered to FlowLog
-  text in which a value is a 64-bit id, each constructor a relation of
-  the values built with it, and one output, `herbrand__collision`, says
-  that two values were given one id (`Herbrand.Pass.Constructors`).
+  text in which a value is a 128-bit id and each constructor a relation
+  of the values built with it (`Herbrand.Pass.Constructors`). Two values
+  are taken never to share an id.
   What reads such a solve back is written beside the program's text as
   its *sidecar*: the file of the program's name with the extension
   `.values` (`sidecar/1`), by whoever lowers the program
-  (`Argus.Rules.tree/1` for the shipped ones, `Argus.FlowLog.write/3`
+  (`Argus.Rules.tree/0` for the shipped ones, `Argus.FlowLog.write/3`
   for a caller's). A program with no sidecar holds no value, and nothing
   here touches its rows.
 
@@ -28,9 +28,9 @@ defmodule Argus.FlowLog.Values do
       query graph can route them (`Argus.Graph.Solve`);
     * `stopped/2` reads an engine's stop at a relation the lowering
       holds to a type's `bound:` as the type's;
-    * `refused/2` reads the collision and bound outputs of a solve: a
-      solve that answers a row of either has no other answer, and the
-      query graph fails it (`Argus.Graph.Solve`) before any row of it is
+    * `refused/2` reads the bound output of a solve: a solve that
+      answers a row of it has no other answer, and the query graph
+      fails it (`Argus.Graph.Solve`) before any row of it is
       read or handed on;
     * `decode/2` reads a solve's outputs back as the program's as
       written: each id as the value it stands for (a tuple of the
@@ -39,8 +39,6 @@ defmodule Argus.FlowLog.Values do
       a value; a function's ID for a function), every other column the
       text the engine wrote.
   """
-
-  alias Argus.FlowLog.Engine
 
   @typedoc "A solve's rows of text by relation name."
   @type rows :: %{String.t() => [[String.t()]]}
@@ -71,16 +69,16 @@ defmodule Argus.FlowLog.Values do
   @typedoc """
   What reads a solve of a program back:
 
-    * `salt`, `bits` — how the program's ids were computed;
-    * `collision`, `bound` — the outputs that say a solve has no answer,
-      or `nil`;
+    * `format` — the format of the plan (`format/0`): a sidecar written
+      as another is not read;
+    * `bound` — the output that says a solve has no answer, or `nil`;
     * `limited` — each relation the lowering holds to a type's `bound:`
       (it counts the type's values), by name, with the type;
     * `uncounted` — each type with a `bound:` whose values the program
       holds and builds none of, by name, with the limit: its solve
       counts nothing, so whoever gives it its inputs holds the given
       values of the type to the limit (`check_dir/2`,
-      `Argus.Graph.Solve`), as `checked` has them held apart;
+      `Argus.Graph.Solve`);
     * `outputs` — each output of the program as written, by name: the
       relation that holds its rows, and what each column holds;
     * `types` — each union or list type an output holds, by name:
@@ -91,21 +89,16 @@ defmodule Argus.FlowLog.Values do
     * `given` — each input that is given a constructor's rows, by name,
       with the type, the constructor and what its columns after the id
       are declared as;
-    * `checked` — the types whose given values the program takes as
-      checked, by name: every type a value in an input it reads may be
-      of, for a program lowered with `given: :checked`
-      (`t:Herbrand.Values.given_option/0`), and none for any other. A
-      solve of such a program does not look for two given values under
-      one id, so whoever gives it its inputs has (`checked/1`);
-    * `held` — each type of `checked` and of `uncounted`, by name, with
+    * `reads` — the types a value in an input the program reads may be
+      of, at any depth, by name: a program that reads a value holds
+      one, whether or not it reads a constructor's rows (`holds?/1`);
+    * `held` — each type of `uncounted`, by name, with
       the given relation of each of its constructors: where a facts
       directory holds the type's given values (`check_dir/2`), those of
       a constructor the program reads none of among them.
   """
   @type plan :: %{
-          salt: non_neg_integer(),
-          bits: 1..64,
-          collision: String.t() | nil,
+          format: pos_integer(),
           bound: String.t() | nil,
           limited: %{String.t() => String.t()},
           uncounted: %{String.t() => non_neg_integer()},
@@ -124,9 +117,18 @@ defmodule Argus.FlowLog.Values do
             }
           },
           given: %{String.t() => {String.t(), String.t(), [declared()]}},
-          checked: [String.t()],
+          reads: [String.t()],
           held: %{String.t() => [String.t()]}
         }
+
+  # 2: ids are 128 bits, and a plan holds no salt, width, collision
+  # output or checked types. A sidecar written before holds ids computed
+  # another way, and is not one.
+  @format 2
+
+  @doc "The format of a plan this code writes and reads."
+  @spec format() :: pos_integer()
+  def format, do: @format
 
   @doc """
   The sidecar of the program at `rules_path`.
@@ -139,7 +141,7 @@ defmodule Argus.FlowLog.Values do
 
   @doc "A plan as a sidecar's content."
   @spec pack(plan()) :: String.t()
-  def pack(%{outputs: _, types: _} = plan) do
+  def pack(%{format: @format, outputs: _, types: _} = plan) do
     plan |> :erlang.term_to_binary([:deterministic]) |> Base.encode64()
   end
 
@@ -163,18 +165,17 @@ defmodule Argus.FlowLog.Values do
     with {:ok, bytes} <- Base.decode64(String.trim(content)),
          {:ok,
           %{
-            salt: _,
-            bits: _,
-            collision: _,
+            format: @format,
             bound: _,
             limited: %{},
             uncounted: %{},
             outputs: %{},
             types: %{},
             given: %{},
-            checked: _,
+            reads: reads,
             held: %{}
-          } = plan} <- term(bytes) do
+          } = plan}
+         when is_list(reads) <- term(bytes) do
       {:ok, plan}
     else
       _ -> {:error, {:unreadable_values, path, :malformed}}
@@ -195,7 +196,7 @@ defmodule Argus.FlowLog.Values do
 
   defp primitives do
     [:symbol, :bool, :f32, :f64, :int8, :int16, :int32, :int64] ++
-      [:uint8, :uint16, :uint32, :uint64]
+      [:uint8, :uint16, :uint32, :uint64, :id128]
   end
 
   @doc """
@@ -203,18 +204,11 @@ defmodule Argus.FlowLog.Values do
   of it has a column of a union or list type. A program that only
   declares such a type (it includes the types' module and reads no
   relation with a column of one) holds none, and has no sidecar
-  (`Argus.Rules.tree/1`).
+  (`Argus.Rules.tree/0`).
   """
   @spec holds?(plan()) :: boolean()
-  def holds?(%{types: types, given: given, checked: checked, collision: collision, bound: bound}),
-    do: types != %{} or given != %{} or checked != [] or collision != nil or bound != nil
-
-  @doc """
-  The types whose given values the plan's program takes as checked
-  (`t:plan/0`'s `checked`).
-  """
-  @spec checked(plan()) :: [String.t()]
-  def checked(%{checked: checked}), do: checked
+  def holds?(%{types: types, given: given, reads: reads, bound: bound}),
+    do: types != %{} or given != %{} or reads != [] or bound != nil
 
   @doc """
   The types whose given values the plan's program leaves to whoever
@@ -222,13 +216,6 @@ defmodule Argus.FlowLog.Values do
   """
   @spec uncounted(plan()) :: %{String.t() => non_neg_integer()}
   def uncounted(%{uncounted: uncounted}), do: uncounted
-
-  @doc """
-  How the plan's program computes ids: the salt and the width it was
-  lowered with (`t:Argus.Values.ids/0`).
-  """
-  @spec ids(plan()) :: Argus.Values.ids()
-  def ids(%{salt: salt, bits: bits}), do: {salt, bits}
 
   @doc """
   What a solve of `from`'s program hands a solve of `to`'s that reads
@@ -239,36 +226,27 @@ defmodule Argus.FlowLog.Values do
       {:ok, %{"where__at__given" => "where__at"}}
 
   A constructor `from` writes no rows of (nothing in it builds one, or
-  no output of it holds the type) is left out. The two must compute ids
-  alike and declare the constructor alike:
-
-    * `{:error, {:ids, from, to}}` — they were lowered with another salt
-      or width, each given as `{salt, bits}`;
-    * `{:error, {:declared, type}}` — the constructor's columns differ
-      between the two.
+  no output of it holds the type) is left out. The two must declare the
+  constructor alike: `{:error, {:declared, type}}` where its columns
+  differ between the two.
   """
   @spec handed(plan(), plan()) ::
-          {:ok, %{String.t() => String.t()}}
-          | {:error, {:ids, Argus.Values.ids(), Argus.Values.ids()} | {:declared, String.t()}}
-  def handed(%{types: types} = from, %{given: given} = to) do
-    if ids(from) == ids(to) do
-      written =
-        for {type, %{constructors: constructors}} <- types,
-            constructor <- constructors,
-            into: %{},
-            do: {{type, constructor.name}, constructor}
+          {:ok, %{String.t() => String.t()}} | {:error, {:declared, String.t()}}
+  def handed(%{types: types}, %{given: given}) do
+    written =
+      for {type, %{constructors: constructors}} <- types,
+          constructor <- constructors,
+          into: %{},
+          do: {{type, constructor.name}, constructor}
 
-      Enum.reduce_while(given, {:ok, %{}}, fn {input, {type, name, columns}}, {:ok, handed} ->
-        case Map.get(written, {type, name}) do
-          nil -> {:cont, {:ok, handed}}
-          %{columns: theirs} when theirs != columns -> {:halt, {:error, {:declared, type}}}
-          %{relation: nil} -> {:cont, {:ok, handed}}
-          %{relation: relation} -> {:cont, {:ok, Map.put(handed, input, relation)}}
-        end
-      end)
-    else
-      {:error, {:ids, ids(from), ids(to)}}
-    end
+    Enum.reduce_while(given, {:ok, %{}}, fn {input, {type, name, columns}}, {:ok, handed} ->
+      case Map.get(written, {type, name}) do
+        nil -> {:cont, {:ok, handed}}
+        %{columns: theirs} when theirs != columns -> {:halt, {:error, {:declared, type}}}
+        %{relation: nil} -> {:cont, {:ok, handed}}
+        %{relation: relation} -> {:cont, {:ok, Map.put(handed, input, relation)}}
+      end
+    end)
   end
 
   @doc """
@@ -328,53 +306,32 @@ defmodule Argus.FlowLog.Values do
   end
 
   @doc """
-  Holds a facts directory's given values to one row for each id, for a
-  program that takes them as checked (`t:plan/0`'s `checked`): each
-  given relation of each such type (`type__constructor__given.facts`,
-  as the plan names them) is read, and two different rows of one under
-  one id are `{:error,
-  {:value_collision, type, {salt, bits}}}`, the answer a solve that
-  looked would give.
-
-  A type whose values the program leaves to be counted (`t:plan/0`'s
-  `uncounted`) is held to its limit the same way: the different rows of
-  its given relations, each a value, are `{:error, {:value_limit, type, rows,
-  limit}}` where they number more, the answer a solve that counted
-  would give (`stopped/2`). A collision is answered first.
+  Holds a facts directory's given values to their types' limits, for a
+  program that leaves them to be counted (`t:plan/0`'s `uncounted`):
+  each given relation of each such type (`type__constructor__given.facts`,
+  as the plan names them) is read, and the different rows of them, each
+  a value, are `{:error, {:value_limit, type, rows, limit}}` where they
+  number more than the type's limit, the answer a solve that counted
+  would give (`stopped/2`).
 
   `Argus.FlowLog.run/3` asks before every solve of such a program, so a
-  directory made by hand is checked as one argus wrote is, and one that
-  a stage's values were handed on into (`hand_on/3`) is checked with
+  directory made by hand is counted as one argus wrote is, and one that
+  a stage's values were handed on into (`hand_on/3`) is counted with
   them. Nothing is kept of the answer: the directory is its files, and
-  the check is a sort of the given rows.
+  the count is a sort of the given rows.
   """
   @spec check_dir(plan(), Path.t()) ::
           :ok
-          | {:error, {:value_collision, String.t(), {non_neg_integer(), 1..64}}}
           | {:error, {:value_limit, String.t(), non_neg_integer(), non_neg_integer()}}
           | {:error, {:unreadable_given, Path.t(), File.posix()}}
-  def check_dir(%{checked: types, uncounted: uncounted} = plan, facts_dir) do
-    wanted = Enum.uniq(types ++ Map.keys(uncounted))
-
-    with {:ok, given} <- given_contents(plan, wanted, facts_dir) do
-      collided =
-        Enum.find(types, fn type ->
-          Enum.any?(Map.fetch!(given, type), &(Argus.Values.collided([&1]) != nil))
-        end)
-
-      past = fn ->
-        uncounted
-        |> Enum.sort()
-        |> Enum.find_value(:ok, fn {type, limit} ->
-          rows = given |> Map.fetch!(type) |> Enum.map(&Argus.Values.held([&1])) |> Enum.sum()
-          if rows > limit, do: {:error, {:value_limit, type, rows, limit}}
-        end)
-      end
-
-      case collided do
-        nil -> past.()
-        type -> {:error, {:value_collision, type, {plan.salt, plan.bits}}}
-      end
+  def check_dir(%{uncounted: uncounted} = plan, facts_dir) do
+    with {:ok, given} <- given_contents(plan, Map.keys(uncounted), facts_dir) do
+      uncounted
+      |> Enum.sort()
+      |> Enum.find_value(:ok, fn {type, limit} ->
+        rows = given |> Map.fetch!(type) |> Enum.map(&Argus.Values.held([&1])) |> Enum.sum()
+        if rows > limit, do: {:error, {:value_limit, type, rows, limit}}
+      end)
     end
   end
 
@@ -413,11 +370,11 @@ defmodule Argus.FlowLog.Values do
 
   @doc """
   The outputs of a solve that say it has no answer, by relation name:
-  the collision output, and the bound output when the program has one.
+  the bound output, when the program has one.
   """
   @spec refusal_outputs(plan()) :: [String.t()]
-  def refusal_outputs(%{collision: collision, bound: bound}),
-    do: Enum.reject([collision, bound], &is_nil/1)
+  def refusal_outputs(%{bound: nil}), do: []
+  def refusal_outputs(%{bound: bound}), do: [bound]
 
   @doc """
   An engine's error as the written program's. A stop at a relation the
@@ -438,81 +395,15 @@ defmodule Argus.FlowLog.Values do
   def stopped(_plan, reason), do: reason
 
   @doc """
-  The error of a solve a limit stopped (`t:Argus.FlowLog.Engine.stop/0`),
-  as the written program's: the collision two values under one id made,
-  where the engine wrote one as it stopped, or else the limit
-  (`stopped/2`).
-
-  Two values under one id make a solve derive rows the definition does
-  not, and those rows count toward a limit as any others do. An engine
-  that stops at a limit writes what it holds, and the collisions among
-  it: a row of them is a row of the whole solve, so the answer is
-  `{:value_collision, type, {salt, bits}}`, and where there is none the
-  rows that passed the limit were the definition's
-  (`docs/herbrand/semantics.md`, "Bounds"). Nothing else of a stop is
-  read.
-
-  The collisions are read only where they stand `:whole` or as a
-  `:prefix`. The engine withholds them where a rule that builds a value
-  negates or counts a relation the stop cut short, and such a stop is
-  answered as the limit it names, as every stop was before an engine
-  wrote any: wrong only where two values shared an id and the rows they
-  made passed the limit ("Identity" gives the chances).
-
-  `files` names each output's file by its relation, and `read` answers
-  the rows of one the stop wrote. `plan` is `nil` for a program that
-  holds no value.
-  """
-  @spec halted(
-          plan() | nil,
-          Engine.stop(),
-          %{String.t() => String.t()},
-          (String.t() -> {:ok, [[String.t()]]} | {:error, term()})
-        ) :: term()
-  def halted(nil, stop, _files, _read), do: Engine.limit(stop)
-
-  def halted(%{collision: collision} = plan, %{standing: standing} = stop, files, read) do
-    limit = stopped(plan, Engine.limit(stop))
-    file = collision && Map.get(files, collision)
-
-    if file != nil and Map.get(standing, file) in [:whole, :prefix] do
-      case read.(file) do
-        {:ok, []} ->
-          limit
-
-        {:ok, rows} ->
-          {:value_collision, rows |> Enum.map(&hd/1) |> Enum.min(), ids(plan)}
-
-        {:error, reason} ->
-          reason
-      end
-    else
-      limit
-    end
-  end
-
-  @doc """
   Whether a solve has an answer: `:ok`, or the reason it has none, from
-  the rows of its `refusal_outputs/1`.
-
-    * `{:error, {:value_collision, type, {salt, bits}}}` — two values of
-      `type` were given one id under the salt and width the program was
-      lowered with. No row of the solve means anything. A program and
-      facts of a caller's own are written again with another salt; a
-      run of argus's shipped programs, which are compiled with theirs,
-      has no such setting (`Argus.FlowLog.describe_error/1` says so).
-    * `{:error, {:value_bound, type}}` — the solve would have built a
-      list of `type` past its `max:`.
+  the rows of its `refusal_outputs/1`: `{:error, {:value_bound, type}}`
+  where the solve would have built a list of `type` past its `max:`.
   """
-  @spec refused(plan(), rows()) ::
-          :ok
-          | {:error, {:value_collision, String.t(), {non_neg_integer(), 1..64}}}
-          | {:error, {:value_bound, String.t()}}
-  def refused(%{collision: collision, bound: bound} = plan, rows) when is_map(rows) do
-    case {collision && Map.get(rows, collision, []), bound && Map.get(rows, bound, [])} do
-      {[[type | _] | _], _reached} -> {:error, {:value_collision, type, {plan.salt, plan.bits}}}
-      {_none, [[type | _] | _]} -> {:error, {:value_bound, type}}
-      _neither -> :ok
+  @spec refused(plan(), rows()) :: :ok | {:error, {:value_bound, String.t()}}
+  def refused(%{bound: bound}, rows) when is_map(rows) do
+    case bound && Map.get(rows, bound, []) do
+      [[type | _] | _] -> {:error, {:value_bound, type}}
+      _none -> :ok
     end
   end
 

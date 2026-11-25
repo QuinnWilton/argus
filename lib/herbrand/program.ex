@@ -212,7 +212,7 @@ defmodule Herbrand.Program do
 
   @doc """
   The program a program module declares, linked and lowered for an
-  engine (`Herbrand.Pass.lower/3`): what `Herbrand.FlowLog.Emit` writes
+  engine (`Herbrand.Pass.lower/2`): what `Herbrand.FlowLog.Emit` writes
   for FlowLog, each statement still with the module it was written in.
   The program is checked as it declares itself (`interface:`,
   `complete:`), since a pass is given a program the checker accepts: one

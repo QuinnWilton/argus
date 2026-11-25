@@ -647,7 +647,7 @@ defmodule Herbrand.Test.Invariants do
           written = Answers.reference(program, rows, check: false)
 
           answer =
-            lowered |> Answers.reference(rows, check: false) |> Answers.written(program, [])
+            lowered |> Answers.reference(rows, check: false) |> Answers.written(program)
 
           assert not match?({:error, _}, written), "#{inspect(written)} over #{inspect(rows)}"
 

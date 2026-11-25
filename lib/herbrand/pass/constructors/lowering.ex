@@ -39,15 +39,12 @@ defmodule Herbrand.Pass.Constructors.Lowering do
     over?: false,
     lengths: %{},
     facts: [],
-    made: [],
-    compared: [],
-    mutual: [],
-    apart: []
+    made: []
   ]
 
   @typedoc """
   What takes a statement's place, constructor relations still named by
-  what they hold (`{:read | :build | :built | :compare, constructor}`)
+  what they hold (`{:read | :build | :built, constructor}`)
   until the plan knows which levels build what:
 
     * `{:keep, statement}` — a statement as it is, or one made whole;
@@ -55,10 +52,6 @@ defmodule Herbrand.Pass.Constructors.Lowering do
     * `{:hoisted, level, rule}` — a rule that builds a value ahead of
       the rule that holds it, at the level of the atom that binds it;
     * `{:built, constructor, row}` — a fact of a constructor's relation;
-    * `{:compared, constructor, row}` — a term of constants that is
-      only compared, as a row of its constructor's;
-    * `{:mutual, constructor}` — a rule compares two terms of the
-      constructor with each other;
     * `{:reached, type}` — a fact states a list past its type's bound;
     * `{:held, relation}` — a rule left out was a rule of a relation
       held to a limit, which keeps one that derives nothing.
@@ -66,8 +59,7 @@ defmodule Herbrand.Pass.Constructors.Lowering do
   @type entry ::
           {:keep, IR.statement()}
           | {:rule | :hoisted, non_neg_integer(), IR.Rule.t()}
-          | {:built | :compared, Schema.constructor(), [IR.expr()]}
-          | {:mutual, Schema.constructor()}
+          | {:built, Schema.constructor(), [IR.expr()]}
           | {:reached, String.t()}
           | {:held, String.t()}
 
@@ -96,10 +88,7 @@ defmodule Herbrand.Pass.Constructors.Lowering do
       list, whether the head's computed values are computed in the body,
       and whether the rule would build a list past its bound;
     * `made`, `helpers` — the relations made for negated and counted
-      atoms with their rules, last first, and how many the program has;
-    * `compared`, `mutual`, `apart` — the terms only compared (the
-      constructor, the id, the columns), the constructors of two terms
-      compared with each other, and the comparisons that do either.
+      atoms with their rules, last first, and how many the program has.
   """
   @type t :: %__MODULE__{
           rule: IR.Rule.t() | nil,
@@ -118,10 +107,7 @@ defmodule Herbrand.Pass.Constructors.Lowering do
           over?: boolean(),
           lengths: %{String.t() => non_neg_integer()},
           facts: [entry()],
-          made: [entry()],
-          compared: [{Schema.constructor(), IR.expr(), [IR.expr()]}],
-          mutual: [Schema.constructor()],
-          apart: [IR.Compare.t()]
+          made: [entry()]
         }
 
   # The state a rule's lowering starts from: `helpers` is how many

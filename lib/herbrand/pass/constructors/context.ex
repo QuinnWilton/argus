@@ -13,7 +13,7 @@ defmodule Herbrand.Pass.Constructors.Context do
   alias Herbrand.Typing
   alias Herbrand.Values.Schema
 
-  @enforce_keys [:schema, :relations, :typing, :level, :recursive, :limits, :salt, :bits]
+  @enforce_keys [:schema, :relations, :typing, :level, :recursive, :limits]
   defstruct [
     :schema,
     :relations,
@@ -21,8 +21,6 @@ defmodule Herbrand.Pass.Constructors.Context do
     :level,
     :recursive,
     :limits,
-    :salt,
-    :bits,
     apart: :every
   ]
 
@@ -35,8 +33,6 @@ defmodule Herbrand.Pass.Constructors.Context do
     * `level`, `recursive` — each relation an output depends on with
       its level, and each relation in a recursion with its recursion;
     * `limits` — the relations held to a limit of rows;
-    * `salt`, `bits` — how ids are computed
-      (`t:Herbrand.Values.id_option/0`);
     * `apart` — the constructors whose values are built ahead of their
       rule where they can be (`Herbrand.Pass.Constructors.Hoist`):
       every one, or those some recursion takes apart.
@@ -48,8 +44,6 @@ defmodule Herbrand.Pass.Constructors.Context do
           level: %{String.t() => non_neg_integer()},
           recursive: %{String.t() => non_neg_integer()},
           limits: %{String.t() => true},
-          salt: non_neg_integer(),
-          bits: 1..64,
           apart: :every | MapSet.t(Schema.constructor())
         }
 

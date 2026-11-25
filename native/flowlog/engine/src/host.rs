@@ -48,9 +48,10 @@ use rustc_hash::FxHashSet;
 use serde_json::Value;
 use serde_json::json;
 
-/// A column's type at the engine's boundary: a symbol, or one of FlowLog's
-/// numeric types. A number is written as Rust writes it, an integer in
-/// decimal and a float as [`push_float`] does.
+/// A column's type at the engine's boundary: a symbol, one of FlowLog's
+/// numeric types, or a 128-bit id. A number is written as Rust writes it,
+/// an integer in decimal and a float as [`push_float`] does; an id is
+/// written as the decimal number its bits spell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Column {
     Symbol,
@@ -64,11 +65,12 @@ pub enum Column {
     UInt64,
     Float32,
     Float64,
+    Id128,
 }
 
 impl Column {
     /// Every column type, in the order of [`Column::name`]'s table.
-    pub const ALL: [Column; 11] = [
+    pub const ALL: [Column; 12] = [
         Column::Symbol,
         Column::Int8,
         Column::Int16,
@@ -80,6 +82,7 @@ impl Column {
         Column::UInt64,
         Column::Float32,
         Column::Float64,
+        Column::Id128,
     ];
 
     /// The type's name in a manifest: FlowLog's own, except `number` for an
@@ -97,6 +100,7 @@ impl Column {
             Column::UInt64 => "uint64",
             Column::Float32 => "f32",
             Column::Float64 => "f64",
+            Column::Id128 => "id128",
         }
     }
 
@@ -119,6 +123,7 @@ impl Column {
             Column::UInt64 => "a 64-bit unsigned integer",
             Column::Float32 => "a 32-bit float",
             Column::Float64 => "a 64-bit float",
+            Column::Id128 => "a 128-bit id",
         }
     }
 }
@@ -520,7 +525,8 @@ impl Changes {
 /// The protocol this host speaks; argus refuses an engine that answers
 /// `hello` with another. 2: a commit a `.limitsize` stops writes what it
 /// derived and says so (`stopped` in its reply), where 1 wrote nothing.
-const PROTOCOL: u64 = 2;
+/// 3: a column may be a 128-bit id, written in decimal.
+const PROTOCOL: u64 = 3;
 
 /// The largest request argus sends: names and paths, never rows.
 const MAX_REQUEST: u32 = 64 * 1024 * 1024;

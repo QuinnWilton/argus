@@ -31,10 +31,8 @@ defmodule Argus.FlowLog.DescribeErrorTest do
   # answered, each with why.
   @not_answered %{
     # What `Argus.FlowLog.Values.handed/2` answers `Argus.Graph.Solve`,
-    # which answers `:value_ids` and `:value_declared` for them.
-    {:ids, 2} => "translated to :value_ids",
+    # which answers `:value_declared` for it.
     {:declared, 1} => "translated to :value_declared",
-    {:collided, 0} => "translated to :value_collision",
     # Matched on, where a file or a process is looked for.
     {:already_started, 1} => "a process found running is used",
     {:already_loaded, 1} => "an application found loaded is used",

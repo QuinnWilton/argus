@@ -130,13 +130,11 @@ defmodule Argus.Graph.Functions do
             # here: `extraction_base_rows` writes them for one that does.
             Pipeline.extract_data(
               data,
-              [
-                producers: [:base],
-                keep_base: true,
-                trace_imprecision: true,
-                in_process: false,
-                on_prepared: on_prepared
-              ] ++ value_ids(code)
+              producers: [:base],
+              keep_base: true,
+              trace_imprecision: true,
+              in_process: false,
+              on_prepared: on_prepared
             )
           end)
         end)
@@ -165,10 +163,9 @@ defmodule Argus.Graph.Functions do
             # the caller's own reads one, and kept with its pack.
             :in_process ->
               {:ok, data} = R.query(db, :extraction_function, {module, key})
-              ids = value_ids(R.query(db, :extraction_code, :base))
 
               if data,
-                do: Map.take(Pipeline.in_process_rows(data, ids), in_process),
+                do: Map.take(Pipeline.in_process_rows(data), in_process),
                 else: %{}
           end
         end
@@ -196,13 +193,13 @@ defmodule Argus.Graph.Functions do
       ExtractionCache.fetch(db, elem(key, 0), producer, {code, fingerprint, context}, fn ->
         case base_input(db, key, base) do
           {:unprepared, data} ->
-            Pipeline.extract_data(Map.merge(data, context), options(db, producer, code))
+            Pipeline.extract_data(Map.merge(data, context), options(db, producer))
 
           kept ->
             {module, function} = key
             prepared = %{base: kept, fingerprint: fingerprint}
             data = Prepared.function(db, module, function, prepared)
-            Pipeline.extract_prepared(Map.merge(data, context), options(db, producer, code))
+            Pipeline.extract_prepared(Map.merge(data, context), options(db, producer))
         end
       end)
       |> producer_rows(producer)
@@ -275,13 +272,13 @@ defmodule Argus.Graph.Functions do
               Prepared.assemble(metadata, parts)
             end)
 
-          Pipeline.extract_prepared(data, options(db, producer, code))
+          Pipeline.extract_prepared(data, options(db, producer))
         else
           {:ok, data} = R.query(db, :extraction_disassembly, module)
 
           Pipeline.extract_data(
             with_chunks(db, module, producer, data),
-            options(db, producer, code)
+            options(db, producer)
           )
         end
       end)
@@ -366,7 +363,7 @@ defmodule Argus.Graph.Functions do
     data = empty_data(R.query(db, :module_name, module)) |> Map.put(:attributes, attributes)
 
     ExtractionCache.fetch(db, module, producer, {code, data}, fn ->
-      Pipeline.extract_prepared(data, options(db, producer, code))
+      Pipeline.extract_prepared(data, options(db, producer))
     end)
     |> producer_rows(producer)
   end
@@ -379,7 +376,7 @@ defmodule Argus.Graph.Functions do
       code = R.query(db, :extraction_code, producer)
 
       ExtractionCache.fetch(db, module, producer, {code, data}, fn ->
-        Pipeline.extract_prepared(data, options(db, producer, code))
+        Pipeline.extract_prepared(data, options(db, producer))
       end)
       |> producer_rows(producer)
     end
@@ -455,16 +452,9 @@ defmodule Argus.Graph.Functions do
 
   defp with_chunks(_, _, _, data), do: data
 
-  defp options(db, producer, code) do
-    [producers: [producer], trace_imprecision: true, specs_source: Prepared.source(db)] ++
-      value_ids(code)
+  defp options(db, producer) do
+    [producers: [producer], trace_imprecision: true, specs_source: Prepared.source(db)]
   end
-
-  # How a producer that hands union values writes their ids: what its
-  # code is named with (`producer_code`, which the caller has read), for
-  # the producers that do.
-  defp value_ids({_digest, {salt, bits}}), do: [values: [salt: salt, bits: bits]]
-  defp value_ids(_digest), do: []
 
   defp producer_rows({:ok, extraction}, producer),
     do: {:ok, Map.fetch!(extraction.facts, producer)}

@@ -75,7 +75,7 @@ defmodule Argus.FlowLog.ValuesTest do
         {relation, Map.get(encoded, Map.fetch!(boundary.given, constructor), [])}
       end
 
-    Map.merge(constructors, %{"kept" => encoded["held"], "herbrand__collision" => []})
+    Map.put(constructors, "kept", encoded["held"])
   end
 
   defp text(rows) do
@@ -149,23 +149,38 @@ defmodule Argus.FlowLog.ValuesTest do
              plan.given["shape__named__given"]
   end
 
-  describe "halted/4" do
-    setup %{plan: plan} do
-      stop = fn standing ->
-        %{
-          relation: "kept",
-          rows: 7,
-          limit: 6,
-          written: [],
-          sizes: %{},
-          standing: Map.new(standing)
-        }
-      end
+  test "a sidecar of another format is not read", %{plan: plan} do
+    path = Path.join(System.tmp_dir!(), "argus_values_#{System.unique_integer([:positive])}.dl")
+    on_exit(fn -> File.rm(Values.sidecar(path)) end)
 
-      files = %{"herbrand__collision" => "herbrand__collision.csv", "kept" => "kept.csv"}
-      unread = fn file -> flunk("read #{file}") end
-      %{plan: plan, stop: stop, files: files, unread: unread}
+    # Written before ids were 128 bits, a plan said how its ids were
+    # computed and had no format: its ids are none of this code's.
+    old =
+      plan
+      |> Map.delete(:format)
+      |> Map.delete(:reads)
+      |> Map.merge(%{salt: 0, bits: 64, collision: "herbrand__collision", checked: []})
+
+    for other <- [old, %{plan | format: Values.format() + 1}] do
+      packed = other |> :erlang.term_to_binary([:deterministic]) |> Base.encode64()
+      File.write!(Values.sidecar(path), packed)
+      assert {:error, {:unreadable_values, _path, :malformed}} = Values.read(path)
     end
+  end
+
+  test "a list past its bound refuses", %{plan: plan} do
+    assert Values.refusal_outputs(plan) == []
+    assert Values.refused(plan, %{}) == :ok
+
+    bounded = %{plan | bound: "herbrand__bound"}
+    assert Values.refusal_outputs(bounded) == ["herbrand__bound"]
+    assert Values.refused(bounded, %{"herbrand__bound" => []}) == :ok
+
+    assert Values.refused(bounded, %{"herbrand__bound" => [["names"]]}) ==
+             {:error, {:value_bound, "names"}}
+
+    assert Values.decode(bounded, %{"herbrand__bound" => [["names"]], "kept" => []}) ==
+             {:error, {:value_bound, "names"}}
   end
 
   test "an id no constructor's row holds is refused", %{plan: plan} do
@@ -185,39 +200,64 @@ defmodule Argus.FlowLog.ValuesTest do
     end
   end
 
+  defmodule Marked do
+    @moduledoc """
+    A program that holds values of a type with a `bound:` and builds
+    none: whoever gives it its inputs counts the given ones.
+    """
+    use Herbrand.Rules
+
+    type mark :: seen(x: symbol) | unseen(), bound: 2
+
+    input held(key: symbol, mark: mark)
+    relation kept(key: symbol, mark: mark)
+    output kept
+
+    rule kept(k, m), do: held(k, m)
+  end
+
   describe "check_dir/2" do
     @describetag :tmp_dir
 
     setup do
       {:ok, prepared} =
-        Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(Herbrand.Link.link!(Shapes)),
-          values: [given: :checked]
-        )
+        Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(Herbrand.Link.link!(Marked)))
 
       %{plan: Hosted.plan(prepared.boundary)}
     end
 
     test "a type's given values are its own files, and no file of a type named past it",
          %{plan: plan, tmp_dir: dir} do
-      assert "shape" in Values.checked(plan)
-      [relation | _] = plan.held["shape"]
+      assert Values.uncounted(plan) == %{"mark" => 2}
+      assert Enum.sort(plan.held["mark"]) == ["mark__seen__given", "mark__unseen__given"]
 
-      # Two rows under one id, of a constructor of another type whose
-      # name begins with this one's.
-      File.write!(Path.join(dir, "shape__more__thing__given.facts"), "7\ta\n7\tb\n")
+      # Three values of a constructor of another type whose name begins
+      # with this one's.
+      File.write!(Path.join(dir, "mark__more__thing__given.facts"), "7\ta\n8\tb\n9\tc\n")
       assert Values.check_dir(plan, dir) == :ok
 
-      File.write!(Path.join(dir, relation <> ".facts"), "7\ta\n7\tb\n")
-      assert {:error, {:value_collision, "shape", _ids}} = Values.check_dir(plan, dir)
+      # Two values of the type, one of them written twice, are within
+      # its limit, and a third is past it.
+      File.write!(Path.join(dir, "mark__seen__given.facts"), "7\ta\n7\ta\n")
+      File.write!(Path.join(dir, "mark__unseen__given.facts"), "2\n")
+      assert Values.check_dir(plan, dir) == :ok
+
+      File.write!(Path.join(dir, "mark__seen__given.facts"), "7\ta\n9\tb\n")
+      assert Values.check_dir(plan, dir) == {:error, {:value_limit, "mark", 3, 2}}
     end
 
     test "a given file that cannot be read is an error, and nothing is raised",
          %{plan: plan, tmp_dir: dir} do
-      [relation | _] = plan.held["shape"]
+      [relation | _] = plan.held["mark"]
       path = Path.join(dir, relation <> ".facts")
       File.mkdir_p!(path)
 
       assert {:error, {:unreadable_given, ^path, _reason}} = Values.check_dir(plan, dir)
+    end
+
+    test "a program that counts its own values, or holds none of a limited type, asks nothing",
+         %{plan: plan, tmp_dir: dir} do
+      assert Values.check_dir(%{plan | uncounted: %{}, held: %{}}, Path.join(dir, "none")) == :ok
     end
   end
 
@@ -276,11 +316,9 @@ defmodule Argus.FlowLog.ValuesTest do
       rule names(f, n), do: reach(f, {:direct, {:known, _, n}})
     end
 
-    defp boundary(module, values \\ []) do
+    defp boundary(module) do
       {:ok, prepared} =
-        Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(Herbrand.Link.link!(module)),
-          values: values
-        )
+        Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(Herbrand.Link.link!(module)))
 
       prepared.boundary
     end
@@ -293,6 +331,15 @@ defmodule Argus.FlowLog.ValuesTest do
       end
     end
 
+    test "names what Herbrand names, for every pair of programs" do
+      modules = [StageA, StageB, Reader, Direct, OtherReader]
+
+      for from <- modules, to <- modules do
+        {from, to} = {boundary(from), boundary(to)}
+        assert Values.handed(Hosted.plan(from), Hosted.plan(to)) == theirs(from, to)
+      end
+    end
+
     test "a stage hands a reader the constructors it wrote, and no other" do
       {:ok, handed} = Values.handed(Hosted.plan(boundary(StageA)), Hosted.plan(boundary(Reader)))
 
@@ -300,6 +347,13 @@ defmodule Argus.FlowLog.ValuesTest do
       assert handed["callee__erlang__given"] == "callee__erlang"
       # The stage's outputs hold no `target`: it reads one and hands none on.
       refute is_map_key(handed, "target__aimed__given")
+    end
+
+    test "another declaration is refused" do
+      from = Hosted.plan(boundary(StageA))
+
+      assert Values.handed(from, Hosted.plan(boundary(OtherReader))) ==
+               {:error, {:declared, "callee"}}
     end
   end
 end

@@ -26,8 +26,8 @@ defmodule Argus.Graph.Extension do
       identity rules move.
 
   Union values run through both (`Argus.Values`,
-  `Argus.FlowLog.Values`): a producer hands values, written as ids under
-  the session's `value_ids` with each constructor's given rows; a stage
+  `Argus.FlowLog.Values`): a producer hands values, written as ids with
+  each constructor's given rows; a stage
   whose program holds values hands its readers the rows of the
   constructors it wrote; and a program is given, for each constructor,
   the facts' rows together with those of every stage it reads
@@ -37,7 +37,7 @@ defmodule Argus.Graph.Extension do
   names a package's extractors or analyses (`Argus.Run`,
   `Argus.Driver`), and by the tests of that machinery. The shipped
   programs hold values of the schema's own types without one
-  (`Argus.Rules.tree/1`, `Argus.Graph.Solve`).
+  (`Argus.Rules.tree/0`, `Argus.Graph.Solve`).
   """
 
   alias Roux.Runtime
@@ -98,13 +98,6 @@ defmodule Argus.Graph.Extension do
   @doc "The session's extension, or `nil`. Depends on the input when called in a query."
   @spec get(Roux.Database.t()) :: t() | nil
   def get(db), do: Runtime.input(db, :extension, :all, default: nil)
-
-  @doc """
-  How the session's facts hold values (`t:Argus.Values.ids/0`): the
-  `value_ids` input, or no salt and every bit.
-  """
-  @spec value_ids(Roux.Database.t()) :: Argus.Values.ids()
-  def value_ids(db), do: Runtime.input(db, :value_ids, :all, default: Argus.Values.default_ids())
 
   @doc """
   The types and valued relations the session's facts may hold: the

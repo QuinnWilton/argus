@@ -7,8 +7,7 @@ defmodule Herbrand.Test.Answers do
   An answer is `Herbrand.Reference.solve/3`'s and
   `Herbrand.FlowLog.answer/2`'s, made comparable across engines
   (`comparable/1`): `{:ok, rows}`, `{:limit, %{relation:, limit:}}`,
-  `{:bound, type}`, `{:collision, type}`, `{:provisional, stop}` or
-  `{:error, reason}`.
+  `{:bound, type}` or `{:error, reason}`.
 
   Nothing here needs an engine but the reference.
   """
@@ -23,9 +22,6 @@ defmodule Herbrand.Test.Answers do
           {:ok, Reference.rows()}
           | {:limit, %{relation: String.t(), limit: non_neg_integer()}}
           | {:bound, String.t()}
-          | {:collision, String.t()}
-          | {:provisional, {:limit, %{relation: String.t(), limit: non_neg_integer()}}}
-          | {:provisional, {:bound, String.t()}}
           | {:error, term()}
 
   @doc "The program a text spells."
@@ -61,21 +57,18 @@ defmodule Herbrand.Test.Answers do
   def comparable({:limit, %{relation: relation, limit: limit}}),
     do: {:limit, %{relation: relation, limit: limit}}
 
-  def comparable({:provisional, stop}), do: {:provisional, comparable(stop)}
   def comparable({:error, %Reference.Error{kind: kind}}), do: {:error, kind}
   def comparable(answer), do: answer
 
   @doc """
   The program lowered for FlowLog, with what reads its answer back
-  (`Herbrand.FlowLog.prepare/2`; the boundary is `nil` for a program
-  with no union or list type). `values` are the constructor pass's
-  options.
+  (`Herbrand.FlowLog.prepare/1`; the boundary is `nil` for a program
+  with no union or list type).
   """
-  @spec lowered(IR.Program.t(), keyword()) ::
+  @spec lowered(IR.Program.t()) ::
           {:ok, IR.Program.t(), Values.Boundary.t() | nil} | {:error, term()}
-  def lowered(%IR.Program{} = program, values \\ []) do
-    with {:ok, prepared} <-
-           Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(program), values: values),
+  def lowered(%IR.Program{} = program) do
+    with {:ok, prepared} <- Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(program)),
          do: {:ok, prepared.lowered.program, prepared.boundary}
   end
 
@@ -103,10 +96,10 @@ defmodule Herbrand.Test.Answers do
   is a limit reached: the limit is of the relation the written program
   limits, or is the bound of a type (`Herbrand.Lowered.stop/2`).
   """
-  @spec written(answer(), IR.Program.t(), keyword()) :: answer()
-  def written({:limit, %{relation: relation} = exceeded}, %IR.Program{} = program, values) do
+  @spec written(answer(), IR.Program.t()) :: answer()
+  def written({:limit, %{relation: relation} = exceeded}, %IR.Program{} = program) do
     case Herbrand.Lowered.stop(
-           Herbrand.Pass.lower(Herbrand.TestCheck.check!(program), :flowlog, values),
+           Herbrand.Pass.lower(Herbrand.TestCheck.check!(program), :flowlog),
            relation
          ) do
       {:limit, name} -> {:limit, %{exceeded | relation: name}}
@@ -114,23 +107,18 @@ defmodule Herbrand.Test.Answers do
     end
   end
 
-  def written(answer, _program, _values), do: answer
+  def written(answer, _program), do: answer
 
   @doc """
   The written program's answer from its lowered program, solved by the
-  reference engine in an engine's place: lowered for FlowLog with
-  `values`, given its inputs as ids, solved as an engine that publishes
-  what it holds at a limit (`stopped: :published`), and read back by
-  `Herbrand.FlowLog.answer/2`, so that a limit the solve stops at is
-  read with the collisions it wrote. `edit` changes the lowered program
-  before it is solved, for a test of what a rule of the lowering is
-  worth.
+  reference engine in an engine's place: lowered for FlowLog, given its
+  inputs as ids, solved, and read back by `Herbrand.FlowLog.answer/2`.
+  `edit` changes the lowered program before it is solved, for a test of
+  what a rule of the lowering is worth.
   """
-  @spec hosted(IR.Program.t(), Reference.rows(), keyword(), (IR.Program.t() -> IR.Program.t())) ::
-          answer()
-  def hosted(%IR.Program{} = program, inputs, values \\ [], edit \\ & &1) do
-    {:ok, prepared} =
-      Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(program), values: values)
+  @spec hosted(IR.Program.t(), Reference.rows(), (IR.Program.t() -> IR.Program.t())) :: answer()
+  def hosted(%IR.Program{} = program, inputs, edit \\ & &1) do
+    {:ok, prepared} = Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(program))
 
     with {:ok, given} <- given(inputs, prepared.boundary) do
       prepared
@@ -142,9 +130,8 @@ defmodule Herbrand.Test.Answers do
   @doc """
   The reference engine's solve of a prepared program's lowered program
   over `given`, the inputs' rows typed, as an engine's
-  (`t:Herbrand.FlowLog.solved/0`): every file it wrote, or at a limit
-  each output's standing and the rows of every output it did not
-  withhold.
+  (`t:Herbrand.FlowLog.solved/0`): every file it wrote, or the limit
+  it stopped at.
   """
   @spec solved(Herbrand.FlowLog.Prepared.t(), Reference.rows(), (IR.Program.t() ->
                                                                    IR.Program.t())) ::
@@ -160,16 +147,11 @@ defmodule Herbrand.Test.Answers do
 
     lowered = edit.(prepared.lowered.program)
 
-    case Reference.solve(Herbrand.Elaborated.unchecked(lowered), given, stopped: :published) do
-      {:ok, rows} ->
-        {:ok, files.(rows)}
-
-      {:stopped, exceeded, %{standing: standing, rows: rows}} ->
-        by_file = Map.new(outputs, fn %{name: name, file: file} -> {file, standing[name]} end)
-        {:stopped, exceeded, %{standing: by_file, files: files.(rows)}}
-
-      {:error, error} ->
-        {:error, error}
+    case Reference.solve(Herbrand.Elaborated.unchecked(lowered), given) do
+      {:ok, rows} -> {:ok, files.(rows)}
+      {:limit, exceeded} -> {:stopped, exceeded}
+      {:bound, type} -> {:error, {:bound, type}}
+      {:error, error} -> {:error, error}
     end
   end
 

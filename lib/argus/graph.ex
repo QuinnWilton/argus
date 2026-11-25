@@ -411,18 +411,6 @@ defmodule Argus.Graph do
       else: false
   end
 
-  @doc """
-  Sets how the session's facts hold union values: the salt and the
-  width of their ids (`t:Argus.Values.ids/0`, or the options a lowering
-  takes). Every producer that hands a value writes its ids so, and a
-  program reads them only when it was lowered with the same: the tree
-  argus ships is lowered with no salt at every bit
-  (`Argus.Rules.tree/1`), so another setting is for a tree lowered to
-  match. Returns whether it moved.
-  """
-  @spec set_value_ids(Roux.Database.t(), Argus.Values.ids() | keyword()) :: boolean()
-  def set_value_ids(db, ids), do: set(db, :value_ids, :all, Argus.Values.ids(ids))
-
   @doc "Sets the program's priors (`Argus.Graph.Priors.sync/3`)."
   @spec set_priors(Roux.Database.t(), term(), Priors.config()) :: :ok
   defdelegate set_priors(db, program, config), to: Priors, as: :sync

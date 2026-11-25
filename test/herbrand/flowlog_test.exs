@@ -29,6 +29,14 @@ defmodule Herbrand.FlowLogTest.Wears do
   output round
 
   rule round(who), do: wears(who, {:circle, _})
+
+  relation wide(who: symbol)
+  output wide
+
+  rule wide(who) do
+    wears(who, {:circle, r})
+    r > 1
+  end
 end
 
 defmodule Herbrand.FlowLogTest do
@@ -73,10 +81,8 @@ defmodule Herbrand.FlowLogTest do
 
   defp parse(text), do: Herbrand.Dl.Parser.parse_string!(text).program
 
-  defp prepared(program, opts \\ []) do
-    assert {:ok, %Prepared{} = prepared} =
-             FlowLog.prepare(Herbrand.TestCheck.check!(program), opts)
-
+  defp prepared(program) do
+    assert {:ok, %Prepared{} = prepared} = FlowLog.prepare(Herbrand.TestCheck.check!(program))
     prepared
   end
 
@@ -96,31 +102,17 @@ defmodule Herbrand.FlowLogTest do
         end
       end
 
-      # An engine that stops at a limit writes what it holds, each output
-      # with its standing.
       solved =
-        case Reference.solve(Herbrand.TestCheck.check!(prepared.lowered.program), given,
-               stopped: :published
-             ) do
-          {:ok, rows} ->
-            {:ok, files.(rows)}
-
-          {:stopped, exceeded, %{standing: standing, rows: rows}} ->
-            by_file = Map.new(manifest.outputs, &{&1.file, standing[&1.name]})
-            {:stopped, exceeded, %{standing: by_file, files: files.(rows)}}
+        case Reference.solve(Herbrand.TestCheck.check!(prepared.lowered.program), given) do
+          {:ok, rows} -> {:ok, files.(rows)}
+          {:limit, exceeded} -> {:stopped, exceeded}
         end
 
       FlowLog.answer(prepared, solved)
     end
   end
 
-  # The least salt at which some two of `values` share an id, or none do.
-  defp salt(program, type, values, bits, collide?) do
-    Enum.find(0..10_000, fn salt ->
-      ids = Enum.map(values, &Values.id(&1, Values.type(program, type, salt: salt, bits: bits)))
-      (length(Enum.uniq(ids)) < length(ids) or 0 in ids) == collide?
-    end)
-  end
+  defp square(program), do: Values.id({:square, 2}, Values.type(program, "shape"))
 
   defp chain(count), do: for(i <- 1..count//1, do: ["n#{i}", "n#{i + 1}"])
 
@@ -202,6 +194,23 @@ defmodule Herbrand.FlowLogTest do
     test "answers a file with no rows for an input given none" do
       assert FlowLog.inputs(prepared(parse(@reach)), %{}) ==
                {:ok, %{"edge.facts" => [], "weight.facts" => []}}
+    end
+
+    test "gives a value as its id, with the rows of a constructor a rule takes apart beside it" do
+      program = Link.link!(Wears)
+      prepared = prepared(program)
+      id = Values.id({:circle, 2}, Values.type(program, "shape"))
+
+      assert {:ok, files} = FlowLog.inputs(prepared, %{"wears" => [["ada", {:circle, 2}]]})
+      assert [["ada", Integer.to_string(id)]] in Map.values(files)
+      assert [[Integer.to_string(id), "2"]] in Map.values(files)
+
+      # A square is only told from a circle, which its id says: no row of it is given.
+      assert {:ok, squares} = FlowLog.inputs(prepared, %{"wears" => [["bo", {:square, 2}]]})
+      assert Enum.sort(Map.values(squares)) == [[], [["bo", Integer.to_string(square(program))]]]
+
+      assert hosted(prepared, %{"wears" => [["ada", {:circle, 2}], ["bo", {:square, 2}]]}) ==
+               {:ok, %{"round" => [["ada"]], "wide" => [["ada"]]}}
     end
 
     test "answers the bound for a given list past its type's length" do
@@ -383,9 +392,7 @@ defmodule Herbrand.FlowLogTest do
             {"walk__near__value", "walk.near"},
             {"upto", "upto"}
           ] do
-        # The program holds no value, so nothing of the stop is read.
-        assert FlowLog.stop_files(prepared) == []
-        stop = {:stopped, %{relation: counted, limit: 1, rows: 2}, %{standing: %{}, files: %{}}}
+        stop = {:stopped, %{relation: counted, limit: 1, rows: 2}}
 
         assert FlowLog.answer(prepared, stop) ==
                  {:limit, %{relation: written, limit: 1, rows: 2}}
@@ -427,19 +434,11 @@ defmodule Herbrand.FlowLogTest do
       assert {:limit, %{relation: "trail__" <> _ = counted, limit: 4}} =
                Reference.solve(Herbrand.TestCheck.check!(prepared.lowered.program), inputs)
 
-      # The program holds values as ids, so the stop alone does not say
-      # the definition passed the bound: the collisions the engine wrote
-      # as it stopped do, and here there are none.
       assert Reference.solve(Herbrand.TestCheck.check!(program), inputs) == {:bound, "trail"}
       assert hosted(prepared, inputs) == {:bound, "trail"}
 
-      [collisions] = FlowLog.stop_files(prepared)
       exceeded = %{relation: counted, limit: 4, rows: 9}
-      stop = &{:stopped, exceeded, %{standing: %{collisions => &1}, files: %{collisions => &2}}}
-
-      assert FlowLog.answer(prepared, stop.(:prefix, [])) == {:bound, "trail"}
-      assert FlowLog.answer(prepared, stop.(:prefix, [["trail"]])) == {:collision, "trail"}
-      assert FlowLog.answer(prepared, stop.(:withheld, [])) == {:provisional, {:bound, "trail"}}
+      assert FlowLog.answer(prepared, {:stopped, exceeded}) == {:bound, "trail"}
     end
 
     test "answers a limit as the reference engine does, of the relation the program limits" do

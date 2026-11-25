@@ -906,7 +906,7 @@ defmodule Herbrand.Pass.DemandTest do
 
       # The guard is the demand relation's atom over the key, then the
       # key taken apart, ahead of what the author wrote.
-      lowered = Pass.lower(Herbrand.TestCheck.check!(apart), :flowlog, instantiate: false)
+      lowered = Pass.lower(Herbrand.TestCheck.check!(apart), :flowlog)
       refute Demand.used?(lowered.program)
 
       assert [%IR.Rule{body: [guard, apart_at | _body]}] =

@@ -8,7 +8,7 @@ defmodule Herbrand.Test.Surface do
   compiled into this VM, once for the whole run.
 
   argus ships no such tree: a program it ships is one file that includes
-  nothing (`Argus.Rules.tree/1`). So the tree of the modules' files is
+  nothing (`Argus.Rules.tree/0`). So the tree of the modules' files is
   written here, into a temporary root, from the programs as the shipped
   tree lowers them.
 
@@ -31,8 +31,7 @@ defmodule Herbrand.Test.Surface do
   every rule module at the path its name gives (`Argus.Rules.path/1`),
   and for each further way a module of shared relations links, each
   `include` an `.include` of the included module's file. The programs
-  are lowered as the tree argus ships is (`Argus.Rules.tree/1`: the
-  values a program is given taken as checked).
+  are lowered as the tree argus ships is (`Argus.Rules.tree/0`).
   """
   @spec tree() :: [{Path.t(), String.t()}]
   def tree do
@@ -44,18 +43,15 @@ defmodule Herbrand.Test.Surface do
 
   @doc """
   A linked program lowered for FlowLog as the tree argus ships lowers
-  it (`Argus.Rules.tree/1`): the values it is given taken as checked,
-  their ids computed with no salt at every bit. A program that holds a
-  union value is other statements lowered otherwise (it looks for two
-  given values under one id itself), so whatever is held to a file of
-  the tree, or to one argus ships, is lowered here.
+  it (`Argus.Rules.tree/0`): whatever is held to a file of the tree, or
+  to one argus ships, is lowered here.
   """
   @spec lower(Link.Linked.t()) :: Link.Linked.t()
   def lower(linked),
     do:
       linked
       |> Herbrand.TestCheck.check!()
-      |> Pass.lower(:flowlog, given: :checked)
+      |> Pass.lower(:flowlog)
       |> Herbrand.Lowered.linked(linked)
 
   defp header(module) do

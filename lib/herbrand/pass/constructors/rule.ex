@@ -9,8 +9,8 @@ defmodule Herbrand.Pass.Constructors.Rule do
   # are read as ids, its head's terms are built
   # (`Herbrand.Pass.Constructors.Term`), and the rules that come of it
   # are put together: the rule, those that build its values ahead of it
-  # (`Herbrand.Pass.Constructors.Hoist`), those that say a bound was
-  # reached, and those that hold its compared terms.
+  # (`Herbrand.Pass.Constructors.Hoist`) and those that say a bound was
+  # reached.
 
   import Herbrand.Name, only: [key: 1]
   import Herbrand.Pass.Constructors.Lowering, only: [fresh: 2, put_type: 3, held: 2]
@@ -186,12 +186,10 @@ defmodule Herbrand.Pass.Constructors.Rule do
             do: held(head.relation, ctx.limits),
             else: hoisted ++ building ++ [{:rule, at, unnamed(lowered)}]
 
-        # A compared term is held apart wherever the body is read: by
-        # the rule, and by what says a bound was reached in its place.
         {Enum.reverse(state.made) ++
            Enum.reverse(state.facts) ++
            past(body, Enum.reverse(state.bounds), at, state) ++
-           rules ++ compared(body, at, state), state.helpers}
+           rules, state.helpers}
     end
   end
 
@@ -510,24 +508,9 @@ defmodule Herbrand.Pass.Constructors.Rule do
               "(`Herbrand.Check`, H1109)"
     end
 
-    before = length(state.compared)
-    mutual? = IR.holds_term?(left) and IR.holds_term?(right)
-
     {left, state} = Term.value(left, type, :compare, state)
     {right, state} = Term.value(right, type, :compare, state)
-    compare = %{compare | left: left, right: right}
-
-    # Two terms compared with each other are held apart from each
-    # other: neither need be a value any row holds.
-    mutual =
-      if mutual? do
-        new = Enum.take(state.compared, length(state.compared) - before)
-        for {constructor, _id, _columns} <- new, do: constructor
-      else
-        []
-      end
-
-    {[compare], %{state | mutual: mutual ++ state.mutual, apart: [compare | state.apart]}}
+    {[%{compare | left: left, right: right}], state}
   end
 
   # The aggregates of a value, each with the atoms of its body lowered.
@@ -714,59 +697,5 @@ defmodule Herbrand.Pass.Constructors.Rule do
                 "the pass cannot tell the type of `#{name}` in a negated or counted atom"
       end
     end
-  end
-
-  # What holds a rule's compared terms: a fact for each term of
-  # constants, and for each computed one a rule of the rule's body.
-  defp compared(body, at, state) do
-    open = body -- state.apart
-
-    {made, _state} =
-      state.compared
-      |> Enum.reverse()
-      |> Enum.uniq()
-      |> Enum.map_reduce(state, fn
-        {constructor, %IR.Int{} = id, columns}, state ->
-          {{:compared, constructor, [id | columns]}, state}
-
-        {constructor, id, columns}, state ->
-          {name, state} = fresh(state, "compared")
-          var = %IR.Var{name: name}
-
-          {columns, {binds, state}} =
-            Enum.map_reduce(columns, {[], state}, fn column, {binds, state} ->
-              if is_struct(column, IR.Var) or Term.constant?(column) do
-                {column, {binds, state}}
-              else
-                {name, state} = fresh(state, "field")
-                field = %IR.Var{name: name}
-                {field, {[%IR.Compare{op: :eq, left: field, right: column} | binds], state}}
-              end
-            end)
-
-          # A compared term may hold a value of a field's parent type:
-          # the comparison is a join, which a subtype's column takes.
-          # Its row is a head, which does not, so the value is read as
-          # the field's type there.
-          columns =
-            Enum.zip_with(
-              columns,
-              Schema.columns(state.ctx.schema, constructor),
-              fn column, %{type: type} ->
-                if not Term.constant?(column) and Schema.subtype?(state.ctx.schema, type),
-                  do: %IR.Cast{expr: column, type: type},
-                  else: column
-              end
-            )
-
-          rule = %IR.Rule{
-            heads: [%IR.Atom{relation: {:compare, constructor}, args: [var | columns]}],
-            body: open ++ Enum.reverse(binds) ++ [%IR.Compare{op: :eq, left: var, right: id}]
-          }
-
-          {{:rule, at, unnamed(unread(rule, state.taken))}, state}
-      end)
-
-    made ++ for(constructor <- Enum.uniq(state.mutual), do: {:mutual, constructor})
   end
 end

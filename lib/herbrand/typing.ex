@@ -210,7 +210,8 @@ defmodule Herbrand.Typing do
   def type_of(%IR.Call{name: name}, _env, _ctx) when name in ~w[strlen to_number ord trunc],
     do: :int32
 
-  def type_of(%IR.Call{name: "hash"}, _env, _ctx), do: :uint64
+  def type_of(%IR.Call{name: name}, _env, _ctx) when name in ~w[hash id_low], do: :uint64
+  def type_of(%IR.Call{name: name}, _env, _ctx) when name in ~w[hash128 id_with], do: :id128
   def type_of(%IR.Call{name: "to_float"}, _env, _ctx), do: :f64
 
   # `min`, `max` and `range` are of their arguments' one type.

@@ -91,6 +91,21 @@ defmodule Argus.Pipeline.ValuesTest do
     end
   end
 
+  test "the schema's types are read by every producer" do
+    beam = World.modules() |> hd() |> :code.which() |> List.to_string()
+    producers = [:base, Argus.Extractors.ETS, Extractor]
+
+    {:ok, extracted} = Argus.Pipeline.extract_module(beam, producers: producers)
+
+    # An extractor that declares types of its own reads them.
+    assert "types" in extracted.reads[Extractor]
+
+    # So does every other producer: each hands a function, which is a
+    # value, and its rows are held to the declared types.
+    assert "types" in extracted.reads[:base]
+    assert "types" in extracted.reads[Argus.Extractors.ETS]
+  end
+
   test "an extractor that hands a term that is no value loses its own rows, and says so",
        %{tmp_dir: dir} do
     defmodule Wrong do
@@ -129,16 +144,6 @@ defmodule Argus.Pipeline.ValuesTest do
 
     assert Map.new(answer, fn {name, rows} -> {name, Enum.sort(rows)} end) ==
              Map.new(expected, fn {name, rows} -> {name, Enum.sort(rows)} end)
-
-    # Lowered at a width of two bits the program gives two of the values
-    # it builds one id, and its solve has no answer.
-    {:ok, narrow} =
-      Argus.FlowLog.write(Herbrand.Link.trace!(Direct), Path.join(dir, "narrow.dl"),
-        values: [bits: 2]
-      )
-
-    assert {:error, {:value_collision, _type, {0, 2}}} =
-             Argus.Analysis.run_rules(facts, {:custom, narrow})
   end
 
   @tag :flowlog
@@ -155,9 +160,7 @@ defmodule Argus.Pipeline.ValuesTest do
     assert length(callees) > 1
 
     {:ok, few} =
-      Argus.FlowLog.write(Herbrand.Link.trace!(World.FewCallees), Path.join(dir, "few.dl"),
-        values: [given: :checked]
-      )
+      Argus.FlowLog.write(Herbrand.Link.trace!(World.FewCallees), Path.join(dir, "few.dl"))
 
     # The program reads no row of the type and counts none: the
     # directory's rows are counted before it is solved, each value once.
@@ -169,9 +172,7 @@ defmodule Argus.Pipeline.ValuesTest do
              {:error, {:value_limit, "callee", length(callees), 1}}
 
     {:ok, many} =
-      Argus.FlowLog.write(Herbrand.Link.trace!(World.ManyCallees), Path.join(dir, "many.dl"),
-        values: [given: :checked]
-      )
+      Argus.FlowLog.write(Herbrand.Link.trace!(World.ManyCallees), Path.join(dir, "many.dl"))
 
     assert {:ok, %{"same_target" => _rows}} = Argus.Analysis.run_rules(facts, {:custom, many})
   end
@@ -220,5 +221,26 @@ defmodule Argus.Pipeline.ValuesTest do
              Map.new(from_reference(World.reference(inputs)), fn {name, rows} ->
                {name, Enum.sort(rows)}
              end)
+  end
+
+  @tag :flowlog
+  test "a program that takes no value apart reads the functions' rows alone, and answers as it is written",
+       %{tmp_dir: dir} do
+    facts = Path.join(dir, "facts")
+    {:ok, _} = Argus.Pipeline.run(World.modules(), facts, extractors: [Extractor])
+    {:ok, joined} = Argus.FlowLog.write(World.Joined, Path.join(dir, "joined.dl"))
+    {:ok, plan} = Plan.read(joined)
+
+    # Its output holds functions, which are values: the rows of the
+    # function's constructor are read to answer them, and no other's.
+    assert plan.given == %{
+             "func_id__mfa__given" => {"func_id", "mfa", [:symbol, :symbol, :int32]}
+           }
+
+    assert Plan.check_dir(plan, facts) == :ok
+    assert {:ok, answer} = Argus.FlowLog.run(facts, joined)
+    {:ok, expected} = World.solve(World.Joined, to_reference(expected(raw(facts))))
+    expected = from_reference(expected)
+    assert Enum.sort(answer["same_target"]) == Enum.sort(expected["same_target"])
   end
 end

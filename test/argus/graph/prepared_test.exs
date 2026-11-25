@@ -135,12 +135,8 @@ defmodule Argus.Graph.PreparedTest do
   end
 
   # A producer run as the graph runs it: a value it hands written as its
-  # id, with the session's salt and width (none set here, so the
-  # default), and its constructor's given row among the producer's own.
-  defp fresh_opts(producers) do
-    {salt, bits} = Argus.Values.default_ids()
-    [producers: producers, trace_imprecision: true, values: [salt: salt, bits: bits]]
-  end
+  # id, and its constructor's given row among the producer's own.
+  defp fresh_opts(producers), do: [producers: producers, trace_imprecision: true]
 
   defp rows(facts) do
     Map.new(facts, fn {relation, bytes} ->

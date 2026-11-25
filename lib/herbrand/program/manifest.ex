@@ -162,8 +162,8 @@ defmodule Herbrand.Program.Manifest do
 
   # An engine holds a union value or a list as an id
   # (`Herbrand.Pass.Constructors`).
-  defp data_type({:union, _constructors}, _types, _seen), do: :uint64
-  defp data_type({:list, _element, _max}, _types, _seen), do: :uint64
+  defp data_type({:union, _constructors}, _types, _seen), do: :id128
+  defp data_type({:list, _element, _max}, _types, _seen), do: :id128
   defp data_type(primitive, _types, _seen) when is_atom(primitive), do: primitive
 
   # A type as FlowLog prints it.

@@ -33,8 +33,8 @@ defmodule Argus.FlowLog.BenchValuesTest do
     %{text: text, values: values, program: program}
   end
 
-  defp write!(module, program, values \\ []) do
-    {:ok, ^program} = Argus.FlowLog.write(Herbrand.Link.trace!(module), program, values: values)
+  defp write!(module, program) do
+    {:ok, ^program} = Argus.FlowLog.write(Herbrand.Link.trace!(module), program)
     program
   end
 

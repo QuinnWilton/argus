@@ -93,10 +93,18 @@ defmodule Argus.ValuesRulesTest do
       output site_of
 
       rule site_of(f, s), do: value_call(f, {:aimed, s, _})
+
+      # An output that holds a target whole may hold one of any
+      # constructor, and a callee of any inside it.
+      relation whole(caller: func_id, target: target)
+      output whole
+
+      rule whole(f, t), do: value_call(f, t)
     end
 
     # What the lowered program is given is what the facts hold
-    # (`Argus.Values.given/1` of the same declarations).
+    # (`Argus.Values.given/1` of the same declarations): it reads the
+    # rows of each constructor an output of it may hold.
     {:ok, prepared} =
       Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(Herbrand.Link.link!(Reads)))
 

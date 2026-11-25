@@ -26,7 +26,7 @@ defmodule Herbrand.FlowLog.Emit do
   ## Stability
 
   Documented, not promised: the text follows the language and the
-  FlowLog revision a host pins. `Herbrand.FlowLog.prepare/2` is the
+  FlowLog revision a host pins. `Herbrand.FlowLog.prepare/1` is the
   stable way to it. While Herbrand is 0.x a minor release may change it;
   a caller pins `~> 0.1.0` (see `Herbrand`, "What is promised").
   """
@@ -436,7 +436,7 @@ defmodule Herbrand.FlowLog.Emit do
   defp unlowered!(what) do
     raise ArgumentError,
           "#{what}, which FlowLog's text does not spell; lower the program first " <>
-            "(`Herbrand.Pass.lower/3`)"
+            "(`Herbrand.Pass.lower/2`)"
   end
 
   defp mode(nil), do: []

@@ -37,7 +37,7 @@ defmodule Herbrand.ValuesPropertyTest do
       lowered
       |> Answers.reference(inputs, [check: false] ++ opts)
       |> Answers.decoded(boundary)
-      |> Answers.written(program, [])
+      |> Answers.written(program)
     end
   end
 

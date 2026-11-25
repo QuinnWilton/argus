@@ -121,7 +121,7 @@ defmodule Herbrand.TiersTest do
     assert Enum.sort(shown) == [
              features: 1,
              flat_name: 1,
-             lower: 3,
+             lower: 2,
              passes: 0
            ]
   end

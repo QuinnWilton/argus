@@ -13,7 +13,7 @@ defmodule Argus.Rules do
 
   FlowLog reads a program from a file, and everything downstream of the
   rules (digests, the manifest, the query graph, debug bundles) reads a
-  tree of `.dl` files. `tree/1` writes that tree from the modules: one
+  tree of `.dl` files. `tree/0` writes that tree from the modules: one
   file for each program, the program whole, at the path its entry's
   name gives (`path/1`). `Argus.Dl` ships it. It is the engine's input:
   nothing in it is a library to include, and a program of a caller's
@@ -186,31 +186,19 @@ defmodule Argus.Rules do
   its own, its sidecar (`Argus.FlowLog.Values.sidecar/1`): what reads a
   solve of it back. A program that declares such a type and holds no
   value of it (it includes the types and reads no relation with a
-  column of one) has none. `values` is how such programs' values are
-  lowered to ids (`t:Herbrand.Values.id_option/0`): every program of one
-  tree with the same salt, so that an id one writes is the id another
-  reads.
-
-  The shipped programs take the values they are given as checked
-  (`t:Herbrand.Values.given_option/0`): the host answers for two given
-  values under one id once for a run (`Argus.Graph.Solve`,
-  `values_checked`), where each program that held a value read every
-  constructor's rows to look. `values` may say `given: :unchecked`.
+  column of one) has none.
 
   Raises `Herbrand.Link.Error` when a program does not link; the
   `:herbrand` compiler reports the same fault at the rule's own line.
   """
-  @spec tree([Herbrand.Values.id_option() | Herbrand.Values.given_option()]) ::
-          [{Path.t(), String.t()}]
-  def tree(values \\ []) do
-    values = Keyword.put_new(values, :given, :checked)
-
+  @spec tree() :: [{Path.t(), String.t()}]
+  def tree do
     entries()
     |> Enum.flat_map(fn entry ->
       linked = Link.trace!(entry)
       # Lowered with each statement where its module wrote it (a traced
       # program keeps that order, `Herbrand.Pass`): FlowLog plans by it.
-      lowered = linked |> checked!() |> Pass.lower(:flowlog, values)
+      lowered = linked |> checked!() |> Pass.lower(:flowlog)
       program = {path(entry), header(entry) <> Emit.emit(lowered.program)}
 
       with %Herbrand.Values.Boundary{} = boundary <- lowered.boundary,

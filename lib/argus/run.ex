@@ -593,11 +593,11 @@ defmodule Argus.Run do
     with {:ok, read} <- in_process_read(analyses, in_process) do
       extracted = (Argus.Schema.names() -- in_process) ++ own ++ read ++ given
       producers = producers(analyses) ++ extractors
-      materialize(db, analyses, opts, extracted, {producers, Map.keys(types)}, traced?)
+      materialize(db, analyses, opts, extracted, producers, traced?)
     end
   end
 
-  defp materialize(db, analyses, opts, extracted, {producers, types}, traced?) do
+  defp materialize(db, analyses, opts, extracted, producers, traced?) do
     {relations, empty} =
       Enum.reduce(extracted, {[], []}, fn
         :imprecision, {relations, empty} when not traced? ->
@@ -610,8 +610,7 @@ defmodule Argus.Run do
           {[{relation, Graph.Relations.relation(db, {@program, relation})} | relations], empty}
       end)
 
-    with :ok <- values_checked(db, types),
-         {:ok, work} <- work_dir() do
+    with {:ok, work} <- work_dir() do
       dir = Path.join(work, "facts")
 
       filled =
@@ -687,18 +686,6 @@ defmodule Argus.Run do
       case File.write(Path.join(dir, "#{relation}.facts"), "") do
         :ok -> {:cont, :ok}
         {:error, reason} -> {:halt, {:error, {:write_failed, relation, reason}}}
-      end
-    end)
-  end
-
-  # The directory's programs take the values they are given as checked
-  # (`Argus.Rules.tree/1`): the facts' are, of every type the schema
-  # declares, before a file of them is written.
-  defp values_checked(db, types) do
-    Enum.reduce_while(Enum.sort(types), :ok, fn type, :ok ->
-      case Graph.Solve.values_checked(db, {@program, Atom.to_string(type)}) do
-        :ok -> {:cont, :ok}
-        {:error, _} = error -> {:halt, error}
       end
     end)
   end

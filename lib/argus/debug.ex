@@ -165,8 +165,9 @@ defmodule Argus.Debug do
       end
 
     # The run's program is a wrapper with no sidecar, so the bundle's
-    # program answers for its values here: the facts' checked before the
-    # solve, and a collision the solve found refused after it.
+    # program answers for its values here: the facts' given values
+    # counted before the solve, and a list past its bound refused after
+    # it.
     plan = plan(root, manifest)
     if plan, do: unwrap!(Values.check_dir(plan, facts), "solve rules")
 

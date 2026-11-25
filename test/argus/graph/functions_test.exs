@@ -330,16 +330,12 @@ defmodule Argus.Graph.FunctionsTest do
   end
 
   # A producer run as the graph runs it: a value it hands written as its
-  # id, with the session's salt and width (none set here, so the
-  # default), and its constructor's given row among the producer's own.
+  # id, and its constructor's given row among the producer's own.
   defp fresh(beam) do
-    {salt, bits} = Argus.Values.default_ids()
-
     {:ok, extraction} =
       Argus.Pipeline.extract_module(beam,
         producers: Extraction.extractors(),
-        trace_imprecision: true,
-        values: [salt: salt, bits: bits]
+        trace_imprecision: true
       )
 
     extraction.facts

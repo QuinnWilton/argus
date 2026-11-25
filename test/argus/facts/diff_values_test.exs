@@ -136,6 +136,19 @@ defmodule Argus.Facts.DiffValuesTest do
              Diff.compare(ctx.values, seeded, ctx.opts)
   end
 
+  test "an id whose given row is gone is an error naming it", ctx do
+    [first | _] = lines(ctx.values, :target__aimed__given)
+    [id | _] = String.split(first, "\t")
+
+    seeded =
+      seeded(ctx.values, "values-lost", :target__aimed__given, fn lines ->
+        Enum.reject(lines, &String.starts_with?(&1, id <> "\t"))
+      end)
+
+    assert {:error, {:unspelled, "value_call", why}} = Diff.compare(ctx.text, seeded, ctx.opts)
+    assert why =~ "the id #{id} of the type target has no given row"
+  end
+
   test "the task takes the renaming from a file, and fails on a seeded change", ctx do
     renaming = Path.join(Path.dirname(ctx.text), "renaming.exs")
 

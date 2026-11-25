@@ -4,7 +4,7 @@ defmodule Herbrand.Pass.Constructors do
   # Lowers union values and lists to ids and constructor relations, for an
   # engine that holds numbers and strings.
   #
-  # A value is held as a 64-bit id computed from its contents
+  # A value is held as a 128-bit id computed from its contents
   # (`Herbrand.Values`), and each constructor is a relation of the values
   # built with it: the id, then the constructor's fields, records laid
   # flat (`Herbrand.Values.Schema`). So
@@ -23,13 +23,13 @@ defmodule Herbrand.Pass.Constructors do
   #
   # becomes
   #
-  #     type context :: subtype(uint64)
+  #     type context :: subtype(id128)
   #     relation context__called(id: context, site: symbol, caller: context)
   #
   #     rule [active(called, callee), context__called(called, site, context)] do
   #       active(context, function)
   #       chain_call(function, site, callee)
-  #       called = as(hash("context.called", site, context), context)
+  #       called = as(hash128("context.called", site, context), context)
   #     end
   #
   #     rule depth(called, d + 1) do
@@ -60,9 +60,8 @@ defmodule Herbrand.Pass.Constructors do
   #   * **Only compared**: a term of constants as an atom's argument
   #     (positive, negated or counted) or inside a pattern, and any
   #     other term on a side of `!=`. It is its id, a constant, or its
-  #     hash, and the rule reads no relation for it. No row holds it,
-  #     so it is held apart from the values rows do hold by a relation
-  #     of its own, `type__constructor__compared` ("Collisions").
+  #     hash, and the rule reads no relation for it: equal ids are
+  #     equal values ("Equal ids").
   #   * **Held apart**: a constructor's term with `_` in it on a side of
   #     `!=` says the other side is none the term spells. A union is
   #     closed, so that is a disjunction of matches (`Herbrand.Pass.Constructors.Unspelled`): the
@@ -71,7 +70,7 @@ defmodule Herbrand.Pass.Constructors do
   #     of another constructor where its id says so: an id of a union of
   #     several constructors carries its constructor's place in its low
   #     bits (`Herbrand.Values`), so the test is arithmetic on the id,
-  #     `(as(s, uint64) band 15) != 0`, and reads no relation. A rule
+  #     `(id_low(s) band 15) != 0`, and reads no relation. A rule
   #     that holds three values apart is one rule of three tests.
   #   * **Only asked its constructor**: a union's term whose every field
   #     is `_`, taken apart, is the same test of the id with `=`. Of a
@@ -131,8 +130,8 @@ defmodule Herbrand.Pass.Constructors do
   # ## Values an input gives
   #
   # An input with a column of a union or list type holds ids, as an
-  # output does. Each constructor such a column's type reaches has an
-  # input of its own, `type__constructor__given`, with the constructor's
+  # output does. A constructor such a column's type reaches has an input
+  # of its own, `type__constructor__given`, with the constructor's
   # relation's columns, and its rows are rows of the constructor's
   # relation at level 0, beside those the facts build. Whoever gives the
   # solve its inputs gives these too (`Herbrand.Values.encode/2`): a row
@@ -141,42 +140,23 @@ defmodule Herbrand.Pass.Constructors do
   # under one id, and every rule that takes a value apart finds a given
   # one as it finds a built one.
   #
+  # A constructor's given rows are read only where the solve needs the
+  # rows themselves (`Herbrand.Pass.Constructors.Plan`): a rule takes a
+  # value of it apart, an output may hold one, or its type's values are
+  # counted. A value a program only carries, joins on or compares is its
+  # id, and no row is read for it.
+  #
   # Only an input some output depends on counts: the rows of any other
   # are not read, and its values are given no rows.
   #
-  # ## Collisions
+  # ## Equal ids
   #
-  # Two values with one id are two rows of a constructor's relation with
-  # one id: an id says its constructor, so rows of two constructors of
-  # one type share none. A given row is a row
-  # of the constructor's relation as a built one is, so two given values,
-  # or a given one and a built one, are found as two built ones are. The pass derives
-  # `herbrand__collision(type)` for each such type, an output: a solve
-  # that answers a row of it has no other answer
-  # (`Herbrand.Values.decode/2`), and the program is lowered again with
-  # another salt.
-  #
-  # A term that is only compared is never built, and is a value the
-  # solve holds all the same: its id is compared with the ids of values
-  # in rows, and under the id of another value of its constructor a
-  # rule would read that value as the term. Its id and columns are a row
-  # of `type__constructor__compared` (a fact for a term of constants, a
-  # rule of the body that binds it for a computed one), and the type
-  # collides where such a row and a row of the constructor share an id
-  # and differ in a column, where two such rows do that a rule compares
-  # with each other, or where a list's cell that is compared has the
-  # empty list's id. Nothing else reads that relation: no output writes
-  # it, no limit counts it, and the constructor's own relation has no
-  # row more.
-  #
-  # Lowered with `given: :checked` a program leaves two given values
-  # under one id to whoever gives them, reads a constructor's given rows
-  # only where it needs the rows, and holds to one row for each id only
-  # the constructors it builds values of
-  # (`Herbrand.Pass.Constructors.Plan`); a constructor it
-  # compares a term of has its given rows read, and they are held
-  # against the term. One that builds none and compares none has no
-  # collision output.
+  # An id is 128 bits of a hash of the value's contents
+  # (`Herbrand.Values`, "Ids"), and two values are taken never to share
+  # one (`docs/herbrand/semantics.md`, "Identity"). So nothing holds two
+  # values apart: a term that is only compared is its id and is never
+  # built, a constructor's relation is not searched for two rows under
+  # one id, and no solve answers that it found some.
   #
   # ## Bounds
   #
@@ -194,15 +174,15 @@ defmodule Herbrand.Pass.Constructors do
   #     rule [path(b, list), names__cons(list, a, seen)] do
   #       path(a, seen)
   #       edge(a, b)
-  #       length = (as(seen, uint64) band 255) + 1
+  #       length = (id_low(seen) band 255) + 1
   #       length <= 3
-  #       list = as((hash("names", a, seen) band 0xFFFFFFFFFFFFFF00) bor length, names)
+  #       list = as(id_with(hash128("names", a, seen), 8, length), names)
   #     end
   #
   #     rule herbrand__bound("names") do
   #       path(a, seen)
   #       edge(a, b)
-  #       length = (as(seen, uint64) band 255) + 1
+  #       length = (id_low(seen) band 255) + 1
   #       length > 3
   #     end
   #
@@ -213,34 +193,19 @@ defmodule Herbrand.Pass.Constructors do
   #
   # A type's `bound:` is a limit on `type__ids`, which holds every value
   # of every constructor of the type, given ones with built ones. A
-  # program lowered with `given: :checked` that builds no value of the
-  # type has no such relation: it holds only given values of it, and
-  # their number is answered for with their ids, ahead of the solve
-  # (`Herbrand.Pass.Constructors.Plan`). A given
+  # program that builds no value of the type has no such relation: it
+  # holds only given values of it, and their number is answered for
+  # where they are given (`Herbrand.Pass.Constructors.Plan`). A given
   # list longer than its type's `max:` is refused where the inputs are
-  # encoded (`Herbrand.Values.encode/2`), since no id says its length. That relation is complete only
-  # after the rules that build the values are, so it stops no recursion.
-  # A value of such a type that a rule builds while reading its own
-  # recursion is therefore built by a rule of its own and read back by
-  # the rule that holds it, which puts the constructor's relation inside
-  # the recursion, and that relation is held to the limit too: an engine
-  # counts it as it grows, and stops. Either stop is read back as the
-  # type (`lowered/3`, `Herbrand.Lowered.stop/2`).
-  #
-  # Two values under one id make a solve derive rows the definition
-  # does not, and what those rows build would be counted: the limit
-  # would be the answer where the definition is within it. `type__ids`
-  # therefore holds nothing in a solve that finds a collision
-  # (`Herbrand.Pass.Constructors.Statements`), so that solve ends and answers the collision. The
-  # relation a recursion builds into cannot wait for that answer, and
-  # neither can a relation's own limit: an engine counts both as it
-  # solves. A solve stopped at either ends its recursions where they
-  # are and writes what it holds, the collisions among it, and the stop
-  # is read with them (`Herbrand.FlowLog.answer/2`). That reading needs
-  # the collisions derived outside any recursion: one that began after
-  # the stop holds its first round only, and would miss a collision
-  # among rows that are there. `Herbrand.Pass.lower/3` holds the
-  # lowered program to it.
+  # encoded (`Herbrand.Values.encode/2`), since no id says its length.
+  # `type__ids` is complete only after the rules that build the values
+  # are, so it stops no recursion. A value of such a type that a rule
+  # builds while reading its own recursion is therefore built by a rule
+  # of its own and read back by the rule that holds it, which puts the
+  # constructor's relation inside the recursion, and that relation is
+  # held to the limit too: an engine counts it as it grows, and stops.
+  # Either stop is read back as the type (`lowered/2`,
+  # `Herbrand.Lowered.stop/2`).
   #
   # The values counted are those of rows a rule derives. So in a rule
   # that builds a value of a type with a bound, a head's computed value
@@ -283,25 +248,16 @@ defmodule Herbrand.Pass.Constructors do
   import Herbrand.Pass.Constructors.Made, only: [given: 1, final: 2]
 
   import Herbrand.Pass.Constructors.Statements,
-    only: [statements: 1, collides?: 1, counted_types: 1, reached?: 1]
+    only: [statements: 1, counted_types: 1, reached?: 1]
 
   alias Herbrand.IR
   alias Herbrand.Pass
   alias Herbrand.Pass.Constructors.Made
   alias Herbrand.Pass.Constructors.Plan
-  alias Herbrand.Values
   alias Herbrand.Values.Boundary
   alias Herbrand.Values.Schema
 
-  @collision Made.collision()
   @bound Made.bound()
-
-  @typedoc """
-  Options: how ids are computed (`t:Herbrand.Values.id_option/0`), and
-  whether the values a solve is given are checked before it
-  (`t:Herbrand.Values.given_option/0`).
-  """
-  @type option :: Values.id_option() | Values.given_option()
 
   @impl true
   def feature, do: :constructors
@@ -312,17 +268,13 @@ defmodule Herbrand.Pass.Constructors do
   defp uses?(%IR.TypeDecl{} = decl), do: Schema.declares?(decl)
   defp uses?(_other), do: false
 
-  @doc "The name of the output that holds the types in which two values share an id."
-  @spec collision() :: String.t()
-  def collision, do: @collision
-
   @doc "The name of the output that holds the list types a rule would have built past their bound."
   @spec bound() :: String.t()
   def bound, do: @bound
 
   @impl true
   def lower(%IR.Program{} = program) do
-    %{program: lowered, sources: sources} = lowered(program, [])
+    %{program: lowered, sources: sources} = lowered(program)
     {lowered, sources}
   end
 
@@ -350,9 +302,9 @@ defmodule Herbrand.Pass.Constructors do
   (`t:lowered/0`), from one plan. Raises `Herbrand.Pass.Error` for a
   program `Herbrand.Check` refuses.
   """
-  @spec lowered(IR.Program.t(), [option()], %{String.t() => String.t()}) :: lowered()
-  def lowered(%IR.Program{} = program, opts, written \\ %{}) do
-    plan = Plan.build(program, opts, written)
+  @spec lowered(IR.Program.t(), %{String.t() => String.t()}) :: lowered()
+  def lowered(%IR.Program{} = program, written \\ %{}) do
+    plan = Plan.build(program, written)
     {statements, sources} = plan |> statements() |> Enum.unzip()
 
     %{
@@ -392,8 +344,6 @@ defmodule Herbrand.Pass.Constructors do
       schema: schema,
       inputs: inputs,
       given: Map.new(plan.given, fn constructor -> {constructor, given(constructor)} end),
-      salt: plan.salt,
-      bits: plan.bits,
       outputs: outputs,
       constructors:
         Map.new(reached, fn type ->
@@ -402,11 +352,9 @@ defmodule Herbrand.Pass.Constructors do
              %{constructor: constructor, relation: final(plan.builders, constructor)}
            end}
         end),
-      collision: if(collides?(plan), do: @collision),
       bound: if(reached?(plan), do: @bound),
       limited: Map.new(plan.joined ++ counted_types(plan)),
-      uncounted: plan.uncounted,
-      checked: plan.checked?
+      uncounted: plan.uncounted
     }
   end
 end

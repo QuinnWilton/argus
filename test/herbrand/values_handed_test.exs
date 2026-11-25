@@ -68,8 +68,8 @@ defmodule Herbrand.ValuesHandedTest do
 
   defp program(module), do: Herbrand.Link.link!(module)
 
-  defp lowered(module, values \\ []) do
-    {:ok, lowered, boundary} = Answers.lowered(program(module), values)
+  defp lowered(module) do
+    {:ok, lowered, boundary} = Answers.lowered(program(module))
     {lowered, boundary}
   end
 

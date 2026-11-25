@@ -254,6 +254,25 @@ defmodule Herbrand.Faults do
         old:
           "    if Schema.value(schema, type), do: %IR.Cast{expr: field, type: type}, else: field",
         new: "    if false and Schema.value(schema, type), do: field, else: field"
+      },
+      %{
+        name: "id-tag-without-its-type",
+        what:
+          "a union value's id is hashed from its constructor's name and not its type's: " <>
+            "every id moves, on both sides of the boundary alike, and two types that " <>
+            "name a constructor alike would share ids",
+        file: "lib/herbrand/values.ex",
+        old: "    do: if(name == Schema.cell(), do: type, else: type <> \".\" <> name)",
+        new: "    do: if(name == Schema.cell(), do: type, else: name)"
+      },
+      %{
+        name: "inner-id-hashed-as-a-number",
+        what:
+          "a rule that builds a value around another hashes the inner value's id as the " <>
+            "number that writes it: the built value has another id than the same value given",
+        file: "lib/herbrand/reference.ex",
+        old: "          if id?, do: {:id, value}, else: value\n",
+        new: "          if id? and false, do: {:id, value}, else: value\n"
       }
     ]
   end

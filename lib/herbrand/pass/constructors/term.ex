@@ -5,7 +5,8 @@ defmodule Herbrand.Pass.Constructors.Term do
   # columns. A term is taken apart (`pattern/4`: an atom of its
   # constructor's relation), built (`value/4` with `:build`: its row is
   # derived too) or only compared (`value/4` with `:compare`: its id
-  # alone). What a term needs said beside it (a literal of the body, a
+  # alone, which stands for the value wherever ids are compared: equal
+  # ids are equal values). What a term needs said beside it (a literal of the body, a
   # head, a fact, a list's bound) is left in the rule's state
   # (`Herbrand.Pass.Constructors.Lowering`) for the rule to place.
 
@@ -98,7 +99,7 @@ defmodule Herbrand.Pass.Constructors.Term do
 
         if how == :build,
           do: built(term, id, constructor, columns, state),
-          else: {id, held_apart(constructor, id, columns, state)}
+          else: {id, state}
     end
   end
 
@@ -130,14 +131,13 @@ defmodule Herbrand.Pass.Constructors.Term do
 
   # The id of a term whose columns are all constants, computed here.
   defp constant_id(constructor, columns, how, state) do
-    prefix = Values.prefix(constructor, state.ctx.salt)
-    max = Schema.max(state.ctx.schema, constructor.type)
-    hashed = Values.hash(prefix ++ Enum.map(columns, & &1.value))
+    schema = state.ctx.schema
+    max = Schema.max(schema, constructor.type)
+    values = Enum.map(columns, & &1.value)
+    declared = Schema.columns(schema, constructor)
+    hashed = Values.hash128([Values.tag(constructor) | Values.hashed(values, declared, schema)])
     length = max && Values.length_of(List.last(columns).value) + 1
-
-    id = %IR.Int{
-      value: Values.identify(hashed, state.ctx.bits, length || tag(constructor, state))
-    }
+    id = %IR.Int{value: Values.identify(hashed, length || tag(constructor, state))}
 
     # A list of constants past its bound: a fact states it in every
     # solve, and a rule builds it where its body holds.
@@ -157,12 +157,12 @@ defmodule Herbrand.Pass.Constructors.Term do
   # The id of a term with a column the rule binds: its hash, as an
   # expression, or (built) the variable an equality gives it.
   defp computed_id(term, constructor, columns, how, state) do
-    prefix = Values.prefix(constructor, state.ctx.salt)
     max = Schema.max(state.ctx.schema, constructor.type)
 
     # A hash's argument says its type, as a column's variable does: a
-    # bare number there is read as a `number`, and a count would take
-    # the hash's own width.
+    # bare number there is read as a `number`, a count would take the
+    # hash's own width, and an id is hashed as an id only where it is
+    # said to be one.
     typed =
       for {column, %{type: type}} <-
             Enum.zip(columns, Schema.columns(state.ctx.schema, constructor)) do
@@ -178,7 +178,7 @@ defmodule Herbrand.Pass.Constructors.Term do
     # A list of a bounded type says its length in its id, and a value of
     # a union of several constructors its constructor.
     hash = fn length ->
-      hash(prefix, typed, constructor.type, state.ctx.bits, length || tag(constructor, state))
+      hash(constructor, typed, length || tag(constructor, state))
     end
 
     cond do
@@ -259,30 +259,6 @@ defmodule Herbrand.Pass.Constructors.Term do
     end
   end
 
-  # A term that a rule writes and only compares (a term of constants as
-  # an atom's argument, positive, negated or counted, or inside a
-  # pattern; any term on a side of `!=`) is a value the solve holds,
-  # though no row holds it: its id is compared with the ids of values
-  # that rows do hold, and under another value's id it would be read as
-  # that value. So it is held apart as a built value is, without being
-  # built: its id and columns are a row of `type__constructor__compared`,
-  # which no rule of the program reads, no limit counts and no output
-  # writes, and the collision rules hold that row against the
-  # constructor's own (`Herbrand.Pass.Constructors.Statements`). A term
-  # of constants is
-  # a fact of that relation. A computed one is a row for each binding of
-  # the rule's body, the comparisons of such terms left out: a
-  # comparison that two values under one id decide wrongly must not keep
-  # back the row that says so. Two terms compared with each other
-  # (`{:at, s} != {:at, t}`) are held apart from each other too.
-  #
-  # A constructor with no field has one value, and nothing to hold it
-  # apart from.
-  defp held_apart(_constructor, _id, [], state), do: state
-
-  defp held_apart(constructor, id, columns, state),
-    do: %{state | compared: [{constructor, id, columns} | state.compared]}
-
   # Whether a value the rule builds is counted where it is built: its
   # type limits its values, and the rule reads the recursion its head is
   # in, which may build them without end.
@@ -308,11 +284,7 @@ defmodule Herbrand.Pass.Constructors.Term do
   defp measured(tail, _state) do
     %IR.BinOp{
       op: :add,
-      left: %IR.BinOp{
-        op: :band,
-        left: %IR.Cast{expr: tail, type: :uint64},
-        right: %IR.Int{value: 255}
-      },
+      left: %IR.BinOp{op: :band, left: low(tail), right: %IR.Int{value: 255}},
       right: %IR.Int{value: 1}
     }
   end
@@ -339,38 +311,27 @@ defmodule Herbrand.Pass.Constructors.Term do
     end
   end
 
-  # The id of a value as an expression: the hash of its contents, held
-  # to `bits` bits; for a list of a bounded type its length in the low
-  # byte, and for a value of a union of several constructors its
-  # constructor's place in the low bits (`Herbrand.Values.identify/3`).
-  defp hash(prefix, columns, type, bits, mark) do
-    words =
-      Enum.map(prefix, fn
-        word when is_binary(word) -> %IR.Str{value: word}
-        word when is_integer(word) -> %IR.Int{value: word}
-      end)
+  # The id of a value as an expression: the 128-bit hash of its
+  # contents; for a list of a bounded type its length in the low byte,
+  # and for a value of a union of several constructors its
+  # constructor's place in the low bits (`Herbrand.Values.identify/2`).
+  defp hash(constructor, columns, mark) do
+    call = %IR.Call{name: "hash128", args: [%IR.Str{value: Values.tag(constructor)} | columns]}
+    with = &%IR.Call{name: "id_with", args: [call, %IR.Int{value: &1}, &2]}
 
-    call = %IR.Call{name: "hash", args: words ++ columns}
-    band = &%IR.BinOp{op: :band, left: call, right: %IR.Int{value: &1}}
-    bor = &%IR.BinOp{op: :bor, left: &1, right: &2}
-
-    sized =
+    marked =
       case mark do
-        nil when bits == 64 ->
-          call
-
-        nil ->
-          band.(Bitwise.bsl(1, bits) - 1)
-
-        {:tag, place, width} ->
-          bor.(band.(Values.tag_mask(bits, width)), %IR.Int{value: place})
-
-        length ->
-          bor.(band.(Bitwise.band(Bitwise.bsl(1, bits) - 1, Values.length_mask())), length)
+        nil -> call
+        {:tag, place, width} -> with.(width, %IR.Int{value: place})
+        length -> with.(8, length)
       end
 
-    %IR.Cast{expr: sized, type: {:named, type}}
+    %IR.Cast{expr: marked, type: {:named, constructor.type}}
   end
+
+  # The low 64 bits of an id, which hold what it says of its value: an
+  # id is no number, and is read as one only through `id_low`.
+  defp low(id), do: %IR.Call{name: "id_low", args: [id]}
 
   # Whether a value held in `value` is of the constructor, or of another
   # of its type (`op` is `:eq` or `:ne`): read from the id's low bits,
@@ -382,7 +343,7 @@ defmodule Herbrand.Pass.Constructors.Term do
       op: op,
       left: %IR.BinOp{
         op: :band,
-        left: %IR.Cast{expr: value, type: :uint64},
+        left: low(value),
         right: %IR.Int{value: Bitwise.bsl(1, width) - 1}
       },
       right: %IR.Int{value: place}

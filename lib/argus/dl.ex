@@ -6,7 +6,7 @@ defmodule Argus.Dl do
   The rules are written as Elixir modules (`Argus.Rules`), and FlowLog
   reads a program from a file. Each of argus's programs is written as
   one file that holds it whole and includes no other
-  (`Argus.Rules.tree/1`). So the tree of
+  (`Argus.Rules.tree/0`). So the tree of
   `.dl` files the modules are written as travels inside the code
   (`Argus.Dl.Embedded`), in a Mix build and an escript alike, and is
   unpacked, once per tree of rules, beside the engine toolchain

@@ -304,16 +304,9 @@ defmodule Argus.Graph.RulesTest do
     :ok
   end
 
-  # `codes` (`producer_code`) with `producer`'s code digest edited. A
-  # producer that hands union values is named by its digest with how the
-  # session writes their ids, which an edit to its code leaves as it is.
-  # A code without them names a producer that hands no value: run so, a
-  # producer that hands one fails its step, and its rows are other rows.
+  # `codes` (`producer_code`) with `producer`'s code digest edited.
   defp recoded(codes, producer, digest) do
-    Map.update!(codes, producer, fn
-      {_digest, {_salt, _bits} = ids} -> {digest, ids}
-      was when is_binary(was) -> digest
-    end)
+    Map.update!(codes, producer, fn was when is_binary(was) -> digest end)
   end
 
   # The code digests these edits make up are no build's: in the suite's

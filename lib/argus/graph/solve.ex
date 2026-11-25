@@ -24,16 +24,6 @@ defmodule Argus.Graph.Solve do
       of the union values in what it publishes: the plan of the program
       that ran (`Argus.FlowLog.Values`) and the file of each of its
       outputs, or `nil` for a stage whose program holds no value.
-    * `values_checked({program, type})` — that no two values of a union
-      type the facts hold share an id: each constructor's given relation
-      has one row for each id (`Argus.Values.collided/1`). The shipped
-      programs take the values they are given as checked
-      (`Argus.Rules.tree/1`), so a solve of one that reads a value
-      demands this of every type its inputs' values may be of, before
-      it reads a row. Asked once for a session's facts, where each
-      program that held a value read every constructor's rows to look;
-      a collision is the error a solve that found one answers,
-      `{:value_collision, type, {salt, bits}}`.
     * `stage_output({program, stage, file})` — the digest of one file a
       stage wrote: the second and third cutoff seams. An edit that moves
       instructions but no call leaves the call graph byte-identical, and
@@ -54,10 +44,7 @@ defmodule Argus.Graph.Solve do
       of that constructor together with the rows each stage the program
       reads wrote of it (`Argus.FlowLog.Values.handed/2`): one source as
       it is, several as one file of all their rows, none as the empty
-      relation. Rows that come from two stages are held to one row for
-      each id where they are put together: each stage held what it
-      built apart from what it was given, and neither from what the
-      other built.
+      relation.
     * `solve({program, analysis})` — the analysis's outputs, each file
       by its digest in the blob store: one `Argus.FlowLog.Solve`, keyed
       by the program's digest and its inputs', and committed (on a
@@ -67,11 +54,11 @@ defmodule Argus.Graph.Solve do
       or the exit of the process that opened it).
 
   A solve that fails — the engine's error or timeout, a stage it reads
-  failing, an output the engine did not write, two union values that
-  were given one id (`Argus.FlowLog.Values.refused/2`), values written
-  under another salt or width than the program's (`{:value_ids,
-  program, {source, theirs}}`) or declared otherwise than it declares
-  them (`{:value_declared, type, stage}`) — is a value,
+  failing, an output the engine did not write, a list built past its
+  type's `max:` (`Argus.FlowLog.Values.refused/2`), more values of a
+  type than its `bound:` (`{:value_limit, type, rows, limit}`), values
+  declared otherwise than the program declares them
+  (`{:value_declared, type, stage}`) — is a value,
   `{:error, reason}`, and a transient one: it is not kept in a manifest, and
   neither is anything that read it, so the next run solves again. A
   failed call graph degrades every analysis with the stage's reason, a
@@ -305,34 +292,6 @@ defmodule Argus.Graph.Solve do
     end
   end
 
-  defquery :values_checked, key: {program, type} do
-    declared = Extension.declared(db)
-
-    case Enum.find(declared.types, fn {name, _type} -> Atom.to_string(name) == type end) do
-      # A type the facts do not declare has no given rows among them.
-      nil -> :ok
-      {_name, declared_type} -> facts_checked(db, program, type, declared_type)
-    end
-  end
-
-  defp facts_checked(db, program, type, declared_type) do
-    relations =
-      for %{name: relation} <- Argus.Values.given([declared_type]),
-          digest = Runtime.query(db, :relation, {program, relation}),
-          digest != "empty",
-          do: {relation, digest}
-
-    with {:ok, files} <- Relations.files(db, program, relations) do
-      collided? =
-        Enum.any?(relations, fn {relation, _digest} ->
-          {:ok, content} = Blob.get(db.blob, Map.fetch!(files, relation))
-          Argus.Values.collided([content]) != nil
-        end)
-
-      if collided?, do: {:error, value_collision(db, type)}, else: :ok
-    end
-  end
-
   defquery :stage_output, key: {program, stage, file} do
     case Runtime.query(db, :stage, {program, stage}) do
       {:ok, %{outputs: %{^file => digest}}} -> {:ok, digest}
@@ -464,7 +423,7 @@ defmodule Argus.Graph.Solve do
     with {:ok, plain} <- plain_inputs(db, program, reader, plain),
          :ok <- reads_text(db, reader, plan, plain),
          stages = value_stages(plan, plain),
-         :ok <- checked(db, program, plan, stages),
+         :ok <- given_counted(db, program, plan, stages),
          {:ok, given} <- given_inputs(db, program, plan, given_inputs, stages) do
       {:ok, Enum.sort(plain ++ given)}
     end
@@ -520,37 +479,6 @@ defmodule Argus.Graph.Solve do
     |> Enum.sort()
   end
 
-  # A program that takes its given values as checked is solved only over
-  # values that were: of every type a value in an input it reads may be
-  # of, whether or not it reads the type's rows. A program that only
-  # joins two relations on a value would join two values under one id
-  # as one.
-  #
-  #   * The facts' values are checked once for the session
-  #     (`values_checked`), and are the program's only when it was
-  #     lowered as they were written.
-  #   * A stage that builds a constructor's values was given every row
-  #     of it the facts hold, and every row the stages it reads built,
-  #     and held its own apart from them. So the facts' rows and one
-  #     stage's are checked rows, and rows two stages built are checked
-  #     here, where a program reads both: neither need have been given
-  #     the other's.
-  defp checked(_db, _program, nil, _stages), do: :ok
-
-  defp checked(db, program, plan, stages) do
-    case Values.checked(plan) do
-      [] ->
-        :ok
-
-      types ->
-        with :ok <- facts_values_checked(db, program, plan, types),
-             {:ok, built} <- built(db, program, types, stages),
-             :ok <- stages_apart(db, built) do
-          within_limits(db, program, plan, built)
-        end
-    end
-  end
-
   # A program that builds no value of a type with a `bound:` counts
   # none: every value of the type it holds is one it is given, and the
   # given ones are counted here (`Argus.FlowLog.Values`, `uncounted`).
@@ -559,9 +487,22 @@ defmodule Argus.Graph.Solve do
   # once: what the program is given of the constructors it reads, and
   # would be of the others. More than the limit is the answer a solve
   # that counted would give.
-  defp within_limits(db, program, plan, built) do
-    plan
-    |> Values.uncounted()
+  defp given_counted(_db, _program, nil, _stages), do: :ok
+
+  defp given_counted(db, program, plan, stages) do
+    uncounted = Values.uncounted(plan)
+
+    with true <- uncounted != %{},
+         {:ok, built} <- built(db, program, Map.keys(uncounted), stages) do
+      within_limits(db, program, uncounted, built)
+    else
+      false -> :ok
+      {:error, _} = error -> error
+    end
+  end
+
+  defp within_limits(db, program, uncounted, built) do
+    uncounted
     |> Enum.sort()
     |> Enum.reduce_while(:ok, fn {type, limit}, :ok ->
       case given_rows(db, program, type, built) do
@@ -624,27 +565,10 @@ defmodule Argus.Graph.Solve do
   # Rows of several sources: a stage's rows of a constructor hold those
   # it was given, the facts' among them, and a row two sources hold is
   # one value, so they are counted as one file of each different row
-  # (`united/3`, which a program that reads the constructor is handed
-  # too). Two stages' rows were held apart already (`stages_apart/2`).
+  # (`united/2`, which a program that reads the constructor is handed
+  # too).
   defp rows_held(store, digests) do
-    with {:ok, digest} <- united(store, digests, false), do: rows_held(store, [digest])
-  end
-
-  defp facts_values_checked(db, program, plan, types) do
-    declared = for {name, _type} <- Extension.declared(db).types, do: Atom.to_string(name)
-
-    Enum.reduce_while(types, :ok, fn type, :ok ->
-      with true <- type in declared,
-           {same, same} <- {Values.ids(plan), Extension.value_ids(db)},
-           :ok <- Runtime.query(db, :values_checked, {program, type}) do
-        {:cont, :ok}
-      else
-        # A type the facts do not declare has no value among them.
-        false -> {:cont, :ok}
-        {:error, _} = error -> {:halt, error}
-        {ours, theirs} -> {:halt, {:error, {:value_ids, ours, {:facts, theirs}}}}
-      end
-    end)
+    with {:ok, digest} <- united(store, digests), do: rows_held(store, [digest])
   end
 
   # Each constructor of `types` with the rows each stage wrote of it,
@@ -670,7 +594,7 @@ defmodule Argus.Graph.Solve do
           do: {{type, constructor}, Map.fetch!(files, relation)}
 
     Enum.reduce_while(relations, {:ok, %{}}, fn {constructor, file}, {:ok, acc} ->
-      # The rows are read by their digest (`united/3`, `rows_held/2`),
+      # The rows are read by their digest (`united/2`, `rows_held/2`),
       # so the entry is to be there.
       with {:ok, digest} <- Runtime.query(db, :stage_output, {program, stage, file}),
            :ok <- present(db, program, stage, digest) do
@@ -680,22 +604,6 @@ defmodule Argus.Graph.Solve do
       end
     end)
   end
-
-  defp stages_apart(db, built) do
-    Enum.reduce_while(built, :ok, fn
-      {{type, _constructor}, [_, _ | _] = digests}, :ok ->
-        case united(db.blob, digests, true) do
-          {:ok, _digest} -> {:cont, :ok}
-          {:error, :collided} -> {:halt, {:error, value_collision(db, type)}}
-          {:error, _} = error -> {:halt, error}
-        end
-
-      {_constructor, _one_stage}, :ok ->
-        {:cont, :ok}
-    end)
-  end
-
-  defp value_collision(db, type), do: {:value_collision, type, Extension.value_ids(db)}
 
   defp plain_inputs(db, program, reader, inputs) do
     Enum.reduce_while(inputs, {:ok, []}, fn {relation, file}, {:ok, acc} ->
@@ -707,7 +615,7 @@ defmodule Argus.Graph.Solve do
   end
 
   # A program that holds values and reads a stage is held to the stage's
-  # ids and declarations whether or not it is given a row.
+  # declarations whether or not it is given a row.
   defp given_inputs(_db, _program, nil, [], _stages), do: {:ok, []}
 
   # Each given input's rows: the facts' given relation of its
@@ -718,7 +626,7 @@ defmodule Argus.Graph.Solve do
   # one relation, and a value two of them hold is one row twice.
   defp given_inputs(db, program, plan, given, stages) do
     with {:ok, handed} <- handed(db, program, plan, stages),
-         {:ok, facts} <- given_facts(db, program, plan, given) do
+         {:ok, facts} <- given_facts(db, program, given) do
       {:ok,
        for {relation, file} <- given do
          sources = List.wrap(Map.get(facts, relation)) ++ Map.get(handed, relation, [])
@@ -755,7 +663,6 @@ defmodule Argus.Graph.Solve do
   defp hands(theirs, plan, stage) do
     case Values.handed(theirs, plan) do
       {:ok, handed} -> {:ok, handed}
-      {:error, {:ids, from, to}} -> {:error, {:value_ids, to, {stage, from}}}
       {:error, {:declared, type}} -> {:error, {:value_declared, type, stage}}
     end
   end
@@ -772,19 +679,12 @@ defmodule Argus.Graph.Solve do
   end
 
   # The facts' given relation of each given input's constructor that
-  # has rows. The facts' ids are written under the session's
-  # `value_ids`, and are the program's only when it was lowered alike.
-  defp given_facts(db, program, plan, given) do
+  # has rows.
+  defp given_facts(db, program, given) do
     Enum.reduce_while(given, {:ok, %{}}, fn {name, _file}, {:ok, acc} ->
       with {:ok, relation} <- Extension.relation(db, name),
            digest when digest != "empty" <- Runtime.query(db, :relation, {program, relation}) do
-        case {Values.ids(plan), Extension.value_ids(db)} do
-          {same, same} ->
-            {:cont, {:ok, Map.put(acc, name, {:relation, relation, digest})}}
-
-          {ours, theirs} ->
-            {:halt, {:error, {:value_ids, ours, {:facts, theirs}}}}
-        end
+        {:cont, {:ok, Map.put(acc, name, {:relation, relation, digest})}}
       else
         _no_rows -> {:cont, {:ok, acc}}
       end
@@ -821,14 +721,9 @@ defmodule Argus.Graph.Solve do
       end
     end
 
-    given = if io.values, do: io.values.given, else: %{}
-
     result =
-      Solve.run(db.blob, key, fn -> placed(db, program, inputs, given) end, outputs, engine,
-        timeout: Map.get(solver, :timeout, Argus.FlowLog.default_timeout()),
-        # A stop two values under one id made is the collision, read
-        # from what the engine wrote as it stopped.
-        stopped: &Values.halted(io.values, &1, Map.new(io.outputs), &2)
+      Solve.run(db.blob, key, fn -> placed(db, program, inputs) end, outputs, engine,
+        timeout: Map.get(solver, :timeout, Argus.FlowLog.default_timeout())
       )
 
     with {:ok, written} <- result,
@@ -846,9 +741,9 @@ defmodule Argus.Graph.Solve do
   defp stopped(%{values: plan}, reason), do: Values.stopped(plan, reason)
 
   # A solve of a program that holds union values as ids has an answer
-  # only when its collision output is empty (`Argus.FlowLog.Values`): two
-  # values under one id make every row of it mean nothing, so the solve
-  # fails, and so does everything that reads it, before a row is read.
+  # only when its bound output is empty (`Argus.FlowLog.Values`): a list
+  # past its type's `max:` was not built, so the solve fails, and so
+  # does everything that reads it, before a row is read.
   defp answered(db, io, written) do
     case io.values do
       nil ->
@@ -889,7 +784,7 @@ defmodule Argus.Graph.Solve do
   # identity its content goes by: a stage's output by its entry, and
   # every relation of the program's facts assembled (or remembered) in
   # one pass.
-  defp placed(db, program, inputs, given) do
+  defp placed(db, program, inputs) do
     relations =
       for {_name, _file, source} <- inputs,
           {:relation, relation, digest} <- sources(source),
@@ -901,12 +796,6 @@ defmodule Argus.Graph.Solve do
         case entry(db, program, source, files) do
           {:ok, digest} ->
             {:cont, {:ok, [{name, {:cas, digest}, identity(source)} | acc]}}
-
-          # Two stages' rows of one constructor, with two values under
-          # one id between them: the type's, as a solve answers it.
-          {:error, :collided} ->
-            {type, _constructor, _columns} = Map.fetch!(given, name)
-            {:halt, {:error, value_collision(db, type)}}
 
           {:error, _} = error ->
             {:halt, error}
@@ -941,8 +830,7 @@ defmodule Argus.Graph.Solve do
     end)
     |> case do
       {:ok, digests} ->
-        stages = Enum.count(sources, &match?({:stage, _stage, _digest}, &1))
-        united(db.blob, Enum.reverse(digests), stages > 1)
+        united(db.blob, Enum.reverse(digests))
 
       {:error, _} = error ->
         error
@@ -951,17 +839,10 @@ defmodule Argus.Graph.Solve do
 
   # One file of the rows of several: each different row once, in order,
   # so that it is one file whatever order its sources came in. Kept by
-  # its sources' digests.
-  #
-  # The rows of the facts and of one stage hold one row for each id
-  # already: the facts' were checked (`values_checked`) and the stage
-  # held what it built apart from the rows it was given, the facts'
-  # among them. Rows of two stages (`check?`) are checked here, since
-  # neither stage need have been given the other's: `{:error,
-  # :collided}` for two different rows under one id. A file that was
-  # kept was checked when it was made.
-  defp united(store, digests, check?) do
-    key = {__MODULE__, :united, Enum.sort(digests), check?}
+  # its sources' digests. An id is its value's, so a row two sources
+  # hold is one value.
+  defp united(store, digests) do
+    key = {__MODULE__, :united, Enum.sort(digests)}
 
     with {:ok, kept} <- Blob.recall(store, key),
          true <- Blob.member?(store, kept) do
@@ -969,18 +850,12 @@ defmodule Argus.Graph.Solve do
     else
       _ ->
         with {:ok, contents} <- contents(store, digests),
-             :ok <- apart(contents, check?),
              {:ok, digest} <- Blob.put(store, lines(contents)) do
           _ = Blob.remember(store, key, digest)
           {:ok, digest}
         end
     end
   end
-
-  defp apart(_contents, false), do: :ok
-
-  defp apart(contents, true),
-    do: if(Argus.Values.collided(contents) == nil, do: :ok, else: {:error, :collided})
 
   defp contents(store, digests) do
     Enum.reduce_while(digests, {:ok, []}, fn digest, {:ok, acc} ->

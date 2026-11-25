@@ -51,8 +51,7 @@ defmodule Argus.Graph.CandidateTest do
             {:ok, expected} =
               Argus.Pipeline.extract_data(disassembly,
                 producers: [producer],
-                trace_imprecision: true,
-                values: []
+                trace_imprecision: true
               )
 
             assert actual == Map.fetch!(expected.facts, producer)
@@ -121,8 +120,7 @@ defmodule Argus.Graph.CandidateTest do
             {:ok, expected} =
               Argus.Pipeline.extract_data(data,
                 producers: [producer],
-                trace_imprecision: true,
-                values: []
+                trace_imprecision: true
               )
 
             expected = expected.facts[producer]

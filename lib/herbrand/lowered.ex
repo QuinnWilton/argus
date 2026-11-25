@@ -1,6 +1,6 @@
 defmodule Herbrand.Lowered do
   @moduledoc """
-  A program lowered for an engine (`Herbrand.Pass.lower/3`): the
+  A program lowered for an engine (`Herbrand.Pass.lower/2`): the
   program the engine is given, and everything that reads a solve of it
   back as the written program's, from one run of the passes.
 
@@ -72,7 +72,7 @@ defmodule Herbrand.Lowered do
   @doc """
   The lowered program as the elaborated program it is: what
   `Herbrand.Reference.solve/3` solves in an engine's place, and what
-  `Herbrand.Pass.lower/3` lowers further.
+  `Herbrand.Pass.lower/2` lowers further.
   """
   @spec elaborated(t()) :: Elaborated.t()
   def elaborated(%__MODULE__{program: program, origins: origins}),

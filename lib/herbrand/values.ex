@@ -1,20 +1,17 @@
 defmodule Herbrand.Values.Type do
   @moduledoc """
   A type of a program made ready to compute ids of its values
-  (`Herbrand.Values.type/3`): the type, the program's schema, and how
-  ids are computed (`t:Herbrand.Values.id_option/0`).
+  (`Herbrand.Values.type/2`): the type and the program's schema.
 
   Documented, not promised, as `Herbrand.Values` is.
   """
 
   @enforce_keys [:type, :schema]
-  defstruct [:type, :schema, salt: 0, bits: 64]
+  defstruct [:type, :schema]
 
   @type t :: %__MODULE__{
           type: Herbrand.IR.type(),
-          schema: Herbrand.Values.Schema.t(),
-          salt: non_neg_integer(),
-          bits: 1..64
+          schema: Herbrand.Values.Schema.t()
         }
 end
 
@@ -22,7 +19,7 @@ defmodule Herbrand.Values.Boundary do
   @moduledoc """
   What stands between a program with union and list values and an
   engine that holds each value as an id
-  (`Herbrand.Pass.lower/3`, in its `Herbrand.Lowered`): which relations of the
+  (`Herbrand.Pass.lower/2`, in its `Herbrand.Lowered`): which relations of the
   lowered program hold the constructors' rows, and what each output's
   columns hold, so that an answer of ids can be read back as values
   (`Herbrand.Values.decode/2`).
@@ -34,10 +31,6 @@ defmodule Herbrand.Values.Boundary do
       by name, its constructors, each with the lowered relation that
       holds every row of it (`nil` for one that no rule and no fact
       builds);
-    * `collision` — the lowered output that holds the name of a type in
-      which two values were given one id, or `nil` for a program that
-      holds no constructor's rows to one for each id itself (it builds
-      no value, and its given ones are checked ahead of it);
     * `bound` — the lowered output that holds the name of a list type a
       rule would have built a list of past its `max:`, or `nil` when the
       program builds no list of a bounded type;
@@ -45,27 +38,18 @@ defmodule Herbrand.Values.Boundary do
       to a type's `bound:` (it counts the type's values), by its name,
       the type: an engine that stops at one names the relation, and the
       stop is the type's (`Herbrand.Lowered.stop/2`);
-    * `uncounted` — for a program lowered to take its given values as
-      checked, each type with a `bound:` that an input's values may be
-      of and the program builds no value of, with the limit: every value
-      of it the solve holds is a given one, the solve counts none, and
-      whoever gives the rows answers for their number
+    * `uncounted` — each type with a `bound:` that an input's values
+      may be of and the program builds no value of, with the limit:
+      every value of it the solve holds is a given one, the solve counts
+      none, and whoever gives the rows answers for their number
       (`Herbrand.Values.encode/2` does);
     * `inputs` — for each input of the program as written that has a
       column of a union or list type, by its relation's name, the
       lowered relation that holds its rows, the type of each column, and
       whether any output depends on it;
-    * `given` — for each constructor the inputs' values may be built
-      with, the lowered input that is given its rows
-      (`Herbrand.Values.encode/2`);
-    * `salt`, `bits` — how the lowered program computes ids
-      (`t:Herbrand.Values.id_option/0`), which is how a given value's id
-      is computed too;
-    * `checked` — whether the program was lowered to take its given
-      values as checked (`t:Herbrand.Values.given_option/0`): `given`
-      then names only the constructors whose rows the solve reads, and
-      whoever gives the rows answers for two given values under one id
-      (`Herbrand.Values.encode/2` does);
+    * `given` — for each constructor whose given rows the solve reads
+      (`Herbrand.Pass.Constructors`, "Values an input gives"), the
+      lowered input that is given them (`Herbrand.Values.encode/2`);
     * `schema` — the program's types.
 
   ## Stability
@@ -75,39 +59,31 @@ defmodule Herbrand.Values.Boundary do
   pins `~> 0.1.0` (see `Herbrand`, "What is promised").
   """
 
-  @enforce_keys [:schema, :outputs, :constructors, :collision]
+  @enforce_keys [:schema, :outputs, :constructors]
   defstruct [
     :schema,
     :outputs,
     :constructors,
-    :collision,
     bound: nil,
     limited: %{},
     uncounted: %{},
     inputs: %{},
-    given: %{},
-    salt: 0,
-    bits: 64,
-    checked: false
+    given: %{}
   ]
 
   @type t :: %__MODULE__{
           schema: Herbrand.Values.Schema.t(),
           inputs: %{String.t() => {String.t(), [Herbrand.IR.type()], boolean()}},
           given: %{Herbrand.Values.Schema.constructor() => String.t()},
-          salt: non_neg_integer(),
-          bits: 1..64,
           outputs: %{String.t() => {String.t(), [Herbrand.IR.type()]}},
           constructors: %{
             String.t() => [
               %{constructor: Herbrand.Values.Schema.constructor(), relation: String.t() | nil}
             ]
           },
-          collision: String.t() | nil,
           bound: String.t() | nil,
           limited: %{String.t() => String.t()},
-          uncounted: %{String.t() => non_neg_integer()},
-          checked: boolean()
+          uncounted: %{String.t() => non_neg_integer()}
         }
 end
 
@@ -124,17 +100,19 @@ defmodule Herbrand.Values do
 
   ## Ids
 
-  FlowLog holds a value as a 64-bit id computed from its contents
-  (`Herbrand.Pass.Constructors`). `id/2` computes the same id here:
+  FlowLog holds a value as a 128-bit id computed from its contents
+  (`Herbrand.Pass.Constructors`), in a column of its type `id128`.
+  `id/2` computes the same id here:
 
-      id = hash(salt?, tag, columns...)
+      id = hash128(tag, columns...)
 
-  where `hash/1` is FlowLog's `hash`; `tag` is `"Type.constructor"` for
-  a union value and `"Type"` for a list cell, the type named as it is
-  declared; the columns are the constructor's fields in order, a field
-  that is itself a union value or a list by its id, and a record by its
-  fields in order (`Herbrand.Values.Schema.columns/2`). The empty list
-  of every list type is the id 0. The salt is left out when it is 0.
+  where `hash128/1` is FlowLog's `hash128`; `tag` is
+  `"Type.constructor"` for a union value and `"Type"` for a list cell,
+  the type named as it is declared; the columns are the constructor's
+  fields in order, a field that is itself a union value or a list by its
+  id, and a record by its fields in order
+  (`Herbrand.Values.Schema.columns/2`). The empty list of every list
+  type is the id 0.
 
   A value of a union type with more than one constructor carries its
   constructor in its id's low bits: the constructor's place among its
@@ -142,7 +120,7 @@ defmodule Herbrand.Values do
   apart (`Herbrand.Values.Schema.tag/2`), with the hash's bits above
   them:
 
-      id = (hash(salt?, tag, columns...) band mask) bor place
+      id = id_with(hash128(tag, columns...), width, place)
 
   So what constructor a value is of is read from its id with no
   relation (`Herbrand.Pass.Constructors`, "Held apart"), and two values
@@ -152,17 +130,17 @@ defmodule Herbrand.Values do
   its id's low byte, so that a rule can tell how long a list it is about
   to build would be from its tail's id alone, with no relation read:
 
-      id = (hash(salt?, tag, columns...) band 0xFFFFFFFFFFFFFF00) bor length
+      id = id_with(hash128(tag, columns...), 8, length)
 
   The length of a list is at most its bound, which is at most 254, and
   the empty list's id, 0, says its length too. Lists of two lengths
-  never share an id, and two of one length share one as two values of
-  56-bit ids do.
+  never share an id.
 
-  Two different values of one constructor may share an id. A solve that
-  builds both, or is given them, answers so (`decode/2` answers
-  `{:collision, type}`), and the program is lowered again with another
-  salt, which gives every value another id.
+  Two different values of one constructor are taken never to share an
+  id, and nothing looks for two that do
+  (`docs/herbrand/semantics.md`, "Identity", says how unlikely they
+  are): equal ids are equal values, in a rule's join, in a
+  constructor's rows and across the programs that hand ids on.
 
   ## Values an input gives
 
@@ -189,10 +167,7 @@ defmodule Herbrand.Values do
   says the first in an output of its own, which `decode/2` reads, and
   the second by stopping at a limit on a relation that counts the
   type's values, which `Herbrand.Lowered.stop/2` reads back as the
-  type. A solve in which two values share an id answers the collision
-  and never a bound: an engine's stop is read so by
-  `Herbrand.FlowLog.answer/2`, from the collisions the engine wrote as
-  it stopped.
+  type.
 
   ## Stability
 
@@ -208,44 +183,26 @@ defmodule Herbrand.Values do
   alias Herbrand.Values.Schema
   alias Herbrand.Values.Type
 
-  @cell Schema.cell()
-
   @typedoc "A value as Elixir holds it (see the module's documentation)."
   @type value :: integer() | String.t() | boolean() | tuple() | [value()]
 
-  @typedoc """
-  How ids are computed:
-
-    * `:salt` — a number hashed before each value's own contents
-      (default 0, which is left out);
-    * `:bits` — how many of an id's low bits are kept (default 64, all
-      of them). Fewer make two values share an id often, which is what
-      a test of collisions needs and nothing else does.
-  """
-  @type id_option :: {:salt, non_neg_integer()} | {:bits, 1..64}
-
-  @typedoc """
-  Who answers for two *given* values under one id:
-
-    * `given: :unchecked` (the default) — the solve: it reads every
-      constructor's given rows and holds them, with the rows it builds,
-      to one row for each id;
-    * `given: :checked` — whoever gives the rows, ahead of the solve.
-      The lowered program then reads a constructor's given rows only
-      where it needs the rows themselves, and holds to one row for each
-      id only the constructors it builds values of
-      (`Herbrand.Pass.Constructors`, "Given values checked ahead of the
-      solve"). `encode/2` checks the values it encodes for such a
-      program and answers `{:collision, type}` itself. A caller that
-      writes the given rows another way checks them with `collided/2`,
-      or hands on rows that a solve has held to one for each id (a
-      solve of a program that had them all and answered no collision).
-  """
-  @type given_option :: {:given, :checked | :unchecked}
-
   # ---------------------------------------------------------------------------
-  # FlowLog's hash
+  # FlowLog's hashes and ids
   # ---------------------------------------------------------------------------
+
+  @typedoc "A value `hash/1` and `hash128/1` take; `{:id, id}` is a 128-bit id."
+  @type hashed ::
+          integer()
+          | String.t()
+          | boolean()
+          | float()
+          | :infinity
+          | :neg_infinity
+          | :nan
+          | {:id, non_neg_integer()}
+
+  @id_bits 128
+  @largest_id Bitwise.bsl(1, @id_bits) - 1
 
   @doc """
   FlowLog's `hash(v1, ..., vn)`: the first eight bytes, read big-endian,
@@ -258,15 +215,25 @@ defmodule Herbrand.Values do
   A string is UTF-8 text, as every string an engine holds is: `id/2`
   and `encode/2` refuse one that is not before it is hashed here.
   """
-  @spec hash([
-          integer() | String.t() | boolean() | float() | :infinity | :neg_infinity | :nan,
-          ...
-        ]) ::
-          non_neg_integer()
+  @spec hash([hashed(), ...]) :: non_neg_integer()
   def hash([_ | _] = values) do
-    <<id::unsigned-big-64, _rest::binary>> = :crypto.hash(:sha256, Enum.map(values, &encode/1))
+    <<id::unsigned-big-64, _rest::binary>> = digest(values)
     id
   end
+
+  @doc """
+  FlowLog's `hash128(v1, ..., vn)`: the first sixteen bytes, read
+  big-endian, of the digest `hash/1` takes eight of. A 128-bit id among
+  the values (`{:id, id}`) encodes as `d` and its sixteen bytes
+  big-endian: the integer encoding is signed and cannot hold one.
+  """
+  @spec hash128([hashed(), ...]) :: non_neg_integer()
+  def hash128([_ | _] = values) do
+    <<id::unsigned-big-128, _rest::binary>> = digest(values)
+    id
+  end
+
+  defp digest(values), do: :crypto.hash(:sha256, Enum.map(values, &encode/1))
 
   defp encode(value) when is_float(value) or value in [:infinity, :neg_infinity, :nan],
     do: [?f, <<Value.float_bits(value)::unsigned-big-64>>]
@@ -274,16 +241,27 @@ defmodule Herbrand.Values do
   defp encode(value) when is_boolean(value), do: [?b, if(value, do: 1, else: 0)]
   defp encode(value) when is_integer(value), do: [?i, <<value::signed-big-128>>]
   defp encode(value) when is_binary(value), do: [?s, <<byte_size(value)::unsigned-big-64>>, value]
+  defp encode({:id, id}) when is_integer(id), do: [?d, <<id::unsigned-big-128>>]
+
+  @doc "Whether a term is a 128-bit id."
+  @spec id?(term()) :: boolean()
+  def id?(term), do: is_integer(term) and term >= 0 and term <= @largest_id
 
   @doc """
-  The words an id is computed from before its columns: the salt, unless
-  it is 0, and the tag of the constructor.
+  FlowLog's `id_with(id, width, low)`: the id with its low `width` bits
+  replaced by the low `width` bits of the integer `low`. A width below
+  0 is taken as 0, which leaves the id as it is, and one above 64 as
+  64; a negative `low` gives its two's complement bits.
   """
-  @spec prefix(Schema.constructor(), non_neg_integer()) :: [integer() | String.t(), ...]
-  def prefix(constructor, salt) do
-    tag = tag(constructor)
-    if salt == 0, do: [tag], else: [salt, tag]
+  @spec id_with(non_neg_integer(), integer(), integer()) :: non_neg_integer()
+  def id_with(id, width, low) when is_integer(id) and is_integer(width) and is_integer(low) do
+    mask = Bitwise.bsl(1, width |> max(0) |> min(64)) - 1
+    Bitwise.bor(Bitwise.band(id, Bitwise.bxor(@largest_id, mask)), Bitwise.band(low, mask))
   end
+
+  @doc "FlowLog's `id_low(id)`: the low 64 bits of an id."
+  @spec id_low(non_neg_integer()) :: non_neg_integer()
+  def id_low(id) when is_integer(id), do: Bitwise.band(id, 0xFFFF_FFFF_FFFF_FFFF)
 
   @doc "A constructor's tag: `Type.constructor`, or `Type` for a list's cell."
   @spec tag(Schema.constructor()) :: String.t()
@@ -298,41 +276,16 @@ defmodule Herbrand.Values do
   A type of `program` (whose components are instantiated), by name or
   as a declaration spells it, ready for `id/2`.
   """
-  @spec type(IR.Program.t() | Schema.t(), String.t() | IR.type(), [id_option()]) :: Type.t()
-  def type(program, type, opts \\ [])
-  def type(%IR.Program{} = program, type, opts), do: type(Schema.new(program), type, opts)
+  @spec type(IR.Program.t() | Schema.t(), String.t() | IR.type()) :: Type.t()
+  def type(%IR.Program{} = program, type), do: type(Schema.new(program), type)
+  def type(%Schema{} = schema, name) when is_binary(name), do: type(schema, {:named, name})
 
-  def type(%Schema{} = schema, name, opts) when is_binary(name),
-    do: type(schema, {:named, name}, opts)
-
-  def type(%Schema{} = schema, type, opts) do
+  def type(%Schema{} = schema, type) do
     if Schema.kind(schema, type) == :unknown do
       raise ArgumentError, "the program declares no type #{inspect(type)}"
     end
 
-    {salt, bits} = id_options!(opts)
-    %Type{type: type, schema: schema, salt: salt, bits: bits}
-  end
-
-  # How ids are computed, as `opts` say (`t:id_option/0`): the salt and
-  # the bits kept. Whoever reads the options reads them here, so a value
-  # an option does not take is refused before any id is computed with it:
-  # no 64-bit engine reads the mask of more bits, and none is kept by 0.
-  @doc false
-  @spec id_options!(keyword()) :: {salt :: non_neg_integer(), bits :: 1..64}
-  def id_options!(opts) when is_list(opts) do
-    salt = Keyword.get(opts, :salt, 0)
-    bits = Keyword.get(opts, :bits, 64)
-
-    if not (is_integer(salt) and salt >= 0) do
-      raise ArgumentError, "`salt:` is a number that is not negative, not #{inspect(salt)}"
-    end
-
-    if not (is_integer(bits) and bits in 1..64) do
-      raise ArgumentError, "`bits:` is a number from 1 to 64, not #{inspect(bits)}"
-    end
-
-    {salt, bits}
+    %Type{type: type, schema: schema}
   end
 
   @doc """
@@ -445,27 +398,49 @@ defmodule Herbrand.Values do
   end
 
   defp built(constructor, fields, context, given) do
+    declared = Schema.columns(context.schema, constructor)
+
     {columns, given} =
-      context.schema
-      |> Schema.columns(constructor)
-      |> Enum.map_reduce(given, fn %{type: type, path: path}, given ->
+      Enum.map_reduce(declared, given, fn %{type: type, path: path}, given ->
         column(at(fields, path, constructor, context), type, context, given)
       end)
 
-    hashed = hash(prefix(constructor, context.salt) ++ columns)
+    hashed = hash128([tag(constructor) | hashed(columns, declared, context.schema)])
 
     id =
       case Schema.max(context.schema, constructor.type) do
         nil ->
-          identify(hashed, context.bits, tagged(Schema.tag(context.schema, constructor)))
+          identify(hashed, tagged(Schema.tag(context.schema, constructor)))
 
         max ->
           length = length_of(List.last(columns)) + 1
           if length > max, do: throw({:herbrand_bound, constructor.type})
-          identify(hashed, context.bits, length)
+          identify(hashed, length)
       end
 
     {id, put_given(given, constructor, [id | columns])}
+  end
+
+  @doc """
+  A constructor's columns as `hash128/1` takes them: a column that holds
+  an id (a union value's, a list's, or an `id128`) says so, since an id
+  is hashed as one and not as the number that writes it.
+  """
+  @spec hashed([value()], [Schema.column()], Schema.t()) :: [hashed()]
+  def hashed(columns, declared, %Schema{} = schema) do
+    Enum.zip_with(columns, declared, fn column, %{type: type} ->
+      if id_column?(schema, type), do: {:id, column}, else: column
+    end)
+  end
+
+  @doc "Whether a column of `type` holds an id: a union value's, a list's, or an `id128`."
+  @spec id_column?(Schema.t(), IR.type()) :: boolean()
+  def id_column?(%Schema{} = schema, type) do
+    case Schema.kind(schema, type) do
+      {kind, _name, _} when kind in [:union, :list] -> true
+      {:scalar, :id128} -> true
+      _other -> false
+    end
   end
 
   defp put_given(nil, _constructor, _row), do: nil
@@ -478,37 +453,22 @@ defmodule Herbrand.Values do
   defp tagged({place, width}), do: {:tag, place, width}
 
   @doc """
-  The id a hash of a value's contents makes: the hash held to its low
-  `bits` bits; for a list of a type that bounds its length, its low
-  byte given to the list's `length` (255 for any length past 254, which
-  no list a solve builds has); for a value of a union type of several
-  constructors (`{:tag, place, width}`, `Herbrand.Values.Schema.tag/2`),
-  its low `width` bits given to the constructor's place, and `bits`
-  bits of the hash kept above them (`tag_mask/2`).
+  The id a hash of a value's contents makes: the hash as it is; for a
+  list of a type that bounds its length, its low byte given to the
+  list's `length` (255 for any length past 254, which no list a solve
+  builds has); for a value of a union type of several constructors
+  (`{:tag, place, width}`, `Herbrand.Values.Schema.tag/2`), its low
+  `width` bits given to the constructor's place.
   """
   @spec identify(
           non_neg_integer(),
-          1..64,
           non_neg_integer() | nil | {:tag, non_neg_integer(), pos_integer()}
         ) :: non_neg_integer()
-  def identify(hash, bits, nil), do: truncate(hash, bits)
+  def identify(hash, nil), do: hash
+  def identify(hash, {:tag, place, width}), do: id_with(hash, width, place)
 
-  def identify(hash, bits, {:tag, place, width}),
-    do: Bitwise.bor(Bitwise.band(hash, tag_mask(bits, width)), place)
-
-  def identify(hash, bits, length) when is_integer(length) and length >= 0,
-    do: Bitwise.bor(Bitwise.band(truncate(hash, bits), length_mask()), min(length, 255))
-
-  @doc """
-  The bits of a tagged id that are its hash's: `bits` of them above the
-  `width` that hold the constructor's place, or as many as 64 bits
-  leave room for.
-  """
-  @spec tag_mask(1..64, pos_integer()) :: non_neg_integer()
-  def tag_mask(bits, width) when bits in 1..64 and width in 1..63 do
-    kept = min(bits, 64 - width)
-    Bitwise.bsl(Bitwise.bsl(1, kept) - 1, width)
-  end
+  def identify(hash, length) when is_integer(length) and length >= 0,
+    do: id_with(hash, 8, min(length, 255))
 
   @doc "The constructor's place a tagged id carries in its low `width` bits."
   @spec place_of(non_neg_integer(), pos_integer()) :: non_neg_integer()
@@ -517,10 +477,6 @@ defmodule Herbrand.Values do
   @doc "The length a list's id carries, for a list of a type that bounds its length."
   @spec length_of(non_neg_integer()) :: 0..255
   def length_of(id) when is_integer(id), do: Bitwise.band(id, 255)
-
-  @doc "The bits of a bounded list's id that are its hash's: all but the low byte."
-  @spec length_mask() :: non_neg_integer()
-  def length_mask, do: 0xFFFFFFFFFFFFFF00
 
   # The part of a constructor's fields a column holds: a field, or a
   # component of the records on the way into it.
@@ -536,11 +492,6 @@ defmodule Herbrand.Values do
     end)
   end
 
-  @doc "An id held to its low `bits` bits (`t:id_option/0`)."
-  @spec truncate(non_neg_integer(), 1..64) :: non_neg_integer()
-  def truncate(id, 64), do: id
-  def truncate(id, bits) when bits in 1..63, do: Bitwise.band(id, Bitwise.bsl(1, bits) - 1)
-
   # ---------------------------------------------------------------------------
   # Decoding
   # ---------------------------------------------------------------------------
@@ -551,16 +502,13 @@ defmodule Herbrand.Values do
   program by its relation's name, typed, and each id in a column of a
   union or list type is replaced by the value it stands for.
 
-  Answers `{:collision, type}` when the solve found two values of
-  `type` under one id: no row of such a solve means anything. Answers
-  `{:bound, type}` when a rule of the solve would have built a list of
-  `type` longer than the type's `max:`: the solve has no rows, as one
-  that reaches a type's `bound:` has none (`Herbrand.Lowered.stop/2`).
+  Answers `{:bound, type}` when a rule of the solve would have built a
+  list of `type` longer than the type's `max:`: the solve has no rows,
+  as one that reaches a type's `bound:` has none
+  (`Herbrand.Lowered.stop/2`).
   """
   @spec decode(%{String.t() => [[value()]]}, Boundary.t()) ::
-          {:ok, %{String.t() => [[value()]]}}
-          | {:collision, String.t()}
-          | {:bound, String.t()}
+          {:ok, %{String.t() => [[value()]]}} | {:bound, String.t()}
   def decode(rows, %Boundary{} = boundary) when is_map(rows) do
     with :ok <- refused(rows, boundary) do
       tables = tables(rows, boundary)
@@ -581,29 +529,20 @@ defmodule Herbrand.Values do
 
   @doc """
   Whether a solve of the lowered program has an answer at all: `:ok`,
-  or `{:collision, type}` or `{:bound, type}` as `decode/2` answers
-  them, read from the two outputs that say so and no other row. For a
-  host that reads a solve's outputs one file at a time and must not
-  hand any of them on before it knows.
+  or `{:bound, type}` as `decode/2` answers it, read from the output
+  that says so and no other row. For a host that reads a solve's
+  outputs one file at a time and must not hand any of them on before it
+  knows.
   """
-  @spec refused(%{String.t() => [[value()]]}, Boundary.t()) ::
-          :ok | {:collision, String.t()} | {:bound, String.t()}
+  @spec refused(%{String.t() => [[value()]]}, Boundary.t()) :: :ok | {:bound, String.t()}
   def refused(rows, %Boundary{} = boundary) when is_map(rows) do
-    collided = boundary.collision && Map.get(rows, boundary.collision, [])
-    reached = boundary.bound && Map.get(rows, boundary.bound, [])
-
-    # Of several types the first by name is answered, as `collided/1`
-    # answers it: the order an engine wrote its rows in is its own.
-    case {first_type(collided), first_type(reached)} do
-      {type, _reached} when is_binary(type) -> {:collision, type}
-      {nil, type} when is_binary(type) -> {:bound, type}
-      {nil, nil} -> :ok
+    # Of several types the first by name is answered: the order an
+    # engine wrote its rows in is its own.
+    case boundary.bound && Map.get(rows, boundary.bound, []) do
+      [_ | _] = reached -> {:bound, reached |> Enum.map(&hd/1) |> Enum.min()}
+      _none -> :ok
     end
   end
-
-  defp first_type(nil), do: nil
-  defp first_type([]), do: nil
-  defp first_type(rows), do: rows |> Enum.map(&hd/1) |> Enum.min()
 
   # ---------------------------------------------------------------------------
   # From one program to the next
@@ -632,52 +571,41 @@ defmodule Herbrand.Values do
   as is one whose type no output of `from` holds: `from` hands no value
   of it.
 
-  The two programs must compute ids alike and declare the type alike:
-
-    * `{:error, {:ids, from, to}}` — they were lowered with another
-      salt or another number of bits (`t:id_option/0`), each given as
-      `{salt, bits}`: an id of one is no id of the other;
-    * `{:error, {:declared, type}}` — the constructor's columns differ
-      between the two, or its place among the type's constructors does
-      (an id carries it), or the two bound the length of the list type
-      differently (a bounded list's id carries its length, and a list
-      within one bound may be past the other), so a row of one is no
-      row of the other.
+  The two programs must declare the type alike:
+  `{:error, {:declared, type}}` where the constructor's columns differ
+  between the two, or its place among the type's constructors does (an
+  id carries it), or the two bound the length of the list type
+  differently (a bounded list's id carries its length, and a list
+  within one bound may be past the other), so a row of one is no row of
+  the other.
   """
   @spec handed(Boundary.t(), Boundary.t()) ::
-          {:ok, %{String.t() => String.t()}}
-          | {:error,
-             {:ids, {non_neg_integer(), 1..64}, {non_neg_integer(), 1..64}}
-             | {:declared, String.t()}}
+          {:ok, %{String.t() => String.t()}} | {:error, {:declared, String.t()}}
   def handed(%Boundary{} = from, %Boundary{} = to) do
-    if {from.salt, from.bits} == {to.salt, to.bits} do
-      written =
-        for {_type, constructors} <- from.constructors,
-            %{constructor: constructor, relation: relation} <- constructors,
-            into: %{},
-            do: {constructor_key(constructor), {constructor, relation}}
+    written =
+      for {_type, constructors} <- from.constructors,
+          %{constructor: constructor, relation: relation} <- constructors,
+          into: %{},
+          do: {constructor_key(constructor), {constructor, relation}}
 
-      Enum.reduce_while(to.given, {:ok, %{}}, fn {constructor, given}, {:ok, handed} ->
-        case Map.get(written, constructor_key(constructor)) do
-          nil ->
-            {:cont, {:ok, handed}}
+    Enum.reduce_while(to.given, {:ok, %{}}, fn {constructor, given}, {:ok, handed} ->
+      case Map.get(written, constructor_key(constructor)) do
+        nil ->
+          {:cont, {:ok, handed}}
 
-          {theirs, relation} ->
-            cond do
-              declared(from.schema, theirs) != declared(to.schema, constructor) ->
-                {:halt, {:error, {:declared, constructor.type}}}
+        {theirs, relation} ->
+          cond do
+            declared(from.schema, theirs) != declared(to.schema, constructor) ->
+              {:halt, {:error, {:declared, constructor.type}}}
 
-              relation == nil ->
-                {:cont, {:ok, handed}}
+            relation == nil ->
+              {:cont, {:ok, handed}}
 
-              true ->
-                {:cont, {:ok, Map.put(handed, given, relation)}}
-            end
-        end
-      end)
-    else
-      {:error, {:ids, {from.salt, from.bits}, {to.salt, to.bits}}}
-    end
+            true ->
+              {:cont, {:ok, Map.put(handed, given, relation)}}
+          end
+      end
+    end)
   end
 
   # By the names as declared: a type's name is hashed into its values'
@@ -785,7 +713,7 @@ defmodule Herbrand.Values do
   written: the inverse of `decode/2`. `rows` holds input relations'
   rows by name, typed. An input with a column of a union or list type
   is answered under the lowered relation's name with each value
-  replaced by its id (`id/2`, with the boundary's salt and bits), and
+  replaced by its id (`id/2`), and
   each constructor the inputs' values may be built with is answered
   its input's rows (`type__constructor__given`): one row for each
   different value that stands, at any depth, in a row of those inputs.
@@ -794,21 +722,13 @@ defmodule Herbrand.Values do
   An input that no output depends on is not read by a solve: where it
   holds values its rows are left out, and its values are given no rows.
 
-  Two given values that share an id are two rows here, as they are two
-  rows a solve builds, and the solve answers the collision
-  (`decode/2`). For a program lowered to take its given values as
-  checked (`t:given_option/0`) the solve does not look, so the answer
-  is given here: `{:collision, type}` when two values the inputs hold,
-  at any depth, share an id, whether or not the solve reads their
-  constructor's rows. Answers `{:bound, type}` for a list longer than its
-  type's `max:`, which is the solve's answer for such inputs: no id
-  says such a list's length. A type's `bound:` is left to the solve,
-  which counts given values with built ones, except where a program
-  lowered to take its given values as checked builds no value of the
-  type (the boundary's `uncounted`): its solve holds only the values
-  given here and counts none, so `{:bound, type}` is answered here when
-  the inputs hold more different values of the type than its limit. A
-  collision is answered before a bound, as a solve answers them.
+  Answers `{:bound, type}` for a list longer than its type's `max:`,
+  which is the solve's answer for such inputs: no id says such a list's
+  length. A type's `bound:` is the solve's to count, given values with
+  built ones, except where the program builds no value of the type (the
+  boundary's `uncounted`): its solve holds only the values given here
+  and counts none, so `{:bound, type}` is answered here when the inputs
+  hold more different values of the type than its limit.
 
   A value's id is computed once for each different value of a type the
   inputs hold, however many rows it stands in: the ids of values met
@@ -820,9 +740,9 @@ defmodule Herbrand.Values do
   type.
   """
   @spec encode(%{String.t() => [[value()]]}, Boundary.t(), memo: boolean()) ::
-          {:ok, %{String.t() => [[value()]]}} | {:bound, String.t()} | {:collision, String.t()}
+          {:ok, %{String.t() => [[value()]]}} | {:bound, String.t()}
   def encode(rows, %Boundary{} = boundary, opts \\ []) when is_map(rows) and is_list(opts) do
-    context = %{schema: boundary.schema, salt: boundary.salt, bits: boundary.bits}
+    context = %{schema: boundary.schema}
 
     inputs = Map.new(boundary.inputs, fn {name, input} -> {Herbrand.Name.key(name), input} end)
     none = Map.new(boundary.given, fn {constructor, _relation} -> {constructor, %{}} end)
@@ -846,10 +766,7 @@ defmodule Herbrand.Values do
         end
       end)
 
-    collided = if boundary.checked, do: collided(given.rows), else: :ok
-
-    with :ok <- collided,
-         :ok <- within(given.rows, boundary.uncounted) do
+    with :ok <- within(given.rows, boundary.uncounted) do
       # A constructor whose rows the solve does not read has no input.
       {:ok,
        for {constructor, held} <- given.rows,
@@ -861,40 +778,6 @@ defmodule Herbrand.Values do
     end
   catch
     {:herbrand_bound, type} -> {:bound, type}
-  end
-
-  @doc """
-  Whether given rows hold two values of one type under one id: `:ok`, or
-  `{:collision, type}` for the first such type by name. `rows` holds
-  each constructor's given rows (the id, then its columns), by
-  constructor: every one the giver holds, not only those a program
-  reads. Two rows of one constructor under one id are two values, and
-  so is a list's cell under the empty list's id, 0.
-
-  What a caller that gives a program lowered with `given: :checked` its
-  rows runs over them, where `encode/2` did not make them
-  (`t:given_option/0`).
-  """
-  @spec collided(%{Schema.constructor() => [[value()]] | %{[value()] => true}}) ::
-          :ok | {:collision, String.t()}
-  def collided(rows) when is_map(rows) do
-    rows
-    |> Enum.sort_by(fn {constructor, _rows} -> {constructor.type, constructor.name} end)
-    |> Enum.find_value(:ok, fn {constructor, rows} ->
-      rows = if is_map(rows), do: Map.keys(rows), else: rows
-
-      shared? =
-        Enum.reduce_while(rows, %{}, fn [id | _columns] = row, seen ->
-          case seen do
-            %{^id => ^row} -> {:cont, seen}
-            %{^id => _other} -> {:halt, true}
-            _new when id == 0 and constructor.name == @cell -> {:halt, true}
-            _new -> {:cont, Map.put(seen, id, row)}
-          end
-        end)
-
-      if shared? == true, do: {:collision, constructor.type}
-    end)
   end
 
   # The given values of each type the solve does not count, held to the

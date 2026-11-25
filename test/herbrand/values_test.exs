@@ -66,6 +66,48 @@ defmodule Herbrand.ValuesTest do
     end
   end
 
+  describe "hash128/1, id_with/3 and id_low/1" do
+    test "are FlowLog's, on the vectors its own tests hold" do
+      # `flowlog-runtime/src/hash.rs` and `intern/id.rs`.
+      assert Values.hash128(["Called", 7, "ctx"]) ==
+               101_224_973_186_809_550_226_407_530_676_825_973_053
+
+      assert Values.hash128([{:id, 0}]) == 337_140_799_939_060_241_126_031_056_614_464_403_923
+
+      assert Values.hash128([
+               "mfa",
+               {:id, Values.hash128(["module.mod", "Elixir.Enum"])},
+               "map",
+               2
+             ]) ==
+               14_617_241_140_984_284_201_461_138_754_685_234_676
+
+      high = Bitwise.bsl(0x0123_4567_89AB_CDEF, 64)
+      assert Values.id_with(high + 0xFF, 2, 1) == high + 0xFD
+      assert Values.id_with(high + 0xABCD, 8, 3) == high + 0xAB03
+      assert Values.id_with(high, 4, 0x1F) == high + 0xF
+      assert Values.id_with(high + 9, 0, 0xFF) == high + 9
+      assert Values.id_with(high + 9, 200, 5) == high + 5
+      assert Values.id_with(high + 9, -3, 5) == high + 9
+      assert Values.id_with(high, 8, -1) == high + 0xFF
+      assert Values.id_low(high + 9) == 9
+    end
+
+    test "the 64-bit hash is the 128-bit one's high half, and an id is no integer to either" do
+      values = ["Called", 7, "ctx"]
+      assert Bitwise.bsr(Values.hash128(values), 64) == Values.hash(values)
+      assert Values.hash128([{:id, 5}]) != Values.hash128([5])
+    end
+
+    test "an id is a number of 128 bits and no other" do
+      assert Values.id?(0)
+      assert Values.id?(Bitwise.bsl(1, 128) - 1)
+      refute Values.id?(Bitwise.bsl(1, 128))
+      refute Values.id?(-1)
+      refute Values.id?("7")
+    end
+  end
+
   describe "the schema" do
     test "knows a union and a list by name, through an alias and without regard to case" do
       schema = Schema.new(@program)
@@ -102,14 +144,14 @@ defmodule Herbrand.ValuesTest do
 
       # Three constructors: two bits say which, and the hash keeps the rest.
       tagged = fn hash, place -> Bitwise.bor(Bitwise.band(hash, Bitwise.bnot(3)), place) end
-      inner = tagged.(Values.hash(["Context.canonical", "f"]), 0)
+      inner = tagged.(Values.hash128(["Context.canonical", "f"]), 0)
 
       assert Values.id({:canonical, "f"}, context) == inner
 
       assert Values.id({:called, "s", {:canonical, "f"}}, context) ==
-               tagged.(Values.hash(["Context.called", "s", inner]), 1)
+               tagged.(Values.hash128(["Context.called", "s", {:id, inner}]), 1)
 
-      assert Values.id({:nowhere}, context) == tagged.(Values.hash(["Context.nowhere"]), 2)
+      assert Values.id({:nowhere}, context) == tagged.(Values.hash128(["Context.nowhere"]), 2)
 
       for value <- [{:canonical, "f"}, {:called, "s", {:nowhere}}, {:nowhere}] do
         {:ok, constructor} =
@@ -133,15 +175,15 @@ defmodule Herbrand.ValuesTest do
       assert Schema.tag(schema, one) == nil
 
       assert Values.id({:one, "a"}, Values.type(program, "only")) ==
-               Values.hash(["only.one", "a"])
+               Values.hash128(["only.one", "a"])
     end
 
     test "of the empty list is 0, and of a cell the hash of its head and its tail's id" do
       factors = Values.type(@program, "factors")
-      tail = Values.hash(["factors", "b", 0])
+      tail = Values.hash128(["factors", "b", {:id, 0}])
 
       assert Values.id([], factors) == 0
-      assert Values.id(["a", "b"], factors) == Values.hash(["factors", "a", tail])
+      assert Values.id(["a", "b"], factors) == Values.hash128(["factors", "a", {:id, tail}])
     end
 
     test "of a list of a type that bounds its length carries the length in its low byte" do
@@ -150,9 +192,8 @@ defmodule Herbrand.ValuesTest do
       }
 
       few = Values.type(bounded, "few")
-      mask = Values.length_mask()
-      one = Bitwise.bor(Bitwise.band(Values.hash(["few", "b", 0]), mask), 1)
-      two = Bitwise.bor(Bitwise.band(Values.hash(["few", "a", one]), mask), 2)
+      one = Values.id_with(Values.hash128(["few", "b", {:id, 0}]), 8, 1)
+      two = Values.id_with(Values.hash128(["few", "a", {:id, one}]), 8, 2)
 
       assert Values.id([], few) == 0
       assert Values.id(["b"], few) == one
@@ -162,21 +203,19 @@ defmodule Herbrand.ValuesTest do
       # A list past the bound is no value a solve builds.
       assert_raise ArgumentError, ~r/at most 3/, fn -> Values.id(~w[a b c d], few) end
 
-      # The low bits kept are the hash's: the length's byte is whole.
-      short = Values.type(bounded, "few", bits: 12)
-      assert Values.id(["a", "b"], short) |> Values.length_of() == 2
-      assert Values.id(["a", "b"], short) < 4096
-      assert Values.identify(0xFFFF, 4, 2) == 2
-      assert Values.identify(0xFFFF, 64, 300) == 0xFFFF
-      assert Values.identify(0xFFFF, 64, nil) == 0xFFFF
+      # A length past 254 is written as 255, which no list a solve builds has.
+      assert Values.identify(0xFFFF, 2) == 0xFF02
+      assert Values.identify(0xFFFF, 300) == 0xFFFF
+      assert Values.identify(0xFFFF, nil) == 0xFFFF
+      assert Values.identify(0xFFFF, {:tag, 2, 2}) == 0xFFFE
     end
 
     test "lays a record element's fields in the cell" do
       axes = Values.type(@program, "axes")
-      factors = Values.hash(["factors", "n", 0])
+      factors = Values.hash128(["factors", "n", {:id, 0}])
 
       assert Values.id([{{2, ["n"]}, "rows"}], axes) ==
-               Values.hash(["axes", 2, factors, "rows", 0])
+               Values.hash128(["axes", 2, {:id, factors}, "rows", {:id, 0}])
     end
 
     test "refuses what is no value of the type" do
@@ -219,8 +258,7 @@ defmodule Herbrand.ValuesTest do
         constructors: %{
           "axes" => [%{constructor: cell, relation: "axes__cons"}],
           "factors" => [%{constructor: factor, relation: "factors__cons"}]
-        },
-        collision: "herbrand__collision"
+        }
       }
 
       %{boundary: boundary}
@@ -230,12 +268,19 @@ defmodule Herbrand.ValuesTest do
       rows = %{
         "shaped" => [["m", 10], ["e", 0]],
         "axes__cons" => [[10, 2, 30, "rows", 11], [11, 3, 0, "cols", 0]],
-        "factors__cons" => [[30, "n", 0]],
-        "herbrand__collision" => []
+        "factors__cons" => [[30, "n", 0]]
       }
 
       assert Values.decode(rows, boundary) ==
                {:ok, %{"shaped" => [["e", []], ["m", [{{2, ["n"]}, "rows"}, {{3, []}, "cols"}]]]}}
+    end
+
+    test "answers a bound reached and no rows, the first type by name", %{boundary: boundary} do
+      boundary = %{boundary | bound: "herbrand__bound"}
+      rows = %{"shaped" => [["m", 10]], "herbrand__bound" => [["factors"], ["axes"]]}
+      assert Values.decode(rows, boundary) == {:bound, "axes"}
+      assert Values.refused(rows, boundary) == {:bound, "axes"}
+      assert Values.refused(%{rows | "herbrand__bound" => []}, boundary) == :ok
     end
 
     test "refuses an id no constructor row holds", %{boundary: boundary} do
@@ -255,7 +300,6 @@ defmodule Herbrand.ValuesTest do
         schema: schema,
         outputs: %{},
         constructors: %{},
-        collision: "herbrand__collision",
         inputs: %{
           "Shaped" => {"shaped", [:symbol, {:named, "axes"}], true},
           "at" => {"at", [{:named, "Context"}], true},

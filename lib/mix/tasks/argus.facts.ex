@@ -133,9 +133,6 @@ defmodule Mix.Tasks.Argus.Facts do
       {:error, {:not_a_renaming, why}} ->
         Mix.raise("argus: #{why}")
 
-      {:error, {:values_collide, dir, why}} ->
-        Mix.raise("argus: the values of #{dir} cannot be read: #{why}")
-
       {:error, {:unspelled, relation, why}} ->
         Mix.raise("argus: the values of #{relation} cannot be spelled: #{why}")
 

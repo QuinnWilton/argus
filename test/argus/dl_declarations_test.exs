@@ -94,9 +94,9 @@ defmodule Argus.DlDeclarationsTest do
       types = fn text -> Regex.scan(~r/^\.type .*$/m, text) end
       module = Rules.targets()[:types]
 
-      unions = for %{name: name} <- Schema.types(), do: [".type #{name} <: uint64"]
+      unions = for %{name: name} <- Schema.types(), do: [".type #{name} <: id128"]
 
-      assert [".type func_id <: uint64"] in unions and [".type source <: uint64"] in unions
+      assert [".type func_id <: id128"] in unions and [".type source <: id128"] in unions
 
       # A closed type is written as the subtype of `symbol` it is: the
       # text has no word for its members.
@@ -106,7 +106,7 @@ defmodule Argus.DlDeclarationsTest do
       schema_types = types.(Schema.datalog_types()) ++ closed ++ unions
 
       assert [_ | _] = types.(Schema.datalog_types())
-      assert Enum.filter(types.(Schema.datalog_types()), &(hd(&1) =~ "uint64")) == []
+      assert Enum.filter(types.(Schema.datalog_types()), &(hd(&1) =~ "id128")) == []
       assert types.(written(module)) == schema_types
       assert Argus.Rules.path(module) == Schema.types_file()
 
@@ -190,7 +190,7 @@ defmodule Argus.DlDeclarationsTest do
     |> Herbrand.Link.trace!()
     # Declarations alone: no program to check, since it has no output.
     |> Herbrand.Elaborated.unchecked()
-    |> Herbrand.Pass.lower(:flowlog, given: :checked)
+    |> Herbrand.Pass.lower(:flowlog)
     |> then(&Herbrand.FlowLog.Emit.emit(&1.program))
     |> String.trim_trailing("\n")
   end

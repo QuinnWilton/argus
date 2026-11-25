@@ -67,8 +67,7 @@ defmodule Argus.Pipeline do
           timeout: timeout(),
           trace_imprecision: boolean(),
           format: :raw | :typed,
-          specs_source: Argus.Specs.Source.t(),
-          values: [salt: non_neg_integer(), bits: 1..64]
+          specs_source: Argus.Specs.Source.t()
         ]
 
   @type run_opts :: [
@@ -77,8 +76,7 @@ defmodule Argus.Pipeline do
           extractors: [module()],
           timeout: timeout(),
           trace_imprecision: boolean(),
-          relations: :all | [atom()] | {:except, [atom()]},
-          values: [salt: non_neg_integer(), bits: 1..64]
+          relations: :all | [atom()] | {:except, [atom()]}
         ]
 
   @default_timeout 120_000
@@ -148,11 +146,9 @@ defmodule Argus.Pipeline do
 
   A producer hands a union value where a column is declared of a union
   type (`Argus.Values`), and its id is written, with its constructors'
-  given rows. `values: [salt: n, bits: n]` says how ids are computed
-  (default no salt, every bit), which is how the programs that read the
-  facts must have been lowered. Without the option the schema's
-  producers hand values when the schema declares a union type, and an
-  extractor that declares types of its own always does.
+  given rows. The schema's producers hand values when the schema
+  declares a union type, and an extractor that declares types of its
+  own always does.
   """
   @spec run(
           modules :: [Disassemble.module_input()],
@@ -164,7 +160,7 @@ defmodule Argus.Pipeline do
     extractors = Enum.uniq(Keyword.get(opts, :extractors, []))
     written = Writer.written(Keyword.get(opts, :relations, :all))
     order = [:base | extractors]
-    opts = opts |> Keyword.put(:extractors, extractors) |> run_values()
+    opts = Keyword.put(opts, :extractors, extractors)
 
     # Each producer's rows encoded in the worker, in producer order, so
     # the caller only writes.
@@ -255,7 +251,6 @@ defmodule Argus.Pipeline do
           {:ok, Emit.facts() | Argus.Facts.t()} | {:error, term()}
   def extract(modules, opts \\ []) do
     format = Keyword.get(opts, :format, :raw)
-    opts = run_values(opts)
 
     with {:ok, paths} <- Disassemble.resolve_paths(modules) do
       memo = new_memo(opts)
@@ -322,10 +317,7 @@ defmodule Argus.Pipeline do
   the base's own rows are the emitter's, which no kept base holds).
   `keep_base: true` returns the base computed, for a later run.
   `relations:`, `trace_imprecision:` and `timeout:` mean what they do
-  for `run/3`. `values:` is asked for here, never defaulted from the
-  schema: with it every producer named hands union values where a
-  column is declared of one (and records reading the schema's types),
-  and without it only an extractor that declares types of its own. `in_process: false` leaves the relations only passes in
+  for `run/3`. `in_process: false` leaves the relations only passes in
   the VM read (`Argus.Schema.in_process_only/0`) out of the base's rows
   without the work of writing them (`in_process_rows/1` writes them on
   their own); by default they are written when `relations:` names one.
@@ -344,8 +336,7 @@ defmodule Argus.Pipeline do
     how = %{
       base: MapSet.member?(selected, :base),
       keep: Keyword.get(opts, :keep_base, false),
-      in_process: in_process?(opts),
-      ids: value_ids(opts)
+      in_process: in_process?(opts)
     }
 
     kept = if how.base, do: nil, else: Keyword.get(opts, :base)
@@ -405,8 +396,7 @@ defmodule Argus.Pipeline do
       keep: Keyword.get(opts, :keep_base, false),
       kept: if(base?, do: nil, else: Keyword.get(opts, :base)),
       on_prepared: Keyword.get(opts, :on_prepared),
-      in_process: in_process?(opts),
-      ids: value_ids(opts)
+      in_process: in_process?(opts)
     }
 
     written = Writer.written(Keyword.get(opts, :relations, :all))
@@ -443,7 +433,7 @@ defmodule Argus.Pipeline do
     try do
       produced =
         with_tracing(tracing?(opts), fn ->
-          data |> extractor_data(memo, extractors) |> run_extractors(extractors, value_ids(opts))
+          data |> extractor_data(memo, extractors) |> run_extractors(extractors)
         end)
 
       extraction(
@@ -498,19 +488,18 @@ defmodule Argus.Pipeline do
   be written for has none; the base's own extraction records why.
 
   A function in them is the id of its value, as in the base's other
-  rows, written as `values:` says (`run/3`'s). The rows of what each id
+  rows. The rows of what each id
   stands for are not among these: every function they name is one the
   module defines, whose row the base's own rows hold.
   """
-  @spec in_process_rows(Disassemble.module_data(), keyword()) :: %{atom() => binary()}
-  def in_process_rows(%{module: _, functions: _} = data, opts \\ []) do
-    ids = value_ids(opts)
+  @spec in_process_rows(Disassemble.module_data()) :: %{atom() => binary()}
+  def in_process_rows(%{module: _, functions: _} = data) do
     in_process = Argus.Schema.in_process_only()
 
     case in_process_facts(data) do
       {:ok, facts} ->
         facts
-        |> Argus.Values.encode(Argus.Values.declared(), ids)
+        |> Argus.Values.encode(Argus.Values.declared())
         |> Map.take(in_process)
         |> Writer.encode(Writer.written(:all))
 
@@ -571,7 +560,6 @@ defmodule Argus.Pipeline do
     extractors = Keyword.get(opts, :extractors, [])
     task_timeout = Keyword.get(opts, :timeout, @default_timeout)
     trace? = tracing?(opts)
-    how = Map.put(how, :ids, value_ids(opts))
 
     inputs
     |> Task.async_stream(
@@ -653,11 +641,10 @@ defmodule Argus.Pipeline do
   defp module_facts(path, extractors, memo, how) do
     case Reads.track(fn -> module_base(path, extractors, memo, how) end) do
       {{:ok, data, derive, kept}, module_reads} ->
-        ids = Map.get(how, :ids)
-        produced = run_extractors(data, extractors, ids)
+        produced = run_extractors(data, extractors)
 
         {base, base_reads} =
-          Reads.track(fn -> if how.base, do: valued(derive.(), :base, ids), else: %{} end)
+          Reads.track(fn -> if how.base, do: valued(derive.(), :base), else: %{} end)
 
         reads =
           Map.new([
@@ -823,7 +810,7 @@ defmodule Argus.Pipeline do
 
   # One extractor's failure costs its own rows and nothing else. Each
   # comes back with what it read of the schema itself.
-  defp run_extractors(data, extractors, ids) do
+  defp run_extractors(data, extractors) do
     mod_str = inspect(data.module)
 
     for extractor <- extractors do
@@ -834,7 +821,7 @@ defmodule Argus.Pipeline do
             fn ->
               data
               |> Argus.Extractor.Handed.within(fn -> extractor.extract(data) end)
-              |> valued(extractor, ids)
+              |> valued(extractor)
               |> well_formed!()
             end,
             []
@@ -855,31 +842,9 @@ defmodule Argus.Pipeline do
   # past this point holds text. A term that is no value of its column's
   # type fails the producer's step. Every producer hands a function, so
   # every producer's rows are read against the declared types.
-  defp valued(facts, producer, ids) do
+  defp valued(facts, producer) do
     declared = Argus.Values.declared(if producer == :base, do: [], else: [producer])
-    if Argus.Values.any?(declared), do: Argus.Values.encode(facts, declared, ids), else: facts
-  end
-
-  # How the values a producer hands become ids: as a caller says
-  # (`values:`), else with no salt at every bit.
-  defp value_ids(opts) do
-    case Keyword.get(opts, :values) do
-      nil -> Argus.Values.default_ids()
-      values -> Argus.Values.ids(values)
-    end
-  end
-
-  # A whole run's `values:`, asked once: without the option, no salt at
-  # every bit when the schema declares a union type, since its producers
-  # then hand values. The entry points the query graph calls for each
-  # module and function ask nothing: it names `values:` for the producers
-  # that hand values (`Argus.Graph.Code`'s `producer_code`), and a read
-  # of the schema for every call of every other was a hundredth of a
-  # large project's extraction.
-  defp run_values(opts) do
-    if Keyword.has_key?(opts, :values) or Argus.Schema.types() == [],
-      do: opts,
-      else: Keyword.put(opts, :values, [])
+    if Argus.Values.any?(declared), do: Argus.Values.encode(facts, declared), else: facts
   end
 
   # Every column is a string, as `Argus.Tsv` writes it. A value of any

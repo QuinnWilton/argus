@@ -248,6 +248,12 @@ defmodule Herbrand.Conformance.Bounds do
     rule drawn({:circle, x}), do: n(x)
     rule sized(x), do: drawn({:square, x})
     rule out(x), do: sized(x)
+
+    # An engine hosts a program that reads an input, and the rule above
+    # is left out with everything it read.
+    relation seen(x: number)
+    output seen
+    rule seen(x), do: n(x)
   end
 
   defmodule GivenWalk do

@@ -588,7 +588,8 @@ defmodule Herbrand.Rules do
     float: :f32,
     f32: :f32,
     f64: :f64,
-    bool: :bool
+    bool: :bool,
+    id128: :id128
   }
 
   @compare_ops %{:= => :eq, :== => :eq, :!= => :ne, :< => :lt, :<= => :le, :> => :gt, :>= => :ge}

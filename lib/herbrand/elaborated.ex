@@ -2,8 +2,8 @@ defmodule Herbrand.Elaborated do
   @moduledoc """
   A program the checker accepts, elaborated: what
   `Herbrand.Check.check/2` answers, and the only program the readers
-  after the checker take (`Herbrand.Pass.lower/3`,
-  `Herbrand.FlowLog.prepare/2`, `Herbrand.Reference.solve/3`).
+  after the checker take (`Herbrand.Pass.lower/2`,
+  `Herbrand.FlowLog.prepare/1`, `Herbrand.Reference.solve/3`).
 
   Checking is where a program's meaning is settled, and some of it is
   settled by what the checker resolves and the types it finds. The

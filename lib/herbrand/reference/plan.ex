@@ -1270,6 +1270,24 @@ defmodule Herbrand.Reference.Plan do
   defp expr(%IR.Call{name: "hash", args: [_ | _] = args}, ctx, _type),
     do: {:call, "hash", Enum.map(args, &expr(&1, ctx, type_of(&1, ctx.types)))}
 
+  # An id among the values is hashed as an id, which its number does not
+  # say: each value is kept with whether it is one.
+  defp expr(%IR.Call{name: "hash128", args: [_ | _] = args}, ctx, _type) do
+    {:hash128,
+     for arg <- args do
+       type = type_of(arg, ctx.types)
+       {type == :id128, expr(arg, ctx, type)}
+     end}
+  end
+
+  defp expr(%IR.Call{name: "id_with", args: [id, width, low]}, ctx, _type) do
+    integer = &expr(&1, ctx, integer(type_of(&1, ctx.types)))
+    {:call, "id_with", [expr(id, ctx, :id128), integer.(width), integer.(low)]}
+  end
+
+  defp expr(%IR.Call{name: "id_low", args: [id]}, ctx, _type),
+    do: {:call, "id_low", [expr(id, ctx, :id128)]}
+
   defp expr(%IR.Call{name: name}, _ctx, _type),
     do: raise(Error, kind: :unsupported, message: "the reference has no function `#{name}`")
 

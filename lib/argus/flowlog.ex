@@ -165,27 +165,6 @@ defmodule Argus.FlowLog do
 
   def describe_error(:flowlog_timeout), do: "the engine did not finish within the solve's timeout"
 
-  def describe_error({:value_collision, type, {salt, bits}}),
-    do:
-      "two values of the type `#{type}` were given one id (salt #{salt}, #{bits} bits), so no " <>
-        "row of the solve means anything. A run of argus's analyses has no setting for the " <>
-        "salt, which its programs are compiled with: report it to argus with the type, the " <>
-        "salt and the project analyzed. A program of your own over a facts directory is " <>
-        "written again with another salt, and so are the facts (`values: [salt: " <>
-        "#{salt + 1}]` to `Argus.FlowLog.write/3` and to `Argus.Pipeline.run/3`)"
-
-  def describe_error({:value_ids, {salt, bits}, {source, {their_salt, their_bits}}}) do
-    whose =
-      case source do
-        :facts -> "the facts' values were"
-        stage -> "the values of the stage #{inspect(stage)} were"
-      end
-
-    "the program computes its values' ids with salt #{salt} at #{bits} bits, and #{whose} " <>
-      "written with salt #{their_salt} at #{their_bits} bits: an id of one is no id of the " <>
-      "other, so lower the two alike"
-  end
-
   def describe_error({:value_declared, type, stage}),
     do:
       "the type `#{type}` is declared otherwise by the stage #{inspect(stage)} than by the " <>
@@ -668,16 +647,13 @@ defmodule Argus.FlowLog do
 
   A program that holds union values (one with a sidecar,
   `Argus.FlowLog.Values`) answers as it was written: each id read back
-  as its value, the relations its lowering added left out, and `{:error,
-  {:value_collision, type, ids}}` when two values were given one id. A
-  program lowered to take its given values as checked, as the shipped
-  ones are, leaves the given ones to whoever gives them: the directory's
-  are checked here before each solve
-  (`Argus.FlowLog.Values.check_dir/2`). A solve a limit stops answers
-  the limit (`{:limitsize, ...}`, or `{:value_limit, ...}` for a
-  type's), unless the engine wrote a collision as it stopped, which is
-  then the answer (`Argus.FlowLog.Values.halted/4`); it writes nothing
-  to `:output_dir`.
+  as its value, the relations its lowering added left out. A program
+  that holds values of a type with a `bound:` and builds none leaves
+  the given ones to whoever gives them to count: the directory's are
+  counted here before each solve (`Argus.FlowLog.Values.check_dir/2`).
+  A solve a limit stops answers the limit (`{:limitsize, ...}`, or
+  `{:value_limit, ...}` for a type's); nothing it wrote is read, and it
+  writes nothing to `:output_dir`.
 
   ## Options
 
@@ -697,12 +673,12 @@ defmodule Argus.FlowLog do
   def run(facts_dir, rules_path, opts \\ []) do
     opts = if opts[:profile], do: Keyword.put(opts, :engine, :generic), else: opts
 
-    # The sidecar is read once: what checks the directory before the
-    # solve reads the solve back after it, by the same plan.
+    # The sidecar is read once: what counts the directory's given values
+    # before the solve reads the solve back after it, by the same plan.
     with {:ok, built} <- engine(rules_path, opts),
          {:ok, inputs} <- facts_inputs(facts_dir, built.manifest),
          {:ok, plan} <- plan(rules_path),
-         :ok <- given_checked(facts_dir, plan) do
+         :ok <- given_counted(facts_dir, plan) do
       out = scratch_dir()
       bytes = inputs |> Map.values() |> Enum.map(&input_size/1) |> Enum.sum()
       opts = Keyword.put(opts, :workers, workers(Keyword.get(opts, :workers, :auto), bytes))
@@ -718,7 +694,7 @@ defmodule Argus.FlowLog do
               copy_outputs(out, built.manifest, Keyword.get(opts, :output_dir))
               {:ok, result}
             else
-              {:stopped, stop} -> {:error, halted(plan, stop, out, built.manifest)}
+              {:stopped, stop} -> {:error, stopped(plan, Engine.limit(stop))}
               {:error, reason} -> {:error, stopped(plan, reason)}
             end
           after
@@ -741,35 +717,22 @@ defmodule Argus.FlowLog do
     end
   end
 
-  # A program that takes the values it is given as checked
-  # (`Argus.Rules.tree/1` lowers the shipped ones so) is solved over a
-  # directory whose given values were: checked here, before each solve
+  # A program that leaves the given values of a type to be counted is
+  # solved over a directory whose given values are within the type's
+  # limit: counted here, before each solve
   # (`Argus.FlowLog.Values.check_dir/2`).
-  defp given_checked(_facts_dir, nil), do: :ok
-  defp given_checked(facts_dir, plan), do: Values.check_dir(plan, facts_dir)
+  defp given_counted(_facts_dir, nil), do: :ok
+  defp given_counted(facts_dir, plan), do: Values.check_dir(plan, facts_dir)
 
   # An engine names the relation it stopped at, which in a program with
   # a sidecar may be one that counts a type's values.
   defp stopped(nil, reason), do: reason
   defp stopped(plan, reason), do: Values.stopped(plan, reason)
 
-  # A solve a limit stopped: the collision the engine wrote as it
-  # stopped, in a program that holds values, or the limit
-  # (`Argus.FlowLog.Values.halted/4`). No other file of the stop is read.
-  defp halted(plan, stop, out, manifest) do
-    files = Map.new(manifest.outputs, &{&1.name, &1.file})
-
-    read = fn file ->
-      with {:ok, content} <- Argus.RawFile.read(Path.join(out, file)),
-           do: {:ok, decode_output(content)}
-    end
-
-    Values.halted(plan, stop, files, read)
-  end
-
   # A program with a sidecar holds union values as ids
   # (`Argus.FlowLog.Values`): its rows are the written program's, each
-  # id read back as its value, or the solve has no answer.
+  # id read back as its value, or the solve has no answer (a list past
+  # its type's `max:`).
   defp written(nil, result), do: {:ok, result}
   defp written(plan, result), do: Values.decode(plan, result)
 
@@ -778,16 +741,14 @@ defmodule Argus.FlowLog do
   was written (`t:Herbrand.FlowLog.answer/0`): every output's rows,
   typed and sorted, with ids read back as values, or the limit or bound
   the solve reached, named as the program names it. It is the answer
-  `Herbrand.Reference.solve/3` gives, from the engine. An engine a
-  limit stops writes what it had derived, and in a program that holds
-  values the collisions among it: where two values under one id made
-  the stop the answer is the collision, read from that one solve
-  (`Herbrand.FlowLog.answer/2`).
+  `Herbrand.Reference.solve/3` gives, from the engine. A solve a limit
+  stops answers the limit, and nothing the engine wrote as it stopped
+  is read (`Herbrand.FlowLog.answer/2`).
 
   `program` is a rule module (`Herbrand.Rules`), which is the program
   linked from it, a whole program (what `Herbrand.Link.link!/1` or
   `Herbrand.Link.trace!/1` gives), or one prepared already
-  (`Herbrand.FlowLog.prepare/2`), which saves lowering it again for each
+  (`Herbrand.FlowLog.prepare/1`), which saves lowering it again for each
   solve. A rule module that does not link raises `Herbrand.Link.Error`. `inputs` is the inputs' rows by relation,
   typed as the reference engine takes them, or `{:facts, dir}` for a
   directory that already holds the file of every input the program
@@ -801,10 +762,7 @@ defmodule Argus.FlowLog do
     * `:timeout` — milliseconds the solve may run (default five
       minutes, or `:infinity`): a call out of time is `{:error,
       :flowlog_timeout}`. Lowering the program and starting an engine
-      are not cut short, and a call with no time left starts none;
-    * `:values` — how union values and lists are lowered to ids
-      (`t:Herbrand.FlowLog.option/0`); ignored for a prepared program,
-      which was lowered with its own.
+      are not cut short, and a call with no time left starts none.
 
   No query of the graph solves this way: a query's program is a shipped
   one, already written and lowered. The work is in a module of its own
@@ -836,14 +794,12 @@ defmodule Argus.FlowLog do
   Writes a Herbrand program where the query graph reads a program of a
   caller's own: its FlowLog text at `path`, and, when it holds union
   values or lists, its sidecar beside it (`Argus.FlowLog.Values`), by
-  which the graph refuses a solve that found two values under one id
-  and reads the others' ids back as values. `{:custom, path}` then names
+  which the graph reads a solve's ids back as values. `{:custom, path}` then names
   the program to `Argus.analyze/3` and to `Argus.run_analyses/2`.
 
   The program is a rule module (`Herbrand.Rules`: the program linked
   from it), a whole one (`Herbrand.Link.link!/1`, or `trace!/1`), or one
-  already prepared (`Herbrand.FlowLog.prepare/2`). `:values` is
-  how its values are lowered to ids (`t:Herbrand.FlowLog.option/0`). A
+  already prepared (`Herbrand.FlowLog.prepare/1`). A
   program the checker refuses is `{:error, {:unchecked, diagnostics}}`
   (its errors), and one the lowering refuses is
   `{:error, {:unlowered, message}}`.

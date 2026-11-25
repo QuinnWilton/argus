@@ -95,7 +95,8 @@ defmodule Herbrand.Dl.Parser do
     "f64" => :f64,
     "string" => :symbol,
     "symbol" => :symbol,
-    "bool" => :bool
+    "bool" => :bool,
+    "id128" => :id128
   }
 
   # Binding strength, weakest first, as FlowLog groups a flat expression.

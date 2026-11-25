@@ -15,6 +15,8 @@ defmodule Herbrand.InvariantsPropertyTest do
   alias Herbrand.Test.Demanded
   alias Herbrand.Test.DemandNegated
   alias Herbrand.Test.GenerateSealed
+  alias Herbrand.Test.GenerateValues
+  alias Herbrand.Test.Ids
   alias Herbrand.Test.Invariants
   alias Herbrand.Test.Mutate
   alias Herbrand.Test.PreferRecursive
@@ -477,6 +479,59 @@ defmodule Herbrand.InvariantsPropertyTest do
       # that falls short does so again at its seed.
       assert Enum.count(decided, & &1.later?) > 40
       assert Enum.count(decided, & &1.lost?) > 20
+    end
+  end
+
+  describe "ids" do
+    property "a value's id is the one its statement gives, and two values share one only " <>
+               "when they are one value" do
+      check all(
+              %{program: program, inputs: inputs} <- GenerateValues.program(),
+              max_runs: runs(100),
+              max_shrinking_steps: Property.shrinks()
+            ) do
+        {:ok, _lowered, boundary} = Answers.lowered(program)
+        schema = boundary.schema
+
+        # Inputs with a list past its type's bound hold no value to give an id.
+        given =
+          case Answers.given(inputs, boundary) do
+            {:ok, _rows} -> Ids.given(inputs, boundary)
+            {:bound, _type} -> []
+          end
+
+        held =
+          for {type, value} <- given do
+            id = Herbrand.Values.id(value, Herbrand.Values.type(schema, type))
+
+            assert id == Ids.id(value, type, schema),
+                   "#{inspect(value)} of #{inspect(type)} has another id than its statement gives"
+
+            assert Herbrand.Values.id?(id)
+            {Herbrand.Values.Schema.kind(schema, type), id, value}
+          end
+
+        # Equal ids of one type are one value: nothing else tells two apart.
+        for {{_type, id}, values} <-
+              Enum.group_by(held, fn {type, id, _value} -> {type, id} end, &elem(&1, 2)) do
+          assert [_one] = Enum.uniq(values), "two values under the id #{id}"
+        end
+      end
+    end
+
+    property "an id a solve writes is the id of the value it is read back as, built or given" do
+      check all(
+              %{program: program, inputs: inputs} <- GenerateValues.program(),
+              max_runs: runs(100),
+              max_shrinking_steps: Property.shrinks()
+            ) do
+        {:ok, prepared} = Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(program))
+
+        with {:ok, given} <- Answers.given(inputs, prepared.boundary) do
+          assert Ids.same(prepared, Answers.solved(prepared, given)) == :ok,
+                 "#{Property.show(program, :values)}\ninputs: #{inspect(inputs, limit: :infinity)}"
+        end
+      end
     end
   end
 

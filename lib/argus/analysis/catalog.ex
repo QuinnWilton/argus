@@ -86,8 +86,7 @@ defmodule Argus.Analysis.Catalog do
 
   A rule module is the program linked from it (`Herbrand.Rules`), which
   may include argus's own rule modules. It is lowered whole, as the
-  shipped programs are and to take its given values as checked as they
-  do, and written with its sidecar (`Argus.FlowLog.write/3`) under the
+  shipped programs are, and written with its sidecar (`Argus.FlowLog.write/3`) under the
   blob store, in a directory named by what was written: the same
   module compiled the same is written once, and an edit to it, or to a
   module it includes, is another directory. So the graph keys it as it
@@ -216,10 +215,7 @@ defmodule Argus.Analysis.Catalog do
 
     try do
       with {:ok, path} <-
-             Argus.FlowLog.write(module, Path.join(aside, name),
-               values: [given: :checked],
-               given: inputs
-             ) do
+             Argus.FlowLog.write(module, Path.join(aside, name), given: inputs) do
         sidecar = Argus.FlowLog.Values.sidecar(path)
 
         parts =

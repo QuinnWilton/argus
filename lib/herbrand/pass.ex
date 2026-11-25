@@ -11,7 +11,7 @@ defmodule Herbrand.Pass.Error do
   It is the caller's program that is at fault, and never the pass: a
   fault of a pass's own raises whatever it raises, and nothing that
   rescues this exception reports one as the program's
-  (`Herbrand.FlowLog.prepare/2`).
+  (`Herbrand.FlowLog.prepare/1`).
   """
 
   defexception [:message]
@@ -26,7 +26,7 @@ defmodule Herbrand.Pass do
   The language has features an engine may not hold. Each such feature
   has one pass, which rewrites a program that uses the feature into a
   program that means the same and does not. The passes run in one fixed
-  order, and an engine names the features it holds itself, so `lower/3`
+  order, and an engine names the features it holds itself, so `lower/2`
   runs the passes of the others:
 
   | Feature | Pass | What is left |
@@ -70,10 +70,9 @@ defmodule Herbrand.Pass do
   that a binding alone fills is read as the relation it is given and is
   gone from the program, so nothing can ask for it by name.
 
-  Lowering union values and lists takes options, how ids are computed
-  (`t:Herbrand.Values.id_option/0`), and has a second half: the
+  Lowering union values and lists has a second half: the
   lowered program answers ids, which `Herbrand.Values.decode/2` reads
-  back as values with the boundary `lower/3` answers beside the program
+  back as values with the boundary `lower/2` answers beside the program
   (`Herbrand.Lowered`).
 
   A pass is given a program `Herbrand.Check` accepts, and the program it
@@ -260,21 +259,14 @@ defmodule Herbrand.Pass do
 
   Any other program raises `ArgumentError`: a pass is given an
   elaborated program and no other, and nothing here checks one.
-
-  `opts` are the constructor pass's (`t:Herbrand.Values.id_option/0`,
-  `t:Herbrand.Values.given_option/0`), and the pass's alone.
   """
-  @spec lower(Elaborated.t(), engine() | [feature()], [Constructors.option()]) ::
-          Lowered.t()
-  def lower(program, engine, opts \\ [])
+  @spec lower(Elaborated.t(), engine() | [feature()]) :: Lowered.t()
+  def lower(program, engine) when is_atom(engine), do: lower(program, features(engine))
 
-  def lower(program, engine, opts) when is_atom(engine),
-    do: lower(program, features(engine), opts)
-
-  def lower(%Elaborated{} = elaborated, held, opts) when is_list(held) do
+  def lower(%Elaborated{} = elaborated, held) when is_list(held) do
     case held -- features(:reference) do
       [] ->
-        lowered(elaborated, held, opts)
+        lowered(elaborated, held)
 
       unknown ->
         raise ArgumentError,
@@ -283,8 +275,8 @@ defmodule Herbrand.Pass do
     end
   end
 
-  def lower(other, held, _opts) when is_list(held),
-    do: Elaborated.required!(other, "Herbrand.Pass.lower/3")
+  def lower(other, held) when is_list(held),
+    do: Elaborated.required!(other, "Herbrand.Pass.lower/2")
 
   # What the passes that have run say of the lowering, beside the
   # program: what one pass tells the passes after it, and what the
@@ -301,8 +293,8 @@ defmodule Herbrand.Pass do
   # from, and what the passes so far made.
   @typep state :: %{program: IR.Program.t(), from: sources(), made: made()}
 
-  @spec lowered(Elaborated.t(), [feature()], [Constructors.option()]) :: Lowered.t()
-  defp lowered(%Elaborated{program: program, origins: origins} = elaborated, held, opts) do
+  @spec lowered(Elaborated.t(), [feature()]) :: Lowered.t()
+  defp lowered(%Elaborated{program: program, origins: origins} = elaborated, held) do
     %IR.Program{statements: written} = program
     passes = needed(elaborated, held)
 
@@ -314,9 +306,9 @@ defmodule Herbrand.Pass do
       made: %{bindings: elaborated.bindings}
     }
 
-    %{program: lowered, from: from, made: made} = Enum.reduce(passes, start, &step(&1, &2, opts))
+    %{program: lowered, from: from, made: made} = Enum.reduce(passes, start, &step/2)
 
-    if passes != [], do: lowered |> distinct!() |> collisions_apart!()
+    if passes != [], do: distinct!(lowered)
 
     # A program with instances declares what they hold ahead of its
     # rules (`Herbrand.Program.flat/1`). Put back in the order of what
@@ -422,41 +414,6 @@ defmodule Herbrand.Pass do
     program
   end
 
-  # The output of collisions is derived outside any recursion. An
-  # engine a limit stops ends every recursion where it is and derives
-  # the rest of the program once, and the collisions it writes then are
-  # read as every collision among the rows it holds
-  # (`Herbrand.FlowLog.answer/2`). A recursion that began after the stop
-  # holds its first round only, so collisions derived in one could miss
-  # two values that are both there. The constructor pass writes them as
-  # joins of the constructors' relations, which nothing of a constructor
-  # reads back; a lowering that changed that would be a fault here, and
-  # is refused as one, not as the caller's program.
-  @doc false
-  @spec collisions_apart!(IR.Program.t()) :: IR.Program.t()
-  def collisions_apart!(%IR.Program{statements: statements} = program) do
-    collision = Herbrand.Name.key(Constructors.collision())
-
-    reads =
-      for %IR.Rule{heads: heads, body: body} <- statements,
-          %IR.Atom{relation: head} <- heads,
-          {_how, read} <- IR.body_references(body),
-          reduce: %{} do
-        reads ->
-          Map.update(reads, Herbrand.Name.key(head), [Herbrand.Name.key(read)], fn others ->
-            [Herbrand.Name.key(read) | others]
-          end)
-      end
-
-    if Herbrand.Graph.reaches?(Map.get(reads, collision, []), collision, reads) do
-      raise "the lowered program derives `#{Constructors.collision()}` inside a recursion: " <>
-              "an engine stopped at a limit would write only the first round of it, and a " <>
-              "stop read from it could miss two values under one id"
-    end
-
-    program
-  end
-
   @doc """
   The name an instance's relation has in a program lowered for an
   engine of text (`Herbrand.Pass.Names`): `walk.reaches` is
@@ -466,31 +423,30 @@ defmodule Herbrand.Pass do
   defdelegate flat_name(relation), to: Names, as: :flat
 
   # One pass run on the program so far.
-  @spec step(module(), state(), [Constructors.option()]) :: state()
-  defp step(pass, %{program: program, from: from, made: made}, opts) do
-    {lowered, sources, said} = run(pass, program, opts, made)
+  @spec step(module(), state()) :: state()
+  defp step(pass, %{program: program, from: from, made: made}) do
+    {lowered, sources, said} = run(pass, program, made)
     from = List.to_tuple(from)
     %{program: lowered, from: Enum.map(sources, &elem(from, &1)), made: Map.merge(made, said)}
   end
 
   # A pass's program and sources, and what else it says of the lowering.
-  @spec run(module(), IR.Program.t(), [Constructors.option()], made()) ::
-          {IR.Program.t(), sources(), map()}
+  @spec run(module(), IR.Program.t(), made()) :: {IR.Program.t(), sources(), map()}
   # The constructor pass names what it answers as the program declares
   # it, so it is told the names the pass before it wrote otherwise.
-  defp run(Constructors, program, opts, made) do
+  defp run(Constructors, program, made) do
     %{program: lowered, sources: sources} =
-      made = Constructors.lowered(program, opts, Map.get(made, :written, %{}))
+      made = Constructors.lowered(program, Map.get(made, :written, %{}))
 
     {lowered, sources, Map.take(made, [:boundary, :counted])}
   end
 
-  defp run(Bind, program, _opts, %{bindings: bindings}) do
+  defp run(Bind, program, %{bindings: bindings}) do
     {lowered, sources} = Bind.lower(program, bindings)
     {lowered, sources, %{}}
   end
 
-  defp run(Names, program, _opts, _made) do
+  defp run(Names, program, _made) do
     {lowered, sources} = Names.lower(program)
     {lowered, sources, %{written: Names.written(program)}}
   end
@@ -498,12 +454,12 @@ defmodule Herbrand.Pass do
   # An inline relation's rule is written into readers that ask for
   # other columns than its own, so a term of a name two unions declare
   # says which it is of before any is.
-  defp run(Inline, program, _opts, _made) do
+  defp run(Inline, program, _made) do
     {lowered, sources} = program |> Resolve.program() |> Inline.lower()
     {lowered, sources, %{}}
   end
 
-  defp run(pass, program, _opts, _made) do
+  defp run(pass, program, _made) do
     {lowered, sources} = pass.lower(program)
     {lowered, sources, %{}}
   end

@@ -5,6 +5,45 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A value's id is 128 bits, and nothing looks for two values under
+  one.** A union value, a list and a function are held by an engine as
+  an id computed from their contents. The id was 64 bits of a SHA-256,
+  and because two values could share one, every program and the host
+  held values apart: a salt and an id width to lower a program with
+  (`values: [salt:, bits:]`), `given: :checked`, relations of the terms
+  a rule only compares, a `herbrand__collision` output, a check of a
+  facts directory's and a session's given rows before a solve
+  (`Argus.FlowLog.Values.check_dir/2`, the graph's `values_checked`),
+  the answers `{:collision, type}` and `{:provisional, stop}`, and the
+  errors `{:value_collision, ...}` and `{:value_ids, ...}`. An id is now
+  the first 128 bits of the same digest, in an engine column of a type
+  of its own (`id128`) that the engine interns, so a row holds an id in
+  one 32-bit slot as it holds a symbol. Two values are taken never to
+  share an id (`docs/herbrand/semantics.md`, "Identity", states the
+  chances: about 1.5 × 10⁻²⁵ over ten million values of one
+  constructor), and all of the above is gone:
+  - `Herbrand.Pass.lower/2`, `Herbrand.FlowLog.prepare/1` and
+    `Argus.Rules.tree/0` take no options for values, and
+    `Argus.Pipeline`'s `values:`, `Argus.Graph.set_value_ids/2` and the
+    `value_ids` input are removed. There is one way to compute an id.
+  - `Herbrand.FlowLog.answer/2` answers rows, a limit, a bound or an
+    error, and reads nothing an engine wrote as a limit stopped it
+    (`stop_files/1` is gone; `solved` is `{:stopped, exceeded}`).
+    `Herbrand.Values.decode/2`, `refused/2` and `encode/2` answer no
+    collision, `collided/1` is gone, and `handed/2` refuses only a
+    constructor declared otherwise.
+  - A lowered program reads a constructor's given rows only where it
+    needs the rows (a rule takes a value apart, an output may hold one,
+    or the type's values are counted), which is what `given: :checked`
+    did. A type with a `bound:` that a program is only given values of
+    is still counted where the values are given (`uncounted`).
+  - FlowLog (the fork argus pins) has the type `id128` and the
+    built-ins `hash128`, `id_with` and `id_low`; Herbrand's dialect and
+    reference engine have them too. The engine protocol is 3.
+  - Every fact file, pack and stored solve that holds an id is
+    respelled (a function's column is a 128-bit number in decimal), and
+    stores are keyed anew.
+
 - **Fact columns that hold one of a few words say which.** A column
   whose values an extractor chooses among literals of its own code
   (`arg_term.kind`, `catch_class.class`, `call_result.fate`,

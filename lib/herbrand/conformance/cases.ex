@@ -85,6 +85,55 @@ defmodule Herbrand.Conformance.Cases do
 
     [
       c(
+        "hash128 is the same 128-bit id in every engine, an id among its values is hashed as " <>
+          "one, and an id's low bits are written and read",
+        ~w[hash.id128],
+        [:hash, :strings, :integer_types],
+        @strings <>
+          """
+          .decl known(id: id128)
+          .output known
+          known(id) :- s("ctx"), id = hash128("Called", 7, "ctx").
+          .decl nested(x: symbol, id: id128)
+          .output nested
+          nested(x, id) :- s(x), id = hash128("outer", hash128("inner", x), 2).
+          .decl tagged(x: symbol, id: id128, low: uint64)
+          .output tagged
+          tagged(x, t, id_low(t) band 255) :- s(x), n = strlen(x), t = id_with(hash128(x), 8, n).
+          .decl spelled(x: symbol)
+          .output spelled
+          spelled(x) :- s(x), hash128("Called", 7, x) = 101224973186809550226407530676825973053.
+          .decl apart(x: symbol, y: symbol)
+          .output apart
+          apart(x, y) :- s(x), s(y), hash128(x) != hash128(y).
+          .decl whole(x: symbol)
+          .output whole
+          whole(x) :- s(x), t = hash128(x), id_with(t, 0, 255) = t, id_low(id_with(t, 64, 7)) = 7.
+          """,
+        %{"s" => [["ctx"], ["é"], [""]]},
+        {:ok,
+         %{
+           "known" => [[101_224_973_186_809_550_226_407_530_676_825_973_053]],
+           "nested" =>
+             Enum.sort(
+               for x <- ["ctx", "é", ""] do
+                 inner = Herbrand.Values.hash128(["inner", x])
+                 [x, Herbrand.Values.hash128(["outer", {:id, inner}, 2])]
+               end
+             ),
+           "tagged" =>
+             Enum.sort(
+               for {x, n} <- [{"ctx", 3}, {"é", 1}, {"", 0}] do
+                 [x, Herbrand.Values.id_with(Herbrand.Values.hash128([x]), 8, n), n]
+               end
+             ),
+           "spelled" => [["ctx"]],
+           "apart" =>
+             Enum.sort(for x <- ["ctx", "é", ""], y <- ["ctx", "é", ""], x != y, do: [x, y]),
+           "whole" => [[""], ["ctx"], ["é"]]
+         }}
+      ),
+      c(
         "hash is the same id in every engine, for strings, numbers of any width and booleans",
         ~w[hash.id],
         [:hash, :strings, :integer_types],

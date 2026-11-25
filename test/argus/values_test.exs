@@ -28,11 +28,9 @@ defmodule Argus.ValuesTest do
     rule idles(f, t), do: value_idle(f, t)
   end
 
-  defp boundary(values) do
+  defp boundary do
     {:ok, prepared} =
-      Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(Herbrand.Link.link!(Copies)),
-        values: values
-      )
+      Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(Herbrand.Link.link!(Copies)))
 
     prepared.boundary
   end
@@ -55,9 +53,6 @@ defmodule Argus.ValuesTest do
   end
 
   defp rows, do: list_of(map(tuple({func(), target()}), &Tuple.to_list/1), max_length: 6)
-
-  defp ids,
-    do: tuple({member_of([0, 1, 7]), member_of([64, 63, 16, 3])})
 
   # Rows by relation as sets of text rows, the empty ones left out.
   defp sets(rows) do
@@ -102,7 +97,7 @@ defmodule Argus.ValuesTest do
     # the extractor's two for one that reads the extractor's relations,
     # the schema's `source` for one that reads a relation with a column
     # of it, with the `object` a source may hold.
-    theirs = given(boundary([]))
+    theirs = given(boundary())
 
     {:ok, returned} =
       Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(Herbrand.Link.link!(Returned)))
@@ -137,9 +132,9 @@ defmodule Argus.ValuesTest do
   property "ids and given rows are those Herbrand computes for the same values" do
     declared = Values.declared([Extractor])
 
-    check all(calls <- rows(), idles <- rows(), {salt, bits} = ids <- ids()) do
-      boundary = boundary(salt: salt, bits: bits)
+    boundary = boundary()
 
+    check all(calls <- rows(), idles <- rows()) do
       # Herbrand is handed a function as the value, which the host
       # holds as its ID.
       valued = fn rows -> for [func, target] <- rows, do: [Values.function(func), target] end
@@ -150,7 +145,7 @@ defmodule Argus.ValuesTest do
           boundary
         )
 
-      ours = Values.encode(%{value_call: calls, value_idle: idles}, declared, ids)
+      ours = Values.encode(%{value_call: calls, value_idle: idles}, declared)
 
       assert sets(ours) == sets(theirs)
 
@@ -161,19 +156,10 @@ defmodule Argus.ValuesTest do
   property "rows read back hold the values that were handed" do
     declared = Values.declared([Extractor])
 
-    check all(calls <- rows(), idles <- rows(), ids <- ids(), max_runs: 50) do
+    check all(calls <- rows(), idles <- rows(), max_runs: 50) do
       facts = %{value_call: calls, value_idle: idles, other: [["kept", "as it is"]]}
-      encoded = Values.encode(facts, declared, ids)
-
-      # At a width of a few bits two values may share an id: a reader of
-      # the rows refuses them then, as a solve over them does.
-      try do
-        assert Values.decode(encoded, declared) == facts
-      rescue
-        error in ArgumentError ->
-          assert elem(ids, 1) < 16
-          assert Exception.message(error) =~ "stands for two values"
-      end
+      encoded = Values.encode(facts, declared)
+      assert Values.decode(encoded, declared) == facts
 
       assert Map.fetch!(encoded, :other) == [["kept", "as it is"]]
     end
@@ -461,10 +447,8 @@ defmodule Argus.ValuesTest do
 
     [[_, id]] = Values.encode(%{value_call: [["M:f/0", value]]}, declared).value_call
     assert id == Integer.to_string(Values.id(value, :target, declared))
-    assert Values.id(value, :target, declared, {1, 64}) != Values.id(value, :target, declared)
-    # Three bits of the hash, above the one that says which of the
-    # type's two constructors the value is of.
-    assert Values.id(value, :target, declared, {0, 3}) < 16
+    # The id's low bit says which of the type's two constructors the
+    # value is of.
     assert rem(Values.id(value, :target, declared), 2) == 0
     assert rem(Values.id({:idle}, :target, declared), 2) == 1
   end

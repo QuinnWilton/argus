@@ -69,7 +69,7 @@ rows are written and read, and nowhere else:
 
 So an extractor, a finding builder and a caller of `Argus.analyze/3` are as
 they were, and a finding's text is the same text. What changed is what a
-fact file and an engine hold in a function's column (a 64-bit id in decimal),
+fact file and an engine hold in a function's column (a 128-bit id in decimal),
 and that a program reads such a relation only as a rule module, like any
 relation that holds a value ("Programs that read a value").
 
@@ -268,15 +268,10 @@ The ids are computed without Herbrand's code, because extraction is versioned by
 the code it reaches (`Herbrand.BoundaryTest`); a property holds them to
 `Herbrand.Values.encode/2`.
 
-Which producers' rows are read against the declared types is said, not found out
-row by row: a run's `values:` (`Argus.Pipeline`), which the graph names for each
-producer that writes a valued column (`producer_code`) and a whole direct run
-defaults when the schema declares a type; without it, only an extractor that
-declares types of its own. A producer outside that set that hands a tuple fails
-its step, as any row that holds a non-string does. The reason is cost: a recorded
-read of the schema's types for every producer of every function was 1.1% of a
-cold extraction of Ash (`gate/m19-names-steps.md`, 12.8) while nothing held a
-value.
+Every producer's rows are read against the declared types (`Argus.Pipeline`):
+every producer hands a function, which is a value. A producer that hands a tuple
+where no column is declared of a value fails its step, as any row that holds a
+non-string does.
 
 `Argus.Facts.decode/2` reads a facts map back: a column of a union type as the
 value, from the given rows the facts hold. An id whose given row is missing, and an
@@ -304,36 +299,30 @@ with it, whether it built the value or was handed it. So a reader is given what
 it needs by the stages it reads a relation from, and the stages those read in
 their turn need not be asked.
 
-A stage's solve fails on a collision like any solve, so a reader never reads rows
-of one. A program lowered with another salt or width than a stage it reads, or
-that declares a constructor otherwise, fails by name (`{:value_ids, ...}`,
-`{:value_declared, type, stage}`).
+A program that declares a constructor otherwise than a stage it reads fails by
+name (`{:value_declared, type, stage}`).
 
 A caller reads a solve of such a program as the program was written
 (`Argus.analyze/3`, the `findings` query, `Argus.FlowLog.run/3`): a column of a
 union type holds the value, and the relations the lowering added are not
 answered.
 
-## Who answers for two values under one id
+## What a program reads of the values it is given
 
-A program can be lowered to look for a collision itself or to take the values
-it is given as checked (`given: :checked`, `Herbrand.Pass.Constructors`). The
-shipped programs are lowered checked (`Argus.Rules.tree/1`): each then reads a
-constructor's given rows only where it needs the rows, and one that only passes
-a source from an input to an output reads none. What such a program does not
-look for, the host has answered before it solves:
+A lowered program reads a constructor's given rows only where it needs the rows
+(`Herbrand.Pass.Constructors`): a rule takes a value of it apart, an output may
+hold one, or its type's values are counted. One that only passes a source from
+an input to an output, joins on it or compares it reads none. Nothing holds two
+values apart, in a program or in the host: equal ids are equal values ("Ids"
+below).
 
-| Rows | Who holds them to one row for each id |
-|---|---|
-| The facts' given relations, on the graph | The query `values_checked({program, type})`, once for a session: every solve of a program whose plan lists the type (`t:Argus.FlowLog.Values.plan/0`'s `checked`) demands it before it reads a row, whether or not it reads a given relation. |
-| Values a stage builds | The stage's own solve: it holds what it builds apart from every row of that constructor it was given, the facts' among them. |
-| A term a rule writes and only compares (`source: {:param, "2"}` in a body) | The solve of the program that writes it: the term is a row of `source__param__compared`, the program reads `source__param`'s given rows, and it answers a collision where a given or built `param` shares the term's id and is another value (`docs/herbrand/semantics.md`, "Identity"). A term of a constructor with no field (`{:self}`) is the constructor's one value and needs nothing. |
-| Values two stages each build | Where a program reads both stages (`Argus.Graph.Solve`): neither stage need have been given the other's, so their rows of a constructor are put together and checked there, also for a program that reads neither's. |
-| A facts directory's given relations | `Argus.FlowLog.run/3`, before each solve of a checked program (`Argus.FlowLog.Values.check_dir/2`), so a directory made by hand is held to it as one argus wrote. |
-
-Each answers `{:error, {:value_collision, type, {salt, bits}}}`, as a solve that
-looked does. Two constructors of a type never share an id (an id says its
-constructor), so every check is a constructor's rows at a time.
+A type with a `bound:` whose values a program is only given is counted by the
+host, since such a program counts none (the plan's `uncounted`,
+`t:Argus.FlowLog.Values.plan/0`): on the graph where the program's inputs are
+resolved (`Argus.Graph.Solve`), and over a facts directory before each solve
+(`Argus.FlowLog.Values.check_dir/2`). More than the limit is
+`{:error, {:value_limit, type, rows, limit}}`, the answer a solve that counted
+would give.
 
 ## A facts directory
 
@@ -351,8 +340,8 @@ gives, and `var_process` may hold one.
 
 The shipped stages are a constant of the compiled rules, and one type and one
 producer are all that ship. So that the routing above is exercised beyond them
-(a value handed from one stage to the next, two stages that each build one, a
-collision forced at a width of one bit), a session can be extended
+(a value handed from one stage to the next, two stages that each build one), a
+session can be extended
 (`Argus.Graph.extend/2`, `Argus.Graph.Extension`):
 
 - `producers:` are extractors run over every module beside argus's own; the
@@ -368,8 +357,8 @@ frontend with staged programs of its own could.
 
 ## Comparing rows that hold values
 
-An id says nothing to a reader and is another number under another salt, so the
-tools that compare rows compare the values, spelled as text by a *renaming*
+An id says nothing to a reader, and a column that held text before it held a
+value holds a number after, so the tools that compare rows compare the values, spelled as text by a *renaming*
 (`Argus.Values.Renaming`): for each type, a function from a value to the column or
 columns that stand in its place.
 
@@ -384,67 +373,28 @@ site} -> site end`), and the rows after, so spelled, are to be the rows before.
 Without a function for a type its values are spelled by `Argus.Values.spell/1`
 (`at("M:f/1#3")`), which is enough to compare two runs that both hold values.
 
-## Ids, the salt and a collision
+## Ids
 
-A program lowered for FlowLog holds a value as a 64-bit id, the hash of the value's
-type, constructor and contents (`Herbrand.Values`). Whoever writes a value for such
-a program computes the same hash: a rule that builds it, a producer that hands it
-(`Argus.Values.encode/3`), a stage whose output another program reads. So ids are
-comparable only between parties that hash alike, and how they hash is two numbers
-(`t:Argus.Values.ids/0`): a salt hashed before the contents (0 leaves it out) and
-how many low bits of the hash are kept (64, all of them; fewer only to force a
-collision in a test).
+A program lowered for FlowLog holds a value as a 128-bit id, a hash of the value's
+type, constructor and contents (`Herbrand.Values`), in a column of the engine's
+type `id128`, which the engine interns: a row holds an id in one 32-bit slot, as
+it holds a symbol. Whoever writes a value for such a program computes the same
+hash: a rule that builds it, a producer that hands it (`Argus.Values.encode/2`),
+a stage whose output another program reads. There is one way to compute it, so
+every party's ids are every other's, across runs, sessions and toolchains, and a
+fact file or a stage's output holds an id as the decimal number its bits spell.
 
-Each party gets them from one place:
+**Two values are taken never to share an id.** Nothing looks for two that do
+(`docs/herbrand/semantics.md`, "Identity", gives the chances: about 10⁻²⁵ for
+ten million values of one constructor). So there is no salt to lower a program
+again with, no check of given rows before a solve, and no answer that says two
+values met: a join on an id is a join on the value.
 
-| Party | Where its salt and width come from |
-|---|---|
-| A shipped program | `Argus.Rules.tree/1`'s `values:`, when the tree is written. The shipped tree is written with none: salt 0, 64 bits, its given values taken as checked. |
-| A rule module run as a custom program (`{:rules, module}`) | The same: salt 0, 64 bits, checked (`Argus.Analysis.Catalog.written/1`). |
-| A caller's program | `Argus.FlowLog.write/3`'s `values:`. They are kept in the program's sidecar (`Argus.FlowLog.Values`). |
-| The facts of a session | The `value_ids` input (`Argus.Graph.set_value_ids/2`), unset for salt 0 at 64 bits. Every producer that hands a value writes its ids so, and its rows are kept under a key that names them. |
-| The facts of a direct extraction | `Argus.Pipeline.run/3`'s and `extract/2`'s `values:`. |
-
-**Two values may share an id.** A solve that holds both says so in its
-`herbrand__collision` output, and then no row of it means anything. The query graph
-reads that output before any other: the solve fails with `{:error,
-{:value_collision, type, {salt, bits}}}`, it is not kept, and every program that
-reads it fails with it. At 64 bits and the hundreds of thousands of values a large
-project gives, the birthday bound puts the chance of one at about one in 10^8 for
-each type and run.
-
-**A mismatch is an error too, by name.** A program that reads the facts' values and
-was lowered otherwise than `value_ids` fails with `{:value_ids, {salt, bits},
-{:facts, {salt, bits}}}`; one that reads a stage lowered otherwise, with the stage
-in the place of `:facts`. Without that check the reader would find no row for any
-id it reads and answer an empty relation.
-
-**Nothing lowers again on its own.** The remedy for a collision is another salt for
-every party at once, and argus does not apply it by itself. What it would take:
-
-1. *A tree for the salt, at run time.* The shipped tree is a constant of the
-   compiled application (`Argus.Dl`), written with salt 0. Another salt is another
-   tree, written by `Argus.Rules.tree(values: [salt: n])` into a directory of its
-   own, and `Argus.Graph.Programs.rules_path/1` would name a program's file by the
-   session's salt. Writing a tree links every program with Herbrand, which no query
-   of the graph may reach (`Herbrand.BoundaryTest`), so it is a frontend's step,
-   between two runs of the graph, not a query.
-2. *The salt in the tree's identity.* `dl_tree` is keyed by directory, so a tree per
-   salt is already another input; the engines and prebuilt bundles are per program
-   digest and follow.
-3. *The retry.* A frontend that gets `{:value_collision, _, {salt, bits}}` from a
-   shipped program sets `value_ids` to `{salt + 1, bits}`, writes that tree and runs
-   again. The facts' ids move with `value_ids` (the producers that hand values run
-   again; no other producer does), and every solve that reads a value runs again.
-4. *A caller's file cannot be retried by argus.* A program handed as a file
-   (`{:custom, path}`) was lowered by its author; its collision stays the error,
-   naming the salt to lower it with next. A rule module (`{:rules, module}`)
-   is lowered by argus, at salt 0 today.
-
-It is not built: a retry is a frontend's loop over the whole run, and at 64
-bits nothing has needed one. What is built is what soundness needs (a collided
-solve is never read, a mismatched one never run, a checked program never solved
-over unchecked values) and the input that a retry would move.
+**A constructor declared otherwise is an error, by name.** A program that reads
+a stage which declares a type's constructors in another order, or bounds a list
+type differently, fails with `{:value_declared, type, stage}`: an id carries its
+constructor's place and a bounded list's length. Without that check the reader
+would find no row for an id it reads and answer an empty relation.
 
 ## Programs that read a value
 

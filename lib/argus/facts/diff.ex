@@ -17,9 +17,8 @@ defmodule Argus.Facts.Diff do
 
   A directory may hold union values (`Argus.Values`): ids in the columns
   declared of a union type, and each constructor's rows in its given
-  relation. An id says nothing to a reader and is another number under
-  another salt, so a relation with such a column is compared as the
-  values it holds, each spelled as text by a *renaming*
+  relation. An id says nothing to a reader, so a relation with such a
+  column is compared as the values it holds, each spelled as text by a *renaming*
   (`Argus.Values.Renaming`): the columns that stand where the value
   stood. A directory holds a type's values when it has a file for one
   of the type's given relations; a directory written before the column
@@ -125,8 +124,7 @@ defmodule Argus.Facts.Diff do
   (`{:not_a_renaming, why}`), or
   a relation's values cannot be spelled (`{:unspelled, relation,
   why}`: an id whose given row the directory does not hold, a renaming
-  that answers no text), or a directory's given rows hold one id for two
-  values (`{:values_collide, dir, why}`).
+  that answers no text).
   """
   @spec compare(Path.t(), Path.t(),
           only: [String.t()],
@@ -556,7 +554,7 @@ defmodule Argus.Facts.Diff do
     end)
     |> case do
       {:ok, raw} when raw == %{} -> {:ok, nil}
-      {:ok, raw} -> tables(dir, raw, declared)
+      {:ok, raw} -> tables(raw, declared)
       error -> error
     end
   end
@@ -565,7 +563,7 @@ defmodule Argus.Facts.Diff do
   # file for one of their given relations. A column of any other type
   # is text there, written before the column was a value's, and so is a
   # field of one inside a value the directory does hold.
-  defp tables(dir, raw, declared) do
+  defp tables(raw, declared) do
     held =
       for %{name: name, type: type} <- Argus.Values.given(declared.types),
           is_map_key(raw, name),
@@ -576,9 +574,6 @@ defmodule Argus.Facts.Diff do
      raw
      |> Argus.Values.tables(%{declared | types: as_held(declared.types, held)})
      |> Map.take(held)}
-  rescue
-    # An id that two different given rows hold.
-    error in ArgumentError -> {:error, {:values_collide, dir, Exception.message(error)}}
   end
 
   # The types with each field of a type that is not among `held` as the

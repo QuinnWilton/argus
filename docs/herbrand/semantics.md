@@ -740,77 +740,36 @@ because nothing is built. A type's `bound:` is a limit ("Limits") on a
 relation that counts the type's values, given ones with built ones, and,
 where a rule of a recursion
 builds them, on the relation they are built into, which the engine counts
-while the recursion still runs. A program lowered to take its given values
-as checked ("Identity") that builds no value of the type has no such
-relation: every value of the type its solve holds is a given one, and
-whoever gives them answers for their number with their ids
+while the recursion still runs. A program that builds no value of the type
+has no such relation: every value of the type its solve holds is a given one,
+and whoever gives them answers for their number with their ids
 (`Herbrand.Values.encode/2` answers the bound; the boundary's `uncounted`
 names the types and their limits). The first is an output: a later commit that
 takes the too-long list away answers rows again. The second stops the engine
-as any limit does.
-
-**A limit and two values under one id.** Two values under one id
-("Identity") make a solve derive rows the definition does not: a join on the
-shared id holds for a pair it should not, and those rows, and the values they
-build, count toward a limit as any others do. One rule decides every such
-solve: a solve in which two values share an id answers `collision`, whatever
-else it reaches, and a limit or a bound is answered only by a solve that
-found no two values under one id. A limit or a bound answered so is the
-definition's: with every value under an id of its own, the rows counted are
-rows of the definition. Neither a limit nor a bound is ever answered because
-of a collision, and no rows are.
-
-How each stop keeps to the rule:
-
-- A list past its `max:` is an output, read beside the output of collisions,
-  and the collision is read first.
-- The relation that counts a type's values holds nothing in a solve that
-  finds a collision, so its limit is passed only in a solve that found none.
-- The limit on the relation a recursion builds a limited type's values into,
-  and a relation's own limit ("Limits"), are counted by the engine while it
-  solves, and stop it: that is what ends a recursion that would not end. The
-  stop alone says a relation passed its limit, and not whether the rows that
-  passed it were the definition's.
-
-**What a stopped solve wrote says which.** An engine that stops at a limit
-ends every recursion at the round it has reached, derives the rest of the
-program once from what it holds, and writes that, each output with a
-*standing*: `whole` (the output's rows), `prefix` (rows of the output and no
-others, some perhaps missing), `bound` (a lattice's values, each at least as
-good in the whole output) or `withheld` (its rules negate or count a relation
-cut short: the engine writes none of it). The output of collisions is read
-from the stop where it stands whole or as a prefix
-(`Herbrand.FlowLog.answer/2`), and nothing else of the stop is read:
-
-- A row there is a row of the whole solve, so two values did share an id, and
-  the answer is `collision`.
-- No row there, and the limit is the definition's. The rows that passed the
-  limit are among what the engine holds, with every row they were derived
-  from: a recursion is cut only in what it feeds back, never in what a rule
-  derives, and what was derived before the recursion is whole. The collisions
-  are derived outside any recursion, by joins of the constructors' relations
-  (`Herbrand.Pass.lower/3` refuses a lowering in which they are not), so the
-  one round the engine derives of them finds every two values under one id
-  among the rows it holds. None found, each id there stands for one value;
-  the rows are the definition's, and so is their count.
-
-The engine withholds the output of collisions where a rule that builds a
-value negates or counts a relation the stop cut short: it then vouches for no
-row of that value's constructor, and so for none of the collisions read from
-it. Such a stop is answered as `{:provisional, stop}`, the limit or the bound
-it names marked so that no caller takes it for the definition's. It is wrong
-only where two values shared an id and the rows they made passed the limit:
-at 64 bits, with the chances "Identity" gives.
+as any limit does, and the stop is read back as the type's bound
+(`Herbrand.FlowLog.answer/2`); nothing an engine wrote as it stopped is read.
 
 ## Identity
 
 An engine may hold a union value or a list as an id computed from its
 contents, and FlowLog does (`Herbrand.Pass.Constructors`,
-`Herbrand.Values`). Two different values of one type may then come to one
-id. A solve in which two values that a rule or a fact builds, an input gives
-or a rule writes and compares do so, where one may be read as the other,
-answers `collision` and names the type; it answers no rows. The
-reference engine holds values as they are, and never answers `collision`.
+`Herbrand.Values`): 128 bits of a SHA-256 of the value's type, constructor and
+fields, a value inside it by its own id. Equal values have equal ids, in every
+engine, run and toolchain, and **two different values are taken never to share
+one**. Nothing looks for two that do: no rule, no host and no answer. Equal
+ids are read as equal values wherever ids meet, in a join, in a constructor's
+rows, and across the programs that hand ids to each other.
+
+That is an assumption, and this is its size. Two given values of a type's only
+constructor share an id with a probability of 2⁻¹²⁸. An id gives its low bits
+to its constructor's place (below) or, for a list of a type that bounds its
+length, eight of them to the length, so two values of one constructor among up
+to sixteen share one with 2⁻¹²⁴, and two lists of one length with 2⁻¹²⁰. Over
+*n* values of one constructor some two share an id with a probability of about
+*n*² / 2¹²⁹: for ten million values, 1.5 × 10⁻²⁵, and 4 × 10⁻²³ at the 120
+bits a bounded list keeps. A solve in which it happened would answer rows the
+definition does not, and would not say so. The reference engine holds values
+as they are and assumes nothing.
 
 Such an engine may build a value that no row of the solve holds, where
 that changes no answer: a constructor's row is read only by the id of a value
@@ -819,10 +778,8 @@ not the rule's body holds for anything, as a fact's is; and a term whose
 variables one positive atom of the rule's body binds, an atom outside the
 rule's own recursion, once for each row of that atom, whether or not the rest
 of the body holds for it, so that a rule of a recursion builds such a value
-outside the recursion. Such a value is built
-like any other: it may share an id with another, and the solve then answers
-`collision`. A value of a type that limits its values, and a list, are built
-with their rule's row and no sooner, as "Bounds" counts them.
+outside the recursion. A value of a type that limits its values, and a list,
+are built with their rule's row and no sooner, as "Bounds" counts them.
 
 An id of a union type with several constructors says which constructor its
 value is of: the constructor's place among the type's, as declared, is the
@@ -835,69 +792,19 @@ ids declare a type's constructors in one order.
 A term that is only compared is built by nothing: a term of constants that a
 rule's body writes as an atom's argument (positive, negated or counted) or
 inside a pattern, and any term that no row holds on a side of `!=`. FlowLog
-compares it by its id, and it is a value the solve holds like any other: under
-the id of another value of its constructor, a rule would read that value as
-the term. So the term is held apart without being built. Its id and fields are
-a row of a relation of the constructor's compared terms, which no rule of the
-program reads, no limit counts and no output writes, and the solve answers
-`collision` where such a row shares an id with a row of the constructor (a
-value an input gives or a rule builds) and differs in a field, where two terms
-that a rule compares with each other do, or where a compared list's cell has
-the empty list's id. A term of a constructor with no field is the constructor's
-one value, and is held apart from nothing.
+compares it by its id, and reads no relation for it.
 
-At 64 bits two values of a type's only constructor share an id with a
-probability of 2⁻⁶⁴, and two of one constructor among up to sixteen with
-2⁻⁶⁰. A list of a type that bounds its length gives eight of its id's bits to
-its length: two lists of one length share an id with a probability of 2⁻⁵⁶,
-and lists of two lengths never do.
+**What a solve reads of given values.** A solve reads the rows of a
+constructor its inputs' values may be of only where it needs the rows
+themselves: a rule takes a value of it apart and reads a field, an output may
+hold one (its rows are how the answer is read back, and what a later program
+is handed), or its type limits its values and the program builds one (they
+are counted, the given with the built; where it builds none, the given ones
+are all it holds, and whoever gives them counts them: "Bounds"). A program
+that only carries a value from an input to its own relations, compares it with
+another value, or asks which constructor it is of reads no constructor's rows.
 
-**Who answers for given values.** By default the solve does: it reads the
-rows of every constructor its inputs' values may be of, and holds them, with
-the rows it builds, to one row for each id. A program may instead be lowered
-to take its given values as checked (`given: :checked`,
-`t:Herbrand.Values.given_option/0`), and then whoever gives the rows answers
-for two given values under one id, ahead of the solve
-(`Herbrand.Values.encode/2` does, and answers `collision` itself). The
-answers are the same; what changes is what the solve reads. Every value a
-solve holds is one it was given, one it builds (in a rule's head, where the
-rule derives or ahead of it, or as a term of constants in a head or a fact),
-or one a rule writes and only compares (a term of constants in a body, at any
-depth of another term, and a computed term on a side of `!=`). The given ones
-share no id among themselves: they were checked. Two values of two
-constructors share none: an id says its constructor. A value the solve builds
-under the id of another of its constructor, built or given, is found by
-holding each constructor it builds values of to one row for each id, the given
-rows of that constructor among them. A term the solve only compares under the
-id of a value of its constructor, built or given, is found by holding its row
-against that constructor's rows, the given ones among them; two compared terms
-meet only where a rule compares them with each other, and are held against
-each other there; and a list's cell under the empty list's id is found by its
-id, given, built or compared. So no value the solve holds is read as another
-unless it says so, and it reads a constructor's given rows only where it needs
-the rows themselves: the program builds values of that constructor or compares
-a term of it, a rule takes one apart and reads a field, an output may hold one
-(its rows are how the answer is read back, and what a later program is
-handed), or its type limits its values and the program builds one (they are
-counted, the given with the built; where it builds none, the given ones are
-all it holds, and whoever gives them counts them: "Bounds"). A program that
-only carries a value from an input to its own relations, compares it with
-another value a relation holds, or asks which constructor it is of reads no
-constructor's rows, and checks nothing.
-
-Rows handed from one solve to another stay checked without being checked
-again. A solve that answered no collision held the values it built apart
-from each other and from every given value of their constructors, so the
-rows it hands on, put with the checked rows it was given, are checked rows.
-A term it only compared is in no row it hands on, and a later program that
-compares the same term holds it against the rows it is given itself.
-What that argument needs is that a program which builds a constructor's
-values was given every row of that constructor that a later reader will be
-given beside its own: a host that hands rows on from several programs gives
-each of them the rows the ones before it handed on, or checks the union
-itself (`Herbrand.Values.collided/1`).
-
-<a id="hash.id"></a>`hash(v1, ..., vn)` is the 64-bit id that such an engine computes: the first
+<a id="hash.id"></a>`hash(v1, ..., vn)` is a 64-bit id that such an engine computes: the first
 eight bytes, read as one big-endian number, of the SHA-256 digest of the
 values' encodings laid end to end. An integer of any width encodes as the
 byte `i` and its value as 128 bits of big-endian two's complement; a string
@@ -905,6 +812,16 @@ as `s`, its length in bytes as 64 bits big-endian, and its bytes in UTF-8; a
 boolean as `b` and a byte of 1 or 0; a float of either width as `f` and the
 64 bits of the `f64` of its value, the NaN as `7FF8000000000000`. Its value
 is a `uint64`.
+
+<a id="hash.id128"></a>`hash128(v1, ..., vn)` is the first sixteen bytes of the same digest, and
+its value is an `id128`: an id, which is compared with `=` and `!=` and
+joined, and has no order and no arithmetic. An integer constant writes one, up
+to 128 bits. An id among the values of a `hash128` encodes as the byte `d` and
+its sixteen bytes, big-endian. `id_with(id, width, low)` is the id with its
+low `width` bits replaced by the low `width` bits of the integer `low` (a
+width below 0 is 0, and one above 64 is 64), and `id_low(id)` is its low 64
+bits as a `uint64`: how a tag or a length kept in an id is written and read.
+A value's id is a `hash128`.
 
 ## Inputs and outputs
 
@@ -917,9 +834,8 @@ inside it, and `decode/2` reads an output's ids back.
 <a id="value.given"></a>A value an input gives is the value a rule or a fact builds from the same
 contents: the two are equal, a rule takes either apart, and a `bound:` counts
 them once ("Bounds"). An engine that holds ids computes a given value's id as
-it computes a built one's, so the two share an id, and it finds a collision
-among given values, or between a given value and a built one, as it finds one
-among built values ("Identity"). Such an engine exchanges rows of strings and
+it computes a built one's, so the two share an id ("Identity"). Such an engine
+exchanges rows of strings and
 numbers, so the checker refuses, for it, an input whose values reach a
 constructor with a boolean field, as it refuses such an output (`H1209`).
 
@@ -943,14 +859,13 @@ engine):
 {:ok, rows}          # the solve ends: every output's rows
 {:limit, exceeded}   # a limit is reached ("Limits")
 {:bound, type}       # a bound is reached ("Bounds")
-{:collision, type}   # two values of the type have one id ("Identity")
 {:error, reason}     # the program or its inputs could not be solved
 ```
 
 Rows are by the name each output's relation is declared with, and each row is
 typed. A limit reached names the relation, its limit, and how many rows the
-engine had counted when it stopped. Only an engine that holds ids answers a
-collision: the reference engine never does.
+engine had counted when it stopped. No answer is provisional: each is the
+definition's, with the one assumption "Identity" states.
 
 ## Where FlowLog differs
 

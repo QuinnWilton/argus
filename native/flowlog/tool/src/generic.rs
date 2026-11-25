@@ -76,6 +76,7 @@ use flowlog_runtime::differential_dataflow::trace::wrappers::enter::TraceEnter;
 use flowlog_runtime::hash::Field;
 use flowlog_runtime::hash::Hasher;
 use flowlog_runtime::intern;
+use flowlog_runtime::intern::Id;
 use flowlog_runtime::intern::Symbol;
 use flowlog_runtime::limit;
 use flowlog_runtime::limit::Limits;
@@ -127,8 +128,13 @@ type LoopTime = Product<Epoch, u32>;
 // =============================================================================
 //
 // A value is 64 bits: a number's, an interned symbol's position, a bool's
-// 0 or 1, or an interned tuple's id. A column holds it in one `u32` slot,
-// or a 64-bit number's in two, its low half first. A row of narrower
+// 0 or 1, an interned tuple's id, or the position of a 128-bit id's bits
+// in FlowLog's interner of them (`flowlog_runtime::intern::Id`). A column
+// holds it in one `u32` slot, or a 64-bit number's in two, its low half
+// first. A 128-bit id is therefore one slot, as a symbol is, and a rule
+// that only carries one copies the slot and never reads the bits: measured
+// on Ash's facts with every id held whole in four slots, argus's programs
+// took a fifth more peak memory and a tenth to a quarter more time. A row of narrower
 // columns then costs what it did before the engine held 64-bit numbers:
 // measured on Ash's facts, holding every column in a `u64` slot instead
 // cost argus's programs, none of which holds a 64-bit number, 45% more
@@ -147,6 +153,8 @@ enum Ty {
     Num(Num),
     Str,
     Bool,
+    /// A 128-bit id, held as its interned key's position.
+    Id,
     Tuple(Arc<[Ty]>),
 }
 
@@ -155,6 +163,7 @@ impl Ty {
         Ok(match data_type {
             DataType::String => Ty::Str,
             DataType::Bool => Ty::Bool,
+            DataType::Id128 => Ty::Id,
             DataType::FixedTuple(fields) => Ty::Tuple(
                 fields
                     .iter()
@@ -265,7 +274,7 @@ impl Num {
     /// The type of a number column argus exchanges as `column`.
     fn of_column(column: Column) -> Option<Self> {
         Some(match column {
-            Column::Symbol => return None,
+            Column::Symbol | Column::Id128 => return None,
             Column::Int8 => Num::I8,
             Column::Int16 => Num::I16,
             Column::Int32 => Num::I32,
@@ -332,6 +341,21 @@ impl Num {
 
     fn absorb(self, hasher: Hasher, value: u64) -> Hasher {
         native!(self, T => hasher.field(T::of(value)))
+    }
+
+    /// An integer's value, for `id_with`, which takes one of any type.
+    fn integer(self, value: u64) -> i128 {
+        match self {
+            Num::I8 => i128::from(<i8 as Native>::of(value)),
+            Num::I16 => i128::from(<i16 as Native>::of(value)),
+            Num::I32 => i128::from(<i32 as Native>::of(value)),
+            Num::I64 => i128::from(<i64 as Native>::of(value)),
+            Num::U8 => i128::from(<u8 as Native>::of(value)),
+            Num::U16 => i128::from(<u16 as Native>::of(value)),
+            Num::U32 => i128::from(<u32 as Native>::of(value)),
+            Num::U64 => i128::from(<u64 as Native>::of(value)),
+            Num::F32 | Num::F64 => unreachable!("typecheck gives `id_with` integers"),
+        }
     }
 
     /// The answer of an aggregate over `values`, in this type: `count`
@@ -542,6 +566,41 @@ fn of_symbol(text: &str) -> u64 {
     intern::intern(text).index() as u64
 }
 
+/// An id slot is its key's position in the interner of ids, its ordinal
+/// less one.
+fn id(value: u64) -> Id {
+    u32::try_from(value + 1)
+        .ok()
+        .and_then(Id::from_ordinal)
+        .expect("an id slot is an interned key")
+}
+
+fn of_id(id: Id) -> u64 {
+    id.index() as u64
+}
+
+/// How a column the host exchanges is held: a symbol, a number, or an id.
+#[derive(Clone, Copy)]
+enum Held {
+    Symbol,
+    Num(Num),
+    Id,
+}
+
+impl Held {
+    fn of(column: Column) -> Self {
+        match (column, Num::of_column(column)) {
+            (_, Some(num)) => Held::Num(num),
+            (Column::Id128, None) => Held::Id,
+            (_, None) => Held::Symbol,
+        }
+    }
+
+    fn wide(self) -> bool {
+        matches!(self, Held::Num(num) if num.wide())
+    }
+}
+
 /// Where a column's value is in its row: its position among the row's
 /// columns, its first slot, and whether it takes a second.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -660,6 +719,9 @@ enum Lit {
     Num(Num, u64),
     Sym(String),
     Bool(bool),
+    /// An id's high and low halves: its slot, like a symbol's, is a key of
+    /// this process's interner.
+    Id(u64, u64),
 }
 
 impl Lit {
@@ -668,6 +730,12 @@ impl Lit {
         Ok(match c.ty() {
             DataType::String => Lit::Sym(text.to_string()),
             DataType::Bool => Lit::Bool(text == "True"),
+            DataType::Id128 => {
+                let bits = text
+                    .parse::<u128>()
+                    .map_err(|_| format!("`{text}` is not an `id128`"))?;
+                Lit::Id((bits >> 64) as u64, bits as u64)
+            }
             other => {
                 let num = Num::of(other)
                     .ok_or_else(|| format!("the generic engine has no `{other}` constants"))?;
@@ -684,6 +752,7 @@ impl Lit {
             Lit::Num(_, value) => *value,
             Lit::Sym(text) => of_symbol(text),
             Lit::Bool(b) => u64::from(*b),
+            Lit::Id(high, low) => of_id(Id::of(u128::from(*high) << 64 | u128::from(*low))),
         }
     }
 
@@ -720,6 +789,9 @@ fn order(ty: &Ty, a: u64, b: u64) -> std::cmp::Ordering {
         Ty::Num(num) => num.order(a, b),
         Ty::Str => symbol(a).cmp(symbol(b)),
         Ty::Bool => a.cmp(&b),
+        // The typechecker gives ids no order; a tuple that holds one is
+        // ordered by the id's bits, the same in every run.
+        Ty::Id => id(a).bits().cmp(&id(b).bits()),
         Ty::Tuple(fields) => {
             for (field, col) in fields.iter().zip(Col::all(fields)) {
                 let ordering = order(field, tuple_field(a, col), tuple_field(b, col));
@@ -895,6 +967,13 @@ enum Expr {
     ToNumber(Box<Expr>),
     Cat(Vec<Expr>),
     Hash(Vec<(Expr, Ty)>),
+    /// `hash128` of the values: their 128-bit id, interned.
+    Hash128(Vec<(Expr, Ty)>),
+    /// `id_with`: an id, and the width and the bits to write, integers of
+    /// the types given.
+    IdWith(Box<Expr>, Box<(Expr, Num)>, Box<(Expr, Num)>),
+    /// `id_low` of an id.
+    IdLow(Box<Expr>),
     /// The greatest (`true`) or the least of two or more numbers of one
     /// type.
     Extremum(bool, Num, Vec<Expr>),
@@ -966,6 +1045,32 @@ fn compile_factor(factor: &FactorArgument, types: &Types<'_>) -> Result<(Expr, T
                 }
                 (Expr::Hash(fields), Ty::Num(Num::U64))
             }
+            (BuiltinOperator::Hash128, [_, ..]) => {
+                let fields = args
+                    .iter()
+                    .map(|arg| compile(arg, types))
+                    .collect::<Result<Vec<_>, _>>()?;
+                if fields.iter().any(|(_, ty)| matches!(ty, Ty::Tuple(_))) {
+                    return Err("planner error: `hash128` of a tuple".into());
+                }
+                (Expr::Hash128(fields), Ty::Id)
+            }
+            (BuiltinOperator::IdWith, [id, width, low]) => {
+                let integer =
+                    |arg: &ArithmeticArgument| match compile(arg, types)? {
+                        (expr, Ty::Num(num)) if !num.float() => Ok(Box::new((expr, num))),
+                        _ => Err("planner error: `id_with` of a value that is not an integer"
+                            .to_string()),
+                    };
+                match boxed(id)? {
+                    (id, Ty::Id) => (Expr::IdWith(id, integer(width)?, integer(low)?), Ty::Id),
+                    _ => return Err("planner error: `id_with` of a value that is not an id".into()),
+                }
+            }
+            (BuiltinOperator::IdLow, [id]) => match boxed(id)? {
+                (id, Ty::Id) => (Expr::IdLow(id), Ty::Num(Num::U64)),
+                _ => return Err("planner error: `id_low` of a value that is not an id".into()),
+            },
             (BuiltinOperator::Min | BuiltinOperator::Max, [_, _, ..]) => {
                 let operands = args
                     .iter()
@@ -1090,7 +1195,9 @@ impl Expr {
                     Ty::Num(num) => num.text(value),
                     Ty::Bool => (value != 0).to_string(),
                     Ty::Str => symbol(value).to_string(),
-                    Ty::Tuple(_) => unreachable!("typecheck rejects to_string of a tuple"),
+                    Ty::Id | Ty::Tuple(_) => {
+                        unreachable!("typecheck rejects to_string of an id or a tuple")
+                    }
                 };
                 of_symbol(&text)
             }
@@ -1103,19 +1210,15 @@ impl Expr {
                 }
                 of_symbol(&text)
             }
-            Expr::Hash(fields) => {
-                let mut hasher = Hasher::new();
-                for (field, ty) in fields {
-                    let value = field.eval(ctx)?;
-                    hasher = match ty {
-                        Ty::Num(num) => num.absorb(hasher, value),
-                        Ty::Str => hasher.text(symbol(value)),
-                        Ty::Bool => hasher.boolean(value != 0),
-                        Ty::Tuple(_) => unreachable!("typecheck rejects hash of a tuple"),
-                    };
-                }
-                hasher.finish()
+            Expr::Hash(fields) => absorbed(fields, ctx)?.finish(),
+            Expr::Hash128(fields) => of_id(absorbed(fields, ctx)?.finish_id()),
+            Expr::IdWith(held, width, low) => {
+                let held = id(held.eval(ctx)?);
+                let width = width.1.integer(width.0.eval(ctx)?);
+                let low = low.1.integer(low.0.eval(ctx)?);
+                of_id(held.with(width, low))
             }
+            Expr::IdLow(held) => id(held.eval(ctx)?).low(),
             Expr::Extremum(greatest, num, operands) => {
                 let mut operands = operands.iter();
                 let mut best = operands.next()?.eval(ctx)?;
@@ -1137,8 +1240,8 @@ impl Expr {
                 let float = match ty {
                     Ty::Num(num) => num.to_float(value),
                     Ty::Str => OrderedFloat(float_of_text(symbol(value))?),
-                    Ty::Bool | Ty::Tuple(_) => {
-                        unreachable!("typecheck rejects to_float of a bool or a tuple")
+                    Ty::Bool | Ty::Id | Ty::Tuple(_) => {
+                        unreachable!("typecheck rejects to_float of a bool, an id or a tuple")
                     }
                 };
                 <OrderedFloat<f64> as Native>::bits(float)
@@ -1161,7 +1264,7 @@ impl Expr {
             Expr::Col(slot) => slot.col().wide,
             Expr::Const(c) => c.lit.wide(),
             Expr::Fold(num, ..) => num.wide(),
-            Expr::Hash(_) | Expr::ToFloat(..) => true,
+            Expr::Hash(_) | Expr::ToFloat(..) | Expr::IdLow(_) => true,
             Expr::Extremum(_, num, _) => num.wide(),
             Expr::Proj(_, field) => field.wide,
             Expr::Ftoi(..)
@@ -1171,9 +1274,28 @@ impl Expr {
             | Expr::ToString(..)
             | Expr::ToNumber(_)
             | Expr::Cat(_)
+            | Expr::Hash128(_)
+            | Expr::IdWith(..)
             | Expr::Tuple(_) => false,
         }
     }
+}
+
+/// The values of a `hash` or a `hash128`, each absorbed by the encoding of
+/// its kind, or `None` where one has no value.
+fn absorbed(fields: &[(Expr, Ty)], ctx: &Ctx<'_>) -> Option<Hasher> {
+    let mut hasher = Hasher::new();
+    for (field, ty) in fields {
+        let value = field.eval(ctx)?;
+        hasher = match ty {
+            Ty::Num(num) => num.absorb(hasher, value),
+            Ty::Str => hasher.text(symbol(value)),
+            Ty::Bool => hasher.boolean(value != 0),
+            Ty::Id => hasher.field(id(value)),
+            Ty::Tuple(_) => unreachable!("typecheck rejects a hash of a tuple"),
+        };
+    }
+    Some(hasher)
 }
 
 /// An equality or an ordering.
@@ -1570,7 +1692,13 @@ impl Expr {
             | Expr::ToString(e, _)
             | Expr::ToNumber(e)
             | Expr::ToFloat(e, _)
-            | Expr::Ftoi(e, _) => e.slots_mut(f),
+            | Expr::Ftoi(e, _)
+            | Expr::IdLow(e) => e.slots_mut(f),
+            Expr::IdWith(id, width, low) => {
+                id.slots_mut(f);
+                width.0.slots_mut(f);
+                low.0.slots_mut(f);
+            }
             Expr::Proj(e, _) => e.slots_mut(f),
             Expr::Substr(a, b, c) => {
                 a.slots_mut(f);
@@ -1582,7 +1710,7 @@ impl Expr {
                     part.slots_mut(f);
                 }
             }
-            Expr::Hash(fields) => {
+            Expr::Hash(fields) | Expr::Hash128(fields) => {
                 for (field, _) in fields {
                     field.slots_mut(f);
                 }
@@ -3579,11 +3707,15 @@ impl Dataflow for Generic {
                 let mut fields = Fields::new(relation, line)?;
                 let mut row = Row::new();
                 for &column in relation.columns {
-                    match Num::of_column(column) {
-                        None => push(&mut row, of_symbol(&fields.symbol()?), false),
-                        Some(num) => {
+                    match Held::of(column) {
+                        Held::Symbol => push(&mut row, of_symbol(&fields.symbol()?), false),
+                        Held::Num(num) => {
                             let value = native!(num, T => fields.number::<T>(column)?.bits());
                             push(&mut row, value, num.wide());
+                        }
+                        Held::Id => {
+                            let bits = fields.number::<u128>(column)?;
+                            push(&mut row, of_id(Id::of(bits)), false);
                         }
                     }
                 }
@@ -3707,16 +3839,19 @@ impl Dataflow for Generic {
                     if position > 0 {
                         line.push('\t');
                     }
-                    let num = Num::of_column(column);
+                    let held = Held::of(column);
                     let col = Col {
                         index: position,
                         at,
-                        wide: num.is_some_and(Num::wide),
+                        wide: held.wide(),
                     };
                     at += 1 + usize::from(col.wide);
-                    match num {
-                        None => push_escaped(&mut line, symbol(col.read(&row))),
-                        Some(num) => num.write(col.read(&row), &mut line),
+                    match held {
+                        Held::Symbol => push_escaped(&mut line, symbol(col.read(&row))),
+                        Held::Num(num) => num.write(col.read(&row), &mut line),
+                        Held::Id => {
+                            line.push_str(itoa::Buffer::new().format(id(col.read(&row)).bits()))
+                        }
                     }
                 }
                 changes.record(index, line, diff.signum());
@@ -3839,6 +3974,30 @@ mod tests {
         assert_eq!(Num::I8.parse("-1"), Some(0xFF));
         assert_eq!(Num::I8.arith(Arith::Minus, 0, 1), Some(0xFF));
         assert_eq!(Num::I32.parse("-1"), Some(0xFFFF_FFFF));
+    }
+
+    /// An id is one slot, whatever its bits, and equal bits are equal
+    /// slots: a literal's, a column's read from text, and one `id_with`
+    /// makes. A plan kept between runs holds a literal by its bits, for
+    /// its slot is this process's.
+    #[test]
+    fn an_id_is_one_slot_and_equal_bits_are_equal_slots() {
+        let bits = u128::MAX - 0xFF;
+        let lit = Lit::of(&Constant::new(DataType::Id128, bits.to_string())).unwrap();
+        assert!(!lit.wide());
+        assert_eq!(Ty::Id.width(), 1);
+        assert_eq!(lit.value(), of_id(Id::of(bits)));
+        assert_eq!(id(lit.value()).bits(), bits);
+        let kept: Lit = serde_json::from_str(&serde_json::to_string(&lit).unwrap()).unwrap();
+        assert_eq!(kept.value(), lit.value());
+        // Two ids that agree in their low 64 bits are two slots.
+        assert_ne!(of_id(Id::of(7)), of_id(Id::of(7 | 1 << 64)));
+        assert_eq!(
+            of_id(id(lit.value()).with(Num::I8.integer(8), Num::U64.integer(0xAB))),
+            of_id(Id::of(bits | 0xAB))
+        );
+        assert_eq!(Num::I8.integer(Num::I8.parse("-1").unwrap()), -1);
+        assert_eq!(Num::U64.integer(u64::MAX), i128::from(u64::MAX));
     }
 
     /// Workers interning one set of new tuples at once agree on every id,
