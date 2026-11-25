@@ -90,14 +90,15 @@ defmodule Herbrand.Test.Ids do
   defp text(string), do: [?s, <<byte_size(string)::unsigned-big-64>>, string]
 
   @doc """
-  Every value of a union or list type that stands in a column of
-  `inputs`, with its type: the values a program's inputs give.
+  Every value of a union or list type that stands in a column of an
+  input the program reads, with its type: the values its inputs give.
   """
   @spec given(Herbrand.Reference.rows(), Values.Boundary.t()) :: [
           {Herbrand.IR.type(), Values.value()}
         ]
   def given(inputs, %Values.Boundary{schema: schema, inputs: declared}) do
-    for {name, {_relation, types, _live?}} <- declared,
+    # An input no output depends on is not read, and its values are given no id.
+    for {name, {_relation, types, true}} <- declared,
         row <- Map.get(inputs, name, []),
         {value, type} <- Enum.zip(row, types),
         match?({kind, _name, _} when kind in [:union, :list], Schema.kind(schema, type)),
