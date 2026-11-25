@@ -5,6 +5,18 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A store that has lost what a kept manifest names is solved again in
+  the run that finds it so.** With a manifest kept and two modules or
+  more, a store that was removed, or collected past the period it keeps
+  a manifest's roots for, made the next run report no finding at all:
+  every analysis degraded with `Roux.Blob.MissingError` (or the
+  points-to stage with a missing entry), and only the run after it was
+  right. The manifest still held the digest of each stage's outputs, a
+  solve read the rows of a constructor a stage wrote by such a digest,
+  and found the entry gone. A stage's output is now put back, by solving
+  the stage again, wherever it is read by its digest
+  (`Argus.Graph.Solve`), and a stage that cannot be solved again is the
+  reader's error by name, never a raise.
 - `repeated_subscription` holds a subscription behind a test of a state
   field against atoms to the gate's own proof: one whose clause hands
   the state back as it came, so that the gate stays open, is reported

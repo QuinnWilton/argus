@@ -363,16 +363,18 @@ defmodule Argus.Graph.Solve do
   end
 
   defp stage_input(db, program, stage, file) do
-    case {stage, Runtime.query(db, :stage_output, {program, stage, file})} do
-      {stage, {:ok, digest}} -> {:ok, {:stage, stage, digest}}
-      # Every analysis degrades with the call graph's own reason, and
-      # with the arguments stage's, which nearly every one reads too.
-      {:stage0, {:error, reason}} -> {:error, reason}
-      {:arguments, {:error, reason}} -> {:error, reason}
-      {stage, {:error, {stage, _}} = error} -> error
-      {stage, {:error, reason}} -> {:error, {stage, reason}}
+    case Runtime.query(db, :stage_output, {program, stage, file}) do
+      {:ok, digest} -> {:ok, {:stage, stage, digest}}
+      {:error, reason} -> stage_failed(stage, reason)
     end
   end
+
+  # A reader's error for a stage that failed. Every analysis degrades
+  # with the call graph's own reason, and with the arguments stage's,
+  # which nearly every one reads too.
+  defp stage_failed(stage, reason) when stage in [:stage0, :arguments], do: {:error, reason}
+  defp stage_failed(stage, {stage, _reason} = failed), do: {:error, failed}
+  defp stage_failed(stage, reason), do: {:error, {stage, reason}}
 
   # A relation of the program's facts: one the schema declares, which
   # holds the rows the program's modules have for it, none when they
@@ -668,8 +670,12 @@ defmodule Argus.Graph.Solve do
           do: {{type, constructor}, Map.fetch!(files, relation)}
 
     Enum.reduce_while(relations, {:ok, %{}}, fn {constructor, file}, {:ok, acc} ->
-      case Runtime.query(db, :stage_output, {program, stage, file}) do
-        {:ok, digest} -> {:cont, {:ok, Map.put(acc, constructor, [digest])}}
+      # The rows are read by their digest (`united/3`, `rows_held/2`),
+      # so the entry is to be there.
+      with {:ok, digest} <- Runtime.query(db, :stage_output, {program, stage, file}),
+           :ok <- present(db, program, stage, digest) do
+        {:cont, {:ok, Map.put(acc, constructor, [digest])}}
+      else
         {:error, reason} -> {:halt, {:error, {stage, reason}}}
       end
     end)
@@ -914,8 +920,10 @@ defmodule Argus.Graph.Solve do
 
   # The store's entry that holds a source's rows.
   defp entry(db, program, {:stage, stage, digest}, _files) do
-    :ok = present!(db, program, stage, digest)
-    {:ok, digest}
+    case present(db, program, stage, digest) do
+      :ok -> {:ok, digest}
+      {:error, reason} -> stage_failed(stage, reason)
+    end
   end
 
   defp entry(_db, _program, {:relation, relation, _digest}, files),
@@ -991,23 +999,39 @@ defmodule Argus.Graph.Solve do
     |> IO.iodata_to_binary()
   end
 
-  # A stage's output a solve links, in the store: an entry that vanished
-  # (another store than the one the stage ran in, a collection) is
-  # derived again by reading the stage, whose value is then missing too
-  # and computed again — solved again, as its solve's outputs are no
-  # longer kept — with the same digests.
-  defp present!(db, program, stage, digest) do
+  # A stage's output that is about to be read, in the store. The graph
+  # may hold the output's digest and the store not its entry: a manifest
+  # outlives a store that was removed, or collected past the period it
+  # keeps a manifest's roots for, and a stage's digests are then valid
+  # without the stage having run. The entry is derived again by reading
+  # the stage, whose value is missing too and computed again (solved
+  # again, as its solve's outputs are no longer kept), with the same
+  # digests.
+  #
+  # Every read of a stage's output by its digest goes through here: the
+  # input a solve links (`entry/4`) and the rows of a constructor a
+  # stage wrote (`stage_rows/6`). A read that went past it found the
+  # entry gone and failed the solve that asked, and with that solve
+  # every analysis of the run.
+  #
+  # A stage that cannot be solved again answers its own reason, for the
+  # reader to say as it says a stage that failed. An entry still gone
+  # after the stage answered is an error and never a raise: the solve
+  # fails by name, and is not kept.
+  defp present(db, program, stage, digest) do
     store = db.blob
 
-    unless Blob.member?(store, digest) do
-      _ = Runtime.untracked(fn -> Runtime.query(db, :stage, {program, stage}) end)
+    if Blob.member?(store, digest) do
+      :ok
+    else
+      case Runtime.untracked(fn -> Runtime.query(db, :stage, {program, stage}) end) do
+        {:ok, _staged} ->
+          if Blob.member?(store, digest), do: :ok, else: {:error, {:missing_entry, digest}}
 
-      unless Blob.member?(store, digest) do
-        raise Blob.MissingError, store: store.root, digest: digest
+        {:error, _reason} = error ->
+          error
       end
     end
-
-    :ok
   end
 
   @doc """
