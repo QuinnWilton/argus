@@ -693,4 +693,17 @@ defmodule Herbrand.Check.Demand do
   defp count(n, what), do: "#{n} #{what}s"
 
   defp last(name), do: name |> String.split(".") |> List.last()
+
+  # The relation of the keys asked of a relation that is not demanded:
+  # what is left where a `demand:` was dropped, or was never written.
+  @doc false
+  @spec undemanded(String.t(), [String.t()]) :: String.t() | nil
+  def undemanded(name, declared) do
+    with [_ | _] = demanded <- for(of <- declared, Herbrand.Rules.asked(of) == name, do: of) do
+      "`#{hd(demanded)}` is not demanded: declare it `relation #{hd(demanded)}(...), demand: " <>
+        "[:column, ...]`, which declares `#{name}`, or drop what asks"
+    else
+      [] -> nil
+    end
+  end
 end

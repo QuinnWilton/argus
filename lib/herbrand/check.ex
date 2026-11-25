@@ -63,6 +63,7 @@ defmodule Herbrand.Check do
   program's faults are.
   """
 
+  alias Herbrand.Check.Bindings
   alias Herbrand.Check.Demand
   alias Herbrand.Check.Features
   alias Herbrand.Check.Growth
@@ -72,6 +73,7 @@ defmodule Herbrand.Check do
   alias Herbrand.Check.Report
   alias Herbrand.Check.Safety
   alias Herbrand.Check.Stratify
+  alias Herbrand.Check.Structure
   alias Herbrand.Check.TypeDecls
   alias Herbrand.Check.Types
   alias Herbrand.Check.Warnings
@@ -88,10 +90,6 @@ defmodule Herbrand.Check do
   alias Herbrand.Program
   alias Herbrand.Values.Resolve
   alias Herbrand.Values.Schema
-
-  # The codes `project/1` reads diagnostics by.
-  @unreached Codes.code(:unreached_relation)
-  @underived Codes.code(:underived)
 
   @typedoc """
   What to check beyond the program itself:
@@ -185,7 +183,7 @@ defmodule Herbrand.Check do
         flat = Program.instantiate(program)
         {flat, flat |> Pass.Demand.read() |> flat(Map.put(ctx, :flat, flat))}
       rescue
-        error in Program.Error -> {nil, [structure(error, ctx)]}
+        error in Program.Error -> {nil, [Structure.diagnostic(error, ctx)]}
       end
 
     # What the readers after the checker take: the program with its
@@ -246,85 +244,7 @@ defmodule Herbrand.Check do
   """
   @spec project(%{program => {[module()], [Diagnostic.t()]}}) :: %{program => [Diagnostic.t()]}
         when program: term()
-  def project(checked) when is_map(checked) do
-    # Every program by the modules it was linked from, and every place a
-    # program finds an unreached relation at.
-    includers =
-      for {program, {modules, _diagnostics}} <- checked, module <- modules, reduce: %{} do
-        acc -> Map.update(acc, module, [program], &[program | &1])
-      end
-
-    unreached =
-      for {program, {_modules, diagnostics}} <- checked,
-          %Diagnostic{code: @unreached, span: %Span{}} = diagnostic <- diagnostics,
-          into: MapSet.new(),
-          do: {program, unreached_at(diagnostic)}
-
-    underived? =
-      Enum.any?(checked, fn {_program, {_modules, diagnostics}} ->
-        Enum.any?(diagnostics, &match?(%Diagnostic{code: @underived}, &1))
-      end)
-
-    derivers = if underived?, do: derivers(Map.keys(includers)), else: %{}
-
-    Map.new(checked, fn {program, {_modules, diagnostics}} ->
-      {program,
-       diagnostics
-       |> Enum.filter(fn
-         %Diagnostic{code: @unreached, span: %Span{module: module}} = diagnostic ->
-           at = unreached_at(diagnostic)
-
-           includers
-           |> Map.get(module, [program])
-           |> Enum.all?(&MapSet.member?(unreached, {&1, at}))
-
-         _other ->
-           true
-       end)
-       |> Enum.map(&derived_elsewhere(&1, derivers))}
-    end)
-  end
-
-  # The rule modules whose rules or facts derive each relation, by the
-  # relation's name in lower case, as the modules spell their heads.
-  defp derivers(modules) do
-    for module <- Enum.sort(modules),
-        Herbrand.Rules.rules?(module),
-        name <- module.__herbrand__(:ir).statements |> Enum.flat_map(&heads/1) |> Enum.uniq(),
-        reduce: %{} do
-      acc -> Map.update(acc, Herbrand.Name.key(name), [module], &(&1 ++ [module]))
-    end
-  end
-
-  defp heads(%IR.Rule{heads: heads}), do: Enum.map(heads, & &1.relation)
-  defp heads(%IR.Fact{relation: relation}), do: [relation]
-  defp heads(%IR.Component{body: body}), do: Enum.flat_map(body, &heads/1)
-  defp heads(_other), do: []
-
-  defp derived_elsewhere(
-         %Diagnostic{code: @underived, span: %Span{token: name}} = diagnostic,
-         derivers
-       )
-       when is_binary(name) do
-    case Map.get(derivers, Herbrand.Name.key(name), []) do
-      [] ->
-        diagnostic
-
-      modules ->
-        listed = Enum.map_join(modules, ", ", &"`#{inspect(&1)}`")
-
-        note =
-          "in this project, #{listed} #{if length(modules) == 1, do: "derives", else: "derive"} " <>
-            "a relation of this name"
-
-        %{diagnostic | notes: diagnostic.notes ++ [note]}
-    end
-  end
-
-  defp derived_elsewhere(diagnostic, _derivers), do: diagnostic
-
-  defp unreached_at(%Diagnostic{span: %Span{file: file, line: line, token: token}}),
-    do: {file, line, token}
+  defdelegate project(checked), to: Herbrand.Check.Project
 
   # A unit's atoms may name their arguments, which only linking places.
   defp whole!(statements) do
@@ -363,7 +283,7 @@ defmodule Herbrand.Check do
     {types, type_faults} = TypeDecls.types(flat.types, ctx)
     {relations, broken, relation_faults} = relations(flat.relations, types, ctx)
     {flat, ambiguous} = resolved(flat, ctx)
-    {flat, binding_faults} = bindings(flat, relations, ctx)
+    {flat, binding_faults} = Bindings.check(flat, relations, ctx)
     # A fault of the rule a binding stands for says which binding.
     ctx = Map.put(ctx, :bindings, Map.new(flat.bindings, &{{&1.id, &1.via}, &1}))
 
@@ -714,19 +634,8 @@ defmodule Herbrand.Check do
       message: "no relation is named `#{name}`",
       at: {path, name},
       label: "#{reader} `#{name}`",
-      help: unasked(name, declared) || Types.nearest(name, declared)
+      help: Demand.undemanded(name, declared) || Types.nearest(name, declared)
     }
-  end
-
-  # The relation of the keys asked of a relation that is not demanded:
-  # what is left where a `demand:` was dropped, or was never written.
-  defp unasked(name, declared) do
-    with [_ | _] = demanded <- for(of <- declared, Herbrand.Rules.asked(of) == name, do: of) do
-      "`#{hd(demanded)}` is not demanded: declare it `relation #{hd(demanded)}(...), demand: " <>
-        "[:column, ...]`, which declares `#{name}`, or drop what asks"
-    else
-      [] -> nil
-    end
   end
 
   # ---------------------------------------------------------------------------
@@ -872,128 +781,6 @@ defmodule Herbrand.Check do
 
       {key, Report.diagnostic(:error, fault, entry.origin, ctx)}
     end
-  end
-
-  # ---------------------------------------------------------------------------
-  # What an instance gives its members
-  # ---------------------------------------------------------------------------
-
-  # A binding of an instance is the rule it stands for
-  # (`Herbrand.IR.Init`), and that rule is checked as any other, at the
-  # instance. What is wrong with the binding itself is said of the
-  # binding: a member the component does not declare, a relation that
-  # is not declared, the two of different widths, and a member the
-  # component derives itself. The rule of a binding at fault in one of
-  # the first three ways is not checked: it would say the same again as
-  # a fault of a rule nobody wrote.
-  defp bindings(%{bindings: []} = flat, _relations, _ctx), do: {flat, []}
-
-  defp bindings(flat, relations, ctx) do
-    derived = derived_inside(flat)
-
-    {skipped, faults} =
-      Enum.reduce(flat.bindings, {MapSet.new(), []}, fn binding, {skipped, faults} ->
-        origin = %{id: binding.id, via: binding.via}
-
-        case binding_fault(binding, relations, derived) do
-          nil ->
-            {skipped, faults}
-
-          %{code: :binding_derived_member} = fault ->
-            {skipped, [Report.diagnostic(:error, fault, origin, ctx) | faults]}
-
-          fault ->
-            {MapSet.put(skipped, origin),
-             [Report.diagnostic(:error, fault, origin, ctx) | faults]}
-        end
-      end)
-
-    rules = Enum.reject(flat.rules, fn {_rule, origin} -> MapSet.member?(skipped, origin) end)
-    {%{flat | rules: rules}, Enum.reverse(faults)}
-  end
-
-  defp binding_fault(binding, relations, derived) do
-    %{instance: instance, component: component, member: member, relation: relation} = binding
-    bound = relations[Herbrand.Name.key(binding.bound)]
-    to = relations[Herbrand.Name.key(binding.to)]
-
-    cond do
-      bound == nil ->
-        prefix = Herbrand.Name.key(String.replace_suffix(binding.bound, member, ""))
-
-        members =
-          for {key, %{name: name}} <- relations,
-              String.starts_with?(key, prefix),
-              local = String.slice(name, String.length(prefix)..-1//1),
-              not String.contains?(local, "."),
-              do: local
-
-        %{
-          code: :binding_unknown_member,
-          message: "the component `#{component}` declares no relation `#{member}`",
-          at: {[], member},
-          label: "the instance `#{instance}` gives `#{member}` a relation",
-          help: Types.nearest(member, members)
-        }
-
-      to == nil ->
-        %{
-          code: :unknown_relation,
-          message: "no relation is named `#{relation}`",
-          at: {[], relation},
-          label: "the instance `#{instance}` gives its `#{member}` this relation",
-          help: Types.nearest(relation, for({_key, %{name: declared}} <- relations, do: declared))
-        }
-
-      length(bound.columns) != length(to.columns) ->
-        %{
-          code: :binding_width,
-          message:
-            "`#{member}` of the component `#{component}` has #{width(length(bound.columns))} " <>
-              "and `#{relation}` has #{width(length(to.columns))}",
-          at: {[], relation},
-          label: "the instance `#{instance}` gives its `#{member}` this relation",
-          notes: [
-            "a member takes a relation column for column; a rule " <>
-              "`#{instance}.#{member}(...)` says which columns it takes otherwise"
-          ]
-        }
-
-      is_map_key(derived, {Herbrand.Name.key(binding.bound), binding.inside}) ->
-        %{
-          code: :binding_derived_member,
-          message: "the component `#{component}` derives its `#{member}` itself",
-          at: {[], member},
-          label: "the instance `#{instance}` gives `#{member}` a relation",
-          notes: [
-            "an instance gives a relation to a member its component only reads; a rule " <>
-              "`#{instance}.#{member}(...)` adds rows to one the component derives"
-          ]
-        }
-
-      true ->
-        nil
-    end
-  end
-
-  defp width(1), do: "1 column"
-  defp width(count), do: "#{count} columns"
-
-  # Each relation a component's own statement derives or reads as an
-  # input, with every chain of instances such a statement is made in.
-  defp derived_inside(flat) do
-    heads =
-      for {%IR.Rule{heads: heads}, origin} <- flat.rules,
-          %IR.Atom{relation: relation} <- heads,
-          do: {relation, origin}
-
-    stated =
-      for {%{relation: relation}, origin} <- flat.facts ++ flat.inputs, do: {relation, origin}
-
-    for {relation, %{via: via}} <- heads ++ stated,
-        depth <- 1..length(via)//1,
-        into: %{},
-        do: {{Herbrand.Name.key(relation), Enum.take(via, depth)}, true}
   end
 
   # The relations on a path from `next` back to `target`, or `nil`.
@@ -1570,99 +1357,11 @@ defmodule Herbrand.Check do
     end
   end
 
-  # ---------------------------------------------------------------------------
-  # Faults of the program's structure, and of linking
-  # ---------------------------------------------------------------------------
-
-  defp structure(%Program.Error{kind: kind, name: name, message: message, id: id}, ctx) do
-    code = structure_code(kind)
-    fault = %{code: code, message: message, at: {[], name}}
-
-    case id do
-      nil ->
-        %Diagnostic{
-          severity: :error,
-          code: Codes.code(code),
-          message: message,
-          help: Codes.fix(code)
-        }
-
-      id ->
-        Report.diagnostic(:error, fault, %{id: id, via: []}, ctx)
-    end
-  end
-
-  # A fault of the program's structure by its kind: each is a diagnostic
-  # of the same name, but a relation used and never declared, which is
-  # the unknown relation it is anywhere.
-  defp structure_code(:undeclared_relation), do: :unknown_relation
-  defp structure_code(kind), do: kind
-
-  # A link error by its kind. Rule modules that do not hold together as
-  # one program are the fault of structure that stopped them.
-  defp link_code(%Link.Error{kind: :unresolved, cause: nil}), do: :unresolved_instance
-  defp link_code(%Link.Error{kind: :unresolved, cause: cause}), do: structure_code(cause)
-  defp link_code(%Link.Error{kind: :stale}), do: :stale_build
-  defp link_code(%Link.Error{kind: kind}), do: kind
-
   @doc """
   The diagnostic of rule modules that did not link, at the module, file
   and line the error names, with the nearest name as help when a
   relation or a field was not found.
   """
   @spec link_error(Link.Error.t()) :: Diagnostic.t()
-  def link_error(%Link.Error{kind: kind} = error) do
-    token =
-      case kind do
-        :unknown_field -> error.name <> ":"
-        _other -> error.name || error.relation
-      end
-
-    code = link_code(error)
-
-    %Diagnostic{
-      severity: :error,
-      code: Codes.code(code),
-      message: link_message(error),
-      span:
-        error.file && error.line &&
-          %Span{file: error.file, line: error.line, module: error.module, token: token},
-      label: link_label(error),
-      help: suggestion(error) || Codes.fix(code)
-    }
-  end
-
-  # The nearest name, where a relation or a field was not found and one
-  # is near: `nil` otherwise, and never `false`.
-  # FlowLog's words for the string tests, which the surface spells as
-  # Elixir spells a question, the text first.
-  defp suggestion(%Link.Error{kind: :unknown_relation, name: "match"}),
-    do: "a string is tested against a pattern with `matches?(text, pattern)`, the text first"
-
-  defp suggestion(%Link.Error{kind: :unknown_relation, name: "contains"}),
-    do: "a string is searched for a part with `contains?(text, part)`, the text first"
-
-  defp suggestion(%Link.Error{kind: :unknown_relation, name: name, candidates: candidates})
-       when is_binary(name),
-       do: unasked(name, candidates) || Types.nearest(name, candidates) || nil
-
-  defp suggestion(%Link.Error{kind: :unknown_field, name: name, candidates: candidates})
-       when is_binary(name),
-       do: Types.nearest(name, candidates) || nil
-
-  defp suggestion(%Link.Error{}), do: nil
-
-  defp link_message(%Link.Error{kind: :unknown_field, relation: relation, name: field}),
-    do: "relation `#{relation}` has no field `#{field}`"
-
-  defp link_message(%Link.Error{kind: :unknown_relation, relation: relation}),
-    do: "no relation is named `#{relation}`"
-
-  defp link_message(%Link.Error{detail: detail}) when is_binary(detail), do: detail
-  defp link_message(%Link.Error{message: message}), do: message
-
-  defp link_label(%Link.Error{kind: :unknown_field, candidates: fields}),
-    do: "its fields are " <> Enum.map_join(fields, ", ", &"`#{&1}`")
-
-  defp link_label(_error), do: nil
+  defdelegate link_error(error), to: Structure
 end

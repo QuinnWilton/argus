@@ -289,6 +289,22 @@ defmodule Herbrand.Pass do
   def lower(other, held, _opts) when is_list(held),
     do: Elaborated.required!(other, "Herbrand.Pass.lower/3")
 
+  # What the passes that have run say of the lowering, beside the
+  # program: what one pass tells the passes after it, and what the
+  # answer holds of the whole run.
+  @typep made :: %{
+           required(:bindings) => [Elaborated.binding()],
+           optional(:written) => %{String.t() => String.t()},
+           optional(:boundary) => Herbrand.Values.Boundary.t(),
+           optional(:counted) => %{String.t() => String.t()}
+         }
+
+  # A run of the passes part way: the program so far, for each of its
+  # statements the index of the elaborated program's statement it came
+  # from, and what the passes so far made.
+  @typep state :: %{program: IR.Program.t(), from: sources(), made: made()}
+
+  @spec lowered(Elaborated.t(), [feature()], [Constructors.option()]) :: Lowered.t()
   defp lowered(%Elaborated{program: program, origins: origins} = elaborated, held, opts) do
     %IR.Program{statements: written} = program
     passes = needed(elaborated, held)
@@ -301,17 +317,7 @@ defmodule Herbrand.Pass do
       made: %{bindings: elaborated.bindings}
     }
 
-    %{program: lowered, from: from, made: made} =
-      Enum.reduce(passes, start, fn pass, %{program: program, from: from} = state ->
-        {lowered, sources, made} = run(pass, program, opts, state.made)
-        from = List.to_tuple(from)
-
-        %{
-          program: lowered,
-          from: Enum.map(sources, &elem(from, &1)),
-          made: Map.merge(state.made, made)
-        }
-      end)
+    %{program: lowered, from: from, made: made} = Enum.reduce(passes, start, &step(&1, &2, opts))
 
     if passes != [], do: lowered |> distinct!() |> collisions_apart!()
 
@@ -462,7 +468,17 @@ defmodule Herbrand.Pass do
   @spec flat_name(String.t()) :: String.t()
   defdelegate flat_name(relation), to: Names, as: :flat
 
+  # One pass run on the program so far.
+  @spec step(module(), state(), [Constructors.option()]) :: state()
+  defp step(pass, %{program: program, from: from, made: made}, opts) do
+    {lowered, sources, said} = run(pass, program, opts, made)
+    from = List.to_tuple(from)
+    %{program: lowered, from: Enum.map(sources, &elem(from, &1)), made: Map.merge(made, said)}
+  end
+
   # A pass's program and sources, and what else it says of the lowering.
+  @spec run(module(), IR.Program.t(), [Constructors.option()], made()) ::
+          {IR.Program.t(), sources(), map()}
   # The constructor pass names what it answers as the program declares
   # it, so it is told the names the pass before it wrote otherwise.
   defp run(Constructors, program, opts, made) do
