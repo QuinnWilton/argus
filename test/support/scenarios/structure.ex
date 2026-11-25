@@ -1,14 +1,21 @@
 defmodule Argus.Test.Scenarios.Structure do
   @moduledoc """
   Scenario classes of the structure analysis: a supervisor listed as a
-  worker by its parent's child spec, one name two modules register,
-  and a name registered with `:global` and no way to settle a
-  conflict.
+  worker by its parent's child spec, or by its own, a consumer
+  supervisor whose template is restarted when it finishes, one name
+  two modules register, and a name registered with `:global` and no
+  way to settle a conflict.
   """
 
   alias Argus.Test.Scenarios
 
-  @classes [:supervisor_as_worker, :name_twice, :global_unresolved]
+  @classes [
+    :supervisor_as_worker,
+    :own_spec_typeless,
+    :consumer_permanent,
+    :name_twice,
+    :global_unresolved
+  ]
 
   @doc "The classes this module holds."
   @spec classes() :: [atom()]
@@ -30,6 +37,27 @@ defmodule Argus.Test.Scenarios.Structure do
       # The repair: the type said, the shorthand, which lets the
       # child's own spec say it, or a child that is a worker.
       repair: [:typed, :shorthand, :is_worker]
+    ]
+  end
+
+  def shapes(:own_spec_typeless) do
+    [
+      # Who takes the child's own spec: a shorthand in a supervisor's
+      # list, the bare module there, or a `start_child` of one.
+      started: [:tuple, :module, :dynamic],
+      child: [:supervisor, :dynamic_supervisor],
+      # The repair: the type said, the spec `use` generates, or a spec
+      # that is typeless only where it starts nothing.
+      repair: [:typed, :generated, :switchable]
+    ]
+  end
+
+  def shapes(:consumer_permanent) do
+    [
+      # The template: a map that says `:permanent`, a map that says no
+      # restart, or the shorthand of a module that says none.
+      template: [:permanent, :unsaid, :shorthand],
+      repair: [:temporary, :transient]
     ]
   end
 
@@ -56,6 +84,24 @@ defmodule Argus.Test.Scenarios.Structure do
       kind: "supervisor_registered_as_worker",
       family: "supervisor_registered_as_worker",
       # Reported of the child's module, at no function.
+      function: :any
+    }
+  end
+
+  def expectation(%{class: :own_spec_typeless}) do
+    %{
+      analysis: :structure,
+      kind: "own_spec_registered_as_worker",
+      family: "own_spec_registered_as_worker",
+      function: :any
+    }
+  end
+
+  def expectation(%{class: :consumer_permanent}) do
+    %{
+      analysis: :structure,
+      kind: "consumer_supervisor_permanent_child",
+      family: "consumer_supervisor_permanent_child",
       function: :any
     }
   end
@@ -152,6 +198,121 @@ defmodule Argus.Test.Scenarios.Structure do
       end
 
     inner <> parent
+  end
+
+  def body(%{class: :own_spec_typeless} = k, planted?, tag) do
+    {behaviour, start, init} =
+      case k.child do
+        :supervisor ->
+          {"Supervisor", "Supervisor.start_link(__MODULE__, arg)",
+           "Supervisor.init([], strategy: :one_for_one)"}
+
+        :dynamic_supervisor ->
+          {"DynamicSupervisor", "DynamicSupervisor.start_link(__MODULE__, arg)",
+           "DynamicSupervisor.init(strategy: :one_for_one)"}
+      end
+
+    typeless = "%{id: __MODULE__, start: {__MODULE__, :start_link, [arg]}}"
+    typed = "%{id: __MODULE__, start: {__MODULE__, :start_link, [arg]}, type: :supervisor}"
+
+    spec =
+      cond do
+        planted? ->
+          "      def child_spec(arg), do: #{typeless}\n"
+
+        k.repair == :typed ->
+          "      def child_spec(arg), do: #{typed}\n"
+
+        k.repair == :generated ->
+          ""
+
+        k.repair == :switchable ->
+          """
+                def child_spec(arg) do
+                  if Keyword.get(arg, :enabled, true) do
+                    #{typed}
+                  else
+                    %{id: __MODULE__, start: {Function, :identity, [:ignore]}}
+                  end
+                end
+          """
+      end
+
+    inner = """
+      defmodule Inner do
+        @moduledoc false
+        use #{behaviour}
+    #{spec}    def start_link(arg), do: #{start}
+        def init(_arg), do: #{init}
+      end
+    """
+
+    parent =
+      case k.started do
+        :dynamic ->
+          """
+            def add(arg) do
+          #{Scenarios.pre(k)}    DynamicSupervisor.start_child(:pool_#{String.downcase(tag)}, {Inner, arg})
+            end
+          """
+
+        listed ->
+          child = if listed == :tuple, do: "{Inner, arg}", else: "Inner"
+
+          """
+            use Supervisor
+            def start_link(arg), do: Supervisor.start_link(__MODULE__, arg)
+
+            def init(arg) do
+          #{Scenarios.pre(k)}    Supervisor.init([#{child}, {Task, fn -> arg end}], strategy: :one_for_one)
+            end
+          """
+      end
+
+    inner <> parent
+  end
+
+  def body(%{class: :consumer_permanent} = k, planted?, _tag) do
+    restart = if planted?, do: nil, else: k.repair
+
+    said =
+      case {k.template, restart} do
+        {:shorthand, nil} -> ""
+        {:shorthand, restart} -> ", restart: :#{restart}"
+        _map -> ""
+      end
+
+    template =
+      case {k.template, restart} do
+        {:shorthand, _} ->
+          "{Worker, []}"
+
+        {:permanent, nil} ->
+          "%{id: Worker, start: {Worker, :start_link, []}, restart: :permanent}"
+
+        {:unsaid, nil} ->
+          "%{id: Worker, start: {Worker, :start_link, []}}"
+
+        {_map, restart} ->
+          "%{id: Worker, start: {Worker, :start_link, []}, restart: :#{restart}}"
+      end
+
+    """
+      defmodule Worker do
+        @moduledoc false
+        use GenServer#{said}
+        def start_link(event), do: GenServer.start_link(__MODULE__, event)
+        def init(event), do: {:ok, event}
+      end
+
+      @compile {:no_warn_undefined, ConsumerSupervisor}
+      @behaviour ConsumerSupervisor
+      def start_link(arg), do: ConsumerSupervisor.start_link(__MODULE__, arg)
+
+      def init(_arg) do
+    #{Scenarios.pre(k)}    ConsumerSupervisor.init([#{template}], strategy: :one_for_one)
+      end
+    """
   end
 
   def body(%{class: :name_twice} = k, planted?, tag) do

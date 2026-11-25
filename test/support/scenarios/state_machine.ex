@@ -24,8 +24,23 @@ defmodule Argus.Test.Scenarios.StateMachine do
       # triple, the tuple with actions, or a helper that builds it.
       transition: [:next_state, :with_actions, :helper],
       init: [:plain, :with_actions],
+      # Each state keeps the events it has no clause for, or has no
+      # clause for them: with none, and every transition a helper's,
+      # the helper's callers are all that says there is a graph.
+      rest: [:kept, :unhandled],
       # The repair: a transition to the state, or the state removed.
-      repair: [:transition, :removed]
+      # Or a machine of which the state cannot be said unreached: a
+      # target computed, in a transition or handed to a helper, a
+      # helper any caller may hand a state, a first state `init/1`
+      # computes.
+      repair: [
+        :transition,
+        :removed,
+        :computed_target,
+        :computed_handed,
+        :open_helper,
+        :computed_init
+      ]
     ]
   end
 
@@ -35,8 +50,18 @@ defmodule Argus.Test.Scenarios.StateMachine do
       # How the terminal state stays: by `keep_state`, by
       # `keep_state_and_data`, or by a transition to itself.
       keeps: [:keep_state, :keep_state_and_data, :to_itself],
-      # The repair: a stop, in each of its spellings, or a way out.
-      repair: [:stop_tuple, :stop, :stop_and_reply, :leaves]
+      # The repair: a stop, in each of its spellings, or a way out: a
+      # transition to another state, to a state computed there or
+      # handed to a helper, or whatever code out of view answers.
+      repair: [
+        :stop_tuple,
+        :stop,
+        :stop_and_reply,
+        :leaves,
+        :computed_target,
+        :computed_handed,
+        :out_of_view
+      ]
     ]
   end
 
@@ -76,37 +101,69 @@ defmodule Argus.Test.Scenarios.StateMachine do
         do: "  defp move(state, data), do: {:next_state, state, data}\n",
         else: ""
 
+    repair = if planted?, do: nil, else: k.repair
+
     init =
-      case k.init do
-        :plain -> "{:ok, :idle, arg}"
-        :with_actions -> "{:ok, :idle, arg, [{:state_timeout, 1_000, :late}]}"
+      case {repair, k.init} do
+        {:computed_init, :plain} ->
+          "{:ok, arg.first, arg}"
+
+        {:computed_init, :with_actions} ->
+          "{:ok, arg.first, arg, [{:state_timeout, 1_000, :late}]}"
+
+        {_repair, :plain} ->
+          "{:ok, :idle, arg}"
+
+        {_repair, :with_actions} ->
+          "{:ok, :idle, arg, [{:state_timeout, 1_000, :late}]}"
       end
 
-    fail =
-      if not planted? and k.repair == :transition,
-        do: "  def busy(:cast, :fail, data), do: #{to.(:lost)}\n",
+    {fail, hop} =
+      case repair do
+        :transition ->
+          {"  def busy(:cast, :fail, data), do: #{to.(:lost)}\n", ""}
+
+        :computed_target ->
+          {"  def busy(:cast, :fail, data), do: {:next_state, data.next, data}\n", ""}
+
+        :computed_handed ->
+          {"  def busy(:cast, :fail, data), do: hop(data.next, data)\n",
+           "  defp hop(state, data), do: {:next_state, state, data}\n"}
+
+        :open_helper ->
+          {"  def busy(:cast, :fail, data), do: hop(:idle, data)\n",
+           "  def hop(state, data), do: {:next_state, state, data}\n"}
+
+        _other ->
+          {"", ""}
+      end
+
+    rest = fn state ->
+      if k.rest == :kept,
+        do: "  def #{state}(_type, _event, _data), do: :keep_state_and_data\n",
         else: ""
+    end
 
     lost =
-      if not planted? and k.repair == :removed do
+      if repair == :removed do
         ""
       else
         enter(k, :lost) <>
-          "  def lost(:cast, :back, data), do: #{to.(:idle)}\n" <>
-          "  def lost(_type, _event, _data), do: :keep_state_and_data\n"
+          "  def lost(:cast, :back, data), do: #{to.(:idle)}\n" <> rest.(:lost)
       end
 
     head(k) <>
       "  def init(arg), do: #{init}\n" <>
       enter(k, :idle) <>
       "  def idle(:cast, :go, data) do\n#{Scenarios.pre(k)}    #{to.(:busy)}\n  end\n" <>
-      "  def idle(_type, _event, _data), do: :keep_state_and_data\n" <>
+      rest.(:idle) <>
       enter(k, :busy) <>
       "  def busy(:cast, :done, data), do: #{to.(:idle)}\n" <>
       fail <>
-      "  def busy(_type, _event, _data), do: :keep_state_and_data\n" <>
+      rest.(:busy) <>
       lost <>
-      helper
+      helper <>
+      hop
   end
 
   def body(%{class: :state_terminal} = k, planted?, _tag) do
@@ -136,7 +193,21 @@ defmodule Argus.Test.Scenarios.StateMachine do
 
         k.repair == :leaves ->
           "  def closed(:cast, :again, data), do: {:next_state, :idle, data}\n"
+
+        k.repair == :computed_target ->
+          "  def closed(:cast, :again, data), do: {:next_state, data.next, data}\n"
+
+        k.repair == :computed_handed ->
+          "  def closed(:cast, :again, data), do: hop(data.next, data)\n"
+
+        k.repair == :out_of_view ->
+          "  def closed(:cast, :again, data), do: ScenarioLibrary.Machine.resume(data)\n"
       end
+
+    hop =
+      if not planted? and k.repair == :computed_handed,
+        do: "  defp hop(state, data), do: {:next_state, state, data}\n",
+        else: ""
 
     head(k) <>
       "  def init(arg), do: {:ok, :idle, arg}\n" <>
@@ -149,14 +220,20 @@ defmodule Argus.Test.Scenarios.StateMachine do
       "  def busy(_type, _event, _data), do: :keep_state_and_data\n" <>
       enter(k, :closed) <>
       out <>
-      "  def closed(_type, _event, #{data}), do: #{keeps}\n"
+      "  def closed(_type, _event, #{data}), do: #{keeps}\n" <>
+      hop
   end
 
-  defp head(%{mode: :atom}),
-    do: "  @behaviour :gen_statem\n  def callback_mode, do: :state_functions\n"
+  defp head(%{mode: mode}) do
+    callback_mode =
+      case mode do
+        :atom -> ":state_functions"
+        :enter -> "[:state_functions, :state_enter]"
+      end
 
-  defp head(%{mode: :enter}),
-    do: "  @behaviour :gen_statem\n  def callback_mode, do: [:state_functions, :state_enter]\n"
+    "  @behaviour :gen_statem\n  @compile {:no_warn_undefined, ScenarioLibrary.Machine}\n" <>
+      "  def callback_mode, do: #{callback_mode}\n"
+  end
 
   defp enter(%{mode: :atom}, _state), do: ""
 

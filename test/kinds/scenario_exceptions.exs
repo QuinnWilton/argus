@@ -78,5 +78,18 @@
         "extractor's view. A list bound to a variable first is read. " <>
         "`verify: :verify_none` in a helper's list is reported, at the helper: a " <>
         "setting that is there is evidence where one that is absent is not."
+  },
+  %{
+    name: "a listener's verify_none, built by a helper",
+    property: :repaired,
+    knobs: %{class: :verify_none, options: :helper, repair: :listener},
+    reason:
+      "A false positive behind a helper: `verify: :verify_none` in a list " <>
+        "`:ssl.listen/2` is handed asks the listener's clients for no certificate, " <>
+        "and is exempt where the list is spelled or bound in the listening function " <>
+        "(`server_setting`). A list a helper returns is a setting returned, which " <>
+        "stays reportable since a client's connect may take it too, and nothing " <>
+        "reads that this helper's one caller is a listener. The same fault as " <>
+        "`SocketForms` under the metamorphic `extract_calls`."
   }
 ]

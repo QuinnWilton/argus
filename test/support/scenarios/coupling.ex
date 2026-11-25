@@ -2,13 +2,21 @@ defmodule Argus.Test.Scenarios.Coupling do
   @moduledoc """
   Scenario classes of the coupling analysis: a server that keeps the
   pid of a sibling a restart replaces, a permanent child that depends
-  on a sibling that may not come back, and a child restarted by its
-  supervisor and by the process that monitors it.
+  on a sibling that may not come back, a child restarted by its
+  supervisor and by the process that monitors it, a registration made
+  once with a sibling whose restart forgets it, and tasks started
+  under an earlier sibling that their owner's restart leaves running.
   """
 
   alias Argus.Test.Scenarios
 
-  @classes [:sibling_pid_kept, :sibling_not_restarted, :restarted_twice]
+  @classes [
+    :sibling_pid_kept,
+    :sibling_not_restarted,
+    :restarted_twice,
+    :registration_lost,
+    :tasks_outlive_owner
+  ]
 
   @doc "The classes this module holds."
   @spec classes() :: [atom()]
@@ -57,6 +65,34 @@ defmodule Argus.Test.Scenarios.Coupling do
     ]
   end
 
+  def shapes(:registration_lost) do
+    [
+      # How the keeper keeps what joined: a monitor, a row of a table,
+      # the process dictionary, its state.
+      kept: [:monitor, :table, :dictionary, :state],
+      # The keeping in the request's clause, or in a helper it calls.
+      where: [:clause, :helper],
+      request: [:call, :cast],
+      # The repair: a supervisor that restarts the two together, a
+      # keeper that keeps nothing, or a joiner that joins again when
+      # the keeper it monitors goes down.
+      repair: [:one_for_all, :rest_for_one, :keeps_nothing, :joins_again]
+    ]
+  end
+
+  def shapes(:tasks_outlive_owner) do
+    [
+      start: [:async_nolink, :start_child, :async],
+      # The task supervisor's name spelled where the task starts, or
+      # handed to the owner by its child spec.
+      named: [:spelled, :handed],
+      # The repair: a supervisor that restarts the two together, or
+      # the task supervisor started after its owner, and so restarted
+      # with it.
+      repair: [:one_for_all, :started_after]
+    ]
+  end
+
   @doc "What the planted module of a scenario must be reported as."
   @spec expectation(Scenarios.knobs()) :: Scenarios.expectation()
   def expectation(%{class: :sibling_pid_kept}) do
@@ -82,6 +118,24 @@ defmodule Argus.Test.Scenarios.Coupling do
       analysis: :coupling,
       kind: "dual_restart_authority",
       family: "dual_restart_authority",
+      function: :any
+    }
+  end
+
+  def expectation(%{class: :registration_lost}) do
+    %{
+      analysis: :coupling,
+      kind: "sibling_dependency/restart_isolation",
+      family: "sibling_dependency",
+      function: :any
+    }
+  end
+
+  def expectation(%{class: :tasks_outlive_owner}) do
+    %{
+      analysis: :coupling,
+      kind: "rest_for_one_orphaned_children",
+      family: "rest_for_one_orphaned_children",
       function: :any
     }
   end
@@ -259,6 +313,140 @@ defmodule Argus.Test.Scenarios.Coupling do
       end
 
     #{helper}
+    """
+  end
+
+  def body(%{class: :registration_lost} = k, planted?, tag) do
+    repair = if planted?, do: nil, else: k.repair
+    table = ":joined_#{String.downcase(tag)}"
+
+    keep =
+      case {repair, k.kept} do
+        {:keeps_nothing, _kept} -> "Process.alive?(pid)"
+        {_repair, :monitor} -> "Process.monitor(pid)"
+        {_repair, :table} -> ":ets.insert(#{table}, {pid})"
+        {_repair, :dictionary} -> "Process.put(:joined, pid)"
+        {_repair, :state} -> "pid"
+      end
+
+    # What the clause makes of the keeping: the state holds the pid
+    # where the state is how it is kept.
+    next =
+      if k.kept == :state and repair != :keeps_nothing,
+        do: "Map.put(state, :joined, kept)",
+        else: "state"
+
+    {kept, helper} =
+      case k.where do
+        :clause -> {keep, ""}
+        :helper -> {"keep(pid)", "    defp keep(pid), do: #{keep}\n"}
+      end
+
+    {ask, clause} =
+      case k.request do
+        :call ->
+          {"GenServer.call(Keeper, {:join, self()})",
+           "    def handle_call({:join, pid}, _from, state) do\n      kept = #{kept}\n" <>
+             "      {:reply, kept, #{next}}\n    end\n"}
+
+        :cast ->
+          {"GenServer.cast(Keeper, {:join, self()})",
+           "    def handle_cast({:join, pid}, state) do\n      kept = #{kept}\n" <>
+             "      _ = kept\n      {:noreply, #{next}}\n    end\n"}
+      end
+
+    {join, again} =
+      if repair == :joins_again do
+        {"    defp join do\n      Process.monitor(Keeper)\n      #{ask}\n    end\n",
+         "    def handle_info({:DOWN, _ref, :process, _pid, _reason}, state) do\n" <>
+           "      join()\n      {:noreply, state}\n    end\n"}
+      else
+        {"    defp join, do: #{ask}\n", ""}
+      end
+
+    strategy =
+      case repair do
+        :one_for_all -> ":one_for_all"
+        :rest_for_one -> ":rest_for_one"
+        _other -> ":one_for_one"
+      end
+
+    """
+      defmodule Keeper do
+        @moduledoc false
+        use GenServer
+        def start_link(arg), do: GenServer.start_link(__MODULE__, arg, name: __MODULE__)
+
+        def init(arg) do
+          :ets.new(#{table}, [:named_table])
+          {:ok, arg}
+        end
+
+    #{clause}    def handle_info({:DOWN, _ref, :process, _pid, _reason}, state), do: {:noreply, state}
+    #{helper}  end
+
+      defmodule Joiner do
+        @moduledoc false
+        use GenServer
+        def start_link(arg), do: GenServer.start_link(__MODULE__, arg)
+
+        def init(arg) do
+    #{Scenarios.pre(k)}      join()
+          {:ok, arg}
+        end
+
+    #{again}#{join}  end
+
+      use Supervisor
+      def start_link(arg), do: Supervisor.start_link(__MODULE__, arg, name: __MODULE__)
+      def init(_arg), do: Supervisor.init([Keeper, Joiner], strategy: #{strategy})
+    """
+  end
+
+  def body(%{class: :tasks_outlive_owner} = k, planted?, tag) do
+    repair = if planted?, do: nil, else: k.repair
+    foreman = ":foreman_#{String.downcase(tag)}"
+
+    {target, init, child} =
+      case k.named do
+        :spelled ->
+          {foreman, "{:ok, arg}", "{Owner, []}"}
+
+        :handed ->
+          {"state.foreman", "{:ok, %{foreman: Keyword.fetch!(arg, :foreman)}}",
+           "{Owner, foreman: #{foreman}}"}
+      end
+
+    start =
+      case k.start do
+        :async_nolink -> "Task.Supervisor.async_nolink(#{target}, fn -> :work end)"
+        :start_child -> "Task.Supervisor.start_child(#{target}, fn -> :work end)"
+        :async -> "Task.Supervisor.async(#{target}, fn -> :work end)"
+      end
+
+    tasks = "{Task.Supervisor, name: #{foreman}}"
+
+    children =
+      if repair == :started_after, do: "[#{child}, #{tasks}]", else: "[#{tasks}, #{child}]"
+
+    strategy = if repair == :one_for_all, do: ":one_for_all", else: ":rest_for_one"
+
+    """
+      defmodule Owner do
+        @moduledoc false
+        use GenServer
+        def start_link(arg), do: GenServer.start_link(__MODULE__, arg)
+        def init(arg), do: #{init}
+
+        def handle_info(:dispatch, state) do
+    #{Scenarios.pre(k)}      #{start}
+          {:noreply, state}
+        end
+      end
+
+      use Supervisor
+      def start_link(arg), do: Supervisor.start_link(__MODULE__, arg, name: __MODULE__)
+      def init(_arg), do: Supervisor.init(#{children}, strategy: #{strategy})
     """
   end
 end

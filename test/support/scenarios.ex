@@ -259,8 +259,9 @@ defmodule Argus.Test.Scenarios do
       check: [:match, :case]
     ],
     kills_monitored: [
-      # Every stop `process_stop_api` lists (`stop_forms/0`), and an
-      # exit signal, which is no stop to the table.
+      # Every stop `process_stop_api` lists (`stop_forms/0`), a task
+      # supervisor's, which is a supervisor's operation and no row of
+      # that table, and an exit signal, which is no stop to it.
       stop: :stop_forms,
       # The stop in the callback, or in a helper handed the pid.
       helper: [:inline, :helper],
@@ -278,7 +279,7 @@ defmodule Argus.Test.Scenarios do
       {knob,
        case values do
          :start_forms -> start_forms()
-         :stop_forms -> stop_forms() ++ [:exit_kill]
+         :stop_forms -> stop_forms() ++ [:task_supervisor, :exit_kill]
          values -> values
        end}
     end
@@ -617,6 +618,26 @@ defmodule Argus.Test.Scenarios do
       last <>
       if(noise.dead, do: dead_code(), else: "") <>
       "end\n"
+  end
+
+  @doc """
+  The plainest scenario of every class, planted and repaired, as one
+  fixture family: what the metamorphic relations rewrite beside the
+  kinds fixtures (`Argus.Test.Metamorphic.families/0`), so that a
+  class's program is also held to be reported alike renamed,
+  reordered, without debug information and the rest. Its modules are
+  named for their class (`Scenario.TrapUnhandled.Planted`).
+  """
+  @spec family() :: {String.t(), String.t()}
+  def family do
+    source =
+      for class <- classes(), variant <- [:planted, :repaired], into: "" do
+        module = Macro.camelize(Atom.to_string(class))
+        name = "Argus.Test.Fixtures.Kinds.Scenario.#{module}.#{Macro.camelize("#{variant}")}"
+        render(hd(every(class)), name, variant, "family_#{class}_#{variant}") <> "\n"
+      end
+
+    {"scenario", source}
   end
 
   # ── Noise ──────────────────────────────────────────────────────────
@@ -1037,6 +1058,7 @@ defmodule Argus.Test.Scenarios do
     stop_call =
       case k.stop do
         :exit_kill -> "Process.exit(PID, :kill)"
+        :task_supervisor -> "Task.Supervisor.terminate_child(:scenario_tasks, PID)"
         form -> Map.fetch!(@stop_spellings, form)
       end
 

@@ -23,10 +23,25 @@ defmodule Argus.Test.Scenarios.Shutdown do
       # The flag set by `init/1`, by a helper it calls, or by a closure
       # it builds and a helper applies.
       set: [:init, :helper, :closure],
-      link: [:spawn_link, :task_start_link, :process_link],
-      # The repair: a clause for the exit, or the flag set in another
-      # process.
-      repair: [:clause, :elsewhere]
+      # Every way a callback may link the server to another process:
+      # a link by name, a task awaited, a port, a socket, a file's io
+      # server, code the program does not hold, a fun it is handed.
+      link: [
+        :spawn_link,
+        :task_start_link,
+        :process_link,
+        :task_async,
+        :task_supervisor_async,
+        :port,
+        :socket,
+        :file,
+        :unknown_code,
+        :fun
+      ],
+      # The repair: a clause for the exit, the flag set in another
+      # process, or a server that links nothing, whose only exit is
+      # its parent's, which `gen_server` takes itself.
+      repair: [:clause, :elsewhere, :links_nothing]
     ]
   end
 
@@ -84,20 +99,30 @@ defmodule Argus.Test.Scenarios.Shutdown do
         k.set == :init ->
           {"  def init(arg) do\n    #{flag}\n    {:ok, arg}\n  end\n", ""}
 
-        k.set == :helper ->
+        k.set == :helper or (k.set == :closure and not planted? and k.repair == :links_nothing) ->
           {"  def init(arg), do: {:ok, configure(arg)}\n",
            "  defp configure(arg) do\n    #{flag}\n    arg\n  end\n"}
 
-        k.set == :closure ->
+        # A fun applied may link, so a server that links nothing sets
+        # its flag by a helper called by name.
+        k.set == :closure and not (not planted? and k.repair == :links_nothing) ->
           {"  def init(arg), do: {:ok, guarded(fn -> configure(arg) end)}\n",
            "  defp guarded(fun), do: fun.()\n  defp configure(arg) do\n    #{flag}\n    arg\n  end\n"}
       end
 
     link =
-      case k.link do
-        :spawn_link -> "spawn_link(fn -> :ok end)"
-        :task_start_link -> "Task.start_link(fn -> :ok end)"
-        :process_link -> "Process.link(spawn(fn -> :ok end))"
+      case {k.link, not planted? and k.repair == :links_nothing} do
+        {_any, true} -> "spawn(fn -> :ok end)"
+        {:spawn_link, false} -> "spawn_link(fn -> :ok end)"
+        {:task_start_link, false} -> "Task.start_link(fn -> :ok end)"
+        {:process_link, false} -> "Process.link(spawn(fn -> :ok end))"
+        {:task_async, false} -> "Task.async(fn -> :ok end)"
+        {:task_supervisor_async, false} -> "Task.Supervisor.async(state, fn -> :ok end)"
+        {:port, false} -> "Port.open({:spawn, \"cat\"}, [:binary])"
+        {:socket, false} -> ":gen_tcp.connect(~c\"localhost\", 4000, [])"
+        {:file, false} -> "File.open(\"work.log\", [:append])"
+        {:unknown_code, false} -> "ScenarioLibrary.Worker.begin(state)"
+        {:fun, false} -> "state.()"
       end
 
     clause =
@@ -105,7 +130,7 @@ defmodule Argus.Test.Scenarios.Shutdown do
         do: "  def handle_info({:EXIT, _pid, _reason}, state), do: {:noreply, state}\n",
         else: ""
 
-    "  use GenServer\n" <>
+    "  use GenServer\n  @compile {:no_warn_undefined, ScenarioLibrary.Worker}\n" <>
       init <>
       Scenarios.cast_clauses(
         k,
