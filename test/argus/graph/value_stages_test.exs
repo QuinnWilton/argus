@@ -102,7 +102,7 @@ defmodule Argus.Graph.ValueStagesTest do
 
     raw =
       for relation <- [:value_call, :value_idle | Enum.map(given(), & &1.name)], into: %{} do
-        {relation, Relations.rows(db, :test, relation)}
+        {relation, Relations.raw_rows(db, :test, relation)}
       end
 
     decoded = Argus.Facts.decode(raw, [Extractor])

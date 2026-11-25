@@ -43,6 +43,18 @@ which a change appeared; older names and APIs may have changed since then.
   # or: raw |> Argus.Facts.decode() |> Map.take(relations)
   ```
 
+- **Breaking for callers of `Argus.Graph.Relations.rows/3`: a row holds
+  values, never ids.** It answered the facts' own text, in which a
+  function's column (and any column of a union type) is the value's
+  id, a number that means nothing without the type's given relations.
+  It now answers what `Argus.Graph.Findings.results/3` answers of an
+  analysis's rows: each column in order, text as it is, and a valued
+  column the value, a function as its ID (`"Mod:name/arity"`), read
+  from the given relations through the graph. A given relation's row
+  is the value and then its fields. The facts' own rows, ids and all,
+  are `Argus.Graph.Relations.raw_rows/3`, for what hands them on
+  unread (the priors' questions) and for a test of the ids.
+
 - **A value's id is 128 bits, and nothing looks for two values under
   one.** A union value, a list and a function are held by an engine as
   an id computed from their contents. The id was 64 bits of a SHA-256,

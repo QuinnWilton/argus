@@ -89,7 +89,7 @@ defmodule Argus.Graph.Priors do
           Argus.Values.given(declared.types),
         into: %{} do
       built = Enum.flat_map(stages, &stage_given(db, program, &1, type, constructor))
-      {name, Enum.uniq(Relations.rows(db, program, name) ++ built)}
+      {name, Enum.uniq(Relations.raw_rows(db, program, name) ++ built)}
     end
   end
 
@@ -123,7 +123,7 @@ defmodule Argus.Graph.Priors do
         end
 
       :error ->
-        Relations.rows(db, program, relation)
+        Relations.raw_rows(db, program, relation)
     end
   end
 

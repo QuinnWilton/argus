@@ -37,7 +37,7 @@ defmodule Argus.Graph.Relations do
     code: [exclude: &Argus.Graph.Reads.schema_module?/1],
     around: {Argus.Graph.Reads, :around}
 
-  alias Argus.Graph.Pack
+  alias Argus.Graph.{Extension, Pack}
   alias Roux.Blob
   alias Roux.Runtime
 
@@ -112,7 +112,7 @@ defmodule Argus.Graph.Relations do
         # given relation of a declared type's constructor
         # (`Argus.Graph.Extension`): the modules' extraction makes its
         # rows too.
-        case Argus.Graph.Extension.relation(db, relation) do
+        case Extension.relation(db, relation) do
           {:ok, ^relation} ->
             :facts
 
@@ -332,13 +332,61 @@ defmodule Argus.Graph.Relations do
   end
 
   @doc """
-  One relation of `program` as rows (`Argus.Tsv.decode/1`), through the
-  graph: what a caller outside it reads a relation as (the priors'
-  questions, a test). Depends on the relation's digest when called in a
-  query.
+  One relation of `program` as rows, through the graph: what a caller
+  outside it reads a relation as (a frontend, a test). A row is its
+  columns in order, each the text the facts hold, and a column of a
+  union type the value (`t:Argus.Values.value/0`: a function is its ID,
+  `"Mod:name/arity"`), as an analysis's rows are answered
+  (`Argus.Graph.Findings.results/3`). No row holds an id.
+
+  The values are read from the given relations of the types the
+  relation's columns hold (`Argus.Facts.given/2`), through the graph
+  too. Called in a query, the query depends on the relation's digest
+  and on theirs.
+
+  Raises `ArgumentError` for an id no given row holds.
   """
-  @spec rows(Roux.Database.t(), term(), atom()) :: [[String.t()]]
+  @spec rows(Roux.Database.t(), term(), atom()) :: [[String.t() | Argus.Values.value()]]
   def rows(db, program, relation) do
+    raw = raw_rows(db, program, relation)
+    declared = Extension.declared(db)
+
+    with [_ | _] <- raw,
+         {:ok, fields} <- Argus.Values.columns(declared, relation),
+         [_ | _] = given <- Argus.Facts.given(declared, fields) do
+      tables = Argus.Values.tables(Map.new(given, &{&1, raw_rows(db, program, &1)}), declared)
+      Enum.map(raw, &read_row(relation, &1, fields, tables))
+    else
+      # No row, or no column that holds a value.
+      _text -> raw
+    end
+  end
+
+  # A row of another width is no row of the relation as it is declared:
+  # read column by column it would read one column as another's.
+  defp read_row(_relation, row, fields, tables) when length(row) == length(fields) do
+    Enum.zip_with(row, fields, fn
+      column, {_name, {:value, type}} -> Argus.Values.value(column, type, tables)
+      column, _text -> column
+    end)
+  end
+
+  defp read_row(relation, row, fields, _tables) do
+    raise ArgumentError,
+          "relation #{relation} expects #{length(fields)} fields, got row #{inspect(row)}"
+  end
+
+  @doc """
+  One relation of `program` as the facts hold it (`Argus.Tsv.decode/1`),
+  through the graph: every column text, and a column of a union type
+  the value's id, which means something only beside the type's given
+  relations. For what hands the rows on as
+  they are (the priors' questions, a facts directory) and for a test of
+  the ids; anything that reads a row reads `rows/3`. Depends on the
+  relation's digest when called in a query.
+  """
+  @spec raw_rows(Roux.Database.t(), term(), atom()) :: [[String.t()]]
+  def raw_rows(db, program, relation) do
     digest = relation(db, {program, relation})
     {:ok, %{^relation => file}} = files(db, program, [{relation, digest}])
     {:ok, content} = Blob.get(db.blob, file)

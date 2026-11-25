@@ -93,16 +93,8 @@ defmodule Argus.Graph.SpecsTest do
         do: row
   end
 
-  # The relation's rows as the graph holds them, each function read
-  # back from its id to its ID.
-  defp spec_return(db) do
-    rows = &Argus.Graph.Relations.rows(db, :test, &1)
-
-    TestFacts.decode(%{
-      spec_return: rows.(:spec_return),
-      func_id__mfa__given: rows.(:func_id__mfa__given)
-    }).spec_return
-  end
+  # The relation's rows as the graph answers them: each function its ID.
+  defp spec_return(db), do: Argus.Graph.Relations.rows(db, :test, :spec_return)
 
   test "removing a callee drops the specs its callers read from it", %{paths: paths} do
     db = Graph.new_db(paths)
