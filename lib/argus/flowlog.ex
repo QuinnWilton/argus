@@ -328,8 +328,11 @@ defmodule Argus.FlowLog do
     do: "the program cannot be lowered for FlowLog: #{message}"
 
   def describe_error({:unchecked, diagnostics}) when is_list(diagnostics) do
-    "the program does not check:\n" <>
-      Enum.map_join(diagnostics, "\n", &Herbrand.Diagnostic.format/1)
+    # Named at run time, as in `solve/3`: the diagnostics are
+    # Herbrand's to render, and a call by name would put Herbrand in
+    # the code every query of the graph is versioned by.
+    hosted = Module.concat(__MODULE__, "Hosted")
+    "the program does not check:\n" <> hosted.unchecked(diagnostics)
   end
 
   def describe_error({:not_found, module}),

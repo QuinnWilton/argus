@@ -202,6 +202,15 @@ defmodule Argus.FlowLog.Hosted do
   defp aliased(type, _types), do: type
 
   @doc """
+  The checker's diagnostics of a program it refused
+  (`{:unchecked, diagnostics}`), a line each: what
+  `Argus.FlowLog.describe_error/1` says of them.
+  """
+  @spec unchecked([Herbrand.Diagnostic.t()]) :: String.t()
+  def unchecked(diagnostics),
+    do: Enum.map_join(diagnostics, "\n", &Herbrand.Diagnostic.format/1)
+
+  @doc """
   What reads a solve of a lowered program back, as plain data
   (`t:Argus.FlowLog.Values.plan/0`), from the program's boundary. Made
   here, where a program is lowered, so that the code that reads a solve
