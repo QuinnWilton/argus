@@ -5,6 +5,14 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **The relation of a demand's keys takes the key columns' types, and
+  `H0503` says so where an asker meets it.** `r_asked` is declared by
+  `demand:` with each key column's type, a nominal type among them. A
+  rule that asks with a value it holds as the parent type is refused
+  as any rule that derives a narrower type is, and casts: `rule
+  r_asked(as(x, instr_id)), do: ...`. The diagnostic now says whose
+  keys the relation holds; `Herbrand.Rules`, "Demand", has the rule.
+
 - **`H1007` no longer warns of a count that ranges over the key, and
   its help for a count is one that changes no answer.** A demanded
   relation counted at a key the rule brings is still warned of where

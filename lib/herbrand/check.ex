@@ -309,6 +309,15 @@ defmodule Herbrand.Check do
     # A fault in the guard a rule is read with says where the guard is from.
     ctx = Map.put(ctx, :guards, demand.guards)
 
+    # The relation of each demanded relation's keys, with the relation
+    # whose keys they are: a rule that asks is typed against its columns.
+    asked =
+      for %{demand: %{relation: asked}, name: name} <- flat.relations,
+          into: %{},
+          do: {Herbrand.Name.key(asked), Herbrand.Name.local(name)}
+
+    ctx = Map.put(ctx, :asked, asked)
+
     demand_faults =
       for {severity, fault, origin} <- demand.faults,
           do: Report.diagnostic(severity, fault, origin, ctx)
@@ -982,12 +991,36 @@ defmodule Herbrand.Check do
            [Report.diagnostic(:error, fault, origin, ctx) | faults]}
 
         {:error, fault} ->
+          fault = asking(fault, normal.relation, ctx)
+
           {%{rule: normal, origin: origin, ok?: false, extends?: extends?, tier: tier},
            [Report.diagnostic(:error, fault, origin, ctx) | faults]}
       end
     end)
     |> then(fn {entries, faults} -> {entries, Enum.reverse(faults)} end)
   end
+
+  # A rule that asks derives the relation of a demanded relation's keys,
+  # whose columns the demand declared with the key columns' types. An
+  # asker that holds the key in a column of a wider type is refused as
+  # any rule that derives a narrower one is, and is told why the column
+  # is narrow: the author declared no such relation.
+  defp asking(%{code: :nominal_head} = fault, relation, %{asked: asked}) do
+    case asked do
+      %{^relation => demanded} ->
+        note =
+          "`#{Herbrand.Name.local(relation)}` holds the keys asked of `#{demanded}`, and " <>
+            "each of its columns is of its key column's type: a rule that asks with a value " <>
+            "of a wider type says the value is one of the key's type, with the cast"
+
+        Map.update(fault, :notes, [note], &(&1 ++ [note]))
+
+      _not_asking ->
+        fault
+    end
+  end
+
+  defp asking(fault, _relation, _ctx), do: fault
 
   # Relations are matched without regard to case: a rewritten rule names
   # each by its key.

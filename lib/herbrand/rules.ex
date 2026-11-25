@@ -446,6 +446,15 @@ defmodule Herbrand.Rules do
   body, `f` what the rule's head has in the key column, and a fact of
   it holds where its key is asked for.
 
+  The relation of the keys takes each key column's type as it is
+  declared, a nominal type among them: `site_request_asked.func` is a
+  `func_id`. A rule that asks with a value it holds as the parent type
+  (a `symbol` read out of a wider column) derives a narrower type than
+  it holds and is refused as any such rule is (`H0503`); it says the
+  value is one with a cast, `rule site_request_asked(as(f, func_id)),
+  do: named(f)`, where the type takes a cast (a sealed or closed type
+  takes none: read the key from a column of the type).
+
   The demanded relation owns the relation of its keys. Nothing else
   declares it, so a `demand:` that is dropped leaves every rule that
   asked naming a relation that is not there, which is an error; and a

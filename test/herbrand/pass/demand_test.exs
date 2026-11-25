@@ -829,6 +829,38 @@ defmodule Herbrand.Pass.DemandTest do
       assert warned.("Shared", "rule out(x), do: p(x) and not o(x, _)") == []
     end
 
+    test "tells an asker of a wider type that the keys take the key column's type" do
+      body = fn asker ->
+        """
+        type node :: subtype(symbol)
+        input held(x: node)
+        input named(x: symbol)
+        relation o(x: node, y: symbol), demand: [:x]
+        rule o(x, "a"), do: held(x)
+        relation out(x: symbol)
+        output out
+        rule out(x), do: o(x, _)
+        #{asker}
+        """
+      end
+
+      {linked, _sources} = module("AskedWide", body.("rule o_asked(x), do: named(x)"))
+      assert [%Diagnostic{code: "H0503"} = refused] = errors(linked)
+
+      assert Enum.any?(
+               refused.notes,
+               &(&1 =~ "`o_asked` holds the keys asked of `o`" and &1 =~ "key column's type")
+             )
+
+      assert refused.help =~ "as(x, node)"
+
+      # With the cast the help names, the program checks and asks.
+      {linked, _sources} =
+        module("AskedCast", body.("rule o_asked(as(x, node)), do: named(x)"))
+
+      assert errors(linked) == []
+    end
+
     test "takes an inline demand relation, and a rule that is its guard alone" do
       {linked, _sources} =
         module(
