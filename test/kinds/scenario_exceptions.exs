@@ -52,5 +52,18 @@
         "is reported, because the closure's site is not decided by its maker's " <>
         "parameter and is held to the gate's proof (`once_site`), which fails for a " <>
         "clause that hands the state back as it came."
+  },
+  %{
+    name: "an rpc with no timeout whose closure makes one of its own",
+    property: :once,
+    knobs: %{class: :rpc_unbounded, work: :relay},
+    reason:
+      "By design, two waits: `:erpc.call(node, fn -> :rpc.call(other, m, f, []) end)` " <>
+        "waits without bound in the caller, for the peer, and in the closure, on the " <>
+        "peer, for the third node. The closure is its maker's only \"caller\", and each " <>
+        "call takes a timeout of its own to repair: with one on the closure's rpc " <>
+        "alone the caller's wait is bounded too and nothing is reported " <>
+        "(`RpcAnswers.RelaysWithin`), and with one on the caller's alone the closure's " <>
+        "is still reported."
   }
 ]

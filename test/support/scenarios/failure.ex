@@ -31,9 +31,10 @@ defmodule Argus.Test.Scenarios.Failure do
     [
       rpc: [:rpc_call4, :rpc_call5, :erpc_call4_caught],
       match: [:ok_tuple, :case_one_clause],
-      # The repair: a clause for the failure, or the answer handed back
-      # as it came.
-      repair: [:clause, :handed_back]
+      # The repair: a clause for the failure, the answer handed back
+      # as it came, or a multicall in the call's place, whose answer is
+      # always the pair that is taken apart.
+      repair: [:clause, :handed_back, :multicall]
     ]
   end
 
@@ -77,13 +78,24 @@ defmodule Argus.Test.Scenarios.Failure do
   end
 
   def expectation(%{class: :remote_probe}) do
-    %{analysis: :failure, kind: "remote_pid_probe", family: "remote_pid_probe", function: :any}
+    %{
+      analysis: :failure,
+      kind: "remote_pid_probe",
+      family: "remote_pid_probe",
+      function: :any,
+      # The repair's local process is spawned with no link.
+      also: [repaired: "orphan_process/spawn"]
+    }
   end
 
   def expectation(%{class: :exit_uncaught, where: where}) do
     %{
       analysis: :failure,
-      kind: "inconsistent_handling/",
+      # The kind says where the guard for the other class is: around
+      # the call, or in every caller of its helper.
+      kind:
+        "inconsistent_handling/exception_guarded/" <>
+          if(where == :helper, do: "callers", else: "try") <> "/exit",
       family: "inconsistent_handling",
       function: if(where == :helper, do: {:fetch, 1}, else: {:d, 1})
     }
@@ -143,6 +155,10 @@ defmodule Argus.Test.Scenarios.Failure do
       cond do
         not planted? and k.repair == :handed_back ->
           "    #{rpc}\n"
+
+        not planted? and k.repair == :multicall ->
+          "    {replies, bad_nodes} = :rpc.multicall([node], __MODULE__.Remote, :ping, [])\n" <>
+            "    {replies, bad_nodes}\n"
 
         k.match == :ok_tuple and planted? ->
           "    {:ok, reply} = #{rpc}\n    reply\n"

@@ -44,7 +44,15 @@ defmodule Argus.Test.Scenarios.Blocking do
   def shapes(:rpc_unbounded) do
     [
       rpc: [:rpc_call, :erpc_call_fun, :rpc_block_call],
-      # The repair: a timeout, or a function vetted to answer at once.
+      # What runs on the peer: a read of a file, a question to the
+      # application controller with a timeout of the caller's,
+      # whatever the caller hands, or an rpc of the closure's own to a
+      # third node (always by `:erpc.call/2` and a closure).
+      work: [:file, :apps, :handed, :relay],
+      # The repair: a timeout, or work vetted to answer at once (a
+      # test that a file exists, the controller asked with its own
+      # bound, the closure's rpc with a timeout of its own). What the
+      # caller hands is repaired by the timeout alone.
       repair: [:timeout, :answers_at_once]
     ]
   end
@@ -65,7 +73,10 @@ defmodule Argus.Test.Scenarios.Blocking do
       analysis: :blocking,
       kind: "call_chain/budget",
       family: "call_chain/budget",
-      function: {:handle_call, 3}
+      function: {:handle_call, 3},
+      # A server that calls a server in its handler is a chain,
+      # whatever the timeouts.
+      also: [planted: "call_chain/chain", repaired: "call_chain/chain"]
     }
   end
 
@@ -172,16 +183,44 @@ defmodule Argus.Test.Scenarios.Blocking do
   # An rpc with no timeout whose function on the peer may wait for as
   # long as the peer likes.
   def body(%{class: :rpc_unbounded} = k, planted?, _tag) do
-    function = if not planted? and k.repair == :answers_at_once, do: "exists?", else: "read"
-    timeout = if not planted? and k.repair == :timeout, do: ", 5_000", else: ""
+    at_once? = not planted? and k.repair == :answers_at_once and k.work != :handed
+    timeout = if not planted? and not at_once?, do: ", 5_000", else: ""
+    # The closure's own rpc is a wait of its own: bounded by either repair.
+    inner = if planted?, do: "", else: ", 5_000"
 
-    rpc =
-      case k.rpc do
-        :rpc_call -> ":rpc.call(node, File, :#{function}, [path]#{timeout})"
-        :erpc_call_fun -> ":erpc.call(node, fn -> File.#{function}(path) end#{timeout})"
-        :rpc_block_call -> ":rpc.block_call(node, File, :#{function}, [path]#{timeout})"
+    # The work as a module, a function and arguments, and as a closure.
+    {mfa, closure} =
+      case {k.work, at_once?} do
+        {:file, false} ->
+          {"File, :read, [arg]", "fn -> File.read(arg) end"}
+
+        {:file, true} ->
+          {"File, :exists?, [arg]", "fn -> File.exists?(arg) end"}
+
+        {:apps, false} ->
+          {"Application, :started_applications, [arg]",
+           "fn -> Application.started_applications(arg) end"}
+
+        {:apps, true} ->
+          {"Application, :started_applications, []",
+           "fn -> Application.started_applications() end"}
+
+        {:handed, false} ->
+          {"arg, :run, []", "fn -> arg.() end"}
+
+        {:relay, _either} ->
+          {nil, "fn -> :rpc.call(arg, :peer_directory, :peers, []#{inner}) end"}
       end
 
-    "  def read(node, path) do\n#{Scenarios.pre(k)}    #{rpc}\n  end\n"
+    rpc =
+      case if(k.work == :relay, do: :erpc_call_fun, else: k.rpc) do
+        :rpc_call -> ":rpc.call(node, #{mfa}#{timeout})"
+        :erpc_call_fun -> ":erpc.call(node, #{closure}#{timeout})"
+        :rpc_block_call -> ":rpc.block_call(node, #{mfa}#{timeout})"
+      end
+
+    param = if k.work == :apps and at_once?, do: "_arg", else: "arg"
+
+    "  def read(node, #{param}) do\n#{Scenarios.pre(k)}    #{rpc}\n  end\n"
   end
 end

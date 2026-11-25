@@ -7,7 +7,7 @@ defmodule Argus.Test.Scenarios do
   `render/3` writes the module the knobs describe, twice over: with
   the flaw planted, and repaired by the fix a person would make.
   `expectation/1` says which finding the planted module must be
-  reported as, by kind and function. So three things are held of every
+  reported as, by kind and function. So these are held of every
   scenario (`check!/2`), none of them by an expected value written
   beside a fixture:
 
@@ -16,7 +16,15 @@ defmodule Argus.Test.Scenarios do
     * **repaired**: the repaired module is reported as nothing of that
       kind's family;
     * **noise**: the module is reported alike with its noise knobs at
-      their plainest.
+      their plainest;
+    * **once**: nothing is reported of the module at a helper and
+      again, as the same kind, at the helper's only caller
+      (`Argus.Test.Duplicates`);
+    * **quiet**: beside the flaw, the scenario's analysis reports of
+      the two modules exactly the kinds the class says come with it
+      (`also`), and nothing else. A rule made to fire more widely
+      fires on programs like these, which are written to have one
+      flaw, and one made to fire less loses what comes with it.
 
   There are three sorts of knob, kept apart.
 
@@ -67,17 +75,21 @@ defmodule Argus.Test.Scenarios do
   What a scenario's planted module must be reported as: the analysis,
   the kind (a prefix of it), the kind's family, which the repaired
   module must show nothing of (a prefix too), and the function, or
-  `:any` where a shape knob moves the flaw between functions.
+  `:any` where a shape knob moves the flaw between functions. `also`
+  lists the other kinds the analysis rightly reports, each with the
+  module it is reported of: a chain that is there whatever the
+  timeouts, what a repair itself does.
   """
   @type expectation :: %{
-          analysis: atom(),
-          kind: String.t(),
-          family: String.t(),
-          function: {atom(), arity()} | :any
+          required(:analysis) => atom(),
+          required(:kind) => String.t(),
+          required(:family) => String.t(),
+          required(:function) => {atom(), arity()} | :any,
+          optional(:also) => [{:planted | :repaired, String.t()}]
         }
 
   @typedoc "The properties held of a scenario."
-  @type property :: :planted | :repaired | :noise
+  @type property :: :planted | :repaired | :noise | :once | :quiet
 
   @typedoc """
   Knob values argus is known to get wrong: every scenario whose knobs
@@ -507,7 +519,12 @@ defmodule Argus.Test.Scenarios do
       analysis: :mailbox,
       kind: "unhandled_info/",
       family: "unhandled_info",
-      function: if(where == :helper, do: {:notify, 0}, else: {callback, callback_arity(callback)})
+      function:
+        case where do
+          :inline -> {callback, callback_arity(callback)}
+          :helper -> {:notify, 0}
+          :helper_handed -> {:notify, 1}
+        end
     }
   end
 
@@ -529,12 +546,15 @@ defmodule Argus.Test.Scenarios do
     }
   end
 
-  def expectation(%{class: :timer_rearmed}) do
+  def expectation(%{class: :timer_rearmed, keep: keep}) do
     %{
       analysis: :mailbox,
       kind: "timer_loop_rearmed",
       family: "timer_loop_rearmed",
-      function: {:handle_cast, 2}
+      function: {:handle_cast, 2},
+      # The repair that cancels the stored timer does not take the
+      # message it may already have sent.
+      also: if(keep == :dropped, do: [], else: [repaired: "timer_cancel_without_flush"])
     }
   end
 
@@ -699,19 +719,22 @@ defmodule Argus.Test.Scenarios do
     message =
       if of_answer?, do: "Application.fetch_env!(:argus_scenario, :message)", else: message
 
+    to = if k.where == :helper_handed, do: "pid", else: "self()"
+
     send =
       case k.send do
-        :send -> "send(self(), #{message})"
-        :send_after -> "Process.send_after(self(), #{message}, 1_000)"
-        :erlang_send_after -> ":erlang.send_after(1_000, self(), #{message})"
-        :process_send -> "Process.send(self(), #{message}, [])"
-        :erlang_send -> ":erlang.send(self(), #{message})"
+        :send -> "send(#{to}, #{message})"
+        :send_after -> "Process.send_after(#{to}, #{message}, 1_000)"
+        :erlang_send_after -> ":erlang.send_after(1_000, #{to}, #{message})"
+        :process_send -> "Process.send(#{to}, #{message}, [])"
+        :erlang_send -> ":erlang.send(#{to}, #{message})"
       end
 
     {sent, notify} =
       case k.where do
         :inline -> {send, ""}
         :helper -> {"notify()", "  defp notify, do: #{send}\n"}
+        :helper_handed -> {"notify(self())", "  defp notify(pid), do: #{send}\n"}
       end
 
     core = fn callback -> if k.callback == callback, do: pre(k) <> "    #{sent}\n", else: "" end
@@ -1140,7 +1163,7 @@ defmodule Argus.Test.Scenarios do
   end
 
   @doc """
-  Holds the three properties of every scenario of `scenarios`, in one
+  Holds the properties of every scenario of `scenarios`, in one
   program solved once: each scenario's planted and repaired modules,
   and both again with the noise at its plainest where it is not. With
   `bystanders: true` the program stands beside modules that call
@@ -1267,8 +1290,29 @@ defmodule Argus.Test.Scenarios do
       places |> Map.get(local, []) |> Enum.sort()
     end
 
+    # What is reported twice, at a helper and at its only caller, by
+    # the scenario's module.
+    twice =
+      findings
+      |> Argus.Test.Duplicates.pairs(program.beams)
+      |> Enum.group_by(fn %{helper: {module, _function, _arity}} ->
+        module
+        |> Metamorphic.local_name(program.root)
+        |> String.split(".")
+        |> Enum.take(2)
+        |> Enum.join(".")
+      end)
+
+    twice_at = fn index ->
+      for variant <- [:planted, :repaired],
+          {local, _text} = Map.fetch!(rendered, {index, variant, :noisy}),
+          %{kind: kind, helper: {_, helper, arity}, caller: {_, caller, caller_arity}} <-
+            Map.get(twice, local, []),
+          do: {variant, kind, {helper, arity}, {caller, caller_arity}}
+    end
+
     for {knobs, index} <- Enum.with_index(scenarios),
-        {property, failed?, detail} <- verdicts(knobs, index, at),
+        {property, failed?, detail} <- verdicts(knobs, index, at, twice_at),
         excepted = Enum.filter(exceptions, &(&1.property == property and matches?(&1, knobs))),
         failed? != (excepted != []) do
       text = fn variant ->
@@ -1301,7 +1345,7 @@ defmodule Argus.Test.Scenarios do
     do: Macro.camelize("#{variant}") <> if(noise == :plain, do: "Plain", else: "")
 
   # Each property of one scenario: whether it fails, and what was seen.
-  defp verdicts(knobs, index, at) do
+  defp verdicts(knobs, index, at, twice_at) do
     expected = expectation(knobs)
     planted = at.(index, :planted, :noisy)
     repaired = at.(index, :repaired, :noisy)
@@ -1328,10 +1372,25 @@ defmodule Argus.Test.Scenarios do
             do: {variant, plain: plain, with_noise: noisy}
       end
 
+    others =
+      for {variant, reported} <- [planted: planted, repaired: repaired],
+          {analysis, kind, _function, _arity} <- reported,
+          analysis == expected.analysis,
+          not String.starts_with?(kind, expected.family),
+          uniq: true,
+          do: {variant, kind}
+
+    also = expected |> Map.get(:also, []) |> Enum.sort()
+
     [
+      {:quiet, Enum.sort(others) != also,
+       "beside the flaw the scenario's analysis reports #{inspect(Enum.sort(others))}, " <>
+         "and the class says #{inspect(also)}"},
       {:planted, not fires?, "the planted module is reported as #{inspect(planted)}"},
       {:repaired, left != [], "the repaired module is reported as #{inspect(left)}"},
-      {:noise, noise != [], "the noise changes the report: #{inspect(noise)}"}
+      {:noise, noise != [], "the noise changes the report: #{inspect(noise)}"},
+      {:once, twice_at.(index) != [],
+       "reported at a helper and again at its only caller: #{inspect(twice_at.(index))}"}
     ]
   end
 
