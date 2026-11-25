@@ -9,15 +9,15 @@ defmodule Argus.Mutation.RuleMutationTest do
   each way `Argus.Test.Mutation` knows, and the changed program is
   solved over every fixture module the suite compiles (the kinds
   fixtures, the soundness and exclusion fixtures, the flat ones) and
-  over every scenario of the analysis's classes
-  (`Argus.Test.Scenarios`), in one solve. A mutant is then one of:
+  over the scenarios three runs' seeds choose of the analysis's
+  classes (`Argus.Test.Scenarios.slice/3`; the whole product of some
+  classes is thousands of modules a solve), in one solve. A mutant is
+  then one of:
 
     * **killed**: a scenario's property fails that held, or holds
-      that failed. The generated layer holds the rule. Where only
-      scenarios outside one run's slice notice
-      (`Argus.Test.Scenarios.slice/3`, seed 1), it is **killed_full**:
-      held by the whole product, and by an ordinary run only when its
-      seed's slice holds such a scenario.
+      that failed. The generated layer holds the rule. Where the
+      first seed's slice does not notice and another's does, it is
+      **killed_other**: held by some runs and not by every one.
     * **fixtures**: no scenario notices, and a finding of some
       fixture module moves. The rule is held only where a test says
       what that module is reported as; the modules are listed, so
@@ -90,14 +90,12 @@ defmodule Argus.Mutation.RuleMutationTest do
   defp run(analysis, fixtures, dir) do
     root = Mutation.root(analysis)
 
+    slice = MapSet.new(Scenarios.slice(analysis, 1, @exceptions))
+
     scenarios =
-      for class <- Scenarios.classes(),
-          scenario <- Scenarios.every(class),
-          Scenarios.expectation(scenario).analysis == analysis,
-          do: scenario
+      Enum.uniq(for seed <- 1..3, s <- Scenarios.slice(analysis, seed, @exceptions), do: s)
 
     built = if scenarios == [], do: nil, else: Scenarios.build(scenarios, dir: dir)
-    slice = MapSet.new(Scenarios.slice(analysis, 1, @exceptions))
     beams = fixtures ++ if(built, do: built.program.beams, else: [])
     opts = [store: Metamorphic.store(), priors: :off]
 
@@ -183,7 +181,7 @@ defmodule Argus.Mutation.RuleMutationTest do
 
                     cond do
                       in_slice? -> {:killed, moved, changed}
-                      MapSet.size(changed) > 0 -> {:killed_full, moved, changed}
+                      MapSet.size(changed) > 0 -> {:killed_other, moved, changed}
                       moved != %{} -> {:fixtures, moved, changed}
                       reworded != %{} -> {:detail, reworded, changed}
                       true -> {:survives, moved, changed}
@@ -242,14 +240,14 @@ defmodule Argus.Mutation.RuleMutationTest do
   defp summary(analysis, report, opts \\ []) do
     tally = Enum.frequencies_by(report, fn {_mutant, verdict} -> elem(verdict, 0) end)
     count = &Map.get(tally, &1, 0)
-    killed = count.(:killed) + count.(:killed_full)
+    killed = count.(:killed) + count.(:killed_other)
     live = killed + count.(:fixtures) + count.(:detail) + count.(:survives)
 
     head =
       "# Rule mutation coverage: #{analysis}\n\n" <>
         "#{length(report)} mutants: #{count.(:stillborn)} stillborn, #{live} run. " <>
-        "Of those run: #{killed} killed by a scenario (#{count.(:killed_full)} of them only " <>
-        "outside the slice of seed 1), #{count.(:fixtures)} seen " <>
+        "Of those run: #{killed} killed by a scenario (#{count.(:killed_other)} of them not " <>
+        "by the first seed's slice), #{count.(:fixtures)} seen " <>
         "only in which fixture modules are reported, #{count.(:detail)} only in what a " <>
         "finding of theirs says, #{count.(:survives)} survive.\n"
 
