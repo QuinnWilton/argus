@@ -54,7 +54,7 @@ defmodule Herbrand.FlowLog do
   owns a FlowLog engine runs a program in four steps, three of them
   here:
 
-      {:ok, checked} = Herbrand.Check.check(program)
+      {:ok, checked} = Herbrand.Check.elaborate(program)
       {:ok, prepared} = Herbrand.FlowLog.prepare(checked)
 
       # The host writes prepared.text where its engine reads a program,
@@ -131,7 +131,7 @@ defmodule Herbrand.FlowLog do
   @doc """
   Lowers a whole program for FlowLog and writes its text and manifest.
 
-  The program is one the checker accepted (`Herbrand.Check.check/2`).
+  The program is one the checker accepted (`Herbrand.check/2`).
   Any other raises `ArgumentError`. One a pass refuses all the same
   (`Herbrand.Pass.Error`) is `{:error, {:unlowered, message}}`,
   whichever step meets it.

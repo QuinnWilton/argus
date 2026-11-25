@@ -5,6 +5,16 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **Breaking for callers of `Herbrand.Check.check/2`: it is
+  `Herbrand.check/2`.** The checker's function answered a list of
+  diagnostics and then, under the same name, `{:ok, elaborated} |
+  {:error, diagnostics}`, so a caller written for the list failed where
+  it ran, on a tuple it enumerated. There is one `check/2` now, the
+  facade's, which takes a rule module, a program module, a linked
+  program or a program built as data. The checker's own entry is
+  `Herbrand.Check.elaborate/2`, and the list is
+  `Herbrand.Check.diagnostics/2`, as before.
+
 - **A facts directory says the format its ids are written in, and one
   written another way is refused.** A fact file holds a function or
   any other union value as its id, and a directory written before ids

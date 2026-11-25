@@ -79,7 +79,7 @@ defmodule Herbrand.CheckTest do
 
       linked = Herbrand.Link.trace!(module)
 
-      {:ok, elaborated} = Check.check(linked, interface: false)
+      {:ok, elaborated} = Check.elaborate(linked, interface: false)
       elaborated
     end
 

@@ -131,13 +131,18 @@ defmodule Herbrand.Check do
   An error at a rule module `:of` leaves out refuses the program too:
   the diagnostics answered are then those asked for, which may hold no
   error.
-  """
-  @spec check(Linked.t() | IR.Program.t(), [option()]) ::
-          {:ok, Elaborated.t()} | {:error, [Diagnostic.t()]}
-  def check(program, opts \\ [])
-  def check(%IR.Program{} = program, opts), do: check(Linked.new(program), opts)
 
-  def check(%Linked{} = linked, opts) do
+  `Herbrand.check/2` is this for a caller, and takes a rule module or a
+  program module too. It was `check/2` here, which once answered the
+  list `diagnostics/2` answers: the name went with that answer, so that
+  a caller written for the list fails by name where it is compiled.
+  """
+  @spec elaborate(Linked.t() | IR.Program.t(), [option()]) ::
+          {:ok, Elaborated.t()} | {:error, [Diagnostic.t()]}
+  def elaborate(program, opts \\ [])
+  def elaborate(%IR.Program{} = program, opts), do: elaborate(Linked.new(program), opts)
+
+  def elaborate(%Linked{} = linked, opts) do
     case checked(linked, opts) do
       {%Elaborated{} = elaborated, diagnostics} ->
         {:ok, %{elaborated | warnings: of(diagnostics, Keyword.get(opts, :of))}}

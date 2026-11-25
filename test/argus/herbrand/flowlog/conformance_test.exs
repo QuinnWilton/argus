@@ -39,7 +39,7 @@ defmodule Herbrand.FlowLog.ConformanceTest do
     # A case the checker refuses pins what the engine does with it all
     # the same, so the engine is given such a program unchecked.
     elaborated =
-      case Herbrand.Check.check(program, interface: false) do
+      case Herbrand.Check.elaborate(program, interface: false) do
         {:ok, elaborated} -> elaborated
         {:error, _diagnostics} -> Herbrand.Elaborated.unchecked(program)
       end

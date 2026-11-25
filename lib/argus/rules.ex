@@ -216,7 +216,7 @@ defmodule Argus.Rules do
   # the checker where it is compiled, and a tree is never written from
   # one it refuses.
   defp checked!(linked) do
-    case Herbrand.Check.check(linked, interface: false) do
+    case Herbrand.Check.elaborate(linked, interface: false) do
       {:ok, elaborated} ->
         elaborated
 

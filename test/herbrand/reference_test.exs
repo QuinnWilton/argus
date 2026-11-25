@@ -361,12 +361,12 @@ defmodule Herbrand.ReferenceTest do
         """)
 
       assert {:error, [%Herbrand.Diagnostic{code: "H0601"} | _]} =
-               Herbrand.Check.check(program, interface: false)
+               Herbrand.Check.elaborate(program, interface: false)
 
       # A program nothing checked is no program to solve, and nothing
       # here checks one.
       assert_raise ArgumentError,
-                   ~r/Herbrand\.Check\.check.*Herbrand\.Elaborated\.unchecked/s,
+                   ~r/Herbrand\.check\(program\).*Herbrand\.Elaborated\.unchecked/s,
                    fn ->
                      Reference.solve(program, @edges)
                    end
@@ -380,7 +380,7 @@ defmodule Herbrand.ReferenceTest do
       program = parse(@bounded_depth)
 
       assert {:error, [%Herbrand.Diagnostic{code: "H0703"} | _]} =
-               Herbrand.Check.check(program, interface: false)
+               Herbrand.Check.elaborate(program, interface: false)
     end
 
     test "rows for a relation that is no input" do

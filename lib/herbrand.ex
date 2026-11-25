@@ -134,8 +134,9 @@ defmodule Herbrand do
       answers (`__herbrand__/1`);
     * `Herbrand.Program`, `Herbrand.Program.Manifest`;
     * `Herbrand.Link`, `Herbrand.Link.Linked`, `Herbrand.Link.Error`;
-    * `Herbrand.Check.check/2`, `Herbrand.Check.diagnostics/2` and
-      `Herbrand.Check.errors?/1`, `Herbrand.Elaborated`, the diagnostic
+    * `Herbrand.Check.diagnostics/2` and `Herbrand.Check.errors?/1`,
+      `Herbrand.Check.elaborate/2` (what `check/2` here calls, for a
+      program built as data), `Herbrand.Elaborated`, the diagnostic
       codes (`Herbrand.Diagnostic.Codes`: a code keeps its meaning), and
       `Herbrand.Diagnostic`;
     * `Herbrand.Reference.solve/3`;
@@ -174,10 +175,11 @@ defmodule Herbrand do
   @typedoc """
   A program to check or to solve: a rule module (`Herbrand.Rules`),
   linked with what it includes; a program module (`Herbrand.Program`),
-  linked from its entry and checked as it declares; or rule modules
-  linked already.
+  linked from its entry and checked as it declares; rule modules
+  linked already; or a whole program built as data
+  (`Herbrand.IR.Program`).
   """
-  @type program :: module() | Linked.t()
+  @type program :: module() | Linked.t() | Herbrand.IR.Program.t()
 
   @typedoc """
   Rows for a program's inputs, by relation: each row a list of its
@@ -194,7 +196,7 @@ defmodule Herbrand do
   Rule modules that do not link are answered as a program's faults are:
   one diagnostic, with the code of what stopped them.
 
-  The options are `Herbrand.Check.check/2`'s (`t:Herbrand.Check.option/0`):
+  The options (`t:Herbrand.Check.option/0`):
   `interface: false` for a program no engine is to host, `complete:
   true` for one whose every relation is derived or given, `:of` for the
   diagnostics of some applications alone. A program module is checked
@@ -207,13 +209,16 @@ defmodule Herbrand do
   @spec check(program(), [Check.option()]) :: {:ok, Elaborated.t()} | {:error, [Diagnostic.t()]}
   def check(program, opts \\ [])
 
-  def check(%Linked{} = linked, opts) when is_list(opts), do: Check.check(linked, opts)
+  def check(%Linked{} = linked, opts) when is_list(opts), do: Check.elaborate(linked, opts)
+
+  def check(%Herbrand.IR.Program{} = program, opts) when is_list(opts),
+    do: Check.elaborate(program, opts)
 
   def check(module, opts) when is_atom(module) and is_list(opts) do
     {entry, declared} = declared!(module)
 
     case Link.trace(entry) do
-      {:ok, linked} -> Check.check(linked, Keyword.merge(declared, opts))
+      {:ok, linked} -> Check.elaborate(linked, Keyword.merge(declared, opts))
       {:error, %Link.Error{} = error} -> {:error, [Check.link_error(error)]}
     end
   end

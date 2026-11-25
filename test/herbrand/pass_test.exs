@@ -129,9 +129,11 @@ defmodule Herbrand.PassTest do
 
     # Nothing after the checker takes a program it has not answered.
     for reader <- [&Pass.lower(&1, :flowlog), &Herbrand.FlowLog.prepare/1] do
-      assert_raise ArgumentError, ~r/takes an elaborated program.*Herbrand\.Check\.check/s, fn ->
-        reader.(twice)
-      end
+      assert_raise ArgumentError,
+                   ~r/takes an elaborated program.*Herbrand\.check\(program\)/s,
+                   fn ->
+                     reader.(twice)
+                   end
     end
 
     unchecked = Herbrand.Elaborated.unchecked(twice)

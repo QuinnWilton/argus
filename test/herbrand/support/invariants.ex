@@ -307,7 +307,7 @@ defmodule Herbrand.Test.Invariants do
   def runs!(%IR.Program{} = program, inputs, shown) do
     # Checked once: every reader below is given the elaborated program.
     elaborated =
-      case Check.check(program, interface: false) do
+      case Check.elaborate(program, interface: false) do
         {:ok, elaborated} -> elaborated
         {:error, found} -> flunk("not accepted: #{inspect(found)}\n#{shown.()}")
       end

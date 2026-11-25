@@ -83,6 +83,26 @@ defmodule HerbrandTest do
     test "is of a rule module or a program module" do
       assert_raise ArgumentError, ~r/neither a rule module/, fn -> Herbrand.check(Enum) end
     end
+
+    test "takes a program linked already, and one built as data" do
+      linked = Herbrand.Link.trace!(Reach)
+      assert {:ok, %Elaborated{} = elaborated} = Herbrand.check(linked)
+      assert {:ok, %Elaborated{program: program}} = Herbrand.check(linked.program)
+      assert program == elaborated.program
+    end
+
+    test "is the one `check/2`: the checker's own answers by another name" do
+      # `Herbrand.Check.check/2` answered a list of diagnostics before it
+      # answered a program. A caller written for the list is to fail by
+      # name, not on a tuple it enumerates.
+      Code.ensure_loaded!(Herbrand.Check)
+      refute function_exported?(Herbrand.Check, :check, 2)
+      refute function_exported?(Herbrand.Check, :check, 1)
+
+      linked = Herbrand.Link.trace!(Reach)
+      assert Herbrand.Check.elaborate(linked) == Herbrand.check(linked)
+      assert Herbrand.Check.diagnostics(linked) == []
+    end
   end
 
   describe "solve/3" do

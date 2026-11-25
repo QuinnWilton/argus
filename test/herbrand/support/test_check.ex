@@ -21,7 +21,7 @@ defmodule Herbrand.TestCheck do
   def check!(%Lowered{} = lowered), do: Lowered.elaborated(lowered)
 
   def check!(program) do
-    case Herbrand.Check.check(program, interface: false) do
+    case Herbrand.Check.elaborate(program, interface: false) do
       {:ok, elaborated} ->
         elaborated
 

@@ -231,7 +231,7 @@ defmodule Herbrand.Conformance do
   """
   @spec reference(IR.Program.t(), Reference.rows(), [Reference.option()]) :: Case.answer()
   def reference(%IR.Program{} = program, inputs, opts \\ []) do
-    with {:ok, elaborated} <- Check.check(program, interface: false),
+    with {:ok, elaborated} <- Check.elaborate(program, interface: false),
          {:ok, rows} <- Reference.solve(elaborated, inputs, opts) do
       {:ok, rows}
     else

@@ -377,7 +377,7 @@ defmodule Argus.FlowLog.Hosted do
   # checked it hands over what the checker answered, and it is not
   # checked again.
   defp prepared(program) do
-    case Herbrand.Check.check(program, interface: false) do
+    case Herbrand.Check.elaborate(program, interface: false) do
       {:ok, elaborated} ->
         Herbrand.FlowLog.prepare(elaborated)
 

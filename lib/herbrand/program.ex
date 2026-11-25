@@ -225,13 +225,13 @@ defmodule Herbrand.Program do
     %{interface: interface, complete: complete} = declared!(module)
 
     with {:ok, linked} <- link(module),
-         {:ok, elaborated} <- Check.check(linked, interface: interface, complete: complete),
+         {:ok, elaborated} <- Check.elaborate(linked, interface: interface, complete: complete),
          do: {:ok, Herbrand.Pass.lower(elaborated, engine)}
   end
 
   @doc """
   Every fault of the program a program module declares: the fault that
-  kept it from linking, or what `Herbrand.Check.check/2` finds in the
+  kept it from linking, or what `Herbrand.check/2` finds in the
   linked program, and then, when that is no error, what each of the
   program's lints finds in it (`c:Herbrand.Lint.program/1`).
   """

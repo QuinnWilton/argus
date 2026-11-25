@@ -84,7 +84,7 @@ defmodule Herbrand.TypeParametersTest do
   test "an instance's relations hold what it gave, its default, and its own scope's types" do
     linked = Link.trace!(Walks)
     assert Check.diagnostics(linked) == []
-    {:ok, %{program: program}} = Check.check(linked)
+    {:ok, %{program: program}} = Check.elaborate(linked)
 
     # Each parameter is an alias the instance declares.
     aliases =
@@ -214,7 +214,7 @@ defmodule Herbrand.TypeParametersTest do
 
       # One rule, as written, and no fault of it in any instance.
       assert Check.diagnostics(program, interface: false) == []
-      {:ok, %{program: flat}} = Check.check(program, interface: false)
+      {:ok, %{program: flat}} = Check.elaborate(program, interface: false)
 
       # Each instance's rule holds the zero of its own type.
       for {type, at} <- Enum.with_index(types) do

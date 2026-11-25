@@ -233,7 +233,7 @@ defmodule Herbrand.Pass do
     for %struct{} <- statements, struct in [IR.Component, IR.Init] do
       raise ArgumentError,
             "the program holds a component or an instance; the features of a program are " <>
-              "told of it elaborated (`Herbrand.Check.check/2`)"
+              "told of it elaborated (`Herbrand.check/2`)"
     end
 
     used(%Elaborated{program: program})
@@ -245,7 +245,7 @@ defmodule Herbrand.Pass do
   end
 
   @doc """
-  An elaborated program (`Herbrand.Check.check/2`; a lowered program
+  An elaborated program (`Herbrand.check/2`; a lowered program
   as `Herbrand.Lowered.elaborated/1` gives it) lowered for an engine, or for whatever holds the given
   features: every feature it uses and the engine does not hold is
   rewritten away, each by its pass, in the passes' order. A program that

@@ -1,7 +1,7 @@
 defmodule Herbrand.Elaborated do
   @moduledoc """
   A program the checker accepts, elaborated: what
-  `Herbrand.Check.check/2` answers, and the only program the readers
+  `Herbrand.check/2` answers, and the only program the readers
   after the checker take (`Herbrand.Pass.lower/2`,
   `Herbrand.FlowLog.prepare/1`, `Herbrand.Reference.solve/3`).
 
@@ -105,7 +105,7 @@ defmodule Herbrand.Elaborated do
   instantiated, as an elaborated program's are, and nothing else is
   rewritten, so a reader of it meets whatever the checker would have
   refused or made explicit. A host has no use for it:
-  `Herbrand.Check.check/2` is how a program becomes one of these.
+  `Herbrand.check/2` is how a program becomes one of these.
 
   Raises `Herbrand.Program.Error` for a program whose components do
   not hold together.
@@ -116,7 +116,7 @@ defmodule Herbrand.Elaborated do
 
   @doc """
   Raises for a program that is not elaborated, given to `reader`: the
-  readers after the checker take what `Herbrand.Check.check/2` answers
+  readers after the checker take what `Herbrand.check/2` answers
   and nothing else, and none checks a program for its caller.
   """
   @spec required!(term(), String.t()) :: no_return()
@@ -130,7 +130,7 @@ defmodule Herbrand.Elaborated do
 
     raise ArgumentError,
           "`#{reader}` takes an elaborated program (`Herbrand.Elaborated`) and is given " <>
-            "#{what}: check it first, `{:ok, elaborated} = Herbrand.Check.check(program)`, " <>
+            "#{what}: check it first, `{:ok, elaborated} = Herbrand.check(program)`, " <>
             "or take it as it is with `Herbrand.Elaborated.unchecked/1`"
   end
 

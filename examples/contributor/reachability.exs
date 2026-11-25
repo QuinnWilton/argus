@@ -92,7 +92,9 @@ File.mkdir_p!(out)
 # written, and answers the program with its instances made.
 # Lowering writes what FlowLog's text has no words for: here the inline
 # edges, written into the walks that read them.
-{:ok, checked} = Argus.Examples.Reachability |> Herbrand.Link.trace!() |> Herbrand.Check.check()
+{:ok, checked} =
+  Argus.Examples.Reachability |> Herbrand.Link.trace!() |> Herbrand.Check.elaborate()
+
 lowered = Herbrand.Pass.lower(checked, :flowlog)
 
 path = Path.join(out, "reachability.dl")
