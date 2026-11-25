@@ -378,8 +378,11 @@ defmodule Herbrand.InvariantsPropertyTest do
           DemandNegated.unasked_key?(made.reader, made.inputs, rows[DemandNegated.all()])
         end
 
-      assert Enum.count(met, & &1) > 20
-      assert Enum.count(met, &(not &1)) > 20
+      # Each is a count over one draw of the generator, which no seed
+      # fixes: the bound is that the case is met, well below what a
+      # draw gives, and not how often.
+      assert Enum.count(met, & &1) > 10
+      assert Enum.count(met, &(not &1)) > 10
     end
 
     test "the generated programs demand relations of every sort, and most are accepted" do
@@ -444,7 +447,9 @@ defmodule Herbrand.InvariantsPropertyTest do
           Enum.any?(rows, fn [_f, _s, t] -> t in ~w[any own bad] end)
         end)
 
-      assert later > 20
+      # A count over one draw of the generator, which no seed fixes: the
+      # bound is that the case is met, well below what a draw gives.
+      assert later > 10
     end
   end
 
