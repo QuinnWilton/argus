@@ -9,6 +9,10 @@ which a change appeared; older names and APIs may have changed since then.
   machine stopped: a state whose way out is `def closed(:cast, :quit,
   _data), do: :stop` was reported as one that never stops, where
   `{:stop, :normal, data}` was not.
+- `supervisor_registered_as_worker` and `own_spec_registered_as_worker`
+  count a module that is a `DynamicSupervisor` as the supervisor it is:
+  a parent's `%{id: ..., start: {Pool, :start_link, [[]]}}` for a `use
+  DynamicSupervisor` module was not reported.
 - **A store that has lost what a kept manifest names is solved again in
   the run that finds it so.** With a manifest kept and two modules or
   more, a store that was removed, or collected past the period it keeps

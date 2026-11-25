@@ -53,11 +53,13 @@ defmodule Argus.Rules.Analyses.Structure do
 
   @doc """
   The module declares the Supervisor behaviour (behaves_as, so Erlang's
-  -behaviour(supervisor) counts).
+  -behaviour(supervisor) counts), or DynamicSupervisor's, which is a
+  behaviour of its own.
   """
   relation is_supervisor(mod: symbol), inline: true
 
   rule is_supervisor(mod), do: behaves_as(mod, "Supervisor")
+  rule is_supervisor(mod), do: behaves_as(mod, "DynamicSupervisor")
 
   @doc """
   Require an explicit worker spec, including a map's default worker type. Shorthand
