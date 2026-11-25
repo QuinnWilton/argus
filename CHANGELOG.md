@@ -5,6 +5,11 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **`argus_beam` exports the formatter's list of Herbrand's statement
+  macros.** A project that writes rules takes them with `import_deps:
+  [:argus_beam]` in its `.formatter.exs`, where it had to copy
+  `locals_without_parens` by hand.
+
 - **Breaking for callers of `Herbrand.Check.check/2`: it is
   `Herbrand.check/2`.** The checker's function answered a list of
   diagnostics and then, under the same name, `{:ok, elaborated} |

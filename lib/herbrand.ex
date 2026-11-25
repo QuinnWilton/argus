@@ -33,9 +33,11 @@ defmodule Herbrand do
 
   Modules `include` one another. The statement macros are written
   without parentheses, and a project's `.formatter.exs` takes them from
-  the package:
+  the package that brings Herbrand, which exports them:
 
-      [import_deps: [:herbrand], ...]
+      [import_deps: [:argus_beam], ...]
+
+  (`:herbrand` where Herbrand is a dependency of its own.)
 
   What a program means, row for row, is `docs/herbrand/semantics.md`
   ("The meaning of a Herbrand program").
