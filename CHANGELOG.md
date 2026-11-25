@@ -22,6 +22,27 @@ which a change appeared; older names and APIs may have changed since then.
   functions' given rows, which hold the new module's. No finding
   moves.
 
+- **A part of a raw fact map is taken with `Argus.Facts.project/3`.**
+  A raw map (`Argus.Pipeline.extract/2`) holds a function, and every
+  other value, as an id whose row is in the type's given relations
+  (`func_id__mfa__given`), so a map cut down with `Map.take/2` no
+  longer decoded: `Argus.Facts.decode/2` raised "the id ... has no
+  given row". `project/3` keeps the given relations the part's values
+  are read from (`Argus.Facts.given/2` names them), and works on a
+  decoded map too, where it is `Map.take/2` with them; decoding a part
+  and taking a part of the decoded whole are the same rows. A raw map
+  cut down any other way is refused where a row of it holds an id, by
+  an error that names the given relation it lacks and says so:
+
+  ```elixir
+  # before (0.25): raised at the tip
+  raw |> Map.take(relations) |> Argus.Facts.decode()
+
+  # after
+  raw |> Argus.Facts.project(relations) |> Argus.Facts.decode()
+  # or: raw |> Argus.Facts.decode() |> Map.take(relations)
+  ```
+
 - **A value's id is 128 bits, and nothing looks for two values under
   one.** A union value, a list and a function are held by an engine as
   an id computed from their contents. The id was 64 bits of a SHA-256,

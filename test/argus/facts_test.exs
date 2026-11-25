@@ -1,7 +1,10 @@
 defmodule Argus.FactsTest do
   use ExUnit.Case, async: true
+  use ExUnitProperties
 
   alias Argus.{Facts, InstrId, Pipeline, Schema}
+
+  doctest Argus.Facts
 
   describe "decode/1" do
     test "decodes every Layer-1 relation of a real module against the schema" do
@@ -108,6 +111,91 @@ defmodule Argus.FactsTest do
       assert_raise ArgumentError, ~r/malformed instruction ID/, fn ->
         Facts.decode(%{jump: [["not an id", "3"]]})
       end
+    end
+  end
+
+  describe "project/3" do
+    # Modules whose facts hold values of several types: functions,
+    # modules, objects and the values made of them.
+    defp extracted do
+      {:ok, raw} =
+        Pipeline.extract([
+          Argus.Test.Fixtures.PidFlow.Hub,
+          Argus.Test.Fixtures.PidFlow.Listener,
+          Argus.Test.Fixtures.Shutdown.Leaks
+        ])
+
+      raw
+    end
+
+    defp given?(relation), do: relation |> Atom.to_string() |> String.ends_with?("__given")
+
+    property "a part decodes to the part of the whole, raw or decoded first" do
+      raw = extracted()
+      whole = Facts.decode(raw)
+      relations = raw |> Map.keys() |> Enum.sort()
+      # The property holds something only where rows hold ids.
+      assert Enum.any?(relations, &given?/1)
+
+      check all(part <- list_of(member_of(relations), max_length: 12)) do
+        projected = Facts.project(raw, part)
+
+        assert Facts.decode(projected) == Facts.project(whole, part)
+        # The part, and nothing but the given relations beside it.
+        assert Enum.all?(part, &is_map_key(projected, &1))
+        assert Enum.all?(Map.keys(projected) -- part, &given?/1)
+      end
+    end
+
+    property "a raw map cut down any other way decodes to the same rows or is refused by name" do
+      raw = extracted()
+      whole = Facts.decode(raw)
+      relations = raw |> Map.keys() |> Enum.sort()
+
+      check all(part <- list_of(member_of(relations), max_length: 12)) do
+        cut = Map.take(raw, part)
+
+        try do
+          assert Facts.decode(cut) == Map.take(whole, part)
+        rescue
+          error in ArgumentError ->
+            message = Exception.message(error)
+            assert message =~ "Argus.Facts.project/3"
+
+            # It names a given relation the part needs and the cut lacks.
+            lacking = Map.keys(Facts.project(raw, part)) -- part
+            assert Enum.any?(lacking, &(message =~ "`#{&1}`"))
+        end
+      end
+    end
+
+    test "a part without its functions is refused, and says how the part is taken" do
+      raw = extracted()
+
+      error = assert_raise ArgumentError, fn -> Facts.decode(Map.take(raw, [:remote_call])) end
+      message = Exception.message(error)
+
+      assert message =~ "the relation remote_call holds the id"
+      assert message =~ "`func_id__mfa__given`"
+      assert message =~ "raw |> Argus.Facts.project(relations) |> Argus.Facts.decode()"
+
+      assert [%{caller: caller} | _] =
+               Facts.decode(Facts.project(raw, [:remote_call])).remote_call
+
+      assert {:ok, _function} = InstrId.parse_func(caller)
+    end
+
+    test "an id whose row is gone from a given relation the map holds is the facts' fault" do
+      raw = extracted()
+      emptied = raw |> Facts.project([:remote_call]) |> Map.put(:func_id__mfa__given, [])
+
+      error = assert_raise ArgumentError, fn -> Facts.decode(emptied) end
+      assert Exception.message(error) =~ "has no given row"
+      refute Exception.message(error) =~ "project"
+    end
+
+    test "a relation the facts do not hold is left out" do
+      assert Facts.project(%{jump: []}, [:jump, :remote_call]) == %{jump: []}
     end
   end
 

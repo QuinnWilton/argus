@@ -33,6 +33,20 @@ defmodule Argus.Facts do
   function's ID is. The same holds of every type host code holds as
   text (`Argus.Values.spelled?/1`): a module's column in the emitter's
   `spawn_call` holds the text the emitter wrote.
+
+  ## A part of the facts
+
+  A raw map is whole: a relation's ids are read from other relations of
+  it. So a part of one is taken with `project/3`, which keeps the given
+  relations the part's values are read from, or from the decoded map,
+  where every row holds its values. The two agree:
+
+      facts |> Argus.Facts.project(relations) |> Argus.Facts.decode() ==
+        facts |> Argus.Facts.decode() |> Argus.Facts.project(relations)
+
+  A raw map cut down any other way (`Map.take/2`) decodes while no row
+  of it holds an id, and is refused, by the name of the given relation
+  it lacks, when one does.
   """
 
   alias Argus.{InstrId, Schema}
@@ -51,11 +65,14 @@ defmodule Argus.Facts do
   decoded as they declare them.
 
   Raises `ArgumentError` for an id of a union type whose given row the
-  facts do not hold.
+  facts do not hold. Where the map holds none of the given relation the
+  row would be in, it was cut down before it was decoded, and the error
+  names the relation and says how a part is taken (`project/3`).
   """
   @spec decode(%{atom() => [[String.t()]]}, [module()]) :: t()
   def decode(raw, extractors \\ []) when is_map(raw) and is_list(extractors) do
     {columns, tables} = columns(raw, extractors)
+    values = %{tables: tables, raw: raw, extractors: extractors}
 
     # A module's instruction IDs recur across its relations (an
     # instruction's own row, its defs, its uses, its fall-through), so a
@@ -63,11 +80,86 @@ defmodule Argus.Facts do
     # struct.
     {decoded, _ids} =
       Enum.map_reduce(raw, %{}, fn {relation, rows}, ids ->
-        {rows, ids} = decode_relation(relation, rows, ids, Map.fetch!(columns, relation), tables)
+        {rows, ids} = decode_relation(relation, rows, ids, Map.fetch!(columns, relation), values)
         {{relation, rows}, ids}
       end)
 
     Map.new(decoded)
+  end
+
+  @doc """
+  The part of `facts` that is `relations`: those relations, and with
+  them the given relations their values are read from
+  (`given/2`), so that a raw part decodes (`decode/2`) to the same rows
+  as the whole. `facts` is a raw map or a decoded one; a relation it
+  does not hold is left out.
+
+  `extractors` are the extractors whose own relations and types the
+  facts hold, as `decode/2` takes them.
+
+      {:ok, raw} = Argus.Pipeline.extract(beams)
+      part = Argus.Facts.project(raw, [:remote_call, :function_entry])
+      typed = Argus.Facts.decode(part)
+      typed.remote_call |> hd() |> Map.fetch!(:caller)
+      #=> "Demo:run/1"
+  """
+  @spec project(%{atom() => rows}, [atom()], [module()]) :: %{atom() => rows} when rows: list()
+  def project(facts, relations, extractors \\ [])
+      when is_map(facts) and is_list(relations) and is_list(extractors) do
+    declared = Argus.Values.declared(extractors)
+
+    given =
+      for relation <- relations,
+          {:ok, fields} <- [fields(relation, declared)],
+          given <- given(declared, fields),
+          uniq: true,
+          do: given
+
+    Map.take(facts, relations ++ given)
+  end
+
+  @doc """
+  The given relations that the values in columns of `fields` are read
+  from: those of each type a column holds, and of each type a value of
+  one may hold inside it, in the types' order (`Argus.Values.given/1`).
+
+      iex> declared = Argus.Values.declared()
+      iex> Argus.Facts.given(declared, callee: :func_id, site: :instr_id)
+      [:func_id__mfa__given]
+  """
+  @spec given(Argus.Values.declared(), [{atom(), Schema.field_type()}]) :: [atom()]
+  def given(%{types: types}, fields) when is_list(fields) do
+    reached = reached(held(fields), types, [])
+    for %{name: name, type: type} <- Argus.Values.given(types), type in reached, do: name
+  end
+
+  defp held(fields) do
+    for {_name, kind} <- fields, type = Argus.Values.type_of(kind), type != nil, do: type
+  end
+
+  defp reached([], _types, seen), do: seen
+
+  defp reached([type | rest], types, seen) do
+    case types do
+      %{^type => %{constructors: constructors}} ->
+        if type in seen do
+          reached(rest, types, seen)
+        else
+          inside = Enum.flat_map(constructors, &held(&1.fields))
+          reached(inside ++ rest, types, [type | seen])
+        end
+
+      _undeclared ->
+        reached(rest, types, seen)
+    end
+  end
+
+  # A relation's columns: the schema's, a stage's, an extractor's own or
+  # a given relation's.
+  defp fields(relation, declared) do
+    with :error <- Schema.columns(relation),
+         :error <- Argus.Staged.columns(relation),
+         do: Argus.Values.columns(declared, relation)
   end
 
   # Each relation's columns, and each union type's values by id.
@@ -153,13 +245,13 @@ defmodule Argus.Facts do
     end
   end
 
-  defp decode_value(_relation, :func_id, value, ids, tables),
-    do: {spelled(value, :func_id, tables), ids}
+  defp decode_value(relation, :func_id, value, ids, values),
+    do: {spelled(relation, value, :func_id, values), ids}
 
-  defp decode_value(_relation, {:value, type}, value, ids, tables) do
+  defp decode_value(relation, {:value, type}, value, ids, values) do
     if Argus.Values.spelled?(type),
-      do: {spelled(value, type, tables), ids},
-      else: {Argus.Values.value(value, type, tables), ids}
+      do: {spelled(relation, value, type, values), ids},
+      else: {read(relation, value, type, values), ids}
   end
 
   defp decode_value(relation, kind, value, ids, _values),
@@ -168,10 +260,44 @@ defmodule Argus.Facts do
   # A value host code holds as text (a function's ID, a module): from
   # the id of its value, or the text itself where the rows hold it (see
   # the moduledoc).
-  defp spelled(value, type, tables) do
+  defp spelled(relation, value, type, values) do
     if digits?(value),
-      do: Argus.Values.value(value, type, tables),
+      do: read(relation, value, type, values),
       else: value
+  end
+
+  # The value an id stands for. An id with no row is the facts' fault
+  # where they hold the given relations, and the caller's where they do
+  # not: the map was cut down, and the relation it lacks is named.
+  defp read(relation, id, type, %{tables: tables} = values) do
+    Argus.Values.value(id, type, tables)
+  rescue
+    error in ArgumentError ->
+      case lacking(type, values) do
+        [] ->
+          reraise error, __STACKTRACE__
+
+        lacking ->
+          reraise ArgumentError, [message: cut(relation, id, type, lacking)], __STACKTRACE__
+      end
+  end
+
+  # The given relations a value of `type` is read from that the raw map
+  # does not hold.
+  defp lacking(type, %{raw: raw, extractors: extractors}) do
+    declared = Argus.Values.declared(extractors)
+    for given <- given(declared, [{:id, {:value, type}}]), not is_map_key(raw, given), do: given
+  end
+
+  defp cut(relation, id, type, lacking) do
+    names = Enum.map_join(lacking, ", ", &"`#{&1}`")
+
+    "the relation #{relation} holds the id #{id} of the type #{type}, and the facts hold no " <>
+      "#{names} to read it from: a raw fact map holds a value as an id beside the value's " <>
+      "row in its type's given relations, so a part of one cannot be decoded without them. " <>
+      "Decode the whole map and take relations from the result, or take the part with " <>
+      "Argus.Facts.project/3, which keeps the given relations: " <>
+      "raw |> Argus.Facts.project(relations) |> Argus.Facts.decode()"
   end
 
   defp digits?(<<digit, rest::binary>>) when digit in ?0..?9, do: rest == "" or digits?(rest)
