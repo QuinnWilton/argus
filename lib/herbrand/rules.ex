@@ -68,7 +68,9 @@ defmodule Herbrand.Rules do
           ("Inline relations");
         * `demand: [:key, ...]` — it is derived only for the keys asked
           of it, and declares the relation `name_asked` of those keys
-          ("Demand").
+          ("Demand");
+        * `private: true` — only this module names it ("A private
+          relation").
 
     * `input name(field: type, ...)` — a relation read from outside the
       program, declared where it is said to be an input. No rule derives
@@ -222,6 +224,25 @@ defmodule Herbrand.Rules do
   and nothing derives, is a fault in a program declared with
   `Herbrand.Program` (`H0312`): it would be empty in every solve, which
   is what a declaration left out of step looks like.
+
+  ## A private relation
+
+  A module that other modules include offers some of its relations and
+  derives them from others that are its own working. `private: true`
+  says which are its own:
+
+      @doc "A call `f` makes itself, by where the call is."
+      relation own_call(func: symbol, site: symbol), private: true
+
+  A rule, a fact, a directive or an instance's binding of another
+  module that names a private relation does not link (`H0110`), and the
+  error is at the name. So the relation can be renamed, retyped or
+  taken out by reading its own module and no other. It is in every
+  program that includes the module, under its own name, as any relation
+  is: privacy refuses a reader and renames nothing, so a program has
+  one relation of a name still. A private relation is declared at the
+  top level, and is neither `library: true` nor `shared: true`, which
+  each say who else reads it.
 
   ## A library module
 
@@ -1007,29 +1028,31 @@ defmodule Herbrand.Rules do
   true` for one declared for programs outside the project to read,
   `shared: true` for one a program derives and other programs read as
   an input, `prefer: [by: [...]]` for a preference, `inline: true` for
-  one written into its readers, and `demand: [:column, ...]` for one
+  one written into its readers, `demand: [:column, ...]` for one
   derived only for the keys asked of it, which declares the relation
-  `name_asked` of those keys.
+  `name_asked` of those keys, and `private: true` for one only this
+  module names.
 
   A relation read from outside the program is declared with `input`.
   """
   defmacro relation(declaration, opts \\ []) do
     env = __CALLER__
 
-    {library?, shared?, inline?} =
+    {library?, shared?, inline?, private?} =
       with true <- Keyword.keyword?(opts),
-           [] <- Keyword.keys(opts) -- [:library, :shared, :prefer, :inline, :demand],
+           [] <- Keyword.keys(opts) -- [:library, :shared, :prefer, :inline, :demand, :private],
            true <- opts == Enum.uniq_by(opts, &elem(&1, 0)),
            library? when is_boolean(library?) <- Keyword.get(opts, :library, false),
            shared? when is_boolean(shared?) <- Keyword.get(opts, :shared, false),
-           inline? when is_boolean(inline?) <- Keyword.get(opts, :inline, false) do
-        {library?, shared?, inline?}
+           inline? when is_boolean(inline?) <- Keyword.get(opts, :inline, false),
+           private? when is_boolean(private?) <- Keyword.get(opts, :private, false) do
+        {library?, shared?, inline?, private?}
       else
         _other ->
           fail(
             env,
             "a relation's options are `library: true`, `shared: true`, `inline: true`, " <>
-              "`prefer: [by: [...]]` and `demand: [:column, ...]`, not " <>
+              "`private: true`, `prefer: [by: [...]]` and `demand: [:column, ...]`, not " <>
               "`#{Macro.to_string(opts)}`" <> input_hint(opts)
           )
       end
@@ -1037,6 +1060,15 @@ defmodule Herbrand.Rules do
     prefer = relation_prefer(Keyword.fetch(opts, :prefer), env)
     {name, fields} = declaration(declaration, "relation", env)
     {demand, asked} = relation_demand(Keyword.fetch(opts, :demand), name, fields, env)
+
+    # Each of the two says who else reads the relation.
+    for {true, word} <- [{library?, "library"}, {shared?, "shared"}], private? do
+      fail(
+        env,
+        "`#{name}` is declared `private: true` and `#{word}: true`: a private relation is " <>
+          "named in its own module alone, and a #{word} one is declared for others to read"
+      )
+    end
 
     relation =
       push(
@@ -1047,16 +1079,21 @@ defmodule Herbrand.Rules do
           shared: shared?,
           prefer: prefer,
           inline: inline?,
-          demand: demand
+          demand: demand,
+          private: private?
         },
         env,
         doc: true
       )
 
-    # A demanded relation declares the relation of the keys asked of it.
+    # A demanded relation declares the relation of the keys asked of it,
+    # which whoever may read the relation may ask.
     case asked do
-      nil -> relation
-      asked -> {:__block__, [], [relation, push(%{asked | library: library?}, env)]}
+      nil ->
+        relation
+
+      asked ->
+        {:__block__, [], [relation, push(%{asked | library: library?, private: private?}, env)]}
     end
   end
 
@@ -1591,6 +1628,25 @@ defmodule Herbrand.Rules do
           line,
           "`#{name}` is declared in a component; only a top-level relation is shared"
         )
+
+      # An instance's relation is named through the instance, by
+      # whichever module makes it.
+      {%IR.Relation{private: true, name: name}, [_ | _]} ->
+        fail_at(
+          file,
+          line,
+          "`#{name}` is declared in a component; only a top-level relation is private"
+        )
+
+      {%IR.Relation{private: true, name: name}, []} ->
+        if Module.get_attribute(module, :herbrand_library) == true do
+          fail_at(
+            file,
+            line,
+            "`#{name}` is declared `private: true` in a library module, whose relations " <>
+              "are declared for programs outside the project to read"
+          )
+        end
 
       _ ->
         :ok

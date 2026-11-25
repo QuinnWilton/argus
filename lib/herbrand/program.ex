@@ -420,6 +420,25 @@ defmodule Herbrand.Program do
   defdelegate declarations(program), to: Flat
 
   @typedoc """
+  A relation reference: the id of the statement that holds it (an
+  instance's binding is at its `Herbrand.IR.Init`'s id and
+  `{:bind, at}`), the reference as spelled, and the key
+  (`Herbrand.Name.key/1`) of the relation it names in the flat program
+  (`walk.reaches` for an instance's, the bare name for a top-level
+  one's).
+  """
+  @type named :: {IR.id(), String.t(), String.t()}
+
+  @doc """
+  `declarations/1`'s answer, and every reference the program makes
+  (`t:named/0`), a component's statement once for each instance it
+  is made in. It raises as `declarations/1` does.
+  """
+  @spec resolution(IR.Program.t()) ::
+          {%{IR.id() => %{String.t() => resolved()}}, [named()]}
+  defdelegate resolution(program), to: Flat
+
+  @typedoc """
   Where an instantiated statement came from: its statement's id in the
   program, and the instances it was made through, as the ids of their
   `Herbrand.IR.Init` statements, outermost first (none at the top level).

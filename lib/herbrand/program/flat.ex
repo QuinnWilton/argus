@@ -29,20 +29,36 @@ defmodule Herbrand.Program.Flat do
 
   @doc false
   @spec declarations(IR.Program.t()) :: %{IR.id() => %{String.t() => Program.resolved()}}
-  def declarations(%IR.Program{statements: statements}) do
+  def declarations(%IR.Program{} = program), do: elem(resolution(program), 0)
+
+  # What `declarations/1` answers, and with it every reference the
+  # program makes: the statement it is in, the name as spelled, and the
+  # key of the relation it resolves to in the flat program.
+  @doc false
+  @spec resolution(IR.Program.t()) ::
+          {%{IR.id() => %{String.t() => Program.resolved()}}, [Program.named()]}
+  def resolution(%IR.Program{statements: statements}) do
     {state, declared} = everywhere(statements)
 
-    Enum.reduce(state.refs, %{}, fn {id, spelled, resolved}, acc ->
-      found =
-        case declared do
-          %{^resolved => %{fields: fields}} -> {:ok, fields}
-          _ -> :undeclared
-        end
+    declarations =
+      Enum.reduce(state.refs, %{}, fn {id, spelled, resolved}, acc ->
+        found =
+          case declared do
+            %{^resolved => %{fields: fields}} -> {:ok, fields}
+            _ -> :undeclared
+          end
 
-      Map.update(acc, id, %{spelled => found}, fn names ->
-        Map.update(names, spelled, found, &if(same_fields?(&1, found), do: &1, else: :ambiguous))
+        Map.update(acc, id, %{spelled => found}, fn names ->
+          Map.update(
+            names,
+            spelled,
+            found,
+            &if(same_fields?(&1, found), do: &1, else: :ambiguous)
+          )
+        end)
       end)
-    end)
+
+    {declarations, Enum.reverse(state.refs)}
   end
 
   # Two instances of one declaration differ where a field is of a type

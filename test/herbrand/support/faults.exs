@@ -236,6 +236,15 @@ defmodule Herbrand.Faults do
         new: ""
       },
       %{
+        name: "private-relation-read",
+        what:
+          "a statement of one module names a relation that is private to another, and " <>
+            "the modules link",
+        file: "lib/herbrand/link.ex",
+        old: "            module.(declared) != module.(index),\n",
+        new: "            module.(declared) != module.(index) and false,\n"
+      },
+      %{
         name: "apart-field-untyped",
         what:
           "a field read out of a value to be held apart is compared with no type said: " <>

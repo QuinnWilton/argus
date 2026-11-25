@@ -212,7 +212,9 @@ defmodule Herbrand.IR do
     demand relation holds, which is every rule and fact of it read with
     the demand relation's atom in its body, over the head's values in
     those columns (`Herbrand.Pass.Demand`); FlowLog's text has no word
-    for it.
+    for it. `private` says the relation is its module's alone: where
+    rule modules are linked, a statement of another module that names
+    it is refused (`Herbrand.Link`); FlowLog's text has no word for it.
     """
     @enforce_keys [:name, :fields]
     defstruct [
@@ -223,7 +225,8 @@ defmodule Herbrand.IR do
       shared: false,
       prefer: nil,
       inline: false,
-      demand: nil
+      demand: nil,
+      private: false
     ]
 
     @type t :: %__MODULE__{
@@ -234,7 +237,8 @@ defmodule Herbrand.IR do
             shared: boolean(),
             prefer: [String.t()] | nil,
             inline: boolean(),
-            demand: {relation :: String.t(), columns :: [String.t()]} | nil
+            demand: {relation :: String.t(), columns :: [String.t()]} | nil,
+            private: boolean()
           }
   end
 

@@ -177,17 +177,18 @@ defmodule Herbrand.Test.Surface do
 
   @doc """
   The program without what only a rule module says: a relation declared
-  for programs outside the project (`library: true`) or for the program
-  that derives it and its readers (`shared: true`), and a rule that
-  means to derive an input (`derives_input: true`). FlowLog's text has
-  no word for any of them, so a file never parses to one.
+  for programs outside the project (`library: true`), for the program
+  that derives it and its readers (`shared: true`) or for its own
+  module alone (`private: true`), and a rule that means to derive an
+  input (`derives_input: true`). FlowLog's text has no word for any of
+  them, so a file never parses to one.
   """
   @spec unmarked(IR.Program.t()) :: IR.Program.t()
   def unmarked(%IR.Program{statements: statements} = program),
     do: %{program | statements: Enum.map(statements, &unmarked_statement/1)}
 
   defp unmarked_statement(%IR.Relation{} = relation),
-    do: %{relation | library: false, shared: false}
+    do: %{relation | library: false, shared: false, private: false}
 
   defp unmarked_statement(%IR.Rule{} = rule), do: %{rule | derives_input: false}
 

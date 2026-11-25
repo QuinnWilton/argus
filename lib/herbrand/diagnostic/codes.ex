@@ -38,7 +38,11 @@ defmodule Herbrand.Diagnostic.Codes do
        {"H0109", :ambiguous_relation, :error,
         "one atom of a component resolves to relations of different columns in two instances",
         "A component's rule is one text in every instance, so each atom in it reads relations of one shape.",
-        "give the relations the atom may resolve to the same columns, or name another relation in one of the scopes"}
+        "give the relations the atom may resolve to the same columns, or name another relation in one of the scopes"},
+       {"H0110", :private_relation, :error,
+        "a statement names a relation that is private to another module",
+        "A relation declared `private: true` is its module's own working: only that module's rules, facts, directives and bindings name it, so it can change by reading that module alone.",
+        "read a relation the module offers; or, in the module that declares it, drop `private: true`"}
      ]},
     {"Components and instances", "What does not hold together once instances are made.",
      [

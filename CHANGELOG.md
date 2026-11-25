@@ -123,6 +123,14 @@ which a change appeared; older names and APIs may have changed since then.
     unions name says no type of its own: the lowering refused the
     program ("nothing says which list type a list is of") though the
     checker had accepted it.
+  - A relation can be private to its module: `relation name(...),
+    private: true`. A rule, fact, directive or binding of another module
+    that names it does not link (`H0110`, `:private_relation`), so the
+    relation changes by reading its own module alone. Nothing is
+    renamed: a private relation is in every program that includes its
+    module, under its own name. argus's rule modules mark the relations
+    no other module and no test's program names. `IR.Relation` has the
+    field `private`, so rule modules compiled before it are stale.
   - A relation with a preference that a recursion derives is refused
     (`H0805`), whatever decides it. `Herbrand.Pass.Decided`, which read
     such a preference as negations where what set the first tier apart

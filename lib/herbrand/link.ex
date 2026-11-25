@@ -34,6 +34,7 @@ defmodule Herbrand.Link.Error do
           | :arity
           | :positional_too_wide
           | :incomplete
+          | :private_relation
           | :unresolved
           | :stale
 
@@ -186,6 +187,10 @@ defmodule Herbrand.Link do
     4. every shared relation (`shared: true`) the program does not
        derive becomes an input of it.
 
+  A relation declared `private: true` is named only by statements of
+  the module that declares it: one that another module's rule, fact,
+  directive or binding names does not link. Nothing is renamed for it.
+
   The result holds no include and no named argument, so
   `Herbrand.FlowLog.Emit` can write it.
 
@@ -264,9 +269,9 @@ defmodule Herbrand.Link do
     statements = Enum.map(entries, &elem(&1, 0))
     origins = entries |> Enum.map(&elem(&1, 1)) |> List.to_tuple()
 
-    declarations =
+    {declarations, references} =
       try do
-        Program.declarations(%IR.Program{statements: statements})
+        Program.resolution(%IR.Program{statements: statements})
       rescue
         error in Program.Error ->
           reraise Error, unresolved(error, entry, entries), __STACKTRACE__
@@ -278,6 +283,8 @@ defmodule Herbrand.Link do
       statements
       |> Enum.with_index()
       |> Enum.map(fn {statement, index} -> lower(statement, [index], ctx) end)
+
+    private!(references, ctx)
 
     modules = Map.keys(done)
     {lowered, origins, computed} = shared(lowered, origins, entry)
@@ -528,6 +535,54 @@ defmodule Herbrand.Link do
 
     used(more ++ rest, components, Map.put(used, name, true))
   end
+
+  # ---------------------------------------------------------------------------
+  # Private relations: named in their own module alone
+  # ---------------------------------------------------------------------------
+
+  # Raises for the first statement, in the program's order, that names a
+  # private relation of another module than its own. A reference is
+  # read as it resolves, so a component's own relation of a private
+  # relation's name is the component's, and no fault.
+  defp private!(references, %{statements: statements, origins: origins} = ctx) do
+    owners =
+      for {%IR.Relation{private: true, name: name}, index} <- Enum.with_index(statements),
+          into: %{},
+          do: {key(name), index}
+
+    if map_size(owners) > 0 do
+      module = fn index -> origins |> elem(index) |> elem(0) end
+
+      foreign =
+        for {[index | _] = id, spelled, resolved} <- references,
+            declared = owners[resolved],
+            module.(declared) != module.(index),
+            do: {id, spelled, declared}
+
+      case Enum.sort(foreign) do
+        [] ->
+          :ok
+
+        [{[index | members], spelled, declared} | _] ->
+          {owner, [local]} = elem(origins, declared)
+          line = owner.__herbrand__(:spans)[[local]]
+
+          fail(
+            :private_relation,
+            spelled,
+            {[index | plain(members)], []},
+            ctx,
+            "`#{spelled}` is private to #{inspect(owner)} (#{file(owner)}:#{line}), and " <>
+              "#{inspect(module.(index))} names it: a relation declared `private: true` is " <>
+              "named in its own module alone"
+          )
+      end
+    end
+  end
+
+  # A statement's id as a module's span table has it: a binding is at
+  # its instance.
+  defp plain(members), do: Enum.filter(members, &is_integer/1)
 
   # ---------------------------------------------------------------------------
   # Shared relations: an input where nothing derives them

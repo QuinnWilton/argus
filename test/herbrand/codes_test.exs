@@ -91,6 +91,27 @@ defmodule Herbrand.CodesTest do
 
            link_error(Module.concat([one]))
          end, "H0107"},
+      private_relation:
+        {fn ->
+           keeper = "Herbrand.CodesTest.Keeper#{System.unique_integer([:positive])}"
+           reader = "Herbrand.CodesTest.Reader#{System.unique_integer([:positive])}"
+
+           Code.compile_string("""
+           defmodule #{keeper} do
+             use Herbrand.Rules
+             relation kept(x: symbol), private: true
+           end
+
+           defmodule #{reader} do
+             use Herbrand.Rules
+             include #{keeper}
+             relation read(x: symbol)
+             rule read(x), do: kept(x)
+           end
+           """)
+
+           link_error(Module.concat([reader]))
+         end, "H0110"},
       unknown_relation: {fn -> link_error("rule pair(a, b), do: pear(a, b)") end, "H0101"},
       unknown_field: {fn -> link_error("rule pair(a, b), do: wide(a: a, bb: b)") end, "H0102"},
       arity: {fn -> link_error("fact pair(1)") end, "H0103"},

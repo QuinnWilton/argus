@@ -1474,6 +1474,7 @@ defmodule Herbrand.Diagnostic.Codes.Examples do
 
   @unshown %{
     circular_include: @modules,
+    private_relation: @modules,
     stale_build: "it is a fault of a build, and of no program",
     fact_not_constant: @macros,
     closed_declaration: @macros,
