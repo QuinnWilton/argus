@@ -18,6 +18,12 @@ which a change appeared; older names and APIs may have changed since then.
   the module's (`GenServer.start_link(__MODULE__, arg, name: :bus)`),
   and follows the kept pid of a library's process into a helper of the
   handler's module that calls it.
+- `Code.eval_string/1,2,3` and `Code.compile_string/1,2` handed a
+  literal string are no code execution sink, as `EEx.eval_string` of a
+  literal template already was not: text the program spells holds no
+  caller's. An evaluator run on each element of a collection
+  (`Enum.map(sources, &EEx.eval_string/1)`) is a sink, which the
+  `literal_source` rows were not.
 - **A store that has lost what a kept manifest names is solved again in
   the run that finds it so.** With a manifest kept and two modules or
   more, a store that was removed, or collected past the period it keeps

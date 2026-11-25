@@ -265,8 +265,9 @@ defmodule Argus.Rules.Clientlib.ApiTables do
 
   @doc """
   A call that runs its first argument as code. `unless` names what
-  makes one harmless: nothing (`always`); a literal template
-  (`literal_source`: template bindings do not become source code); a
+  makes one harmless: nothing (`always`); a literal source
+  (`literal_source`: text the program spells holds no caller's, and
+  bindings do not become source code); a
   command that is literal text all through (`literal_command`: a shell
   parses it as code, but a literal one holds no caller's text); or a
   program its arguments cannot turn into code (`static_command`, which
@@ -279,11 +280,11 @@ defmodule Argus.Rules.Clientlib.ApiTables do
   relation code_execution_api(mod: symbol, name: symbol, arity: number, unless: symbol)
 
   facts code_execution_api: [
-          {"Code", "eval_string", 1, "always"},
-          {"Code", "eval_string", 2, "always"},
-          {"Code", "eval_string", 3, "always"},
-          {"Code", "compile_string", 1, "always"},
-          {"Code", "compile_string", 2, "always"},
+          {"Code", "eval_string", 1, "literal_source"},
+          {"Code", "eval_string", 2, "literal_source"},
+          {"Code", "eval_string", 3, "literal_source"},
+          {"Code", "compile_string", 1, "literal_source"},
+          {"Code", "compile_string", 2, "literal_source"},
           {"Code", "eval_quoted", 1, "always"},
           {"Code", "eval_quoted", 2, "always"},
           {"Code", "eval_quoted", 3, "always"},
