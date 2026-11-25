@@ -4140,7 +4140,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   rule repeat_reach.seed(f, id) do
     subscription_call(id, f, "subscribe")
     not once_site(id, f)
-    not state_decided(id)
+    not subscription_decided(id)
     not in_endpoint(f)
   end
 
@@ -4148,10 +4148,23 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   # A state-dependent subscription checks a callback's final state parameter, directly or
   # forwarded to a helper. Covers membership tests, stored-pid comparisons, and head
-  # patterns. A test of a field against atoms is a gate (state_gate), and is held to the
-  # gate's own proof: the site runs once where every way out closes it (once_site), and
-  # again where one hands the state back as it came.
-  rule repeat_reach.guarded(s), do: state_decided(s)
+  # patterns.
+  rule repeat_reach.guarded(s), do: subscription_decided(s)
+
+  @doc """
+  The subscription at `site` is decided by the callback's state, and by no test of a
+  field against atoms. Such a test is a gate (state_gate), and a subscription behind one
+  is held to the gate's own proof: it runs once where every way out closes the gate
+  (once_site), and again where one hands the state back as it came. A monitor whose
+  reference is dropped is not held so (state_decided alone excuses it): a gate another
+  handler opens again is most often opened by that monitor's own `:DOWN`.
+  """
+  relation subscription_decided(site: instr_id)
+
+  rule subscription_decided(s) do
+    state_decided(s)
+    not state_gate(site: s)
+  end
 
   relation state_param(func: func_id, pos: number)
 
@@ -4170,6 +4183,5 @@ defmodule Argus.Rules.Analyses.Mailbox do
   rule state_decided(s) do
     param_decided(s, f, k)
     state_param(f, k)
-    not state_gate(site: s)
   end
 end

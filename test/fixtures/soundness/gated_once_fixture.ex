@@ -634,3 +634,43 @@ defmodule Argus.Test.Soundness.Gated.LoopStartedAgain do
     {:noreply, state}
   end
 end
+
+defmodule Argus.Test.Soundness.Gated.ReopenedByDown do
+  @moduledoc """
+  A monitor taken behind a test of a tuple state's tag, whose gate only
+  the monitor's own `:DOWN` opens again: the server holds one monitor at
+  a time, and the reference it drops is of a process that is gone by the
+  time the next is taken. Distilled from Astarte's message tracker. The
+  gate is no proof here (a handler does set the tag back), and the test
+  of the state excuses the monitor as it always did.
+  """
+  use GenServer
+
+  @impl true
+  def init(_), do: {:ok, {:new, []}}
+
+  @impl true
+  def handle_call(:register, from, {:new, queue}) do
+    monitor(from)
+    {:reply, :ok, {:accepting, queue}}
+  end
+
+  def handle_call(:register, from, {_tag, queue}) do
+    {:noreply, {{:waiting_cleanup, from}, queue}}
+  end
+
+  @impl true
+  def handle_info({:DOWN, _ref, :process, _pid, _reason}, {tag, queue}) do
+    case tag do
+      {:waiting_cleanup, waiting} ->
+        monitor(waiting)
+        GenServer.reply(waiting, :ok)
+        {:noreply, {:accepting, queue}}
+
+      _other ->
+        {:noreply, {:new, queue}}
+    end
+  end
+
+  defp monitor({pid, _ref}), do: Process.monitor(pid)
+end

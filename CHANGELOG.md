@@ -10,7 +10,8 @@ which a change appeared; older names and APIs may have changed since then.
   the state back as it came, so that the gate stays open, is reported
   where it is spelled in the clause, as it was from a closure. A test
   of the state that is no such gate (a membership test, a stored pid
-  compared) still excuses the subscription.
+  compared) still excuses the subscription, and a monitor whose
+  reference is dropped is excused by any test of the state, as before.
 - A timer armed by a helper for the pid it is handed is the server's
   own where every caller of the helper hands `self()`
   (`Argus.Extractor.Handed.self?/2`): `timer_loop_rearmed`,

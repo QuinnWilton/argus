@@ -147,6 +147,10 @@ defmodule Argus.Soundness.GatedOnceTest do
       refute_fires([G.ResetInTerminate], G.ResetInTerminate)
     end
 
+    test "quiet: a tuple state's tag the monitor's own :DOWN sets back" do
+      refute_fires([G.ReopenedByDown], G.ReopenedByDown)
+    end
+
     test "quiet: another handler clears another field" do
       refute_fires([G.OtherFieldReset], G.OtherFieldReset)
     end
