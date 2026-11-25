@@ -380,7 +380,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   it down, and keeps running against a process that no longer exists.
   """
   relation dependency_on_unrestarted_sibling(
-             supervisor: symbol,
+             supervisor: module_name,
              child: module_name,
              sibling: module_name,
              restart: symbol,

@@ -1729,7 +1729,7 @@ defmodule Argus.Rules.Analyses.Failure do
   The classes the tries covering a deviant site take, joined in a fixed
   order: `caught_upto(site, i, s)` has looked at the first `i`.
   """
-  relation class_order(i: number, class: symbol)
+  relation class_order(i: number, class: catch_class)
 
   facts class_order: [{0, "error"}, {1, "exit"}, {2, "throw"}]
 

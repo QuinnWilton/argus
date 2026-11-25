@@ -7,11 +7,11 @@ defmodule Argus.Rules.Clientlib.Exceptions do
 
   use Herbrand.Rules
 
-  relation catches_class(func: func_id, class: symbol)
+  relation catches_class(func: func_id, class: catch_class)
 
   rule catches_class(func, class), do: site_catches_class(func: func, class: class)
 
-  relation site_catches_class(id: instr_id, func: func_id, class: symbol)
+  relation site_catches_class(id: instr_id, func: func_id, class: catch_class)
 
   rule site_catches_class(id, func, class) do
     catch_total(id, func, class)
@@ -23,11 +23,11 @@ defmodule Argus.Rules.Clientlib.Exceptions do
     exception_class(class)
   end
 
-  # The classes an exception is raised with.
-  type raise_class :: one_of("error", "exit", "throw")
-
-  @doc "The classes an exception is raised with."
-  relation exception_class(class: raise_class), private: true
+  @doc """
+  The classes an exception is raised with: the words of `catch_class` a
+  handler names, less `*`, which names them all.
+  """
+  relation exception_class(class: catch_class), private: true
 
   facts exception_class: [{"error"}, {"exit"}, {"throw"}]
 
@@ -36,7 +36,7 @@ defmodule Argus.Rules.Clientlib.Exceptions do
   `try_covers` excludes code after try_end. Erlang catch expressions accept every
   class.
   """
-  relation covered_by_catch(call: instr_id, func: func_id, try_site: instr_id, class: symbol)
+  relation covered_by_catch(call: instr_id, func: func_id, try_site: instr_id, class: catch_class)
 
   rule covered_by_catch(call: call, func: f, try_site: t, class: class) do
     try_covers(id: t, func: f, call: call, kind: "try")
