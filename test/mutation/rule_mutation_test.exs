@@ -104,8 +104,8 @@ defmodule Argus.Mutation.RuleMutationTest do
 
     # The copy reports what the built-in does, or nothing below means anything.
     builtin =
-      for %{kind: kind, mfa: {module, function, arity}} <-
-            Metamorphic.findings(fixtures, analyses: [analysis]),
+      for %{kind: kind} = finding <- Metamorphic.findings(fixtures, analyses: [analysis]),
+          {module, function, arity} <- [where(finding)],
           into: MapSet.new(),
           do: {analysis, kind, inspect(module), function, arity}
 
@@ -164,19 +164,27 @@ defmodule Argus.Mutation.RuleMutationTest do
       # A fixture module's findings, by its name as written; a
       # scenario's are judged.
       whole =
-        for %{mfa: {module, _function, _arity}} = finding <- findings,
+        for finding <- findings,
+            {module, _function, _arity} <- [where(finding)],
             not String.starts_with?(inspect(module), "Argus.Morph."),
             into: MapSet.new(),
             do: finding
 
       places =
-        MapSet.new(whole, fn %{kind: kind, mfa: {module, function, arity}} ->
+        MapSet.new(whole, fn %{kind: kind} = finding ->
+          {module, function, arity} = where(finding)
           {analysis, kind, inspect(module), function, arity}
         end)
 
       {:ok, %{places: places, whole: whole, failing: failing(built, findings)}}
     end
   end
+
+  # Where a finding is: its function, or its module alone where it is
+  # of no function (a supervisor listed as a worker), or nowhere.
+  defp where(%{mfa: {_module, _function, _arity} = mfa}), do: mfa
+  defp where(%{mfa: nil, module: module}) when module != nil, do: {module, :module, -1}
+  defp where(_finding), do: nil
 
   defp failing(nil, _findings), do: MapSet.new()
 
@@ -196,7 +204,8 @@ defmodule Argus.Mutation.RuleMutationTest do
     changed = MapSet.symmetric_difference(base.failing, seen.failing)
 
     reworded =
-      for %{mfa: {module, _, _}} <- MapSet.symmetric_difference(base.whole, seen.whole),
+      for finding <- MapSet.symmetric_difference(base.whole, seen.whole),
+          {module, _, _} = where(finding),
           into: %{},
           do: {inspect(module), %{lost: [], gained: []}}
 
