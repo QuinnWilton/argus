@@ -247,7 +247,7 @@ defmodule Herbrand.IR do
     declarations are two types whatever they hold. FlowLog's text spells
     neither (`Herbrand.Pass.Constructors`).
 
-    `limit` is how many distinct values of a union or list type a solve
+    `bound` is how many distinct values of a union or list type a solve
     may build, or `nil` for any number: a solve that builds more
     answers that the bound was reached, as one does that builds a list
     longer than its type's `max` (`t:Herbrand.IR.type/0`).
