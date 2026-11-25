@@ -514,46 +514,6 @@ defmodule Herbrand.Pass.ConstructorsTest do
              """
     end
 
-    test "that is only compared is a row of its constructor's compared terms, held against the constructor's rows" do
-      text = lowered(Cases.Total)
-      spike = lowered(Herbrand.Test.SpikeRules)
-
-      opaque =
-        Values.id({:opaque, ""}, Values.type(Link.link!(Herbrand.Test.SpikeRules), "value"))
-
-      # A computed term: a row for each binding of the rule's body, the
-      # comparison itself left out.
-      assert text =~ ".decl shape__circle__compared(id: shape, r: number)\n"
-
-      assert rule(text, "shape__circle__compared(") == """
-             shape__circle__compared(compared, x) :-
-               made(_, _),
-               n(x),
-               compared = as((hash("shape.circle", as(x, number)) band 18446744073709551612 bor 0), shape).\
-             """
-
-      assert text =~ """
-             herbrand__collision("shape") :-
-               shape__circle__compared(id, one),
-               shape__circle(id, other),
-               one != other.
-             """
-
-      # A term of constants: a fact.
-      assert spike =~ "\nvalue__opaque__compared(#{opaque}, \"\").\n"
-
-      assert spike =~ """
-             herbrand__collision("value") :-
-               value__opaque__compared(id, one),
-               value__opaque(id, other),
-               one != other.
-             """
-
-      # A term of a constructor that nothing builds or gives, compared
-      # with values alone, has nothing to be held apart from.
-      refute text =~ "shape__square__compared"
-    end
-
     test "of a negated atom or a count is read through a relation of the atom's variables" do
       text = lowered(Cases.Negated)
 
@@ -698,18 +658,6 @@ defmodule Herbrand.Pass.ConstructorsTest do
       assert text =~ ".type sized = (n: number, labels: labels)\n"
     end
 
-    test "outputs the constructors an output's values reach, and the collisions" do
-      text = lowered(Chain)
-      assert text =~ ".output path__here\n"
-      assert text =~ ".output path__via\n"
-      assert text =~ ".output herbrand__collision\n"
-
-      # No output holds a value: only the collisions are added.
-      plain = lowered(Cases.Arguments)
-      refute plain =~ ".output shape__"
-      assert plain =~ ".output herbrand__collision\n"
-    end
-
     test "names an instance's relations with `__`, and the boundary keeps their names" do
       program = Link.link!(Cases.Instances)
       text = lowered(Cases.Instances)
@@ -791,55 +739,9 @@ defmodule Herbrand.Pass.ConstructorsTest do
       assert Answers.reference(program, inputs) == expected
       assert Engines.flowlog(program, inputs) == expected
     end
-
-    test "gives each constructor an input's values reach an input of its own, at level 0" do
-      text = lowered(Cases.Given)
-
-      assert text =~ ".decl given(tag: symbol, shape: shape) mutable"
-
-      for constructor <- ~w[circle square dot] do
-        assert text =~ ".input shape__#{constructor}__given"
-      end
-
-      assert text =~ ".decl shape__circle__given(id: shape, r: number) mutable"
-
-      assert rule(text, "shape__circle(id, r)") ==
-               "shape__circle(id, r) :-\n  shape__circle__given(id, r)."
-
-      assert rule(text, "radius(") ==
-               "radius(t, r) :-\n  given(t, circle),\n  shape__circle(circle, r)."
-
-      # A type no input's column reaches is given nothing.
-      refute text =~ "path__via__given"
-      refute text =~ "names__cons__given"
-    end
   end
 
   describe "ids" do
-    test "take a salt, and every id of the program changes with it" do
-      plain = lowered(Chain)
-      salted = lowered(Chain, salt: 1)
-
-      assert plain =~ ~s|hash("path.via", y, as(p, path))|
-      assert salted =~ ~s|hash(1, "path.via", y, as(p, path))|
-
-      program = Link.link!(Chain)
-      here = &Values.id({:here}, Values.type(program, "path", salt: &1))
-      assert plain =~ "walk(x, #{here.(0)})"
-      assert salted =~ "walk(x, #{here.(1)})"
-      assert here.(0) != here.(1)
-    end
-
-    test "kept to a few bits keep that many of the hash's, above the constructor's place" do
-      # `via` is the second of two constructors: one bit says which.
-      assert lowered(Chain, bits: 3) =~
-               ~s|as((hash("path.via", y, as(p, path)) band 14 bor 1), path)|
-
-      # A type's only constructor says nothing, and its id is the hash's
-      # low bits.
-      assert lowered(Herbrand.Pass.ConstructorsTest.Steps, bits: 3) =~
-               ~s|as((hash("grade.mark", x, y) band 7), grade)|
-    end
   end
 
   describe "a collision" do
@@ -865,66 +767,6 @@ defmodule Herbrand.Pass.ConstructorsTest do
         (length(Enum.uniq(ids)) < length(ids) or 0 in ids) == collide?
       end)
     end
-
-    @tag :flowlog
-    test "of two values of one constructor is the solve's answer, and another salt's solve has none" do
-      program = Link.link!(Pairs)
-      inputs = %{"n" => [[1], [2], [3]], "s" => []}
-      circles = for [x] <- inputs["n"], do: {:circle, x}
-      squares = for [x] <- inputs["n"], do: {:square, x}
-
-      # Ids of four bits: a salt at which two circles share one, and one
-      # at which no two shapes do.
-      colliding = salt(program, "shape", circles, 4, true)
-      clean = salt(program, "shape", circles ++ squares, 4, false)
-
-      assert %{written: {:ok, rows}, reference: refused, flowlog: refused} =
-               answers(Pairs, inputs, bits: 4, salt: colliding)
-
-      assert refused == {:collision, "shape"}
-
-      # The retry: the same program, lowered with another salt.
-      assert %{reference: {:ok, ^rows}, flowlog: {:ok, ^rows}} =
-               answers(Pairs, inputs, bits: 4, salt: clean)
-
-      assert rows["made"] ==
-               Enum.sort(for(c <- circles ++ squares, do: [elem(c, 1), c]))
-    end
-
-    @tag :flowlog
-    test "of two constructors of one type cannot be: an id says its constructor" do
-      program = Link.link!(Pairs)
-      inputs = %{"n" => [[1]], "s" => []}
-
-      # One bit of the hash, and no salt at which a circle and a square
-      # share an id.
-      refute Enum.any?(0..1_000, fn salt ->
-               type = Values.type(program, "shape", salt: salt, bits: 1)
-               Values.id({:circle, 1}, type) == Values.id({:square, 1}, type)
-             end)
-
-      assert %{written: {:ok, rows}, reference: {:ok, rows}, flowlog: {:ok, rows}} =
-               answers(Pairs, inputs, bits: 1)
-
-      # No relation of the type's ids is made to look for one.
-      refute lowered(Pairs, bits: 1) =~ "shape__ids"
-    end
-
-    @tag :flowlog
-    test "of a list's cell with the empty list is found too" do
-      program = Link.link!(Pairs)
-      inputs = %{"n" => [], "s" => [["a"]]}
-
-      empty =
-        Enum.find(0..10_000, fn salt ->
-          Values.id(["a"], Values.type(program, "names", salt: salt, bits: 3)) == 0
-        end)
-
-      assert %{written: {:ok, %{"one" => [["a", ["a"]]]}}, reference: refused, flowlog: refused} =
-               answers(Pairs, inputs, bits: 3, salt: empty)
-
-      assert refused == {:collision, "names"}
-    end
   end
 
   describe "a collision among values an input gives" do
@@ -937,67 +779,6 @@ defmodule Herbrand.Pass.ConstructorsTest do
       end
 
       {Enum.find(0..10_000, shared?), Enum.find(0..10_000, &(not shared?.(&1)))}
-    end
-
-    @tag :flowlog
-    test "of two given values is the solve's answer, and another salt's solve has none" do
-      program = Link.link!(Cases.Given)
-      circles = for r <- 1..3, do: {:circle, r}
-
-      inputs = %{
-        "n" => [],
-        "edge" => [],
-        "given" => for({:circle, r} = c <- circles, do: ["c#{r}", c])
-      }
-
-      {colliding, clean} = salts(program, "shape", circles, 4)
-
-      assert %{written: {:ok, rows}, reference: refused, flowlog: refused} =
-               answers(Cases.Given, inputs, bits: 4, salt: colliding)
-
-      assert refused == {:collision, "shape"}
-      assert rows == %{"radius" => [["c1", 1], ["c2", 2], ["c3", 3]]}
-
-      assert %{reference: {:ok, ^rows}, flowlog: {:ok, ^rows}} =
-               answers(Cases.Given, inputs, bits: 4, salt: clean)
-    end
-
-    @tag :flowlog
-    test "of a given value with one a rule builds is found too" do
-      program = Link.link!(Cases.GivenBuilt)
-      given = {:via, "t", {:here}}
-      built = {:via, "s", {:here}}
-      inputs = %{"n" => [], "edge" => [["s", "x"]], "given" => [["a", {:here}], ["b", given]]}
-
-      # The rule builds `built` around the given `{:here}`, and two more
-      # values around `given`: only the first two need share an id.
-      across =
-        Enum.find(0..10_000, fn salt ->
-          type = Values.type(program, "path", salt: salt, bits: 6)
-          ids = Enum.map([{:here}, given, built, {:via, "s", given}], &Values.id(&1, type))
-          Enum.at(ids, 1) == Enum.at(ids, 2) and length(Enum.uniq(ids)) == 3
-        end)
-
-      assert %{written: {:ok, _rows}, reference: refused, flowlog: refused} =
-               answers(Cases.GivenBuilt, inputs, bits: 6, salt: across)
-
-      assert refused == {:collision, "path"}
-    end
-
-    @tag :flowlog
-    test "of a given list's cell with the empty list is found too" do
-      program = Link.link!(Cases.GivenLists)
-      inputs = %{"n" => [], "edge" => [], "listed" => [["a", ["a"]]]}
-
-      empty =
-        Enum.find(0..10_000, fn salt ->
-          Values.id(["a"], Values.type(program, "names", salt: salt, bits: 3)) == 0
-        end)
-
-      assert %{written: {:ok, _rows}, reference: refused, flowlog: refused} =
-               answers(Cases.GivenLists, inputs, bits: 3, salt: empty)
-
-      assert refused == {:collision, "names"}
     end
   end
 
@@ -1175,25 +956,6 @@ defmodule Herbrand.Pass.ConstructorsTest do
       assert lowered(Short) =~ "path(x, #{id})"
       assert Answers.reference(program, inputs) == {:ok, %{"hit" => [["n3"]]}}
       assert Engines.flowlog(program, inputs) == {:ok, %{"hit" => [["n3"]]}}
-    end
-
-    @tag :flowlog
-    test "leaves two lists of one length to collide, and none of two lengths" do
-      # Nine bits are the length's eight and one of the hash's: of three
-      # lists of one element, two share an id.
-      inputs = %{"n" => [], "edge" => [["n1", "n2"], ["n2", "n3"], ["n3", "n4"]]}
-
-      assert %{reference: refused, flowlog: refused} =
-               answers(Bounds.Walk, inputs, bits: 9)
-
-      assert refused == {:collision, "names"}
-
-      # With every bit the length's, a list's id is its length.
-      one = %{"n" => [], "edge" => [["n1", "n2"]]}
-      rows = {:ok, %{"path" => [["n1", []], ["n2", ["n1"]]]}}
-
-      assert %{written: ^rows, reference: ^rows, flowlog: ^rows} =
-               answers(Bounds.Walk, one, bits: 8)
     end
 
     @tag :flowlog

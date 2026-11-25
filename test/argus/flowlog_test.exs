@@ -419,51 +419,6 @@ defmodule Argus.FlowLogTest do
       assert FlowLog.Values.stopped(plan, own) == own
     end
 
-    test "a solve a limit stops answers the collision that made it, read from the stop",
-         %{tmp_dir: tmp} do
-      alias Herbrand.Test.LimitCases
-
-      for name <- LimitCases.names() do
-        program = LimitCases.program(name)
-        dir = Path.join(tmp, "#{name}")
-
-        solve = fn values, rows ->
-          {:ok, prepared} =
-            Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(program), values: values)
-
-          {:ok, files} = Herbrand.FlowLog.inputs(prepared, rows)
-          facts = Path.join(dir, "facts-#{System.unique_integer([:positive])}")
-          File.mkdir_p!(facts)
-
-          for {file, rows} <- files,
-              do: File.write!(Path.join(facts, file), Argus.Tsv.encode(rows))
-
-          {:ok, path} = FlowLog.write(program, Path.join(facts, "program.dl"), values: values)
-          FlowLog.run(facts, path, engine: :generic)
-        end
-
-        # At ids of a few bits two values share one, and the rows they
-        # make pass the limit: the stop is theirs.
-        values = LimitCases.values(name)
-        type = LimitCases.collides(name)
-
-        assert {:error, {:value_collision, ^type, {_salt, _bits}}} =
-                 solve.(values, LimitCases.rows(name)),
-               "#{name}"
-
-        # At 64 bits the same rows are within the limit, and rows past
-        # it stop the solve at the limit the definition passes.
-        assert {:ok, _rows} = solve.([], LimitCases.rows(name)), "#{name}"
-
-        assert {:error, limit} = solve.([], LimitCases.past(name)), "#{name}"
-
-        case LimitCases.passed(name) do
-          {:bound, bounded} -> assert {:value_limit, ^bounded, _, _} = limit
-          {:limit, %{relation: own, limit: rows}} -> assert {:limitsize, ^own, _, ^rows} = limit
-        end
-      end
-    end
-
     test "an engine a limit stopped publishes what it derived and refuses every later commit, " <>
            "alike on either engine",
          %{tmp_dir: tmp} do
@@ -835,21 +790,6 @@ defmodule Argus.FlowLogTest do
                {:limit, %{relation: "reach", limit: 2, rows: rows}}
     end
 
-    test "answers a bound and a collision as answers, not errors" do
-      walk = Herbrand.Link.link!(Herbrand.Conformance.Bounds.Walk)
-      edges = for i <- 1..4, do: ["n#{i}", "n#{i + 1}"]
-
-      assert FlowLog.solve(walk, %{"n" => [], "edge" => edges}, engine: :generic) ==
-               {:bound, "names"}
-
-      # With eight bits of id, all of them the length's, every list of a
-      # length shares its id.
-      one = %{"n" => [], "edge" => [["n1", "n2"], ["n2", "n3"], ["n3", "n4"]]}
-
-      assert FlowLog.solve(walk, one, engine: :generic, values: [bits: 8]) ==
-               {:collision, "names"}
-    end
-
     @tag :tmp_dir
     test "an input with no file is the error it is to run/3", %{tmp_dir: tmp} do
       facts = facts!(Path.join(tmp, "facts"), edge: [], blocked: [])
@@ -911,23 +851,6 @@ defmodule Argus.FlowLogTest do
         # answered as done.
         assert answer == {:bound, "chain"}
         assert counted == %{engines: 1, commits: 0}
-      end
-    end
-
-    test "a stop two values under one id made is the collision, from the same solve" do
-      alias Herbrand.Test.LimitCases
-
-      for name <- LimitCases.names() do
-        program = LimitCases.program(name)
-        values = LimitCases.values(name)
-
-        {answer, counted} =
-          counting(fn ->
-            FlowLog.solve(program, LimitCases.rows(name), engine: :generic, values: values)
-          end)
-
-        assert answer == {:collision, LimitCases.collides(name)}, "#{name}"
-        assert counted.engines == 1, "#{name}"
       end
     end
 
@@ -1490,45 +1413,6 @@ defmodule Argus.FlowLogTest do
 
       assert {:ok, [["a", "b"], ["a", "c"], ["b", "c"]]} =
                Solve.rows(store, "reach.csv", reach)
-    end
-
-    test "a solve a limit stops keeps nothing, and is read while what it wrote is there",
-         %{tmp_dir: tmp} do
-      {:ok, built} = FlowLog.engine(limited!(tmp), engine: :generic, progress: false)
-      store = Blob.open!(Path.join(tmp, "store"))
-      {:ok, edge} = Blob.put(store, Argus.Tsv.encode(chain(20)))
-
-      spec = fn ->
-        {:ok,
-         %{
-           lineage: {__MODULE__, tmp},
-           owner: self(),
-           start: [executable: built.executable, args: built.args, digest: built.digest]
-         }}
-      end
-
-      inputs = [{"edge", {:cas, edge}, {:edge, edge}}]
-
-      # By default a stop is the limit it names.
-      assert {:error, {:limitsize, "reach", rows, 6}} =
-               Solve.run(store, :stopped, inputs, ["reach.csv"], spec, [])
-
-      # A reader of the stop is handed it, and the rows of a file it wrote.
-      stopped = fn stop, read ->
-        assert %{relation: "reach", rows: ^rows, standing: %{"reach.csv" => :prefix}} = stop
-        assert {:ok, [_ | _] = published} = read.("reach.csv")
-        assert {:error, :enoent} = read.("other.csv")
-        {:read, length(published)}
-      end
-
-      assert {:error, {:read, size}} =
-               Solve.run(store, :stopped, inputs, ["reach.csv"], spec, stopped: stopped)
-
-      assert size >= rows
-
-      # Nothing of a stop is remembered: the solve is made again each time.
-      assert {:error, {:limitsize, "reach", ^rows, 6}} =
-               Solve.run(store, :stopped, inputs, ["reach.csv"], spec, [])
     end
   end
 

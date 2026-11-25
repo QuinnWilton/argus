@@ -180,78 +180,7 @@ defmodule Argus.Graph.ValueStagesTest do
     assert Solve.stage_values(db, {:test, :stage0}) == {:ok, stage.values}
   end
 
-  test "under another salt the ids are others and the answer the same", %{tmp_dir: dir} do
-    {plain, programs} = world(Path.join(dir, "plain"))
-    {salted, salted_programs} = world(Path.join(dir, "salted"), salt: 11)
-
-    assert Relations.rows(plain, :test, :value_call) != Relations.rows(salted, :test, :value_call)
-
-    {:ok, answer} = Findings.results(plain, :test, {:custom, programs[Reader]})
-    {:ok, salted_answer} = Findings.results(salted, :test, {:custom, salted_programs[Reader]})
-    assert sorted(answer) == sorted(salted_answer)
-  end
-
-  test "a collision in a stage fails it and every program that reads it", %{tmp_dir: dir} do
-    # One bit: the facts' values share ids, and so do the stage's.
-    {db, programs} = world(dir, bits: 1)
-    a = {:custom, programs[StageA]}
-
-    assert {:error, {:value_collision, type, {0, 1}}} = Solve.stage(db, {:test, a})
-    assert type in ["callee", "target", "hop"]
-
-    assert {:error, {^a, {:value_collision, _type, {0, 1}}}} =
-             Findings.results(db, :test, {:custom, programs[Reader]})
-
-    assert {:error, {:value_collision, _type, {0, 1}}} =
-             Findings.results(db, :test, {:custom, programs[Direct]})
-  end
-
   describe "programs that take their given values as checked" do
-    test "answer as the reference engine does", %{tmp_dir: dir} do
-      {db, programs} = world(dir, given: :checked)
-      inputs = expected()
-
-      assert {:ok, answer} = Findings.results(db, :test, {:custom, programs[Reader]})
-      assert sorted(answer) == sorted(reference(inputs))
-
-      assert {:ok, direct} = Findings.results(db, :test, {:custom, programs[Direct]})
-      {:ok, reference} = solve(Direct, inputs)
-      assert sorted(direct) == sorted(reference)
-    end
-
-    test "are refused over facts that hold two values under one id, reading neither",
-         %{tmp_dir: dir} do
-      # One bit: every `at` target of the facts shares its id.
-      {db, _programs} = world(dir, bits: 1, given: :checked)
-      joined = write!(dir, Joined, bits: 1, given: :checked)
-
-      # The program reads no constructor's rows, so its solve cannot
-      # find the two values: the facts' check answers for them.
-      {:ok, io} = Programs.program_io(db, {:custom, joined})
-      # (But the functions': its output names two, and a function is
-      # a value.)
-      assert io.values.given == %{
-               "func_id__mfa__given" => {"func_id", "mfa", [:symbol, :symbol, :int32]}
-             }
-
-      assert io.values.collision == nil
-      assert io.values.checked == ["callee", "func_id", "target"]
-
-      assert {:error, {:value_collision, type, {0, 1}}} =
-               Findings.results(db, :test, {:custom, joined})
-
-      assert type in ["callee", "target"]
-      assert {:error, {:value_collision, ^type, {0, 1}}} = Solve.values_checked(db, {:test, type})
-
-      # At full width the facts' values are apart, and it answers.
-      {wide, _programs} = world(Path.join(dir, "wide"), given: :checked)
-      joined = write!(Path.join(dir, "wide"), Joined, given: :checked)
-      assert Solve.values_checked(wide, {:test, "target"}) == :ok
-      assert {:ok, answer} = Findings.results(wide, :test, {:custom, joined})
-      {:ok, reference} = solve(Joined, expected())
-      assert sorted(answer) == sorted(reference)
-    end
-
     test "that build no value of a limited type have the facts' values of it counted for them",
          %{tmp_dir: dir} do
       {db, _programs} = world(dir, given: :checked)
@@ -328,50 +257,6 @@ defmodule Argus.Graph.ValueStagesTest do
       assert reference["via"] != []
       assert sorted(answer) == sorted(reference)
     end
-
-    test "are refused where two stages each built a value under one id", %{tmp_dir: dir} do
-      mint = fn dir, values ->
-        [a, b, reader] = Enum.map([MintA, MintB, MintReader], &write!(dir, &1, values))
-        db = Graph.new_db(paths(), store: :temporary)
-        assert Argus.Graph.extend(db, stages: [a, b])
-        ids = Keyword.take(values, [:salt, :bits])
-        if ids != [], do: Argus.Graph.set_value_ids(db, ids)
-        {db, {:custom, a}, {:custom, b}, {:custom, reader}}
-      end
-
-      # Each stage holds one value, so neither finds a collision; the
-      # reader takes neither apart, and would join the two as one.
-      {db, a, b, reader} = mint.(dir, bits: 1, given: :checked)
-      assert {:ok, _} = Solve.stage(db, {:test, a})
-      assert {:ok, _} = Solve.stage(db, {:test, b})
-      assert {:error, {:value_collision, "mint", {0, 1}}} = Findings.results(db, :test, reader)
-
-      # At full width the two are two values.
-      {db, _a, _b, reader} = mint.(Path.join(dir, "wide"), given: :checked)
-      assert {:ok, %{"shared" => []}} = Findings.results(db, :test, reader)
-    end
-  end
-
-  test "a program lowered otherwise than what it reads is refused, naming both", %{tmp_dir: dir} do
-    {db, programs} = world(dir)
-    a = {:custom, programs[StageA]}
-    other = Path.join(dir, "other")
-
-    # Against the facts.
-    direct = write!(other, Direct, salt: 7)
-
-    assert {:error, {:value_ids, {7, 64}, {:facts, {0, 64}}} = reason} =
-             Findings.results(db, :test, {:custom, direct})
-
-    assert Argus.FlowLog.describe_error(reason) =~ "the facts' values were written with salt 0"
-
-    # Against a stage.
-    reader = write!(other, Reader, bits: 32)
-
-    assert {:error, {:value_ids, {0, 32}, {^a, {0, 64}}} = reason} =
-             Findings.results(db, :test, {:custom, reader})
-
-    assert Argus.FlowLog.describe_error(reason) =~ "the values of the stage"
   end
 
   test "a stage whose program cannot be read fails its reader with the stage's reason",

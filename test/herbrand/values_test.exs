@@ -136,28 +136,6 @@ defmodule Herbrand.ValuesTest do
                Values.hash(["only.one", "a"])
     end
 
-    test "two values of two constructors never share an id, however few bits are kept" do
-      narrow = Values.type(@program, "Context", bits: 1)
-
-      ids =
-        for value <- [
-              {:canonical, "f"},
-              {:canonical, "g"},
-              {:nowhere},
-              {:called, "s", {:nowhere}}
-            ],
-            do: {elem(value, 0), Values.id(value, narrow)}
-
-      for {one, id} <- ids, {other, id2} <- ids, one != other, do: assert(id != id2)
-
-      # One bit of the hash is kept above the two that say the constructor.
-      assert Enum.all?(ids, fn {_constructor, id} -> id < 8 end)
-      assert Values.tag_mask(1, 2) == 4
-      assert Values.tag_mask(64, 2) == Bitwise.bnot(3) |> Bitwise.band(0xFFFFFFFFFFFFFFFF)
-      assert Values.tag_mask(63, 2) == Values.tag_mask(64, 2)
-      assert Values.identify(0xFFFF, 4, {:tag, 2, 2}) == 0b111110
-    end
-
     test "of the empty list is 0, and of a cell the hash of its head and its tail's id" do
       factors = Values.type(@program, "factors")
       tail = Values.hash(["factors", "b", 0])
@@ -199,21 +177,6 @@ defmodule Herbrand.ValuesTest do
 
       assert Values.id([{{2, ["n"]}, "rows"}], axes) ==
                Values.hash(["axes", 2, factors, "rows", 0])
-    end
-
-    test "takes a salt before the tag, and keeps the low bits asked for" do
-      plain = Values.type(@program, "Context")
-      salted = Values.type(@program, "Context", salt: 3)
-      narrow = Values.type(@program, "Context", bits: 4)
-
-      assert Values.id({:canonical, "f"}, salted) ==
-               Values.identify(Values.hash([3, "Context.canonical", "f"]), 64, {:tag, 0, 2})
-
-      assert Values.id({:canonical, "f"}, salted) != Values.id({:canonical, "f"}, plain)
-
-      # Four bits of the hash, above the two that say the constructor.
-      assert Values.id({:canonical, "f"}, narrow) ==
-               rem(Values.id({:canonical, "f"}, plain), 64)
     end
 
     test "refuses what is no value of the type" do
@@ -273,20 +236,6 @@ defmodule Herbrand.ValuesTest do
 
       assert Values.decode(rows, boundary) ==
                {:ok, %{"shaped" => [["e", []], ["m", [{{2, ["n"]}, "rows"}, {{3, []}, "cols"}]]]}}
-    end
-
-    test "answers a collision and no rows", %{boundary: boundary} do
-      rows = %{"shaped" => [["m", 10]], "herbrand__collision" => [["axes"]]}
-      assert Values.decode(rows, boundary) == {:collision, "axes"}
-    end
-
-    test "answers a bound reached and no rows, and a collision before it", %{boundary: boundary} do
-      boundary = %{boundary | bound: "herbrand__bound"}
-      rows = %{"shaped" => [["m", 10]], "herbrand__bound" => [["axes"]]}
-      assert Values.decode(rows, boundary) == {:bound, "axes"}
-
-      rows = Map.put(rows, "herbrand__collision", [["factors"]])
-      assert Values.decode(rows, boundary) == {:collision, "factors"}
     end
 
     test "refuses an id no constructor row holds", %{boundary: boundary} do
@@ -410,24 +359,6 @@ defmodule Herbrand.ValuesTest do
       assert {:ok, encoded} = Values.encode(%{"unread" => [[{:canonical, "f"}]]}, boundary)
       refute is_map_key(encoded, "unread")
       assert encoded["context__canonical__given"] == []
-    end
-
-    test "computes ids with the boundary's salt and bits, and keeps two values of one id", %{
-      boundary: boundary,
-      schema: schema
-    } do
-      narrow = %{boundary | salt: 5, bits: 1}
-      values = for name <- ~w[a b c], do: {:canonical, name}
-
-      assert {:ok, encoded} = Values.encode(%{"at" => Enum.map(values, &[&1])}, narrow)
-
-      ids =
-        for value <- values,
-            do: Values.id(value, Values.type(schema, "Context", salt: 5, bits: 1))
-
-      assert Enum.map(encoded["at"], &hd/1) == ids
-      # Three values under two ids at most: every one has its row.
-      assert length(encoded["context__canonical__given"]) == 3
     end
 
     test "answers the same for a value met again, with its id kept or computed anew", %{

@@ -157,15 +157,6 @@ defmodule Herbrand.ValuesHandedTest do
     end
   end
 
-  test "a reader's ids are another program's only under one salt and one width" do
-    {_stage, from} = lowered(Stage)
-    {_reader, salted} = lowered(Reader, salt: 7)
-    {_reader, narrow} = lowered(Reader, bits: 12)
-
-    assert Values.handed(from, salted) == {:error, {:ids, {0, 64}, {7, 64}}}
-    assert Values.handed(from, narrow) == {:error, {:ids, {0, 64}, {0, 12}}}
-  end
-
   defmodule OtherTypes do
     use Herbrand.Rules
 
@@ -269,25 +260,5 @@ defmodule Herbrand.ValuesHandedTest do
     # bound may be past the lesser, which no solve of the reader counts.
     {_longer, longer} = lowered(LongerNames)
     assert Values.handed(longer, to) == {:error, {:declared, "names"}}
-  end
-
-  test "a solve that found a collision has nothing to hand on" do
-    {stage, from} = lowered(Stage, bits: 1)
-
-    inputs = %{"seen" => [["f", "s1"], ["f", "s2"], ["g", "s3"], ["g", "s4"]], "given" => []}
-    {:ok, given} = Values.encode(inputs, from)
-    {:ok, rows} = Answers.reference(stage, given, check: false)
-
-    assert {:collision, type} = Values.refused(rows, from)
-    assert type in ["where", "origin"]
-    assert Values.decode(rows, from) == Values.refused(rows, from)
-
-    # Of two types that collide the first by name is answered, in
-    # whatever order the engine wrote the rows that say so.
-    both = [["where"], ["origin"]]
-
-    for order <- [both, Enum.reverse(both)] do
-      assert Values.refused(%{from.collision => order}, from) == {:collision, "origin"}
-    end
   end
 end

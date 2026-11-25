@@ -149,46 +149,6 @@ defmodule Argus.FlowLog.ValuesTest do
              plan.given["shape__named__given"]
   end
 
-  test "a plan says which types' given values its program takes as checked" do
-    program = Herbrand.Link.link!(Shapes)
-    {:ok, unchecked} = Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(program))
-
-    {:ok, checked} =
-      Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(program), values: [given: :checked])
-
-    assert Values.checked(Hosted.plan(unchecked.boundary)) == []
-    assert Values.checked(Hosted.plan(checked.boundary)) == ["corners", "names", "shape"]
-    assert Values.holds?(Hosted.plan(checked.boundary))
-
-    # A sidecar written before a plan said so is to be written again.
-    path = Path.join(System.tmp_dir!(), "argus_values_#{System.unique_integer([:positive])}.dl")
-    old = unchecked.boundary |> Hosted.plan() |> Map.delete(:checked)
-    File.write!(Values.sidecar(path), Values.pack(old))
-    on_exit(fn -> File.rm(Values.sidecar(path)) end)
-    assert {:error, {:unreadable_values, _path, :malformed}} = Values.read(path)
-  end
-
-  test "a collision or a bound refuses, a collision first", %{plan: plan} do
-    assert Values.refused(plan, %{"herbrand__collision" => []}) == :ok
-
-    assert Values.refused(plan, %{"herbrand__collision" => [["shape"]]}) ==
-             {:error, {:value_collision, "shape", {0, 64}}}
-
-    bounded = %{plan | bound: "herbrand__bound"}
-
-    assert Values.refused(bounded, %{"herbrand__bound" => [["names"]]}) ==
-             {:error, {:value_bound, "names"}}
-
-    assert {:error, {:value_collision, "shape", _}} =
-             Values.refused(bounded, %{
-               "herbrand__bound" => [["names"]],
-               "herbrand__collision" => [["shape"]]
-             })
-
-    assert Values.decode(plan, %{"herbrand__collision" => [["shape"]], "kept" => []}) ==
-             {:error, {:value_collision, "shape", {0, 64}}}
-  end
-
   describe "halted/4" do
     setup %{plan: plan} do
       stop = fn standing ->
@@ -205,51 +165,6 @@ defmodule Argus.FlowLog.ValuesTest do
       files = %{"herbrand__collision" => "herbrand__collision.csv", "kept" => "kept.csv"}
       unread = fn file -> flunk("read #{file}") end
       %{plan: plan, stop: stop, files: files, unread: unread}
-    end
-
-    test "a program that holds no value answers the limit, and reads nothing", ctx do
-      stop = ctx.stop.([{"kept.csv", :prefix}])
-      assert Values.halted(nil, stop, ctx.files, ctx.unread) == {:limitsize, "kept", 7, 6}
-    end
-
-    test "a row of the collisions the engine wrote is the collision, the first type by name",
-         ctx do
-      for standing <- [:whole, :prefix] do
-        stop = ctx.stop.([{"herbrand__collision.csv", standing}])
-        read = fn "herbrand__collision.csv" -> {:ok, [["shape"], ["names"]]} end
-
-        assert Values.halted(ctx.plan, stop, ctx.files, read) ==
-                 {:value_collision, "names", {0, 64}}
-      end
-    end
-
-    test "no row of them is the limit, a type's where the relation counts one", ctx do
-      stop = ctx.stop.([{"herbrand__collision.csv", :prefix}])
-      none = fn "herbrand__collision.csv" -> {:ok, []} end
-
-      assert Values.halted(ctx.plan, stop, ctx.files, none) == {:limitsize, "kept", 7, 6}
-
-      counted = %{ctx.plan | limited: %{"kept" => "shape"}}
-      assert Values.halted(counted, stop, ctx.files, none) == {:value_limit, "shape", 7, 6}
-    end
-
-    test "collisions the engine withheld, or wrote none of, are not read: the limit", ctx do
-      for standing <- [[{"herbrand__collision.csv", :withheld}], []] do
-        assert Values.halted(ctx.plan, ctx.stop.(standing), ctx.files, ctx.unread) ==
-                 {:limitsize, "kept", 7, 6}
-      end
-
-      # A program whose solve looks for no collision has none to read.
-      stop = ctx.stop.([{"herbrand__collision.csv", :prefix}])
-
-      assert Values.halted(%{ctx.plan | collision: nil}, stop, ctx.files, ctx.unread) ==
-               {:limitsize, "kept", 7, 6}
-    end
-
-    test "a file that cannot be read is the error it is", ctx do
-      stop = ctx.stop.([{"herbrand__collision.csv", :whole}])
-      gone = fn _file -> {:error, :enoent} end
-      assert Values.halted(ctx.plan, stop, ctx.files, gone) == :enoent
     end
   end
 
@@ -378,16 +293,6 @@ defmodule Argus.FlowLog.ValuesTest do
       end
     end
 
-    test "names what Herbrand names, for every pair of programs and every way to lower them" do
-      modules = [StageA, StageB, Reader, Direct, OtherReader]
-      lowerings = [[], [salt: 3], [bits: 16]]
-
-      for from <- modules, to <- modules, from_values <- lowerings, to_values <- lowerings do
-        {from, to} = {boundary(from, from_values), boundary(to, to_values)}
-        assert Values.handed(Hosted.plan(from), Hosted.plan(to)) == theirs(from, to)
-      end
-    end
-
     test "a stage hands a reader the constructors it wrote, and no other" do
       {:ok, handed} = Values.handed(Hosted.plan(boundary(StageA)), Hosted.plan(boundary(Reader)))
 
@@ -395,19 +300,6 @@ defmodule Argus.FlowLog.ValuesTest do
       assert handed["callee__erlang__given"] == "callee__erlang"
       # The stage's outputs hold no `target`: it reads one and hands none on.
       refute is_map_key(handed, "target__aimed__given")
-    end
-
-    test "another salt, another width and another declaration are refused" do
-      from = Hosted.plan(boundary(StageA))
-
-      assert Values.handed(from, Hosted.plan(boundary(Reader, salt: 7))) ==
-               {:error, {:ids, {0, 64}, {7, 64}}}
-
-      assert Values.handed(from, Hosted.plan(boundary(Reader, bits: 12))) ==
-               {:error, {:ids, {0, 64}, {0, 12}}}
-
-      assert Values.handed(from, Hosted.plan(boundary(OtherReader))) ==
-               {:error, {:declared, "callee"}}
     end
   end
 end

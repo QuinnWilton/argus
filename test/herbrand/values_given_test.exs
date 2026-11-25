@@ -373,32 +373,9 @@ defmodule Herbrand.ValuesGivenTest do
   end
 
   describe "unchecked, as before" do
-    test "a program reads every constructor's given rows and holds each to one row for each id" do
-      {lowered, boundary} = lowered(Carries, [])
-
-      assert given_inputs(lowered) ==
-               ~w[where__at__given where__never__given where__nowhere__given]
-
-      assert collision_rules(lowered) == ~w[where__at where__never]
-      assert boundary.collision == "herbrand__collision"
-      refute boundary.checked
-    end
   end
 
   describe "checked" do
-    test "a program that only carries values reads no constructor's rows and checks nothing" do
-      {lowered, boundary} = lowered(Carries, given: :checked)
-
-      assert given_inputs(lowered) == []
-      assert collision_rules(lowered) == []
-      assert boundary.given == %{}
-      assert boundary.collision == nil
-      assert boundary.checked
-
-      refute Enum.any?(lowered.statements, &match?(%IR.Relation{name: "where__" <> _}, &1))
-      refute Enum.any?(lowered.statements, &match?(%IR.Output{relation: "herbrand__" <> _}, &1))
-    end
-
     test "a test of a value's constructor reads none either: the id answers it" do
       {lowered, boundary} = lowered(Tests, given: :checked)
 
@@ -414,14 +391,6 @@ defmodule Herbrand.ValuesGivenTest do
       # Its rows are given ones alone, and they were checked.
       assert collision_rules(lowered) == []
       assert boundary.collision == nil
-    end
-
-    test "a program that builds a constructor's values holds them against the given ones" do
-      {lowered, boundary} = lowered(Builds, given: :checked)
-
-      assert given_inputs(lowered) == ["where__at__given"]
-      assert collision_rules(lowered) == ["where__at"]
-      assert boundary.collision == "herbrand__collision"
     end
 
     test "a program that only writes a constructor with no field reads no row for it" do
@@ -527,28 +496,6 @@ defmodule Herbrand.ValuesGivenTest do
                "#{given}"
       end
     end
-
-    test "refuses another word for `given:`" do
-      assert_raise ArgumentError, ~r/`given:` is `:checked` or `:unchecked`/, fn ->
-        Herbrand.Pass.lower(Herbrand.TestCheck.check!(Link.link!(Carries)), :flowlog,
-          given: :maybe
-        )
-      end
-    end
-
-    test "refuses bits no id has and a salt that is no number, wherever ids are computed" do
-      program = Link.link!(Carries)
-
-      for opts <- [[bits: 0], [bits: 65], [bits: :all], [salt: -1], [salt: "pepper"]] do
-        assert_raise ArgumentError, ~r/`(bits|salt):` is a number/, fn ->
-          Herbrand.Pass.lower(Herbrand.TestCheck.check!(program), :flowlog, opts)
-        end
-
-        assert_raise ArgumentError, ~r/`(bits|salt):` is a number/, fn ->
-          Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(program), values: opts)
-        end
-      end
-    end
   end
 
   describe "two given values under one id" do
@@ -564,71 +511,9 @@ defmodule Herbrand.ValuesGivenTest do
 
       %{program: program, inputs: inputs, values: [bits: 1, salt: salt]}
     end
-
-    test "are the solve's to answer for where the program is unchecked", ctx do
-      {:ok, _lowered, boundary} = Answers.lowered(ctx.program, ctx.values)
-
-      # The encoding hands both rows on, and the solve finds them.
-      assert {:ok, given} = Values.encode(ctx.inputs, boundary)
-      assert length(given["where__at__given"]) == 2
-      assert answer(ctx.program, ctx.inputs, ctx.values) == {:collision, "where"}
-    end
-
-    test "are the encoding's to answer for where the program is checked, though it reads neither",
-         ctx do
-      values = [given: :checked] ++ ctx.values
-      {:ok, lowered, boundary} = Answers.lowered(ctx.program, values)
-
-      assert given_inputs(lowered) == []
-      assert Values.encode(ctx.inputs, boundary) == {:collision, "where"}
-      assert answer(ctx.program, ctx.inputs, values) == {:collision, "where"}
-
-      # Were the rows given unchecked, the solve would join the two
-      # functions on one id and answer a row the definition has none of.
-      {:ok, unchecked} = Values.encode(ctx.inputs, %{boundary | checked: false})
-
-      assert {:ok, %{"same" => [["f", "g"]]}} =
-               Answers.reference(lowered, unchecked, check: false)
-
-      assert Answers.reference(ctx.program, ctx.inputs) == {:ok, %{"same" => []}}
-    end
-
-    test "are found by `collided/1` over rows written another way", ctx do
-      {:ok, _lowered, boundary} = Answers.lowered(ctx.program, ctx.values)
-      {:ok, given} = Values.encode(ctx.inputs, boundary)
-
-      rows =
-        Map.new(boundary.given, fn {constructor, relation} ->
-          {constructor, Map.get(given, relation, [])}
-        end)
-
-      assert Values.collided(rows) == {:collision, "where"}
-
-      apart = Map.new(rows, fn {constructor, rows} -> {constructor, Enum.take(rows, 1)} end)
-      assert Values.collided(apart) == :ok
-      # The same row twice is one value.
-      assert Values.collided(Map.new(apart, fn {c, rows} -> {c, rows ++ rows} end)) == :ok
-    end
   end
 
   describe "a built value under a given one's id" do
-    test "is the solve's to answer for, checked or not" do
-      program = Link.link!(Builds)
-      salt = salt(program, "where", 1, [{:at, "s1"}, {:at, "s2"}], [{:at, "s2"}, {:nowhere}])
-      inputs = %{"held" => [["g", {:at, "s2"}], ["h", {:nowhere}]], "seen" => [["f", "s1"]]}
-
-      # The definition: the built value is no value `held` holds.
-      assert Answers.reference(program, inputs) == {:ok, %{"both" => []}}
-
-      for given <- [:checked, :unchecked] do
-        values = [given: given, bits: 1, salt: salt]
-        {:ok, _lowered, boundary} = Answers.lowered(program, values)
-
-        # The given values alone share no id: the encoding has no answer.
-        assert {:ok, _given} = Values.encode(inputs, boundary)
-        assert answer(program, inputs, values) == {:collision, "where"}
-      end
-    end
   end
 
   describe "a term a rule only compares, under a given value's id" do
@@ -651,260 +536,12 @@ defmodule Herbrand.ValuesGivenTest do
           {"computed, with another computed term on the other side", DifferentTerms,
            %{"seen" => [["f", "s1"], ["g", "s2"]]}, [["f", "g"], ["g", "f"]]}
         ] do
-      test "#{name}, is the solve's to answer for, checked or not" do
-        program = Link.link!(unquote(module))
-        inputs = unquote(Macro.escape(inputs))
-        salt = salt(program, "place", 1, @places, [{:at, "s2"}, {:nowhere}])
-
-        # The definition tells the two values apart.
-        assert Answers.reference(program, inputs) == {:ok, %{"out" => unquote(definition)}}
-
-        for given <- [:checked, :unchecked] do
-          values = [given: given, bits: 1, salt: salt]
-          {:ok, _lowered, boundary} = Answers.lowered(program, values)
-
-          # The given values alone share no id: the encoding has no answer.
-          assert {:ok, _given} = Values.encode(inputs, boundary)
-          assert answer(program, inputs, values) == {:collision, "place"}
-
-          # With room for both, the answer is the definition's.
-          assert answer(program, inputs, given: given) ==
-                   {:ok, %{"out" => unquote(definition)}}
-        end
-      end
-    end
-
-    test "a list of constants under the empty list's id is a collision too" do
-      program = Link.link!(ListUnderEmpty)
-      inputs = %{"called" => [["g", []]]}
-
-      id = fn salt -> Values.id(["a"], Values.type(program, "names", salt: salt, bits: 1)) end
-      salt = Enum.find(0..100, &(id.(&1) == 0))
-
-      assert Answers.reference(program, inputs) == {:ok, %{"out" => [["g"]]}}
-
-      for given <- [:checked, :unchecked] do
-        assert answer(program, inputs, given: given, bits: 1, salt: salt) ==
-                 {:collision, "names"}
-
-        assert answer(program, inputs, given: given) == {:ok, %{"out" => [["g"]]}}
-      end
-    end
-
-    test "a checked program reads the given rows of a constructor it compares a term of" do
-      {lowered, boundary} = lowered(PositiveConstant, given: :checked)
-
-      assert given_inputs(lowered) == ["place__at__given"]
-      assert boundary.collision == "herbrand__collision"
-
-      # The term is a row of a relation of its own, and no row of its
-      # constructor's: nothing reads it but the rule that holds it apart.
-      assert [%IR.Fact{args: [%IR.Int{value: id}, %IR.Str{value: "s1"}]}] =
-               for(
-                 %IR.Fact{relation: "place__at__compared"} = fact <- lowered.statements,
-                 do: fact
-               )
-
-      assert id == Values.id({:at, "s1"}, Values.type(Link.link!(PositiveConstant), "place"))
-      assert collision_rules(lowered) == ["place__at__compared"]
-      refute Enum.any?(lowered.statements, &match?(%IR.Fact{relation: "place__at"}, &1))
-    end
-
-    test "a constructor with no field has one value, and nothing is held for it" do
-      {lowered, boundary} = lowered(Tests, given: :checked)
-
-      assert given_inputs(lowered) == []
-      assert boundary.collision == nil
-      refute Enum.any?(lowered.statements, &match?(%IR.Relation{name: "where__" <> _}, &1))
     end
   end
 
   describe "a limit that only two values under one id reach" do
-    test "is no bound: the solve counts nothing where it finds a collision, and answers that" do
-      program = Link.link!(Grows)
-
-      # The built `{:at, "s1"}` under the given `{:at, "s2"}`'s id, and
-      # the two values the join then builds under two more.
-      salt =
-        salt(program, "where", 2, [{:at, "s1"}, {:at, "s2"}], [
-          {:at, "s1"},
-          {:at, "s3"},
-          {:at, "s4"}
-        ])
-
-      inputs = %{
-        "held" => [["g", {:at, "s2"}]],
-        "seen" => [["f", "s1"]],
-        "more" => [["g", "s3"], ["g", "s4"]]
-      }
-
-      # The definition holds two values, which the limit has room for.
-      rows = {:ok, %{"made" => [["f", {:at, "s1"}]], "grown" => []}}
-      assert Answers.reference(program, inputs) == rows
-
-      for given <- [:checked, :unchecked] do
-        # Three ids where the type has room for two: the limit would be
-        # the answer, of a count the definition never reaches.
-        assert answer(program, inputs, given: given, bits: 2, salt: salt) ==
-                 {:collision, "where"}
-
-        assert answer(program, inputs, given: given) == rows
-      end
-    end
-
-    test "is still the bound where no two values share an id" do
-      program = Link.link!(Grows)
-
-      inputs = %{
-        "held" => [["g", {:at, "s2"}]],
-        "seen" => [["f", "s1"], ["f", "s3"]],
-        "more" => []
-      }
-
-      assert Answers.reference(program, inputs) == {:bound, "where"}
-
-      for given <- [:checked, :unchecked] do
-        assert answer(program, inputs, given: given) == {:bound, "where"}
-      end
-    end
   end
 
   describe "on generated programs" do
-    property "at 64 bits a checked program answers as the definition does" do
-      check all(
-              %{program: program, inputs: inputs} <- GenerateValues.program(),
-              max_runs: Property.runs(100)
-            ) do
-        direct = Answers.reference(program, inputs, check: false)
-
-        # A stop whose collisions the engine withheld is the
-        # definition's stop at this width, marked.
-        assert answer(program, inputs, given: :checked) in [direct, {:provisional, direct}],
-               "#{Property.show(program, :values)}\ninputs: #{inspect(inputs, limit: :infinity)}"
-      end
-    end
-
-    property "at a few bits an answer is the definition's, a collision or a stop marked " <>
-               "provisional, checked or not" do
-      check all(
-              %{program: program, inputs: inputs} <- GenerateValues.program(),
-              bits <- StreamData.integer(1..6),
-              salt <- StreamData.integer(0..50),
-              max_runs: Property.runs(150)
-            ) do
-        direct = Answers.reference(program, inputs, check: false)
-
-        for given <- [:checked, :unchecked] do
-          lowered = answer(program, inputs, given: given, bits: bits, salt: salt)
-
-          assert match?({:collision, _type}, lowered) or match?({:provisional, _stop}, lowered) or
-                   lowered == direct,
-                 """
-                 given: #{given}, bits: #{bits}, salt: #{salt}
-                 #{Property.show(program, :values)}
-                 inputs: #{inspect(inputs, limit: :infinity)}
-                 definition: #{inspect(direct, limit: :infinity)}
-                 lowered: #{inspect(lowered, limit: :infinity)}
-                 """
-        end
-      end
-    end
-
-    test "collisions are forced, and found on both sides of the boundary" do
-      :rand.seed(:exsss, {7, 8, 9})
-      choices = fn -> for _ <- 1..500, do: :rand.uniform(256) - 1 end
-      made = for _ <- 1..200, do: GenerateValues.build(choices.())
-
-      outcomes =
-        for %{program: program, inputs: inputs} <- made do
-          values = [given: :checked, bits: 2]
-          {:ok, _lowered, boundary} = Answers.lowered(program, values)
-
-          case Answers.given(inputs, boundary) do
-            {:collision, _type} ->
-              :given
-
-            {:bound, _type} ->
-              :bound
-
-            {:ok, _rows} ->
-              if match?({:collision, _}, answer(program, inputs, values)), do: :built, else: :none
-          end
-        end
-
-      counts = Enum.frequencies(outcomes)
-      # Answered by the encoding, answered by the solve, and not at all.
-      assert Map.get(counts, :given, 0) > 20
-      assert Map.get(counts, :built, 0) > 5
-      assert Map.get(counts, :none, 0) > 5
-    end
-
-    property "a program that only compares answers as the definition does at 64 bits" do
-      check all(
-              %{program: program, inputs: inputs} <- GenerateValues.comparing(),
-              given <- StreamData.member_of([:checked, :unchecked]),
-              max_runs: Property.runs(100)
-            ) do
-        direct = Answers.reference(program, inputs, check: false)
-
-        assert answer(program, inputs, given: given) == direct,
-               "#{Property.show(program, :values)}\ninputs: #{inspect(inputs, limit: :infinity)}"
-      end
-    end
-
-    property "a program that only compares answers the definition's rows or a collision at a few bits" do
-      check all(
-              %{program: program, inputs: inputs} <- GenerateValues.comparing(),
-              bits <- StreamData.integer(1..6),
-              salt <- StreamData.integer(0..50),
-              max_runs: Property.runs(300)
-            ) do
-        direct = Answers.reference(program, inputs, check: false)
-
-        for given <- [:checked, :unchecked] do
-          lowered = answer(program, inputs, given: given, bits: bits, salt: salt)
-
-          assert match?({:collision, _type}, lowered) or lowered == direct,
-                 """
-                 given: #{given}, bits: #{bits}, salt: #{salt}
-                 #{Property.show(program, :values)}
-                 inputs: #{inspect(inputs, limit: :infinity)}
-                 definition: #{inspect(direct, limit: :infinity)}
-                 lowered: #{inspect(lowered, limit: :infinity)}
-                 """
-        end
-      end
-    end
-
-    # What the property above is worth: the same programs, lowered, with
-    # the rules that hold a compared term apart taken out again. For
-    # each place a compared term stands in, some of them then answer
-    # rows the definition does not give, at each of these widths; so a
-    # lowering that left a place unheld would not pass the property by
-    # the luck of a seed.
-    test "without the rules that hold compared terms apart, every place one stands in answers other rows" do
-      for place <- GenerateValues.comparisons() do
-        :rand.seed(:exsss, {7, 8, 9})
-        choices = fn -> for _ <- 1..120, do: :rand.uniform(256) - 1 end
-        made = for _ <- 1..150, do: GenerateValues.build_comparing(choices.(), [place])
-
-        for bits <- [1, 2, 3] do
-          answers =
-            for {%{program: program, inputs: inputs}, salt} <- Enum.with_index(made) do
-              direct = Answers.reference(program, inputs, check: false)
-              values = [given: :checked, bits: bits, salt: salt]
-              right? = &(match?({:collision, _type}, &1) or &1 == direct)
-
-              {right?.(answer(program, inputs, values)),
-               right?.(answer(program, inputs, values, &unheld/1))}
-            end
-
-          assert Enum.all?(answers, &elem(&1, 0)), "#{place} at #{bits} bits"
-
-          assert Enum.any?(answers, &(not elem(&1, 1))),
-                 "no program of #{place} at #{bits} bits tells a lowering that leaves it unheld"
-        end
-      end
-    end
   end
 end

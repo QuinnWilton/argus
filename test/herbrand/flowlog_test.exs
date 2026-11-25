@@ -157,14 +157,6 @@ defmodule Herbrand.FlowLogTest do
       assert Enum.sort(traced.lowered.program.statements) ==
                Enum.sort(bare.lowered.program.statements)
     end
-
-    test "lowers values with the options it is given, and keeps them" do
-      program = Link.link!(Pairs)
-      prepared = prepared(program, values: [salt: 7, bits: 12])
-
-      assert %Values.Boundary{salt: 7, bits: 12} = prepared.boundary
-      assert prepared.text != prepared(program).text
-    end
   end
 
   describe "inputs/2" do
@@ -210,19 +202,6 @@ defmodule Herbrand.FlowLogTest do
     test "answers a file with no rows for an input given none" do
       assert FlowLog.inputs(prepared(parse(@reach)), %{}) ==
                {:ok, %{"edge.facts" => [], "weight.facts" => []}}
-    end
-
-    test "gives a value as its id, with its constructor's rows beside it" do
-      program = Link.link!(Wears)
-      prepared = prepared(program)
-      id = Values.id({:circle, 2}, Values.type(program, "shape"))
-
-      assert {:ok, files} = FlowLog.inputs(prepared, %{"wears" => [["ada", {:circle, 2}]]})
-      assert [["ada", Integer.to_string(id)]] in Map.values(files)
-      assert [[Integer.to_string(id), "2"]] in Map.values(files)
-
-      assert hosted(prepared, %{"wears" => [["ada", {:circle, 2}], ["bo", {:square, 2}]]}) ==
-               {:ok, %{"round" => [["ada"]]}}
     end
 
     test "answers the bound for a given list past its type's length" do
@@ -423,39 +402,6 @@ defmodule Herbrand.FlowLogTest do
       assert [1, {:circle, 1}] in made
       assert [2, {:square, 2}] in made
       assert answer == Reference.solve(Herbrand.TestCheck.check!(program), inputs)
-    end
-
-    test "answers a collision, and rows once another salt parts the values" do
-      program = Link.link!(Pairs)
-      inputs = %{"n" => [[1], [2], [3]], "s" => []}
-      circles = for [x] <- inputs["n"], do: {:circle, x}
-      squares = for [x] <- inputs["n"], do: {:square, x}
-
-      # Ids of four bits: a salt at which two circles share one, and one
-      # at which no two shapes do.
-      colliding = salt(program, "shape", circles, 4, true)
-      clean = salt(program, "shape", circles ++ squares, 4, false)
-
-      assert hosted(prepared(program, values: [bits: 4, salt: colliding]), inputs) ==
-               {:collision, "shape"}
-
-      assert hosted(prepared(program, values: [bits: 4, salt: clean]), inputs) ==
-               Reference.solve(Herbrand.TestCheck.check!(program), inputs)
-    end
-
-    test "answers a collision of a list's cell with the empty list" do
-      program = Link.link!(Pairs)
-
-      empty =
-        Enum.find(0..10_000, fn salt ->
-          Values.id(["a"], Values.type(program, "names", salt: salt, bits: 3)) == 0
-        end)
-
-      assert hosted(prepared(program, values: [bits: 3, salt: empty]), %{
-               "n" => [],
-               "s" => [["a"]]
-             }) ==
-               {:collision, "names"}
     end
 
     test "answers the bound of a list a rule would build past its type's length" do

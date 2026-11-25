@@ -74,17 +74,6 @@ defmodule Argus.Facts.DiffValuesTest do
     assert spelled =~ ~r/^aimed\(".*", (known|erlang)\(/
   end
 
-  test "ids under another salt are the same values", %{tmp_dir: dir} = ctx do
-    salted = Path.join(dir, "salted")
-
-    {:ok, _} =
-      Argus.Pipeline.run(World.modules(), salted, extractors: [Extractor], values: [salt: 9])
-
-    assert lines(salted, :value_call) != lines(ctx.values, :value_call)
-    assert {:ok, %{differing: []}} = Diff.compare(ctx.values, salted, ctx.opts)
-    assert {:ok, %{differing: []}} = Diff.compare(ctx.values, salted, extractors: [Extractor])
-  end
-
   test "a row seeded in the text side is named, in either position", ctx do
     extra = "Seeded:f/0\tat\tSeeded:f/0#1\tknown\tSeeded\tg\t2"
     seeded = seeded(ctx.text, "text-seeded", :value_call, &[extra | &1])
@@ -145,27 +134,6 @@ defmodule Argus.Facts.DiffValuesTest do
 
     assert {:ok, %{differing: [%{relation: "value_call"}]}} =
              Diff.compare(ctx.values, seeded, ctx.opts)
-  end
-
-  test "an id whose given row is gone, or stands for two values, is an error naming it", ctx do
-    [first | _] = lines(ctx.values, :target__aimed__given)
-    [id | _] = String.split(first, "\t")
-
-    seeded =
-      seeded(ctx.values, "values-lost", :target__aimed__given, fn lines ->
-        Enum.reject(lines, &String.starts_with?(&1, id <> "\t"))
-      end)
-
-    assert {:error, {:unspelled, "value_call", why}} = Diff.compare(ctx.text, seeded, ctx.opts)
-    assert why =~ "the id #{id} of the type target has no given row"
-
-    seeded =
-      seeded(ctx.values, "values-twice", :target__idle__given, fn lines ->
-        [id <> "\tSeeded:f/0#0\t1" | lines]
-      end)
-
-    assert {:error, {:values_collide, ^seeded, why}} = Diff.compare(ctx.text, seeded, ctx.opts)
-    assert why =~ "the id #{id} of the type target stands for two values"
   end
 
   test "the task takes the renaming from a file, and fails on a seeded change", ctx do

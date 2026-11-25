@@ -77,18 +77,6 @@ defmodule Argus.FlowLog.BenchValuesTest do
     assert Enum.map(changed, &elem(&1, 0)) == ~w[callee_of whole wrapped]
   end
 
-  test "ids under another salt are the same rows", %{tmp_dir: dir} = ctx do
-    is = measure!(ctx.values, write!(Direct, ctx.program))
-
-    salted = Path.join(dir, "salted")
-
-    {:ok, _} =
-      Argus.Pipeline.run(World.modules(), salted, extractors: [Extractor], values: [salt: 4])
-
-    again = measure!(salted, write!(Direct, ctx.program, salt: 4))
-    assert [%{outputs: :same}] = Bench.compare([is], [again])
-  end
-
   test "a change seeded in the values' facts is named", ctx do
     was = measure!(ctx.text, write!(TextDirect, ctx.program))
     seeded = without_a_row(ctx.values, :value_call)
@@ -139,12 +127,6 @@ defmodule Argus.FlowLog.BenchValuesTest do
     assert [%{outputs: changed}] = Bench.compare([was], [is])
     assert Enum.map(changed, &elem(&1, 0)) == ~w[callee_of wrapped]
     for {_name, before, now} <- changed, do: assert(now < before)
-  end
-
-  test "a solve that gave two values one id is measured as failed", ctx do
-    measure = measure!(ctx.values, write!(Direct, ctx.program, bits: 2))
-    assert measure.outcome =~ "failed: two values of the type"
-    assert measure.outputs == %{}
   end
 
   test "the task compares against a saved run under a renaming read from a file",

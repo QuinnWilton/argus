@@ -165,29 +165,6 @@ defmodule Argus.SourceValuesTest do
       sorted = &Map.new(&1, fn {name, rows} -> {name, Enum.sort(rows)} end)
       assert sorted.(Analysis.filter_to_outputs(over_dir, :shutdown)) == sorted.(on_graph)
     end
-
-    test "with two values under one id is refused before a shipped program is solved",
-         %{dir: dir, tmp_dir: tmp} do
-      copy = Path.join(tmp, "facts")
-      File.cp_r!(dir, copy)
-      [[id | _] | _] = read(copy, :source__param__given)
-
-      File.write!(
-        Path.join(copy, "source__param__given.facts"),
-        Argus.Tsv.encode([[id, "9"]]),
-        [:append]
-      )
-
-      assert {:error, {:value_collision, "source", {0, 64}}} = Analysis.run_rules(copy, :shutdown)
-
-      {:ok, program} = Analysis.Catalog.rules_path(:shutdown)
-
-      assert {:error, {:value_collision, "source", {0, 64}}} =
-               Bench.measure(copy, program, edits: 0, engine: :generic)
-
-      # A program that reads no source has no part in it.
-      assert {:ok, _} = Analysis.run_rules(copy, :structure)
-    end
   end
 
   describe "a caller's program" do

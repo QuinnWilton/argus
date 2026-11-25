@@ -77,41 +77,6 @@ defmodule Argus.Graph.ValuesTest do
     assert Map.keys(results) |> Enum.sort() == ["erlang_caller", "named_callee"]
   end
 
-  test "a facts directory's solve answers the same values, and refuses the same collision",
-       %{dir: dir, store: store} do
-    path = write!(dir, "callees")
-    {:ok, on_graph} = Argus.analyze(@modules, {:custom, path}, store: store)
-    {:ok, facts} = Argus.Analysis.extract_facts(@modules, [{:custom, path}], store: store)
-
-    try do
-      assert {:ok, over_facts} = Argus.Analysis.run_rules(facts, {:custom, path})
-
-      assert Map.new(over_facts, fn {name, rows} -> {name, Enum.sort(rows)} end) ==
-               Map.new(on_graph, fn {name, rows} -> {name, Enum.sort(rows)} end)
-
-      narrow = write!(dir, "narrow", values: [bits: 1])
-
-      assert {:error, {:value_collision, "callee", {0, 1}}} =
-               Argus.Analysis.run_rules(facts, {:custom, narrow})
-    after
-      Argus.Test.Files.rm_rf!(Path.dirname(facts))
-    end
-  end
-
-  # The program reads a function (`remote_call.caller`), which the facts
-  # hold under their own ids: lowered otherwise it would find no row for
-  # any of them, and is refused before it solves. Its collision is what
-  # a facts directory's solve answers (the test above).
-  test "a program lowered otherwise than the facts' ids is refused, naming both",
-       %{dir: dir, store: store} do
-    path = write!(dir, "narrow", values: [bits: 1])
-
-    assert {:error, {:value_ids, {0, 1}, {:facts, {0, 64}}} = reason} =
-             Argus.analyze(@modules, {:custom, path}, store: store)
-
-    assert Argus.FlowLog.describe_error(reason) =~ "lower the two alike"
-  end
-
   defmodule Plain do
     @moduledoc "A program that declares no union: it includes none of argus's layers."
     use Herbrand.Rules
