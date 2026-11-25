@@ -155,6 +155,15 @@ defmodule Herbrand.Faults do
         new: "flat.rules ++ flat.inputs ++ flat.outputs ++ flat.limits do"
       },
       %{
+        name: "negation-zero-whole-in-every-instance",
+        what:
+          "`-x` is `0 - x` with a whole number's zero whatever the type of `x`, so a " <>
+            "component's rule that negates a float in one instance is not elaborated there",
+        file: "lib/herbrand/elaborate.ex",
+        old: "          do: {%IR.Float{text: \"0.0\"}, nil},",
+        new: "          do: {zero, nil},"
+      },
+      %{
         name: "type-parameter-ungiven",
         what:
           "a type parameter is `symbol` in every instance, whatever type the instance " <>

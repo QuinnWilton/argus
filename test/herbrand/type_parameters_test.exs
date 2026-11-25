@@ -8,6 +8,7 @@ defmodule Herbrand.TypeParametersTest do
   """
 
   use ExUnit.Case, async: true
+  use ExUnitProperties
 
   alias Herbrand.Check
   alias Herbrand.Diagnostic
@@ -128,6 +129,124 @@ defmodule Herbrand.TypeParametersTest do
              Enum.filter(Check.diagnostics(linked), &Diagnostic.error?/1)
 
     assert message =~ "where `other.seed.what` holds a `number`"
+  end
+
+  # One component, whose rule negates a value of its type parameter, and
+  # an instance of it for each of `types`, each given an input of its
+  # own.
+  defp signed(types) do
+    component = %IR.Component{
+      name: "Signed",
+      body: [
+        %IR.TypeDecl{name: "num", kind: :param, type: nil},
+        %IR.Relation{name: "val", fields: [field("n", :symbol), field("v", {:named, "num"})]},
+        %IR.Relation{name: "neg", fields: [field("n", :symbol), field("v", {:named, "num"})]},
+        %IR.Rule{
+          heads: [
+            %IR.Atom{
+              relation: "neg",
+              args: [
+                %IR.Var{name: "n"},
+                # `-v`, as a rule module writes it.
+                %IR.BinOp{op: :sub, left: %IR.Int{value: 0}, right: %IR.Var{name: "v"}}
+              ]
+            }
+          ],
+          body: [%IR.Atom{relation: "val", args: [%IR.Var{name: "n"}, %IR.Var{name: "v"}]}]
+        }
+      ]
+    }
+
+    instances =
+      for {type, at} <- Enum.with_index(types) do
+        [
+          %IR.Relation{
+            name: "in#{at}",
+            fields: [field("n", :symbol), field("v", type)],
+            mode: :mutable
+          },
+          %IR.Input{relation: "in#{at}"},
+          %IR.Init{
+            name: "s#{at}",
+            component: "Signed",
+            types: [{"num", type}],
+            bindings: [{"val", "in#{at}"}]
+          },
+          %IR.Output{relation: "s#{at}.neg"}
+        ]
+      end
+
+    %IR.Program{statements: [component | Enum.concat(instances)]}
+  end
+
+  defp field(name, type), do: %IR.Field{name: name, type: type}
+
+  @whole [:int32, :int64]
+  @floats [:f32, :f64]
+
+  # A value every one of the types holds exactly, and its negation with it.
+  defp number(type) when type in @whole, do: StreamData.integer(-1000..1000)
+
+  defp number(type) when type in @floats,
+    do: StreamData.map(StreamData.integer(1..4000), &(&1 / 8))
+
+  property "a component's rule is checked and elaborated in each instance apart: one rule " <>
+             "negates a float in one instance and a whole number in another" do
+    check all(
+            types <-
+              StreamData.list_of(StreamData.member_of(@whole ++ @floats),
+                min_length: 2,
+                max_length: 4
+              ),
+            rows <-
+              StreamData.fixed_list(
+                Enum.map(types, &StreamData.list_of(number(&1), min_length: 1, max_length: 4))
+              ),
+            max_runs: 100
+          ) do
+      program = signed(types)
+
+      inputs =
+        for {values, at} <- Enum.with_index(rows), into: %{} do
+          {"in#{at}",
+           for({value, row} <- Enum.with_index(Enum.uniq(values)), do: ["r#{row}", value])}
+        end
+
+      # One rule, as written, and no fault of it in any instance.
+      assert Check.diagnostics(program, interface: false) == []
+      {:ok, %{program: flat}} = Check.check(program, interface: false)
+
+      # Each instance's rule holds the zero of its own type.
+      for {type, at} <- Enum.with_index(types) do
+        name = "s#{at}.neg"
+
+        assert [%IR.Rule{heads: [%IR.Atom{args: [_n, %IR.BinOp{op: :sub, left: zero}]}]}] =
+                 for(
+                   %IR.Rule{heads: [%IR.Atom{relation: ^name}]} = rule <- flat.statements,
+                   do: rule
+                 )
+
+        if type in @floats,
+          do: assert(zero == %IR.Float{text: "0.0"}),
+          else: assert(zero == %IR.Int{value: 0})
+      end
+
+      expected =
+        for {name, rows} <- inputs, into: %{} do
+          "in" <> at = name
+          {"s#{at}.neg", Enum.sort(for([n, v] <- rows, do: [n, -v]))}
+        end
+
+      assert Answers.reference(program, inputs) == {:ok, expected}
+
+      # Lowered for FlowLog, which is given the instances' rules apart.
+      lowered = Herbrand.Pass.lower(Herbrand.TestCheck.check!(program), :flowlog)
+
+      assert {:ok, answer} = Answers.reference(lowered.program, inputs, check: false)
+
+      assert Map.new(answer, fn {name, rows} -> {String.replace(name, "__", "."), rows} end) ==
+               expected
+    end
   end
 
   test "a rule module is printed with its parameters and what its instances give" do
