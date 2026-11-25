@@ -46,7 +46,7 @@ defmodule Argus.Rules.Clientlib.Signals do
   """
   relation exit_to_own_process(id: instr_id, func: func_id)
 
-  relation exit_to_other(id: instr_id)
+  relation exit_to_other(id: instr_id), private: true
 
   rule exit_to_other(id) do
     signal_target(id: id, func: f, signal: "exit", process: p)

@@ -85,7 +85,7 @@ defmodule Argus.Rules.Clientlib.RestartState do
   # ── What b's handler keeps ───────────────────────────────────────────
 
   @doc "A handler a request of `kind` enters."
-  relation request_handler(mod: module_name, kind: handler_kind, handler: func_id)
+  relation request_handler(mod: module_name, kind: handler_kind, handler: func_id), private: true
 
   rule request_handler(m, "call", h) do
     handle_call_function(m, h)
@@ -98,7 +98,7 @@ defmodule Argus.Rules.Clientlib.RestartState do
   end
 
   @doc "An instruction of f that keeps something in f's process."
-  relation keeps_site(site: instr_id, func: func_id, how: symbol)
+  relation keeps_site(site: instr_id, func: func_id, how: symbol), private: true
 
   rule keeps_site(x, f, "table"), do: ets_operation(id: x, func: f, kind: "write")
   rule keeps_site(x, f, "monitor"), do: process_signal_var(id: x, func: f, signal: "monitor")
@@ -194,7 +194,7 @@ defmodule Argus.Rules.Clientlib.RestartState do
   additional state on restart. `*` represents a whole state without fields, such as a
   counter initialized to 0.
   """
-  relation initial_field(mod: module_name, key: symbol, value: symbol)
+  relation initial_field(mod: module_name, key: symbol, value: symbol), private: true
 
   rule initial_field(b, k, v) do
     init_function(b, i)

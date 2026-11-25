@@ -10,7 +10,7 @@ defmodule Argus.Rules.Clientlib.Callbacks do
   Names a callback loop dispatches to. A function of this name in a
   module of a loop behaviour runs on the server's own stack.
   """
-  relation callback_name(name: symbol)
+  relation callback_name(name: symbol), private: true
 
   facts callback_name: [
           {"init"},
@@ -56,7 +56,7 @@ defmodule Argus.Rules.Clientlib.Callbacks do
   callbacks. Channel join/out run in the channel; LiveView/LiveComponent async
   callbacks run in the LiveView.
   """
-  relation behaviour_callback(behaviour: symbol, name: symbol)
+  relation behaviour_callback(behaviour: symbol, name: symbol), private: true
 
   facts behaviour_callback: [
           {"Phoenix.Channel", "join"},
@@ -71,7 +71,7 @@ defmodule Argus.Rules.Clientlib.Callbacks do
   mount, terminate, handle_event and handle_in are called with two, by
   different behaviours, and a rule that means one of them says which.
   """
-  relation callback_arity(name: symbol, arity: number)
+  relation callback_arity(name: symbol, arity: number), private: true
 
   facts callback_arity: [
           {"init", 1},
@@ -134,7 +134,7 @@ defmodule Argus.Rules.Clientlib.Callbacks do
   type server_handler :: one_of("handle_call", "handle_cast", "handle_info")
 
   @doc "The handlers whose presence makes a module of an unlisted behaviour a server."
-  relation server_handler_name(name: server_handler)
+  relation server_handler_name(name: server_handler), private: true
 
   facts server_handler_name: [{"handle_call"}, {"handle_cast"}, {"handle_info"}]
 
@@ -145,7 +145,7 @@ defmodule Argus.Rules.Clientlib.Callbacks do
     not loop_module(mod)
   end
 
-  relation loop_module(mod: symbol)
+  relation loop_module(mod: symbol), private: true
 
   rule loop_module(mod) do
     behaves_as(mod, b)
@@ -308,7 +308,7 @@ defmodule Argus.Rules.Clientlib.Callbacks do
     callback_function(m, n, f)
   end
 
-  relation state_setting_callback(name: symbol)
+  relation state_setting_callback(name: symbol), private: true
 
   facts state_setting_callback: [
           {"handle_call"},

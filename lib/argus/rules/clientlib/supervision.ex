@@ -78,7 +78,8 @@ defmodule Argus.Rules.Clientlib.Supervision do
              pos: number,
              child: module_name,
              restart: symbol
-           )
+           ),
+           private: true
 
   rule child_restart(supervisor: sup, pos: pos, child: child, restart: restart) do
     supervisor_child(supervisor: sup, position: pos, child_mod: child, restart: restart)
@@ -119,7 +120,13 @@ defmodule Argus.Rules.Clientlib.Supervision do
   A Supervisor.start_child's child runs under the restart its spec
   states; a shorthand's (`own`) is its module's own.
   """
-  relation added_restart(supervisor: module, child: module_name, caller: func_id, restart: symbol)
+  relation added_restart(
+             supervisor: module,
+             child: module_name,
+             caller: func_id,
+             restart: symbol
+           ),
+           private: true
 
   rule added_restart(supervisor: sup, child: child, caller: f, restart: restart) do
     added_child(supervisor: sup, child_mod: child, restart: restart, caller_func: f)
@@ -138,6 +145,7 @@ defmodule Argus.Rules.Clientlib.Supervision do
   child_spec/1 (own_field).
   """
   relation own_restart(supervisor: module, child: module_name, at: symbol, restart: symbol),
+    private: true,
     inline: true
 
   rule own_restart(supervisor: sup, child: child, at: at, restart: restart) do
@@ -216,7 +224,7 @@ defmodule Argus.Rules.Clientlib.Supervision do
   during boot; `boots_before` orders those startup operations. Ordinary on-demand
   children start after their supervisor is already running.
   """
-  relation template_supervisor(supervisor: module_name)
+  relation template_supervisor(supervisor: module_name), private: true
 
   rule template_supervisor(sup), do: supervisor(sup, "simple_one_for_one")
 
@@ -243,7 +251,7 @@ defmodule Argus.Rules.Clientlib.Supervision do
     on_demand_child(pool, child)
   end
 
-  relation on_demand_child(pool: module, child: module_name)
+  relation on_demand_child(pool: module, child: module_name), private: true
 
   rule on_demand_child({:mod, pool}, child) do
     template_supervisor(pool)
@@ -258,7 +266,7 @@ defmodule Argus.Rules.Clientlib.Supervision do
     added_child(supervisor: pool, child_mod: child)
   end
 
-  relation boot_start(func: func_id, pool: module)
+  relation boot_start(func: func_id, pool: module), private: true
 
   rule boot_start(f, pool) do
     supervisor_management_call(func: f, operation: "start_child", target: pool)
@@ -278,7 +286,7 @@ defmodule Argus.Rules.Clientlib.Supervision do
     erlang_start_child(g, pool)
   end
 
-  relation erlang_start_child(func: func_id, pool: module_name)
+  relation erlang_start_child(func: func_id, pool: module_name), private: true
 
   rule erlang_start_child(f, pool) do
     remote_call(caller: f, mod: ":supervisor", func: "start_child", arity: 2)

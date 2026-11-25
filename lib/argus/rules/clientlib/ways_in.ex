@@ -26,7 +26,7 @@ defmodule Argus.Rules.Clientlib.WaysIn do
   internal keys. Other __name__ exports with arguments remain entry points, such as
   Phoenix's __match_route__/3.
   """
-  relation reflection(name: symbol, arity: number)
+  relation reflection(name: symbol, arity: number), private: true
 
   rule reflection(n, 0) do
     function_def(name: n, arity: 0, exported: 1)

@@ -18,7 +18,8 @@ defmodule Argus.Rules.Analyses.Shutdown.Draining do
   Broadway drain clears the field used by fetch, but fetch checks no drain flag.
   Subsequent demand can restart fetching.
   """
-  relation fetch_during_drain(mod: module_name, drain: func_id, gate: func_id, key: symbol)
+  relation fetch_during_drain(mod: module_name, drain: func_id, gate: func_id, key: symbol),
+    private: true
 
   rule fetch_during_drain(mod: mod, drain: drain, gate: gate, key: key) do
     prepares_for_draining(mod, drain)
@@ -28,7 +29,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Draining do
   end
 
   @doc "`drain` is the Broadway producer's prepare_for_draining/1."
-  relation prepares_for_draining(mod: module_name, drain: func_id)
+  relation prepares_for_draining(mod: module_name, drain: func_id), private: true
 
   rule prepares_for_draining(mod, drain) do
     behaves_as(mod, "Broadway.Producer")
@@ -39,7 +40,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Draining do
   The drain returns a state with `key` reset to nil (field_reset,
   vocabulary.dl): the value the fetch's clause asks for.
   """
-  relation clears_field(drain: func_id, key: symbol), inline: true
+  relation clears_field(drain: func_id, key: symbol), private: true, inline: true
 
   rule clears_field(drain, key), do: field_reset(func: drain, key: key, value: "nil")
 
@@ -47,7 +48,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Draining do
   `gate`, which handle_demand/2 reaches in the module, tests `key`
   against nil (field_nil_test): the fetch runs while the field is nil.
   """
-  relation fetches_while_nil(mod: module_name, gate: func_id, key: symbol)
+  relation fetches_while_nil(mod: module_name, gate: func_id, key: symbol), private: true
 
   rule fetches_while_nil(mod, gate, key) do
     demand_reaches(mod, gate)
@@ -58,7 +59,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Draining do
   A function reached by handle_demand/2 checks a literal-valued field set by drain,
   such as draining: true.
   """
-  relation fetch_takes_drain_flag(mod: module_name, drain: func_id)
+  relation fetch_takes_drain_flag(mod: module_name, drain: func_id), private: true
 
   rule fetch_takes_drain_flag(mod, drain) do
     prepares_for_draining(mod, drain)
@@ -68,7 +69,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Draining do
   end
 
   @doc "The drain returns a state with `key` set to a literal other than nil."
-  relation sets_to_literal(drain: func_id, key: symbol)
+  relation sets_to_literal(drain: func_id, key: symbol), private: true
 
   rule sets_to_literal(drain, key) do
     returned_update(func: drain, key: key, value: v)
@@ -80,7 +81,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Draining do
   handle_demand/2 of the producer `mod` reaches `func` in the module, in
   its process.
   """
-  relation demand_reaches(mod: module_name, func: func_id)
+  relation demand_reaches(mod: module_name, func: func_id), private: true
 
   rule demand_reaches(mod, func) do
     callback_function(mod, "handle_demand", h)

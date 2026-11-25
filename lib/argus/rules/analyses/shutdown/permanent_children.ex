@@ -29,7 +29,8 @@ defmodule Argus.Rules.Analyses.Shutdown.PermanentChildren do
              child: module_name,
              reason: symbol,
              stop: instr_id
-           )
+           ),
+           private: true
 
   rule normal_stop_of_permanent_child(supervisor: sup, child: child, reason: reason, stop: stop) do
     restarts_always(sup, child)
@@ -41,7 +42,7 @@ defmodule Argus.Rules.Analyses.Shutdown.PermanentChildren do
   sup restarts `child` whatever its exit reason: it runs under :permanent
   (restart_policy: its spec's, or a shorthand's own child_spec/1's).
   """
-  relation restarts_always(supervisor: module_name, child: module_name)
+  relation restarts_always(supervisor: module_name, child: module_name), private: true
 
   rule restarts_always(sup, child) do
     supervisor(mod: sup)
@@ -52,7 +53,7 @@ defmodule Argus.Rules.Analyses.Shutdown.PermanentChildren do
   A runtime callback returns a literal stop reason. Exclude terminate returns and init
   failures: the latter never create a child for supervision to restart.
   """
-  relation stops_itself(child: module_name, stop: instr_id, reason: symbol)
+  relation stops_itself(child: module_name, stop: instr_id, reason: symbol), private: true
 
   rule stops_itself(child, stop, reason) do
     function_def(func: func, mod: child, name: name)
@@ -62,7 +63,7 @@ defmodule Argus.Rules.Analyses.Shutdown.PermanentChildren do
   end
 
   @doc "A reason a process stops with to go away for good."
-  relation normal_reason(reason: symbol)
+  relation normal_reason(reason: symbol), private: true
 
   facts normal_reason: [{":normal"}, {":shutdown"}]
 

@@ -10,7 +10,7 @@ defmodule Argus.Rules.Clientlib.Behaviours do
 
   use Herbrand.Rules
 
-  relation behaviour_alias(declared: module_name, canonical: symbol)
+  relation behaviour_alias(declared: module_name, canonical: symbol), private: true
 
   facts behaviour_alias: [
           {"GenServer", "GenServer"},

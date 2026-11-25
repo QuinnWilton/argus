@@ -33,7 +33,7 @@ defmodule Argus.Rules.Clientlib.RemotePids do
   syn's resolve_registry_conflict/4 receives {pid, meta, time} for holders of one name
   on two nodes. The callback itself is the origin.
   """
-  relation syn_resolver(func: func_id)
+  relation syn_resolver(func: func_id), private: true
 
   rule syn_resolver(f) do
     behaves_as(m, ":syn_event_handler")
@@ -46,7 +46,7 @@ defmodule Argus.Rules.Clientlib.RemotePids do
   end
 
   @doc "`func`'s variable `source` may be another node's pid, from `origin`."
-  relation remote_value(func: func_id, source: source, origin: symbol)
+  relation remote_value(func: func_id, source: source, origin: symbol), private: true
 
   rule remote_value(func: f, source: {:remote, s}, origin: s) do
     process_remote_var(id: s, func: f)
@@ -77,7 +77,7 @@ defmodule Argus.Rules.Clientlib.RemotePids do
     returns_remote(g, o)
   end
 
-  relation returns_remote(func: func_id, origin: symbol)
+  relation returns_remote(func: func_id, origin: symbol), private: true
 
   rule returns_remote(g, o) do
     return_var(g, s)
@@ -88,7 +88,7 @@ defmodule Argus.Rules.Clientlib.RemotePids do
   A probe of a function's parameter, or of a field of it, lifted to
   every caller that forwards its own parameter there.
   """
-  relation probes_param(func: func_id, pos: symbol, site: instr_id)
+  relation probes_param(func: func_id, pos: symbol, site: instr_id), private: true
 
   rule probes_param(g, k, id), do: process_probe_var(id: id, func: g, source: {:param, k})
 
@@ -97,7 +97,7 @@ defmodule Argus.Rules.Clientlib.RemotePids do
     probes_param(g, k, id)
   end
 
-  relation probes_field(func: func_id, pos: symbol, field: symbol, site: instr_id)
+  relation probes_field(func: func_id, pos: symbol, field: symbol, site: instr_id), private: true
 
   rule probes_field(func: g, pos: k, field: sel, site: id) do
     process_probe_var(id: id, func: g, source: {:load, l})

@@ -13,7 +13,7 @@ defmodule Argus.Rules.Clientlib.RpcTargets do
   list. The wrapper either calls the RPC directly or forwards them at the same
   positions to another wrapper.
   """
-  relation forwards_to_rpc(wrapper: func_id, pos: number, rpc: instr_id)
+  relation forwards_to_rpc(wrapper: func_id, pos: number, rpc: instr_id), private: true
 
   rule forwards_to_rpc(wrapper, pos, rpc), do: rpc_mfa_param(rpc, wrapper, pos)
 

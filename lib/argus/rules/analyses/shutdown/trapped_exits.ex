@@ -15,7 +15,7 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
   A trapping server defines no handle_info for EXIT messages. This heuristic counts any
   handle_info arity as a handler.
   """
-  relation exit_without_handler(mod: symbol, trap: func_id)
+  relation exit_without_handler(mod: symbol, trap: func_id), private: true
 
   rule exit_without_handler(mod, trap) do
     module_traps(trap, mod)
@@ -30,7 +30,7 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
   gen_statem uses state functions or handle_event/4 and must not be checked for
   handle_info.
   """
-  relation hands_exits_to_handle_info(mod: symbol), inline: true
+  relation hands_exits_to_handle_info(mod: symbol), private: true, inline: true
 
   rule hands_exits_to_handle_info(mod), do: gen_server_like(mod)
 
@@ -55,7 +55,7 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
   watches) has no {:EXIT, ...} for handle_info/2 to miss. A wrapper behaviour's loop
   may not take its parent's exit and is still asked.
   """
-  relation links_only_to_parent(mod: symbol)
+  relation links_only_to_parent(mod: symbol), private: true
 
   rule links_only_to_parent(mod) do
     module_traps(mod: mod)
@@ -68,7 +68,7 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
   call that may link the server to a process or port. terminate/2's links come as the
   server exits, and no callback takes their exits.
   """
-  relation links_beyond_parent(mod: module_name)
+  relation links_beyond_parent(mod: module_name), private: true
 
   rule links_beyond_parent(mod) do
     process_entry(mod, e)
@@ -85,7 +85,7 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
   file opened through an io server, a call into code the program does not hold, or a
   call through a fun or a computed MFA (not a field access, which is a `dispatch_call`).
   """
-  relation may_link(func: func_id)
+  relation may_link(func: func_id), private: true
 
   rule may_link(f) do
     remote_call(caller: f, func: name)
@@ -134,7 +134,7 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
   A process no behaviour runs traps exits, and none of the receives its
   loop runs can take the {:EXIT, ...}.
   """
-  relation exit_without_receive(mod: module_name, trap: func_id)
+  relation exit_without_receive(mod: module_name, trap: func_id), private: true
 
   rule exit_without_receive(mod, trap) do
     traps_in_own_loop(mod, trap)
@@ -147,7 +147,7 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
   The trap at `trap`, a function of `mod`'s, is one no behaviour's loop
   answers (trap_loop_candidate).
   """
-  relation traps_in_own_loop(mod: module_name, trap: func_id)
+  relation traps_in_own_loop(mod: module_name, trap: func_id), private: true
 
   rule traps_in_own_loop(mod, trap) do
     trap_loop_candidate(trap)
@@ -158,7 +158,7 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
   A trap outside behaviour-managed process stacks, including manual spawn/proc_lib
   loops. Exclude gen_statem; its mailbox is handled through state callbacks.
   """
-  relation trap_loop_candidate(func: func_id)
+  relation trap_loop_candidate(func: func_id), private: true
 
   rule trap_loop_candidate(func) do
     trap_exit(func: func, mod: mod)
@@ -192,7 +192,7 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
   The loop runs a receive. One that runs none (grpc's Mint adapter traps
   for its caller) is not asked.
   """
-  relation trap_loop_receives(trap: func_id)
+  relation trap_loop_receives(trap: func_id), private: true
 
   rule trap_loop_receives(f) do
     trap_loop.reaches(f, g)
@@ -200,7 +200,7 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
   end
 
   @doc "Some receive the loop runs can take an {:EXIT, ...} (receive_takes_exit)."
-  relation trap_loop_takes_exit(trap: func_id)
+  relation trap_loop_takes_exit(trap: func_id), private: true
 
   rule trap_loop_takes_exit(f) do
     trap_loop.reaches(f, g)
@@ -211,7 +211,7 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
   The loop runs code whose receives are not the program's to read
   (hides_receives, clientlib/receive.dl).
   """
-  relation trap_loop_hides_receives(trap: func_id)
+  relation trap_loop_hides_receives(trap: func_id), private: true
 
   rule trap_loop_hides_receives(f) do
     trap_loop.reaches(f, g)

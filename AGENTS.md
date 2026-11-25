@@ -146,7 +146,10 @@ output merely to make a failure disappear.
   `instr_id` (`symbol` underneath). The two never join, and a `symbol` does
   not fill a column of either, so declare a new relation's columns with the
   types of what they hold. No rule module depends on another at compile time:
-  `include` names a module and reads nothing of it.
+  `include` names a module and reads nothing of it. A relation only its own
+  module names is declared `private: true`, and no other module's statement
+  links against it (`H0110`): take the word off when a second module, a
+  test's own program among them, comes to read it.
 - `Argus.Rules` lists each program's entry module; `Argus.Programs` declares
   the programs, and the `:herbrand` compiler links and checks them on every
   compile, reporting a fault at the rule's line, and runs argus's lints over

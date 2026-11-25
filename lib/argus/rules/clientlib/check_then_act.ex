@@ -25,7 +25,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
   Derive parameter-fed arguments once for all component instances: `h` hands `g`, at
   position `q`, a value that depends on its own parameter `p`.
   """
-  relation param_arg(h: func_id, g: func_id, q: number, p: number)
+  relation param_arg(h: func_id, g: func_id, q: number, p: number), private: true
 
   rule param_arg(h: h, g: g, q: q, p: p) do
     call_arg_depends(caller: h, callee: g, arg_pos: q, origin: {:param, p})
@@ -46,7 +46,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
   type ident_shape :: one_of("any", "liftable", "literal", "other")
 
   @doc "Shapes that agree whatever the identities are: either is `any()`."
-  relation shapes_agree(a: ident_shape, b: ident_shape)
+  relation shapes_agree(a: ident_shape, b: ident_shape), private: true
 
   facts shapes_agree: [
           {"any", "any"},
@@ -62,7 +62,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
   Shapes that may agree once a caller's arguments are written in: those that agree, two
   renamable identities, and a renamable one with a literal.
   """
-  relation shapes_may_agree(a: ident_shape, b: ident_shape)
+  relation shapes_may_agree(a: ident_shape, b: ident_shape), private: true
 
   rule shapes_may_agree(a, b), do: shapes_agree(a, b)
 
@@ -76,7 +76,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
   Identities crossing calls unchanged: literals, `any()`, and the tables an allocation
   site makes or the program's users hand in (`table_resource`).
   """
-  relation crosses_calls(s: ident), inline: true
+  relation crosses_calls(s: ident), private: true, inline: true
 
   rule crosses_calls(s) do
     (s = {:literal, _}) or (s = {:any}) or (s = {:table, {:new, _}}) or

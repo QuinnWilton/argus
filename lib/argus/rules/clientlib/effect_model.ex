@@ -139,7 +139,7 @@ defmodule Argus.Rules.Clientlib.EffectModel do
 
   # The module the ETS operations above are functions of, stated once: a
   # rule writes no module's name out (`module_name` is sealed).
-  relation ets_module(mod: module_name)
+  relation ets_module(mod: module_name), private: true
 
   fact ets_module(":ets")
 

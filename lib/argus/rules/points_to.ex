@@ -189,7 +189,7 @@ defmodule Argus.Rules.PointsTo do
     not leaves_process(t)
   end
 
-  relation leaves_process(table: object)
+  relation leaves_process(table: object), private: true
 
   rule leaves_process(t) do
     field_points_to(object: t)

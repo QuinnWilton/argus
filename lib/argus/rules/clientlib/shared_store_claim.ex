@@ -88,7 +88,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
   An argument a `part` may be taken of: one exact value the caller names. A parameter
   is renamed further up instead, and nothing is said of an argument nothing names.
   """
-  relation whole_value(value: ident), inline: true
+  relation whole_value(value: ident), private: true, inline: true
 
   rule whole_value(v), do: v != {:dynamic} and v != {:param, _}
 
@@ -103,7 +103,8 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
              source: instr_id,
              read: instr_id,
              value: symbol
-           )
+           ),
+           private: true
 
   rule shared_absence_value(func: f, kind: "site", source: r, read: r, value: "nil") do
     shared_store_operation(site: r, func: f, operation: "get")
@@ -116,7 +117,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
     g = {:mfa, m, n, a}
   end
 
-  relation shared_absence_return(func: func_id, read: instr_id, value: symbol)
+  relation shared_absence_return(func: func_id, read: instr_id, value: symbol), private: true
 
   rule shared_absence_return(f, r, returned) do
     shared_absence_value(func: f, kind: kind, source: src, read: r, value: tested)
@@ -141,6 +142,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
   accessor. Local value identities distinguish even computed caller arguments.
   """
   relation shared_store_site_lift(site: instr_id, s: ident, lifted: ident),
+    private: true,
     demand: [:site, :s]
 
   # The identities a guard's check is translated for at a call site
@@ -214,7 +216,8 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
              read: instr_id,
              store: ident,
              key: ident
-           )
+           ),
+           private: true
 
   rule shared_checked_row(func: f, kind: "site", source: r, read: r, store: s, key: k) do
     shared_store_operation(site: r, func: f, operation: "get", store: s, key: k)
@@ -228,7 +231,8 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
     shared_store_site_lift(site, k, k2)
   end
 
-  relation shared_absent_mark(func: func_id, read: instr_id, write: instr_id, anchor: instr_id)
+  relation shared_absent_mark(func: func_id, read: instr_id, write: instr_id, anchor: instr_id),
+    private: true
 
   rule shared_absent_mark(func: f, read: r, write: w, anchor: w) do
     shared_claim.meets(f: f, c: r, a: w, r: s, k: k)
@@ -253,7 +257,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
   The lock applies to exactly this closure's store and key. Isolation of another
   key, or an unrelated closure passed beside the real callback, proves nothing.
   """
-  relation shared_claim_locked(func: func_id, read: instr_id, write: instr_id)
+  relation shared_claim_locked(func: func_id, read: instr_id, write: instr_id), private: true
 
   rule shared_claim_locked(f, r, w) do
     shared_claim.meets(f: f, c: r, a: w, r: s, k: k)
@@ -273,7 +277,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
     shared_store_operation(site: w, func: f, operation: "put")
   end
 
-  relation shared_claim_verdict(meet: func_id, func: func_id, read: instr_id)
+  relation shared_claim_verdict(meet: func_id, func: func_id, read: instr_id), private: true
 
   rule shared_claim_verdict(f, f, r) do
     shared_claim.meets(f: f, c: r)
@@ -304,7 +308,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
     shared_store_callback(g, h)
   end
 
-  relation shared_claim_escapes(func: func_id, read: instr_id)
+  relation shared_claim_escapes(func: func_id, read: instr_id), private: true
 
   rule shared_claim_escapes(f, r) do
     shared_claim_verdict(f, g, r)
@@ -319,7 +323,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
 
   rule runs.seed(f), do: shared_claim.meets(f: f)
 
-  relation shared_claim_concurrent(func: func_id), inline: true
+  relation shared_claim_concurrent(func: func_id), private: true, inline: true
   rule shared_claim_concurrent(f), do: runs.outside_reaches(f)
   rule shared_claim_concurrent(f), do: runs.second_process(f)
 

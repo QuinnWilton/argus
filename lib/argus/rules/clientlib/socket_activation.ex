@@ -10,7 +10,7 @@ defmodule Argus.Rules.Clientlib.SocketActivation do
 
   use Herbrand.Rules
 
-  relation socket_active_mode(mode: symbol)
+  relation socket_active_mode(mode: symbol), private: true
 
   facts socket_active_mode: [{"true"}, {"once"}, {"n"}, {"default"}]
 
@@ -32,6 +32,7 @@ defmodule Argus.Rules.Clientlib.SocketActivation do
              caller: func_id,
              mode: symbol
            ),
+           private: true,
            demand: [:func, :pos]
 
   rule socket_options_at(func: g, pos: p, site: id, caller: c, mode: mode) do

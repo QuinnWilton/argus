@@ -21,7 +21,9 @@ defmodule Argus.Rules.Clientlib.Tooling do
   Tooling classification from structural evidence or a prior with confidence at least
   0.9.
   """
-  relation tooling_named(mod: module_name, basis: symbol, permille: number), prefer: [by: [:mod]]
+  relation tooling_named(mod: module_name, basis: symbol, permille: number),
+    private: true,
+    prefer: [by: [:mod]]
 
   rule tooling_named(m, basis, 1000), do: tooling_module(m, basis)
   rule tooling_named(m, basis, 1000), do: tooling_helper(m, basis)
@@ -31,7 +33,7 @@ defmodule Argus.Rules.Clientlib.Tooling do
     p >= 900
   end
 
-  relation named_tooling(mod: module_name)
+  relation named_tooling(mod: module_name), private: true
 
   rule named_tooling(m), do: tooling_named(mod: m)
 
@@ -48,7 +50,7 @@ defmodule Argus.Rules.Clientlib.Tooling do
   step-down needs every way in to be tooling's. It carries the basis of the named
   module it is reached from.
   """
-  relation tooling_helper(mod: module_name, basis: symbol)
+  relation tooling_helper(mod: module_name, basis: symbol), private: true
 
   rule tooling_helper(m, basis) do
     tooling_reached(m, basis)
@@ -57,7 +59,7 @@ defmodule Argus.Rules.Clientlib.Tooling do
   end
 
   @doc "A module a module the structure names calls, directly or through other modules."
-  relation tooling_reached(mod: module_name, basis: symbol)
+  relation tooling_reached(mod: module_name, basis: symbol), private: true
 
   rule tooling_reached(m, basis) do
     tooling_module(from, basis)
@@ -74,7 +76,7 @@ defmodule Argus.Rules.Clientlib.Tooling do
   A module the product runs: one the structure does not name with an export the
   program never calls, or a module such a module calls in turn.
   """
-  relation product_entered(mod: module_name)
+  relation product_entered(mod: module_name), private: true
 
   rule product_entered(m) do
     api_export(f)
@@ -89,7 +91,7 @@ defmodule Argus.Rules.Clientlib.Tooling do
   end
 
   @doc "Some function of `from` calls one of `to`, another module."
-  relation module_calls(from: module_name, to: module_name)
+  relation module_calls(from: module_name, to: module_name), private: true
 
   rule module_calls(from, to) do
     call_edge(c, g)
@@ -102,7 +104,7 @@ defmodule Argus.Rules.Clientlib.Tooling do
   A named module a module of the product calls, or one such a module
   calls in turn.
   """
-  relation product_reached(mod: module_name)
+  relation product_reached(mod: module_name), private: true
 
   rule product_reached(m) do
     named_tooling(m)

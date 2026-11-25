@@ -29,7 +29,7 @@ defmodule Argus.Rules.Clientlib.Tables do
   The names a site gives its table: spelled there, or arriving in the
   parameter the name operand is read from.
   """
-  relation site_name(site: instr_id, name: symbol)
+  relation site_name(site: instr_id, name: symbol), private: true
 
   rule site_name(n, name) do
     ets_new(id: n, name: name)
@@ -99,7 +99,7 @@ defmodule Argus.Rules.Clientlib.Tables do
   A literal a caller passes the parameter, directly or through a chain of
   callers forwarding their own (the values stage's param_value).
   """
-  relation name_at_param(func: func_id, pos: number, name: symbol)
+  relation name_at_param(func: func_id, pos: number, name: symbol), private: true
 
   # The values stage spells a position in digits.
   rule name_at_param(f, p, name) do
@@ -113,6 +113,7 @@ defmodule Argus.Rules.Clientlib.Tables do
   matching ets_tid_arg or through forwarding.
   """
   relation tid_at_param(func: func_id, pos: number, site: instr_id),
+    private: true,
     demand: [:func, :pos]
 
   rule tid_at_param(f, p, n) do
@@ -129,7 +130,7 @@ defmodule Argus.Rules.Clientlib.Tables do
   A visible caller supplies its own value to this parameter, directly or through a
   forwarding chain.
   """
-  relation table_filled_in_view(func: func_id, pos: number), demand: [:func, :pos]
+  relation table_filled_in_view(func: func_id, pos: number), private: true, demand: [:func, :pos]
 
   # `table_filled_in_view` is asked for wherever `tid_at_param` is.
   rule table_filled_in_view_asked(func, pos), do: tid_at_param_asked(func, pos)
@@ -153,6 +154,7 @@ defmodule Argus.Rules.Clientlib.Tables do
   see ways_in.dl.
   """
   relation param_from_outside(func: func_id, pos: number, way_in: func_id, way_in_pos: number),
+    private: true,
     demand: [:func, :pos]
 
   # `param_from_outside` is asked for wherever `tid_at_param` is.
@@ -189,7 +191,7 @@ defmodule Argus.Rules.Clientlib.Tables do
 
   # ── Operations ──────────────────────────────────────────────────────
 
-  relation known_table(id: instr_id, table: table_ident)
+  relation known_table(id: instr_id, table: table_ident), private: true
 
   # A name spelled at the operation, alone or as one arm.
   rule known_table(id, {:named, name}) do
@@ -289,7 +291,7 @@ defmodule Argus.Rules.Clientlib.Tables do
   The operation names a table: a named one, which is its name whoever
   makes it, or one a site in view makes.
   """
-  relation names_a_table(id: instr_id)
+  relation names_a_table(id: instr_id), private: true
 
   rule names_a_table(id), do: ets_table(id, {:named, _})
 
@@ -304,7 +306,7 @@ defmodule Argus.Rules.Clientlib.Tables do
   A table some site makes :private, readable by its owner alone, or one
   only the process that made it can reach (kept_by_its_process).
   """
-  relation table_private(table: table_ident)
+  relation table_private(table: table_ident), private: true
 
   rule table_private(t) do
     table_made_at(t, n)
@@ -351,7 +353,7 @@ defmodule Argus.Rules.Clientlib.Tables do
   end
 
   @doc "A table some :ets.give_away/3 hands to another process."
-  relation handed_to_another(table: table_ident)
+  relation handed_to_another(table: table_ident), private: true
 
   rule handed_to_another(t) do
     ets_operation(id: id, operation: "give_away")

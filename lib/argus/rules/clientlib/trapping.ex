@@ -39,7 +39,7 @@ defmodule Argus.Rules.Clientlib.Trapping do
   `func` sets trap_exit at site, directly or through a helper that returns trapping.
   `witness` identifies the actual flag-setting call.
   """
-  relation sets_trap_at(func: func_id, site: instr_id, witness: func_id)
+  relation sets_trap_at(func: func_id, site: instr_id, witness: func_id), private: true
 
   rule sets_trap_at(f, id, f), do: trap_exit(id: id, func: f)
 
@@ -53,7 +53,7 @@ defmodule Argus.Rules.Clientlib.Trapping do
   `func` returns trapping if it sets the flag without a later clear, or runs a
   same-process function that leaves it set.
   """
-  relation leaves_trapping(func: func_id, witness: func_id)
+  relation leaves_trapping(func: func_id, witness: func_id), private: true
 
   rule leaves_trapping(f, w) do
     sets_trap_at(f, id, w)
@@ -68,7 +68,7 @@ defmodule Argus.Rules.Clientlib.Trapping do
   end
 
   @doc "A clear of the flag runs after `site` in its function."
-  relation cleared_after(site: instr_id)
+  relation cleared_after(site: instr_id), private: true
 
   rule cleared_after(s) do
     untrap_exit(id: u)
@@ -84,7 +84,7 @@ defmodule Argus.Rules.Clientlib.Trapping do
   end
 
   @doc "A clear runs between the set at `set` and `site`."
-  relation cleared_between(set: instr_id, site: instr_id)
+  relation cleared_between(set: instr_id, site: instr_id), private: true
 
   rule cleared_between(t, s) do
     untrap_exit(id: u)
@@ -227,7 +227,7 @@ defmodule Argus.Rules.Clientlib.Trapping do
   that the module never calls itself (runs_elsewhere), and that process
   does not become the module's own server.
   """
-  relation traps_elsewhere(func: func_id)
+  relation traps_elsewhere(func: func_id), private: true
 
   rule traps_elsewhere(func) do
     trap_exit(func: func)
@@ -243,7 +243,7 @@ defmodule Argus.Rules.Clientlib.Trapping do
   fun itself. That process traps, and the set is no set of the
   module's with no entry known.
   """
-  relation trap_under_detached(func: func_id)
+  relation trap_under_detached(func: func_id), private: true
 
   rule trap_under_detached(func) do
     process_trap_reach.reaches(detached, func)
@@ -260,7 +260,7 @@ defmodule Argus.Rules.Clientlib.Trapping do
   trap it sets is the server's. A loop of another module, or one whose
   module is not a literal, leaves the trap elsewhere.
   """
-  relation enters_own_loop(func: func_id)
+  relation enters_own_loop(func: func_id), private: true
 
   rule enters_own_loop(f) do
     function_def(func: f, mod: mod)

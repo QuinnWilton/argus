@@ -93,7 +93,7 @@ defmodule Argus.Rules.Clientlib.Receive do
   rule link_site(id, f), do: call_site(id: id, caller: f, callee_func: "start_link")
 
   @doc "The function makes a link its receive can be told of (link_site)."
-  relation links_in(func: func_id)
+  relation links_in(func: func_id), private: true
 
   rule links_in(f), do: link_site(func: f)
 

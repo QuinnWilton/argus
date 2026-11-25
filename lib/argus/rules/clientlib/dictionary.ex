@@ -52,7 +52,7 @@ defmodule Argus.Rules.Clientlib.Dictionary do
   `func` sets `key` at `site`: a put there, or a call to a function that
   returns with the key set.
   """
-  relation sets_key_at(func: func_id, site: instr_id, key: symbol)
+  relation sets_key_at(func: func_id, site: instr_id, key: symbol), private: true
 
   rule sets_key_at(f, id, k) do
     dictionary_operation(id: id, func: f, operation: "put", key: k)
@@ -66,7 +66,7 @@ defmodule Argus.Rules.Clientlib.Dictionary do
   end
 
   @doc "`func` returns with `key` set: it sets it, and nothing erases it after."
-  relation leaves_key_set(func: func_id, key: symbol)
+  relation leaves_key_set(func: func_id, key: symbol), private: true
 
   rule leaves_key_set(f, k) do
     sets_key_at(f, s, k)
@@ -77,7 +77,7 @@ defmodule Argus.Rules.Clientlib.Dictionary do
   `func` may erase key at site, explicitly, through an unknown key, or through a
   same-process helper.
   """
-  relation erases_key_at(func: func_id, site: instr_id, key: symbol)
+  relation erases_key_at(func: func_id, site: instr_id, key: symbol), private: true
 
   rule erases_key_at(f, id, k) do
     dictionary_operation(id: id, func: f, operation: "erase", key: e)
@@ -95,7 +95,7 @@ defmodule Argus.Rules.Clientlib.Dictionary do
   An erase of `erased` may erase `key`: the key itself, or a key not
   known (`erase/0`, an erase of a computed key).
   """
-  relation erases_key(erased: symbol, key: symbol)
+  relation erases_key(erased: symbol, key: symbol), private: true
 
   rule erases_key(k, k) do
     dictionary_operation(operation: "put", key: k)
@@ -108,7 +108,7 @@ defmodule Argus.Rules.Clientlib.Dictionary do
   end
 
   @doc "An erase of `key` runs after `site` in its function."
-  relation erased_after(site: instr_id, key: symbol)
+  relation erased_after(site: instr_id, key: symbol), private: true
 
   rule erased_after(s, k) do
     erases_key_at(site: e, key: k)
@@ -118,7 +118,7 @@ defmodule Argus.Rules.Clientlib.Dictionary do
   # ── Is the key set at this point ────────────────────────────────────
 
   @doc "`func` sets `key` before `site`, and nothing erases it between."
-  relation key_set_before(func: func_id, key: symbol, site: instr_id)
+  relation key_set_before(func: func_id, key: symbol, site: instr_id), private: true
 
   rule key_set_before(f, k, s) do
     sets_key_at(f, t, k)
@@ -126,7 +126,8 @@ defmodule Argus.Rules.Clientlib.Dictionary do
     not erased_between(func: f, set: t, site: s, key: k)
   end
 
-  relation erased_between(func: func_id, set: instr_id, site: instr_id, key: symbol)
+  relation erased_between(func: func_id, set: instr_id, site: instr_id, key: symbol),
+    private: true
 
   rule erased_between(func: f, set: t, site: s, key: k) do
     sets_key_at(f, t, k)
@@ -141,7 +142,7 @@ defmodule Argus.Rules.Clientlib.Dictionary do
   `op` uses literal table name only as the fallback when dictionary key is unset,
   directly or through a helper result.
   """
-  relation default_of_key(operation: instr_id, name: symbol, key: symbol)
+  relation default_of_key(operation: instr_id, name: symbol, key: symbol), private: true
 
   rule default_of_key(op, name, k) do
     ets_table_default(op, name, site)
@@ -159,7 +160,7 @@ defmodule Argus.Rules.Clientlib.Dictionary do
   `func` returns what the dictionary holds under `key`: a read of it, or
   a callee's answer that is one.
   """
-  relation answers_with_key(func: func_id, key: symbol)
+  relation answers_with_key(func: func_id, key: symbol), private: true
 
   rule answers_with_key(g, k), do: return_var(g, {:dictionary, k})
 
@@ -181,7 +182,7 @@ defmodule Argus.Rules.Clientlib.Dictionary do
   `func` reaches `op` through the call at `site`, or holds it (`site` is
   op itself).
   """
-  relation reaches_default_at(func: func_id, operation: symbol, site: instr_id)
+  relation reaches_default_at(func: func_id, operation: symbol, site: instr_id), private: true
 
   rule reaches_default_at(f, op, c) do
     call_instr(f, g, c)
@@ -198,7 +199,7 @@ defmodule Argus.Rules.Clientlib.Dictionary do
   `op` is reachable with key unset: no preceding put is established, or the call has no
   known instruction position.
   """
-  relation unset_on_the_way(func: func_id, operation: instr_id, key: symbol)
+  relation unset_on_the_way(func: func_id, operation: instr_id, key: symbol), private: true
 
   rule unset_on_the_way(f, op, k) do
     default_of_key(operation: op, key: k)

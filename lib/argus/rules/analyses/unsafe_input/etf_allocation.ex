@@ -18,7 +18,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput.EtfAllocation do
   An exported decoder every call of which the program hands a literal is judged by
   those calls (`literal_fed`, analyses/unsafe_input.dl).
   """
-  relation etf_has_external_input(id: symbol)
+  relation etf_has_external_input(id: symbol), private: true
 
   rule etf_has_external_input(id) do
     etf_source.reaches(func, q, id)

@@ -148,7 +148,7 @@ defmodule Argus.Rules.Clientlib.Entries do
   # instruction represents the path.
   rule site_request_asked(f), do: continue_dependency(witness: f)
 
-  relation continue_site(func: func_id, to: module, site: instr_id)
+  relation continue_site(func: func_id, to: module, site: instr_id), private: true
 
   rule continue_site(f, to, id) do
     continue_dependency(to_mod: to, witness: f)

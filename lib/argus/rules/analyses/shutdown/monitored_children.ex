@@ -17,7 +17,7 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   The server stops a monitored process without releasing its monitor. The resulting
   DOWN reaches the handler intended for unexpected crashes.
   """
-  relation kill_of_monitored_child(mod: symbol, monitor: instr_id, kill: instr_id)
+  relation kill_of_monitored_child(mod: symbol, monitor: instr_id, kill: instr_id), private: true
 
   rule kill_of_monitored_child(mod, monitor, kill) do
     server_monitors(mod, monitor)
@@ -30,7 +30,7 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   The monitor belongs to the server's stack. Monitors created in detached tasks or
   spawns belong to those processes instead.
   """
-  relation server_monitors(mod: symbol, monitor: instr_id)
+  relation server_monitors(mod: symbol, monitor: instr_id), private: true
 
   rule server_monitors(mod, monitor) do
     server_side(mod, f)
@@ -43,7 +43,7 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   terminate/2 alone makes is no such stop: the server exits once terminate/2 returns, so
   no callback ever sees the DOWN it causes.
   """
-  relation server_kills(mod: symbol, kill: instr_id)
+  relation server_kills(mod: symbol, kill: instr_id), private: true
 
   rule server_kills(mod, kill) do
     live_server_reach.reaches(mod, g)
@@ -64,7 +64,7 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   lists (`GenServer.stop`, and the stops of `Agent`, `:gen_server`, `:gen_statem` and
   `:proc_lib`, which are the same stop by other names).
   """
-  relation kill_call(site: instr_id, func: func_id), inline: true
+  relation kill_call(site: instr_id, func: func_id), private: true, inline: true
 
   rule kill_call(x, g), do: supervisor_call(id: x, func: g, operation: "terminate_child")
 
@@ -78,7 +78,7 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   Distinct resolved processes do not qualify, nor a stop of processes born after the
   pid the monitor watches (born_apart).
   """
-  relation kills_what_it_monitors(monitor: instr_id, kill: instr_id)
+  relation kills_what_it_monitors(monitor: instr_id, kill: instr_id), private: true
 
   rule kills_what_it_monitors(m, k) do
     signal_target(id: m, signal: "monitor", process: p)
@@ -104,7 +104,7 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   and the file watchers it start_links). A process started once init/1 runs is not one
   its arguments already named. A kill whose target is unresolved stays paired.
   """
-  relation born_apart(monitor: instr_id, kill: instr_id)
+  relation born_apart(monitor: instr_id, kill: instr_id), private: true
 
   rule born_apart(m, k) do
     monitors_init_arg(m, mod)
@@ -114,7 +114,7 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   end
 
   @doc "The monitor in `mod`'s init/1 watches only what init/1's arguments hold."
-  relation monitors_init_arg(monitor: instr_id, mod: module_name)
+  relation monitors_init_arg(monitor: instr_id, mod: module_name), private: true
 
   rule monitors_init_arg(m, mod) do
     init_function(mod, f)
@@ -123,7 +123,7 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
     not monitor_beyond_init_arg(m, f)
   end
 
-  relation monitor_beyond_init_arg(monitor: instr_id, func: func_id)
+  relation monitor_beyond_init_arg(monitor: instr_id, func: func_id), private: true
 
   rule monitor_beyond_init_arg(m, f) do
     init_function(func: f)
@@ -132,7 +132,7 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   end
 
   @doc "A variable init/1 reads from its argument: the argument, or a field of it at any depth."
-  relation init_arg_var(func: func_id, source: source)
+  relation init_arg_var(func: func_id, source: source), private: true
 
   rule init_arg_var(f, {:param, "0"}), do: init_function(func: f)
 
@@ -143,7 +143,7 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   end
 
   @doc "The kill may stop a process other than one `mod`'s server starts on its own stack."
-  relation stops_unborn(kill: instr_id, mod: module_name)
+  relation stops_unborn(kill: instr_id, mod: module_name), private: true
 
   rule stops_unborn(k, mod) do
     monitors_init_arg(mod: mod)
@@ -156,7 +156,7 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   `p` is started by a function on `mod`'s server stack and kept there
   (private_process): not a pid any caller handed the server.
   """
-  relation born_on_server(mod: symbol, process: object)
+  relation born_on_server(mod: symbol, process: object), private: true
 
   rule born_on_server(mod, p) do
     private_process(process: p, func: g)
@@ -168,7 +168,7 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   calls in the same clause can release the monitor on that path. Unrelated callbacks and
   other clauses do not qualify.
   """
-  relation released_with_kill(kill: instr_id)
+  relation released_with_kill(kill: instr_id), private: true
 
   rule released_with_kill(k) do
     kill_call(k, g)
@@ -200,7 +200,7 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   A function calls `stops` and, in the same clause, a function that demonitors: by the
   tag both calls are reached under (`clause_call`), or with neither call under any.
   """
-  relation released_beside(stops: func_id)
+  relation released_beside(stops: func_id), private: true
 
   rule released_beside(g) do
     local_call(id: x, caller: c, target: g)

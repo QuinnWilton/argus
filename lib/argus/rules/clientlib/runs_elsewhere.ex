@@ -39,7 +39,7 @@ defmodule Argus.Rules.Clientlib.RunsElsewhere do
   A function may both start a fun elsewhere and invoke it inline. Preserve
   compiler-resolved direct calls to the closure as same-stack edges.
   """
-  relation calls_fun(func: func_id)
+  relation calls_fun(func: func_id), private: true
 
   rule calls_fun(f), do: dynamic_call(caller: f, kind: "call_fun")
 
@@ -75,7 +75,7 @@ defmodule Argus.Rules.Clientlib.RunsElsewhere do
   (`&start_transport/3`) is a fun value as a closure is: kept as a
   Keyword.get default, it runs when something calls it, not here.
   """
-  relation fun_edge(func: func_id, fun: func_id)
+  relation fun_edge(func: func_id, fun: func_id), private: true
 
   rule fun_edge(f, g), do: fun_built(f, g)
   rule fun_edge(f, g), do: fun_ref(f, g)
@@ -104,7 +104,7 @@ defmodule Argus.Rules.Clientlib.RunsElsewhere do
         ]
 
   @doc "func hands g to a call that may run it on func's stack."
-  relation runs_handed(func: func_id, fun: func_id)
+  relation runs_handed(func: func_id, fun: func_id), private: true
 
   rule runs_handed(f, g) do
     fun_handed_to(f, g, h)
@@ -112,7 +112,7 @@ defmodule Argus.Rules.Clientlib.RunsElsewhere do
   end
 
   @doc "A fun func builds and hands to no call: into a term."
-  relation held_closure(func: func_id, closure: func_id)
+  relation held_closure(func: func_id, closure: func_id), private: true
 
   rule held_closure(f, g) do
     hands_funs_off(f)

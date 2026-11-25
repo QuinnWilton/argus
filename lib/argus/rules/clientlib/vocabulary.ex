@@ -37,7 +37,8 @@ defmodule Argus.Rules.Clientlib.Vocabulary do
              operation: symbol,
              retries: symbol,
              nodes: symbol
-           )
+           ),
+           private: true
 
   rule retrying_lock(site: site, func: f, operation: op, retries: retries, nodes: nodes) do
     global_operation(id: site, func: f, operation: op, retries: retries, nodes: nodes)
@@ -56,7 +57,8 @@ defmodule Argus.Rules.Clientlib.Vocabulary do
              operation: symbol,
              retries: symbol,
              nodes: symbol
-           )
+           ),
+           private: true
 
   rule lock_until_granted(site: site, func: f, operation: op, retries: retries, nodes: nodes) do
     global_operation(id: site, func: f, operation: op, retries: retries, nodes: nodes)

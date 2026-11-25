@@ -12,7 +12,7 @@ defmodule Argus.Rules.Clientlib.ResolvedCalls do
   The wrapper's own module handles the tag it sends, so the target is that
   module.
   """
-  relation self_directed_call(caller: func_id, callee_mod: module_name)
+  relation self_directed_call(caller: func_id, callee_mod: module_name), private: true
 
   rule self_directed_call(caller, mod) do
     call_tag(caller: caller, kind: "call", tag: tag)

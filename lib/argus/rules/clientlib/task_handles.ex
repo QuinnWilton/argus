@@ -25,7 +25,7 @@ defmodule Argus.Rules.Clientlib.TaskHandles do
   include Argus.Rules.Staged.PointsTo
 
   @doc "A task process: a start the Task API answers a %Task{} for."
-  relation task_process(process: object)
+  relation task_process(process: object), private: true
 
   rule task_process(p) do
     process_start(id: id, func: f, process: p, kind: "spawn")
@@ -37,7 +37,7 @@ defmodule Argus.Rules.Clientlib.TaskHandles do
   The %Task{} a start answers (TermFlow names it by the start's site), or a
   term holding it. The task's pid alone is no handle: nothing can await it.
   """
-  relation task_handle(object: object, process: object)
+  relation task_handle(object: object, process: object), private: true
 
   rule task_handle(o, p) do
     task_process(p)
@@ -129,7 +129,7 @@ defmodule Argus.Rules.Clientlib.TaskHandles do
 
   A fun run where no element_fun row says what its answer becomes.
   """
-  relation answers_outside(func: func_id)
+  relation answers_outside(func: func_id), private: true
 
   rule answers_outside(g) do
     function_def(func: g, exported: 1)
@@ -148,7 +148,7 @@ defmodule Argus.Rules.Clientlib.TaskHandles do
     not element_fun(id: id, caller: f, fun: g)
   end
 
-  relation called_in_program(func: func_id)
+  relation called_in_program(func: func_id), private: true
 
   rule called_in_program(g) do
     call_edge(f, g)

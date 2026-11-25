@@ -674,7 +674,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
   The tag a message spells, of those a clause tells apart: the atom, or
   a tuple's first element (process_send_var's `{:tag, …}`).
   """
-  relation message_tag(message: symbol, tag: symbol)
+  relation message_tag(message: symbol, tag: symbol), private: true
 
   rule message_tag(msg, t) do
     clause_call(tag: t)
@@ -707,7 +707,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
   GenServer process callbacks: init, handlers, code_change, terminate and
   format_status. This handoff model does not classify other behaviours.
   """
-  relation server_root(mod: module_name, func: func_id)
+  relation server_root(mod: module_name, func: func_id), private: true
 
   rule server_root(m, f), do: state_setter(m, f)
 

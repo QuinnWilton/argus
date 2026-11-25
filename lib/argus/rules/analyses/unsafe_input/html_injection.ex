@@ -14,7 +14,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput.HtmlInjection do
     call_arg_param(id: id, func: func, arg_pos: pos, param_pos: param)
   end
 
-  relation html_has_external_input(id: symbol)
+  relation html_has_external_input(id: symbol), private: true
 
   rule html_has_external_input(id) do
     html_source.reaches(func: func, target: id)

@@ -9,7 +9,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput.Verification do
 
   use Herbrand.Rules
 
-  relation verification_payload_api(api: func_id)
+  relation verification_payload_api(api: func_id), private: true
 
   facts verification_payload_api: [
           {{:mfa, "JOSE.JWT", "verify", 2}},
@@ -18,7 +18,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput.Verification do
           {{:mfa, "JOSE.JWS", "verify_strict", 3}}
         ]
 
-  relation verification_boolean_api(api: func_id)
+  relation verification_boolean_api(api: func_id), private: true
 
   facts verification_boolean_api: [
           {{:mfa, ":crypto", "verify", 5}},
@@ -31,7 +31,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput.Verification do
   A payload (or one of its fields) is consumed. Extracting it, checking its shape,
   raising with it, and forwarding the original result do not establish acceptance.
   """
-  relation verification_payload_used(id: instr_id, func: func_id, use: instr_id)
+  relation verification_payload_used(id: instr_id, func: func_id, use: instr_id), private: true
 
   rule verification_payload_used(id, func, use) do
     security_result_use(id: id, func: func, use: use, path: "tuple:1", kind: "value")
@@ -47,7 +47,8 @@ defmodule Argus.Rules.Analyses.UnsafeInput.Verification do
   the recipient's ability to enforce the verdict. This says nothing about a later
   operation that consumes the payload alone, or a verdict from another invocation.
   """
-  relation verification_verdict_forwarded(id: instr_id, func: func_id, use: instr_id)
+  relation verification_verdict_forwarded(id: instr_id, func: func_id, use: instr_id),
+    private: true
 
   rule verification_verdict_forwarded(id, func, use) do
     security_result_use(id: id, func: func, use: use, path: "tuple:0", kind: "value")
@@ -57,7 +58,8 @@ defmodule Argus.Rules.Analyses.UnsafeInput.Verification do
   The exact invocation's true verdict is required before this payload use on every
   path. A tuple-arity test, another verification, or a check after use is not enough.
   """
-  relation verification_succeeded_before_use(id: instr_id, func: func_id, use: instr_id)
+  relation verification_succeeded_before_use(id: instr_id, func: func_id, use: instr_id),
+    private: true
 
   rule verification_succeeded_before_use(id, func, use) do
     security_result_precondition(id: id, func: func, use: use, path: "tuple:0", value: "true")
@@ -81,7 +83,8 @@ defmodule Argus.Rules.Analyses.UnsafeInput.Verification do
              api: func_id,
              use: instr_id,
              kind: symbol
-           )
+           ),
+           private: true
 
   rule unchecked_crypto_use(id: id, func: func, api: api, use: use, kind: "payload") do
     security_result(id, func, api)

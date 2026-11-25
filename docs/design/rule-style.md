@@ -80,6 +80,16 @@ kept for tests and custom programs, and `rule head, derives_input: true do
 ... end` says a rule adds rows to an input on purpose, with a comment above
 it saying why.
 
+A module that others include offers some relations and derives them from
+working of its own. A relation that only its own module names says so,
+`relation name(...), private: true`, and a rule, fact, directive or binding of
+any other module that names it is an error where the program is linked
+(`H0110`). So a private relation is renamed, retyped or deleted by reading one
+module. Nothing is renamed for it: it is in every program that includes the
+module, under its own name. Declare a new helper private, and take the word
+off when a second module comes to read it. A test's own program is a module
+like any other, so a relation a test reads is not private.
+
 A relation a rule reads that nothing in its program derives, and that is not
 an input, is an error too (`H0312`): it would hold no row in any solve. If
 another program derives it, it is a [staged relation](#staged-relations) and

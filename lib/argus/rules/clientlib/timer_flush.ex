@@ -43,18 +43,18 @@ defmodule Argus.Rules.Clientlib.TimerFlush do
   The cancel_timer call at `cancel` (Process.cancel_timer/1,2 inline to
   it).
   """
-  relation cancels_timer(cancel: instr_id), inline: true
+  relation cancels_timer(cancel: instr_id), private: true, inline: true
 
   rule cancels_timer(cancel), do: remote_call(id: cancel, mod: ":erlang", func: "cancel_timer")
 
-  relation timer_message(mod: module_name, message: symbol)
+  relation timer_message(mod: module_name, message: symbol), private: true
 
   rule timer_message(mod, lit) do
     armed_literal(func: a, message: lit)
     function_def(func: a, mod: mod)
   end
 
-  relation timer_message_unknown(mod: module_name)
+  relation timer_message_unknown(mod: module_name), private: true
 
   rule timer_message_unknown(mod) do
     timer_arm(func: a, message: "dynamic")
@@ -69,7 +69,7 @@ defmodule Argus.Rules.Clientlib.TimerFlush do
     function_def(func: a, mod: mod)
   end
 
-  relation takes_timer_message(receive: instr_id)
+  relation takes_timer_message(receive: instr_id), private: true
 
   rule takes_timer_message(id), do: receive_pattern(id: id, message: "any")
   rule takes_timer_message(id), do: receive_pattern(id: id, message: ":timeout")
@@ -80,7 +80,7 @@ defmodule Argus.Rules.Clientlib.TimerFlush do
     timer_message(mod, lit)
   end
 
-  relation waits_for_other(receive: instr_id)
+  relation waits_for_other(receive: instr_id), private: true
 
   rule waits_for_other(id) do
     receive_pattern(id: id, func: f)

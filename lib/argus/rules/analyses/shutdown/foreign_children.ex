@@ -22,7 +22,8 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   A process starts children onto a supervisor in another tree, and its
   terminate/2 does not stop them: they outlive the process's own tree.
   """
-  relation children_left_behind(mod: module_name, supervisor: module, start: func_id)
+  relation children_left_behind(mod: module_name, supervisor: module, start: func_id),
+    private: true
 
   rule children_left_behind(mod, sup, start) do
     starts_children_under(mod, sup, start)
@@ -55,7 +56,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
     tree_member({:mod, root}, name)
   end
 
-  relation own_application_tree(root: module_name)
+  relation own_application_tree(root: module_name), private: true
 
   rule own_application_tree(root) do
     application_tree(root)
@@ -66,7 +67,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   The tree an application roots: its root supervisor's, or, where start/2 lists the
   children itself (`Supervisor.start_link(children, opts)`), the application's own.
   """
-  relation application_tree(root: module_name)
+  relation application_tree(root: module_name), private: true
 
   rule application_tree(root), do: application_root(root)
 
@@ -75,7 +76,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
     supervisor_child(supervisor: app)
   end
 
-  relation connection_behaviour(behaviour: symbol)
+  relation connection_behaviour(behaviour: symbol), private: true
 
   facts connection_behaviour: [
           {"Phoenix.LiveView"},
@@ -87,7 +88,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   Of the children `start` puts under `sup`, one terminate/2 does not stop through its
   own stop API (terminate_stops_child): stopping one kind of child excuses no other.
   """
-  relation leaves_child(mod: module_name, supervisor: module, start: func_id)
+  relation leaves_child(mod: module_name, supervisor: module, start: func_id), private: true
 
   rule leaves_child(mod, sup, start) do
     starts_children_under(mod, sup, start)
@@ -100,7 +101,8 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   helpers. Dynamic supervisor pids have no known tree because these arguments are not
   resolved by points-to.
   """
-  relation starts_children_under(mod: module_name, supervisor: module, start: func_id)
+  relation starts_children_under(mod: module_name, supervisor: module, start: func_id),
+    private: true
 
   rule starts_children_under(mod, sup, start) do
     outlives_starter(supervisor: sup, start: start)
@@ -115,7 +117,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   only start_child and async_nolink start a task with a lifetime of its own. A
   function making both kinds counts as making the second.
   """
-  relation outlives_starter(supervisor: module, child: module_name, start: func_id)
+  relation outlives_starter(supervisor: module, child: module_name, start: func_id), private: true
 
   rule outlives_starter(sup, child, start) do
     dynamic_child(sup, child, start)
@@ -133,7 +135,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   An entry of `mod`'s process (process_entry) reaches `start`
   (reaches_child_start, clientlib/supervision.dl).
   """
-  relation starter_process(mod: module_name, start: func_id)
+  relation starter_process(mod: module_name, start: func_id), private: true
 
   rule starter_process(mod, s) do
     process_entry(mod, c)
@@ -144,7 +146,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   Require a start function outside the supervisor's module. Its own start API may
   intentionally offer shared child ownership to callers.
   """
-  relation started_from_outside(start: func_id, supervisor: module)
+  relation started_from_outside(start: func_id, supervisor: module), private: true
 
   rule started_from_outside(start, sup) do
     dynamic_child(supervisor: sup, caller_func: start)
@@ -156,7 +158,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   `sup` sits in a tree `mod` is no member of. A supervisor named through
   a registry (`Oban.Registry.via(Foreman)`) is no tree member.
   """
-  relation in_another_tree(mod: module_name, supervisor: module)
+  relation in_another_tree(mod: module_name, supervisor: module), private: true
 
   rule in_another_tree(mod, sup) do
     starts_children_under(mod: mod, supervisor: sup)
@@ -173,7 +175,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   Tailwind worker, started under the library's pool, starting its
   runtime under the same pool).
   """
-  relation tree_member(root: module, member: symbol)
+  relation tree_member(root: module, member: symbol), private: true
 
   rule tree_member(root, mod), do: child_subtree(supervisor: root, mod: mod)
 
@@ -194,7 +196,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   Any reachable supervisor stop or child termination suppresses the finding, even if
   its target is unknown.
   """
-  relation terminate_stops_children(mod: module_name)
+  relation terminate_stops_children(mod: module_name), private: true
 
   rule terminate_stops_children(mod) do
     terminate_callback(func: func, mod: mod)
@@ -208,7 +210,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   session it started with the session's own GenServer.stop): a stop whose target is a
   server of `child`, or an unresolved stop inside `child`'s module, its stop API.
   """
-  relation terminate_stops_child(mod: module_name, child: module)
+  relation terminate_stops_child(mod: module_name, child: module), private: true
 
   rule terminate_stops_child(mod, child) do
     terminate_callback(func: func, mod: mod)
@@ -218,7 +220,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   end
 
   @doc "The stop at `id` in `func` may end a process running `child`."
-  relation stop_lands_on(id: instr_id, func: func_id, child: module)
+  relation stop_lands_on(id: instr_id, func: func_id, child: module), private: true
 
   rule stop_lands_on(id, f, child) do
     signal_target(id: id, func: f, signal: "stop", process: p)
@@ -263,7 +265,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   end
 
   @doc "The DynamicSupervisor.start_child call in `func`."
-  relation dynamic_start_site(func: func_id, id: instr_id), inline: true
+  relation dynamic_start_site(func: func_id, id: instr_id), private: true, inline: true
 
   rule dynamic_start_site(f, id) do
     call_site(id: id, caller: f, callee_mod: "DynamicSupervisor", callee_func: "start_child")
@@ -273,7 +275,9 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
   A start with no DynamicSupervisor.start_child instruction (a
   Task.Supervisor start) anchors at its function, the site empty.
   """
-  relation dynamic_start_site_or_empty(func: func_id, site: where), prefer: [by: [:func]]
+  relation dynamic_start_site_or_empty(func: func_id, site: where),
+    private: true,
+    prefer: [by: [:func]]
 
   rule dynamic_start_site_or_empty(f, {:at, id}), do: dynamic_start_site(f, id)
   rule dynamic_start_site_or_empty(f, {:nowhere}), tier: 1, do: dynamic_child(caller_func: f)

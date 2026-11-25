@@ -44,10 +44,12 @@ defmodule Argus.Rules.Clientlib.HubObjects do
              object: object
            )
 
-  relation field_insensitive_entry(func: func_id, pos: symbol, reach: Reach, object: object)
-  relation field_insensitive_return(func: func_id, reach: Reach, object: object)
+  relation field_insensitive_entry(func: func_id, pos: symbol, reach: Reach, object: object),
+    private: true
+
+  relation field_insensitive_return(func: func_id, reach: Reach, object: object), private: true
   relation field_insensitive_return_all(func: func_id, reach: Reach, object: object)
-  relation field_insensitive_named_pid(name: symbol, process: object)
+  relation field_insensitive_named_pid(name: symbol, process: object), private: true
 
   relation field_insensitive_call_site_target(
              id: instr_id,
@@ -56,7 +58,8 @@ defmodule Argus.Rules.Clientlib.HubObjects do
              process: object
            )
 
-  relation field_insensitive_term_shape(term: object, kind: symbol, tag: symbol, arity: symbol)
+  relation field_insensitive_term_shape(term: object, kind: symbol, tag: symbol, arity: symbol),
+    private: true
 
   rule field_insensitive_term_shape(term: o, kind: kind, tag: tag, arity: ar) do
     stage_mode("selective")
@@ -64,7 +67,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   end
 
   relation reach_top(reach: Reach)
-  relation reach_top_tag(tag: symbol)
+  relation reach_top_tag(tag: symbol), private: true
 
   facts reach_top_tag: [{"top"}, {"deep"}]
 
@@ -161,7 +164,8 @@ defmodule Argus.Rules.Clientlib.HubObjects do
              tag: symbol,
              field: symbol,
              object: object
-           )
+           ),
+           private: true
 
   rule field_insensitive_field(func: f, source: s, tag: t, field: sel, object: x) do
     field_insensitive_update_base(f, s)
@@ -174,7 +178,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
     )
   end
 
-  relation field_insensitive_update_base(func: func_id, source: source)
+  relation field_insensitive_update_base(func: func_id, source: source), private: true
 
   rule field_insensitive_update_base(f, s) do
     stage_mode("selective")
@@ -361,8 +365,8 @@ defmodule Argus.Rules.Clientlib.HubObjects do
     field_insensitive_points_to(func: f, source: s, reach: r, object: x)
   end
 
-  relation field_insensitive_fresh(func: func_id, reach: Reach, object: object)
-  relation fresh_route(func: func_id, source: source)
+  relation field_insensitive_fresh(func: func_id, reach: Reach, object: object), private: true
+  relation fresh_route(func: func_id, source: source), private: true
 
   rule fresh_route(g, {:term, t}) do
     stage_mode("selective")
@@ -486,7 +490,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   call's reply. The rest of the program's returns are half a million rows on Ash's
   deps that nothing reads.
   """
-  relation field_insensitive_returns_read(func: func_id)
+  relation field_insensitive_returns_read(func: func_id), private: true
 
   rule field_insensitive_returns_read(g) do
     stage_mode("selective")
@@ -514,9 +518,11 @@ defmodule Argus.Rules.Clientlib.HubObjects do
              field: symbol,
              reach: Reach,
              object: object
-           )
+           ),
+           private: true
 
-  relation field_insensitive_state_slot_wanted(tag: symbol, arity: symbol, field: symbol)
+  relation field_insensitive_state_slot_wanted(tag: symbol, arity: symbol, field: symbol),
+    private: true
 
   rule field_insensitive_state_slot_wanted(tag, n, sel) do
     stage_mode("selective")
@@ -685,6 +691,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
              reach: Reach,
              object: object
            ),
+           private: true,
            demand: [:func, :source, :field]
 
   rule field_insensitive_field_reads(
@@ -781,6 +788,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
              reach: Reach,
              object: object
            ),
+           private: true,
            demand: [:func, :pos, :field]
 
   rule field_insensitive_entry_field_reads(
@@ -933,7 +941,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   How many variables the field-insensitive pass finds holding each
   object, anywhere in them: none, for an object no variable holds.
   """
-  relation hub_spread(object: object, holders: number)
+  relation hub_spread(object: object, holders: number), private: true
 
   rule hub_spread(x, n) do
     object(x)
@@ -947,7 +955,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   (hub_spread), so a name spelled in many functions weighs toward a hub
   more than its spread through values alone would.
   """
-  relation program_var(func: func_id, source: source)
+  relation program_var(func: func_id, source: source), private: true
 
   rule program_var(g, {:param, k}) do
     stage_mode("selective")
@@ -975,7 +983,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
     call_result_var(id: c, func: f)
   end
 
-  relation program_var_count(vars: number)
+  relation program_var_count(vars: number), private: true
 
   rule program_var_count(n) do
     stage_mode("selective")

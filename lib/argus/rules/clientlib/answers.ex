@@ -35,6 +35,7 @@ defmodule Argus.Rules.Clientlib.Answers do
   program's wrappers.
   """
   relation wrapper_answer(func: func_id, origin: instr_id, depth: number),
+    private: true,
     demand: [:func]
 
   rule wrapper_answer(g, d, k) do
@@ -53,7 +54,7 @@ defmodule Argus.Rules.Clientlib.Answers do
   A returned call has no traceable origin because its callee has no known answer or the
   relevant payload exceeds the depth bound.
   """
-  relation answer_opaque(func: func_id), demand: [:func]
+  relation answer_opaque(func: func_id), private: true, demand: [:func]
 
   # `answer_opaque` is asked for wherever `wrapper_answer` is.
   rule answer_opaque_asked(func), do: wrapper_answer_asked(func)

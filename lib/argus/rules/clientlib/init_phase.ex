@@ -28,7 +28,7 @@ defmodule Argus.Rules.Clientlib.InitPhase do
     matches?(m, ":gen_(server|statem)")
   end
 
-  relation unacked_call(func: func_id, callee: func_id)
+  relation unacked_call(func: func_id, callee: func_id), private: true
 
   rule unacked_call(f, g) do
     call_instr(f, g, id)

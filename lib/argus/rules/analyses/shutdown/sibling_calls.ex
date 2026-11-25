@@ -10,7 +10,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
 
   use Herbrand.Rules
 
-  relation exit_guarded(call: instr_id)
+  relation exit_guarded(call: instr_id), private: true
 
   rule exit_guarded(call), do: covered_by_catch(call: call, class: "exit")
 
@@ -23,7 +23,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   For dependencies or fun edges without a call site, any matching exit handler in the
   function suppresses the finding. This fallback may over-suppress.
   """
-  relation catches_exit(func: func_id)
+  relation catches_exit(func: func_id), private: true
 
   rule catches_exit(f), do: catches_class(f, "exit")
   rule catches_exit(f), do: catch_tuple_tag(func: f, class: "exit", tag: ":noproc")
@@ -32,7 +32,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   A synchronous dependency on another module's server. Exclude private connections the
   module started for itself (private_dependency).
   """
-  relation waits_on(func: func_id, mod: module)
+  relation waits_on(func: func_id, mod: module), private: true
 
   rule waits_on(f, m) do
     sync_dependency(f, m)
@@ -43,7 +43,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   The call that invokes a function value, either through a receiving API such as
   Enum.each or a resolved apply.
   """
-  relation fun_site(func: func_id, callee: func_id, id: instr_id)
+  relation fun_site(func: func_id, callee: func_id, id: instr_id), private: true
 
   rule fun_site(f, g, id), do: fun_handed(id: id, caller: f, callee: g)
   rule fun_site(f, g, id), do: resolved_apply(id, f, g)
@@ -52,7 +52,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   The call waiting on mod, resolved directly, by message tag, or through a passed
   synchronous-API fun. For a fun, use its receiving call for try coverage.
   """
-  relation wait_site(func: func_id, mod: module, id: instr_id)
+  relation wait_site(func: func_id, mod: module, id: instr_id), private: true
 
   rule wait_site(f, m, id), do: sync_site(f, m, id)
 
@@ -75,7 +75,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   (`fun_site`); use function-wide catches only when no such site exists. Spawned funs
   are outside terminate's exception scope. Funs enter without a tracked reason.
   """
-  relation stop_path(terminate: func_id, func: func_id, pos: number, first: where)
+  relation stop_path(terminate: func_id, func: func_id, pos: number, first: where), private: true
 
   rule stop_path(terminate: t, func: t, pos: 0, first: {:nowhere}), do: is_terminate(func: t)
 
@@ -90,7 +90,8 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
              pos: number,
              first: where,
              depth: min(number)
-           )
+           ),
+           private: true
 
   rule stop_step(terminate: t, func: g, pos: arg, first: {:at, call}, depth: 1) do
     is_terminate(func: t)
@@ -124,7 +125,8 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
              callee: func_id,
              arg: number,
              call: instr_id
-           )
+           ),
+           private: true
 
   rule stop_call_edge(func: f, pos: pos, callee: g, arg: arg, call: call) do
     stop_path(func: f, pos: pos)
@@ -141,7 +143,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   unguarded, and same-process. Without such a call, require no function-wide exit
   handler.
   """
-  relation stop_fun_edge(func: func_id, pos: number, callee: func_id)
+  relation stop_fun_edge(func: func_id, pos: number, callee: func_id), private: true
 
   rule stop_fun_edge(f, pos, g) do
     stop_path(func: f, pos: pos)
@@ -167,7 +169,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   only a function-level dependency is available and no exit catch exists there.
   Reason-aware client APIs count only if their :shutdown path waits.
   """
-  relation stop_wait(terminate: func_id, func: func_id, mod: module, site: where)
+  relation stop_wait(terminate: func_id, func: func_id, mod: module, site: where), private: true
 
   rule stop_wait(terminate: t, func: f, mod: {:mod, m}, site: {:at, id}) do
     stop_path(terminate: t, func: f, pos: pos)
@@ -206,7 +208,8 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
              mod: module_name,
              api: func_id,
              arg: number
-           )
+           ),
+           private: true
 
   rule api_handed(func: f, pos: pos, id: id, mod: m, api: g, arg: arg) do
     stop_path(func: f, pos: pos)
@@ -220,6 +223,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   while forwarding the reason; calls losing it enter with all clauses possible.
   """
   relation api_waits_holding(func: func_id, pos: number, mod: module_name),
+    private: true,
     demand: [:func, :pos, :mod]
 
   # What api_waits_holding is asked of: the APIs a stop's call hands the
@@ -266,7 +270,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   `func` is a function of mod's that makes a synchronous call, or reaches
   one (reaches_sync_caller_in, calls.dl), whatever it holds.
   """
-  relation sync_caller_in(func: func_id, mod: module_name)
+  relation sync_caller_in(func: func_id, mod: module_name), private: true
 
   rule sync_caller_in(h, m) do
     function_def(func: h, mod: m)
@@ -318,7 +322,8 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
              via: func_id,
              sibling: module_name,
              supervisor: module_name
-           )
+           ),
+           private: true
 
   rule call_to_stopped_sibling(
          mod: mod,
@@ -343,7 +348,8 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
              via: func_id,
              sibling: module_name,
              supervisor: module_name
-           )
+           ),
+           private: true
 
   rule call_to_crashed_sibling(
          mod: mod,
@@ -368,7 +374,8 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
              via: func_id,
              sibling: module_name,
              supervisor: module_name
-           )
+           ),
+           private: true
 
   rule call_to_sibling_in_unknown_order(
          mod: mod,
@@ -391,7 +398,8 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
              terminate: func_id,
              via: func_id,
              other: module
-           )
+           ),
+           private: true
 
   rule terminate_waits_unguarded(mod: mod, terminate: t, via: via, other: other) do
     is_terminate(t, mod)
@@ -402,7 +410,8 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   `later` sits in a branch of sup listed after one that holds
   `earlier`: the branch is `later` itself, or a supervisor above it.
   """
-  relation started_after(supervisor: module_name, later: module_name, earlier: module_name)
+  relation started_after(supervisor: module_name, later: module_name, earlier: module_name),
+    private: true
 
   rule started_after(sup, later, earlier) do
     starts_before(supervisor: sup, earlier: earlier, later: later)
@@ -413,7 +422,8 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   sup's shutdown stops `first` before `other`: first's branch was
   started after other's, and never before it.
   """
-  relation stops_before(supervisor: module_name, first: module_name, other: module_name)
+  relation stops_before(supervisor: module_name, first: module_name, other: module_name),
+    private: true
 
   rule stops_before(sup, first, other) do
     started_after(sup, first, other)
@@ -424,7 +434,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   A strategy under which a child's crash makes the supervisor terminate
   the children started after it.
   """
-  relation restarts_later_siblings(supervisor: module_name), inline: true
+  relation restarts_later_siblings(supervisor: module_name), private: true, inline: true
 
   rule restarts_later_siblings(sup), do: supervisor(sup, "rest_for_one")
   rule restarts_later_siblings(sup), do: supervisor(sup, "one_for_all")
@@ -433,7 +443,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   `child`'s crash makes sup terminate the children started after it:
   child is sup's own, under rest_for_one or one_for_all.
   """
-  relation crash_restarts_later(supervisor: module_name, child: module_name)
+  relation crash_restarts_later(supervisor: module_name, child: module_name), private: true
 
   rule crash_restarts_later(sup, child) do
     supervisor_child(supervisor: sup, child_mod: child)
@@ -444,7 +454,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   sup's strategy is one argus read: one_for_one, rest_for_one or
   one_for_all.
   """
-  relation strategy_known(supervisor: module_name)
+  relation strategy_known(supervisor: module_name), private: true
 
   rule strategy_known(sup), do: supervisor(sup, "one_for_one")
   rule strategy_known(sup), do: restarts_later_siblings(sup)
@@ -453,7 +463,8 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   Shutdown order is uncertain when module placements overlap or an earlier direct
   sibling's restart effect depends on an unread supervisor strategy.
   """
-  relation order_unsettled(supervisor: module_name, sibling: module_name, mod: module_name)
+  relation order_unsettled(supervisor: module_name, sibling: module_name, mod: module_name),
+    private: true
 
   rule order_unsettled(sup, sibling, mod) do
     started_after(sup, sibling, mod)
@@ -545,7 +556,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
 
   output terminate_path
 
-  relation terminate_step(handler: func_id, via: func_id, call: instr_id)
+  relation terminate_step(handler: func_id, via: func_id, call: instr_id), private: true
 
   rule terminate_step(t, via, call) do
     teardown_touches_sibling(phase: "terminate", via: via, handler: t)
@@ -564,7 +575,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   The helper is an anonymous function written inside terminate/2
   (`M:-terminate/2-fun-0-/1`): its line is inside terminate/2's source.
   """
-  relation closure_in_terminate(handler: func_id, via: func_id)
+  relation closure_in_terminate(handler: func_id, via: func_id), private: true
 
   rule closure_in_terminate(t, via) do
     teardown_touches_sibling(phase: "terminate", via: via, handler: t)

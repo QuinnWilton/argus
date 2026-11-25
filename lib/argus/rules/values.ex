@@ -97,7 +97,8 @@ defmodule Argus.Rules.Values do
              callee: func_id,
              pos: symbol,
              forward_pos: symbol
-           )
+           ),
+           private: true
 
   rule forwards(site: c, caller: f, callee: g, pos: k, forward_pos: m) do
     call_arg_var(id: c, caller: f, callee: g, arg_pos: k, via: "call", source: {:param, m})
@@ -115,7 +116,7 @@ defmodule Argus.Rules.Values do
   end
 
   @doc "The call at `site` in `caller` to the program's function `callee`."
-  relation call_into(site: instr_id, caller: func_id, callee: func_id)
+  relation call_into(site: instr_id, caller: func_id, callee: func_id), private: true
 
   rule call_into(c, f, g) do
     call_site(id: c, caller: f, callee_mod: mod, callee_func: name, arity: arity)
@@ -124,14 +125,14 @@ defmodule Argus.Rules.Values do
   end
 
   @doc "The parameter positions of the program's function `func`."
-  relation param_of(func: func_id, pos: symbol)
+  relation param_of(func: func_id, pos: symbol), private: true
 
   rule param_of(g, to_string(n)) do
     function_def(func: g, arity: arity)
     position_of(arity, n)
   end
 
-  relation position_of(arity: number, pos: number)
+  relation position_of(arity: number, pos: number), private: true
 
   rule position_of(a, 0) do
     function_def(arity: a)
@@ -152,7 +153,7 @@ defmodule Argus.Rules.Values do
   call graph reaches by an edge no call names (an apply, a function
   handed to another).
   """
-  relation unseen_callers(func: func_id)
+  relation unseen_callers(func: func_id), private: true
 
   rule unseen_callers(g), do: function_def(func: g, exported: 1)
   rule unseen_callers(g), do: closure_def(closure_func: g)
@@ -173,7 +174,7 @@ defmodule Argus.Rules.Values do
   `func` hands a callee: every rule that reads one reads it of what a
   call hands.
   """
-  relation var_value(func: func_id, source: source, value: symbol)
+  relation var_value(func: func_id, source: source, value: symbol), private: true
 
   rule var_value(func: f, source: {:literal, v}, value: v) do
     hands(caller: f, source: {:literal, v})
@@ -202,7 +203,7 @@ defmodule Argus.Rules.Values do
   What `func`'s call at `site` may answer: what its callee returns, a
   parameter it hands back being what this call handed it there.
   """
-  relation result_value(site: instr_id, func: func_id, value: symbol)
+  relation result_value(site: instr_id, func: func_id, value: symbol), private: true
 
   rule result_value(c, f, v) do
     call_result_var(c, f, g)
@@ -217,7 +218,7 @@ defmodule Argus.Rules.Values do
   end
 
   @doc "A literal `func` returns, or a result it returns of a call it makes."
-  relation returns_value(func: func_id, value: symbol)
+  relation returns_value(func: func_id, value: symbol), private: true
 
   rule returns_value(g, v) do
     return_var(g, {:literal, v})
@@ -234,7 +235,7 @@ defmodule Argus.Rules.Values do
   handed back: one it spells, one a callee returns of its own, or one it
   hands a callee that passes it back.
   """
-  relation returns_own(func: func_id, value: symbol)
+  relation returns_own(func: func_id, value: symbol), private: true
 
   rule returns_own(g, v) do
     return_var(g, {:literal, v})
@@ -298,7 +299,7 @@ defmodule Argus.Rules.Values do
   Some call in `caller` may hand `callee` at `pos` a value no literal
   names.
   """
-  relation arg_unknown(caller: func_id, callee: func_id, pos: symbol)
+  relation arg_unknown(caller: func_id, callee: func_id, pos: symbol), private: true
 
   # No variable term-flow follows: a computed value, a fun.
   rule arg_unknown(f, g, k) do
@@ -331,7 +332,7 @@ defmodule Argus.Rules.Values do
   end
 
   @doc "Parameter `pos` of `func` may hold a value no literal names."
-  relation param_unknown(func: func_id, pos: symbol)
+  relation param_unknown(func: func_id, pos: symbol), private: true
 
   rule param_unknown(g, k), do: arg_unknown(callee: g, pos: k)
 
@@ -356,7 +357,7 @@ defmodule Argus.Rules.Values do
   points-to's relations are; a program that reaches it runs
   values_unknown.dl.
   """
-  relation values_budget(rows: number)
+  relation values_budget(rows: number), private: true
 
   fact values_budget(500_000)
 

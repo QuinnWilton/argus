@@ -10,11 +10,11 @@ defmodule Argus.Rules.Clientlib.TestCode do
 
   use Herbrand.Rules
 
-  relation test_module(mod: module_name), inline: true
+  relation test_module(mod: module_name), private: true, inline: true
 
   rule test_module(m), do: tooling(mod: m, basis: "test_support")
 
-  relation test_code(func: func_id)
+  relation test_code(func: func_id), private: true
 
   rule test_code(f) do
     function_def(func: f, mod: m)
@@ -25,7 +25,7 @@ defmodule Argus.Rules.Clientlib.TestCode do
   Non-test reachability from functions with no visible caller, including callbacks and
   public entry points. Never traverse test code.
   """
-  relation runs_outside_tests(func: func_id)
+  relation runs_outside_tests(func: func_id), private: true
 
   rule runs_outside_tests(f) do
     function_def(func: f)
@@ -40,7 +40,7 @@ defmodule Argus.Rules.Clientlib.TestCode do
   end
 
   @doc "What test code calls, and what that calls."
-  relation reached_from_tests(func: func_id)
+  relation reached_from_tests(func: func_id), private: true
 
   rule reached_from_tests(g) do
     test_code(f)

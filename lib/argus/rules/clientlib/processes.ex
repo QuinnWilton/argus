@@ -65,7 +65,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   instance as a factory's does. A program that holds the callee resolves it in its
   code instead.
   """
-  relation outside_start(callee: func_id)
+  relation outside_start(callee: func_id), private: true
 
   rule outside_start(g) do
     call_result_var(callee: g)
@@ -77,7 +77,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   The object an outside start stands for, named once for every rule
   that reads it.
   """
-  relation outside_object(callee: func_id, object: object)
+  relation outside_object(callee: func_id, object: object), private: true
 
   rule outside_object(g, {:outside, g}) do
     outside_start(g)
@@ -89,7 +89,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   `func` returns `x`, allocated while it ran: its own start's result, or
   its callee's returned as it is.
   """
-  relation fresh_return(func: func_id, object: object)
+  relation fresh_return(func: func_id, object: object), private: true
 
   rule fresh_return(g, o), do: outside_object(g, o)
 
@@ -109,7 +109,7 @@ defmodule Argus.Rules.Clientlib.Processes do
     fresh_return(h, x)
   end
 
-  relation fresh_base(object: object, base: object), inline: true
+  relation fresh_base(object: object, base: object), private: true, inline: true
 
   rule fresh_base(t, b), do: start_term(t, b)
   rule fresh_base(b, b), do: process_start(process: b)
@@ -258,7 +258,7 @@ defmodule Argus.Rules.Clientlib.Processes do
     holds_object(o)
   end
 
-  relation holds_object(term: object)
+  relation holds_object(term: object), private: true
 
   rule holds_object(o), do: field_points_to(term: o)
 
@@ -376,7 +376,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   Index field loads by their source term, so new field facts join only that term's
   loads.
   """
-  relation load_base(func: func_id, load: symbol, field: symbol, term: object)
+  relation load_base(func: func_id, load: symbol, field: symbol, term: object), private: true
 
   rule load_base(func: f, load: l, field: sel, term: o) do
     field_load(func: f, load: l, field: sel, source: bs)
@@ -397,7 +397,7 @@ defmodule Argus.Rules.Clientlib.Processes do
     fits_match(o, tag, n)
   end
 
-  relation shaped_load(load: symbol)
+  relation shaped_load(load: symbol), private: true
 
   rule shaped_load(l), do: field_load_match(load: l)
 
@@ -406,7 +406,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   arity, or of an arity not known (0), whose tag is that one or not
   known ("").
   """
-  relation fits_match(term: object, tag: symbol, arity: symbol)
+  relation fits_match(term: object, tag: symbol, arity: symbol), private: true
 
   rule fits_match(o, tag, n) do
     field_load_match(tag: tag, arity: n)
@@ -420,8 +420,8 @@ defmodule Argus.Rules.Clientlib.Processes do
   unknown-key writes, avoiding merges of every struct field. Derive results only for
   selectors the program reads.
   """
-  relation reads_field(term: object, field: symbol, object: object)
-  relation field_read(term: object, field: symbol)
+  relation reads_field(term: object, field: symbol, object: object), private: true
+  relation field_read(term: object, field: symbol), private: true
 
   rule field_read(o, sel), do: load_base(field: sel, term: o)
 
@@ -474,7 +474,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   Read whole, every lookup in a map read every field of it, and of every
   map its source points to.
   """
-  relation keyed_pair_load(func: func_id, load: symbol, map: object, field: symbol)
+  relation keyed_pair_load(func: func_id, load: symbol, map: object, field: symbol), private: true
 
   rule keyed_pair_load(func: f, load: l, map: o, field: tag) do
     field_load(func: f, load: l, field: "{1}", source: bs)
@@ -485,7 +485,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   end
 
   @doc "The pair a map's enumeration yields, named here alone."
-  relation pair_map(pair: object, map: object)
+  relation pair_map(pair: object, map: object), private: true
 
   rule pair_map({:pair, o}, o) do
     field_read(o, "[]")
@@ -526,7 +526,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   rule kept_instance(c, {:kept, c}), do: kept_fresh(site: c)
 
   @doc "The `{:ok, pid}` a kept start answers, named by the start's call site."
-  relation kept_result(call: instr_id, result: object)
+  relation kept_result(call: instr_id, result: object), private: true
 
   rule kept_result(c, {:kept_result, c}) do
     kept_fresh(site: c, object: x)
@@ -547,7 +547,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   fields held to check it: on Ash's deps 4.8 million rows, a fifth of
   the full stage's.
   """
-  relation update_keeps(term: object, base: object, field: symbol)
+  relation update_keeps(term: object, base: object, field: symbol), private: true
 
   rule update_keeps(o, b, sel) do
     update_base(o, b)
@@ -555,7 +555,7 @@ defmodule Argus.Rules.Clientlib.Processes do
     not term_update_overwrites(o, sel)
   end
 
-  relation field_selector(term: object, field: symbol), inline: true
+  relation field_selector(term: object, field: symbol), private: true, inline: true
 
   rule field_selector(o, sel), do: field_points_to(term: o, field: sel)
 
@@ -568,7 +568,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   every field of each of them would hold what all the others hold,
   tuple elements in a map, a struct's fields in a list.
   """
-  relation update_base(term: object, base: object)
+  relation update_base(term: object, base: object), private: true
 
   rule update_base(o, b) do
     term_update_base(func: f, term: o, source: bs)
@@ -578,7 +578,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   end
 
   @doc "A term's kind: a map, a tuple or a list."
-  relation term_kind(term: object, kind: symbol), inline: true
+  relation term_kind(term: object, kind: symbol), private: true, inline: true
 
   rule term_kind(o, kind), do: term_shape(term: o, kind: kind)
 
@@ -604,7 +604,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   A term `func` builds, or a callee hands it, and `func` returns. A
   factory's start (fresh_return) and a task's handle keep their identity.
   """
-  relation built_return(func: func_id, term: object)
+  relation built_return(func: func_id, term: object), private: true
 
   rule built_return(g, o) do
     return_var(g, {:term, o})
@@ -614,7 +614,7 @@ defmodule Argus.Rules.Clientlib.Processes do
 
   # A returned term a start's own instruction built: the start's answer
   # (TermFlow names it by the start's site), whatever its shape.
-  relation start_site_term(term: object)
+  relation start_site_term(term: object), private: true
 
   rule start_site_term(o) do
     return_var(source: {:term, o})
@@ -636,7 +636,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   Field `sel` of `obj`, as `func` returns it, holds `func`'s parameter `pos`;
   built_local, what a source holds in `home`.
   """
-  relation built_param(func: func_id, term: object, field: symbol, pos: symbol)
+  relation built_param(func: func_id, term: object, field: symbol, pos: symbol), private: true
 
   relation built_local(
              func: func_id,
@@ -644,7 +644,8 @@ defmodule Argus.Rules.Clientlib.Processes do
              field: symbol,
              home: func_id,
              source: source
-           )
+           ),
+           private: true
 
   rule built_param(func: g, term: o, field: sel, pos: j) do
     built_return(g, o)
@@ -682,14 +683,15 @@ defmodule Argus.Rules.Clientlib.Processes do
   The base an update `func` returns copies the fields it does not set
   from: `func`'s parameter `pos`, or a source in `home`.
   """
-  relation built_base_param(func: func_id, term: object, pos: symbol)
+  relation built_base_param(func: func_id, term: object, pos: symbol), private: true
 
   relation built_base_local(
              func: func_id,
              term: object,
              home: func_id,
              source: source
-           )
+           ),
+           private: true
 
   rule built_base_param(g, o, j) do
     built_return(g, o)
@@ -729,7 +731,8 @@ defmodule Argus.Rules.Clientlib.Processes do
   be kept further up; a library call running a fun hands the fun no
   arguments of its own, its answer the term itself (returns_all).
   """
-  relation built_call(call: instr_id, func: func_id, callee: func_id, term: object, inst: object)
+  relation built_call(call: instr_id, func: func_id, callee: func_id, term: object, inst: object),
+    private: true
 
   rule built_call(call: c, func: f, callee: g, term: o, inst: {:built, c, o}) do
     call_result_var(c, f, g)
@@ -738,7 +741,7 @@ defmodule Argus.Rules.Clientlib.Processes do
     not element_fun(id: c, caller: f, fun: g)
   end
 
-  relation built_kept(call: instr_id, term: object)
+  relation built_kept(call: instr_id, term: object), private: true
 
   rule built_kept(c, o), do: built_call(call: c, term: o)
 
@@ -759,7 +762,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   An instance's base, and the fields it keeps of it: those its term does
   not set.
   """
-  relation built_base(inst: object, term: object, base: object)
+  relation built_base(inst: object, term: object, base: object), private: true
 
   rule built_base(i, o, b) do
     built_call(call: c, func: f, callee: g, term: o, inst: i)
@@ -877,7 +880,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   Resolve callback and spawned-body uses against entry arguments rather than lifting
   them to runtime machinery.
   """
-  relation entry_points_to(func: func_id, pos: symbol, object: object)
+  relation entry_points_to(func: func_id, pos: symbol, object: object), private: true
 
   rule entry_points_to(g, k, x) do
     entry_arg(caller: f, func: g, pos: k, source: s)
@@ -888,7 +891,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   Process-start arguments passed to entry functions. Keep these non-call call_arg_var rows
   separate from ordinary call arguments.
   """
-  relation entry_arg(caller: func_id, func: func_id, pos: symbol, source: source)
+  relation entry_arg(caller: func_id, func: func_id, pos: symbol, source: source), private: true
 
   rule entry_arg(caller: f, func: g, pos: k, source: s) do
     call_arg_var(caller: f, callee: g, arg_pos: k, via: via, source: s)
@@ -984,7 +987,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   The dict sources each function reads, so the rules resolving them are
   bound by the function that uses them.
   """
-  relation reads_dictionary(func: func_id, key: symbol)
+  relation reads_dictionary(func: func_id, key: symbol), private: true
 
   rule reads_dictionary(f, k), do: call_arg_var(caller: f, source: {:dictionary, k})
   rule reads_dictionary(f, k), do: return_var(f, {:dictionary, k})
@@ -1023,7 +1026,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   `func` and other may share a process dictionary if one stack reaches both or they are
   callbacks of the same module.
   """
-  relation shares_dictionary(func: func_id, other: func_id)
+  relation shares_dictionary(func: func_id, other: func_id), private: true
 
   rule shares_dictionary(f, g) do
     reads_dictionary(f, k)
@@ -1070,14 +1073,14 @@ defmodule Argus.Rules.Clientlib.Processes do
   Call edges that execute on the caller's stack. Exclude closure creation and function
   arguments started elsewhere.
   """
-  relation same_process_call(caller: func_id, callee: func_id)
+  relation same_process_call(caller: func_id, callee: func_id), private: true
 
   rule same_process_call(f, g) do
     call_edge(f, g)
     not runs_elsewhere(f, g)
   end
 
-  relation reads_self(func: func_id), inline: true
+  relation reads_self(func: func_id), private: true, inline: true
 
   rule reads_self(f), do: call_arg_var(caller: f, source: {:self})
   rule reads_self(f), do: return_var(func: f, source: {:self})
@@ -1088,7 +1091,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   rule reads_self(f), do: term_update_base(func: f, source: {:self})
   rule reads_self(f), do: process_signal_var(func: f, source: {:self})
 
-  relation self_relevant(func: func_id)
+  relation self_relevant(func: func_id), private: true
 
   rule self_relevant(f), do: reads_self(f)
 
@@ -1144,7 +1147,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   end
 
   @doc "A term the server may hold as its state."
-  relation state_points_to(mod: module_name, object: object)
+  relation state_points_to(mod: module_name, object: object), private: true
 
   rule state_points_to(m, x) do
     state_out(m, g)
@@ -1219,7 +1222,8 @@ defmodule Argus.Rules.Clientlib.Processes do
              source: source,
              field: symbol,
              object: object
-           )
+           ),
+           private: true
 
   rule var_field_points_to(func: f, source: s, field: sel, object: x) do
     targets_field(func: g, field: sel)
@@ -1334,14 +1338,14 @@ defmodule Argus.Rules.Clientlib.Processes do
     targets_param(func: g, pos: k, api_kind: "call")
   end
 
-  relation named_module(name: symbol, mod: module)
+  relation named_module(name: symbol, mod: module), private: true
 
   rule named_module(n, m) do
     named_pid(n, p)
     server_process(p, m)
   end
 
-  relation named_otherwise(name: symbol, mod: module)
+  relation named_otherwise(name: symbol, mod: module), private: true
 
   rule named_otherwise(n, m) do
     named_module(n, m)

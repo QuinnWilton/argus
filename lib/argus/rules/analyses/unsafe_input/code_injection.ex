@@ -17,7 +17,8 @@ defmodule Argus.Rules.Analyses.UnsafeInput.CodeInjection do
              guard_value: symbol,
              sink: instr_id,
              sink_func: func_id
-           )
+           ),
+           private: true
 
   rule template_source_need(
          func: func,
@@ -43,9 +44,11 @@ defmodule Argus.Rules.Analyses.UnsafeInput.CodeInjection do
              value: symbol,
              outer_param: number,
              outer_value: symbol
-           )
+           ),
+           private: true
 
-  relation template_gate_conflict(id: instr_id, caller: func_id, param: number, value: symbol)
+  relation template_gate_conflict(id: instr_id, caller: func_id, param: number, value: symbol),
+    private: true
 
   rule template_gate_conflict(id: id, caller: caller, param: param, value: value) do
     code_site_gate(id: id, func: caller, param: param, value: required)
@@ -146,7 +149,8 @@ defmodule Argus.Rules.Analyses.UnsafeInput.CodeInjection do
              source_func: func_id,
              sink: instr_id,
              sink_func: func_id
-           )
+           ),
+           private: true
 
   rule runtime_template_path(
          source: source,

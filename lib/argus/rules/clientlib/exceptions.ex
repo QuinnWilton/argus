@@ -27,7 +27,7 @@ defmodule Argus.Rules.Clientlib.Exceptions do
   type raise_class :: one_of("error", "exit", "throw")
 
   @doc "The classes an exception is raised with."
-  relation exception_class(class: raise_class)
+  relation exception_class(class: raise_class), private: true
 
   facts exception_class: [{"error"}, {"exit"}, {"throw"}]
 
@@ -82,7 +82,7 @@ defmodule Argus.Rules.Clientlib.Exceptions do
   Supported raise categories: badarg (ArgumentError), erpc transport errors, or any
   reason of error, exit, or throw. Map each to its exception class for handler checks.
   """
-  relation raise_class(raise: symbol, class: symbol)
+  relation raise_class(raise: symbol, class: symbol), private: true
 
   facts raise_class: [
           {"badarg", "error"},
@@ -93,7 +93,7 @@ defmodule Argus.Rules.Clientlib.Exceptions do
         ]
 
   @doc "A reason tag a handler clause names that takes the raise."
-  relation raise_tag(raise: symbol, tag: symbol)
+  relation raise_tag(raise: symbol, tag: symbol), private: true
 
   facts raise_tag: [{"badarg", "ArgumentError"}, {"badarg", ":badarg"}, {"erpc", ":erpc"}]
 
@@ -102,7 +102,7 @@ defmodule Argus.Rules.Clientlib.Exceptions do
   class. Erlang catch expressions cover every raise. `catch_tag` over-approximates
   tags, so unrelated comparisons may suppress escape findings.
   """
-  relation handler_takes(id: instr_id, func: func_id, raise: symbol)
+  relation handler_takes(id: instr_id, func: func_id, raise: symbol), private: true
 
   rule handler_takes(t, f, r) do
     raise_class(r, c)

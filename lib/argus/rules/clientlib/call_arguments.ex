@@ -24,12 +24,13 @@ defmodule Argus.Rules.Clientlib.CallArguments do
   The argument positions `call_arg` and its siblings answer for. A
   position past these has no row in them, whatever the argument is.
   """
-  relation tracked_position(pos: number)
+  relation tracked_position(pos: number), private: true
 
   facts tracked_position: [{0}, {1}, {2}, {3}]
 
   @doc "A local or remote call, with the function it calls as a function ID."
-  relation callee_site(id: instr_id, caller: func_id, callee: func_id, arity: number)
+  relation callee_site(id: instr_id, caller: func_id, callee: func_id, arity: number),
+    private: true
 
   rule callee_site(
          id: i,
@@ -107,7 +108,7 @@ defmodule Argus.Rules.Clientlib.CallArguments do
   A call of a function that is not the runtime's: one whose module the
   program, or a library it uses, defines.
   """
-  relation outside_runtime_site(id: instr_id, caller: func_id, callee: func_id)
+  relation outside_runtime_site(id: instr_id, caller: func_id, callee: func_id), private: true
 
   rule outside_runtime_site(i, f, g) do
     remote_call(id: i, caller: f, mod: mod)
