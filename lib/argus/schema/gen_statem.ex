@@ -13,7 +13,8 @@ defmodule Argus.Schema.GenStatem do
         layer: 2,
         fields: [
           {:mod, :module_name, "module name"},
-          {:callback_mode, {:one_of, :callback_mode}, "state_functions or handle_event_function"}
+          {:callback_mode, {:one_of, :callback_mode},
+           "state_functions or handle_event_function, or unknown where the code does not show it"}
         ],
         doc: "Module implementing gen_statem behaviour."
       },

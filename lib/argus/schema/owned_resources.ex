@@ -57,7 +57,8 @@ defmodule Argus.Schema.OwnedResources do
           {:func, :func_id, "containing function ID"},
           {:table_ref, :symbol, "table name atom (or \"dynamic\")"},
           {:operation, :symbol, "ETS function name"},
-          {:kind, {:one_of, :ets_op_kind}, "read, write, or delete"}
+          {:kind, {:one_of, :ets_op_kind},
+           "read, write or delete, or unknown for a call that is none of them"}
         ],
         doc: "ETS read/write/delete operation."
       },

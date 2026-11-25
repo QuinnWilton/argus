@@ -229,7 +229,7 @@ defmodule Argus.Schema.CallValues do
           {:id, :instr_id, "instruction ID of the call"},
           {:func, :func_id, "function containing the call"},
           {:operation, {:one_of, :mnesia_op},
-           "dirty_read | dirty_write | dirty_delete | dirty_delete_object"},
+           "the Mnesia function called: a dirty read, write or delete, or a write or delete made in a dirty context"},
           {:kind, {:one_of, :mnesia_op_kind}, "read | write"},
           {:table, {:value, :ident}, "what names the table"},
           {:key, {:value, :ident}, "what names the key"}
