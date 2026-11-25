@@ -55,6 +55,25 @@ defmodule Herbrand.Conformance.Bounds do
     end
   end
 
+  # A value that holds the one before it twice: one new value a round,
+  # each of twice the parts.
+  defmodule Doubled do
+    @moduledoc false
+    use Herbrand.Rules
+
+    include Herbrand.Conformance.Bounds.Base
+
+    type tree :: leaf() | fork(left: tree, right: tree), bound: 8
+
+    relation grown(tree: tree)
+    relation any(x: number)
+    output any
+
+    rule grown({:leaf}), do: n(_)
+    rule grown({:fork, t, t}), do: grown(t)
+    rule any(x), do: n(x) and grown(_)
+  end
+
   defmodule Said do
     @moduledoc false
     use Herbrand.Rules
@@ -323,6 +342,14 @@ defmodule Herbrand.Conformance.Bounds do
              ["n4", ["n3", "n2", "n1"]]
            ]
          }}
+      ),
+      c(
+        "a value that holds another twice is one value a round, and its type's bound ends the solve",
+        ~w[bound.recursion bound.answer],
+        [:recursion],
+        Doubled,
+        %{"n" => [[1]], "edge" => []},
+        {:bound, "tree"}
       ),
       c(
         "a list one past its bound ends the solve, which names the type and answers no output",

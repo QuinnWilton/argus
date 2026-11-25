@@ -113,6 +113,10 @@ which a change appeared; older names and APIs may have changed since then.
     Herbrand.Conformance, ..., pins: %{case_name => pin}`. The suite's
     cases carry no engine's pin, and FlowLog's four are with FlowLog's
     conformance tests.
+  - `Herbrand.Reference.solve/3` ends a solve whose rule builds a value
+    of more parts than `:max_value_size` (100,000 unless given) with
+    `:value_size`, where a value that doubles each round ran it out of
+    memory.
   - A component takes type parameters. `type node` in a component is a
     type its instances give, `instance walk = Reach[node: func_id]`, and
     `type node, default: symbol` one an instance may leave out. It

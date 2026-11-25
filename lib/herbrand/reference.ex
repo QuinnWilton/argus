@@ -23,7 +23,10 @@ defmodule Herbrand.Reference.Error do
       improves a lattice value for ever. Also a recursion through a
       lattice that comes back to rows it held, in a program solved
       unchecked (`Herbrand.Elaborated.unchecked/1`): the checker refuses the reads that
-      cause one (`H0703`).
+      cause one (`H0703`);
+    * `:value_size` — a rule built a value of more parts than the solve
+      allows (`:max_value_size`): a recursion that holds a value inside
+      the next one more than once, whose values double.
   """
 
   defexception [:kind, :message]
@@ -37,6 +40,7 @@ defmodule Herbrand.Reference.Error do
           | :bad_input
           | :missing_input
           | :no_fixpoint
+          | :value_size
 
   @type t :: %__MODULE__{
           kind: kind(),
@@ -261,6 +265,12 @@ defmodule Herbrand.Reference do
   # many rounds; one that builds for ever would otherwise never return.
   @max_rounds 100_000
 
+  # A value is held as a term, and is hashed and compared part by part.
+  # One that holds another twice doubles with every round, and is past
+  # any memory long before the rounds run out or a type's `bound:`
+  # counts enough of them.
+  @max_value_size 100_000
+
   @typedoc """
   Options of `solve/3`:
 
@@ -270,6 +280,12 @@ defmodule Herbrand.Reference do
     * `:max_rounds` — how many rounds a stratum's recursion may take
       before the solve gives it up as `:no_fixpoint`: a positive number
       (the default is #{@max_rounds}), or `:infinity` for no end;
+    * `:max_value_size` — how many parts a value a rule builds may
+      have before the solve gives it up as `:value_size`: its
+      constructors, its lists' cells and the strings and numbers they
+      hold (the default is #{@max_value_size}), or `:infinity`. An
+      engine that holds a value as an id has no such end: it stops at
+      the type's `bound:`, or not at all;
     * `:stopped` — what a limit reached answers: `:limit` (the default),
       which is `{:limit, exceeded}` and no row, or `:published`, which
       is `{:stopped, exceeded, published}` with what the solve held, as
@@ -279,6 +295,7 @@ defmodule Herbrand.Reference do
           {:mode, :semi_naive | :naive}
           | {:relations, :outputs | :all}
           | {:max_rounds, pos_integer() | :infinity}
+          | {:max_value_size, pos_integer() | :infinity}
           | {:stopped, :limit | :published}
 
   @doc """
@@ -317,7 +334,7 @@ defmodule Herbrand.Reference do
 
     ctx = %{naive: opts.mode == :naive, max_rounds: opts.max_rounds}
 
-    plan = Plan.build(program)
+    plan = sized(Plan.build(program), opts.max_value_size)
 
     # A bound reached ends the solve from wherever a row is found.
     try do
@@ -330,6 +347,17 @@ defmodule Herbrand.Reference do
   end
 
   def solve(other, _inputs, _opts), do: Elaborated.required!(other, "Herbrand.Reference.solve/3")
+
+  # The plan with each rule told how large a value it may build: a
+  # rule is what derives, wherever in a solve it is run.
+  defp sized(%Plan{strata: strata} = plan, size) do
+    strata =
+      for stratum <- strata do
+        %{stratum | rules: Enum.map(stratum.rules, &Map.put(&1, :max_value_size, size))}
+      end
+
+    %{plan | strata: strata}
+  end
 
   defp solved(plan, db, ctx, opts) do
     named =
@@ -505,6 +533,7 @@ defmodule Herbrand.Reference do
     mode: {:semi_naive, "`:semi_naive` or `:naive`"},
     relations: {:outputs, "`:outputs` or `:all`"},
     max_rounds: {@max_rounds, "a positive integer or `:infinity`"},
+    max_value_size: {@max_value_size, "a positive integer or `:infinity`"},
     stopped: {:limit, "`:limit` or `:published`"}
   }
 
@@ -538,7 +567,7 @@ defmodule Herbrand.Reference do
   defp option?(:relations, value), do: value in [:outputs, :all]
   defp option?(:stopped, value), do: value in [:limit, :published]
 
-  defp option?(:max_rounds, value),
+  defp option?(name, value) when name in [:max_rounds, :max_value_size],
     do: value == :infinity or (is_integer(value) and value > 0)
 
   # ---------------------------------------------------------------------------
@@ -1111,7 +1140,7 @@ defmodule Herbrand.Reference do
   # Every row the rule's head has over the bindings its steps give, added
   # to `derived`.
   defp derive(steps, rule, db, delta, derived) do
-    env = %{db: db, delta: delta}
+    env = %{db: db, delta: delta, max_value_size: rule.max_value_size}
 
     rows =
       run(steps, %{}, env, [], fn binding, rows ->
@@ -1428,14 +1457,14 @@ defmodule Herbrand.Reference do
   defp value({:construct, tag, fields}, binding, env) do
     case values(fields, binding, env) do
       :none -> :none
-      values -> List.to_tuple([tag | values])
+      values -> sized!(List.to_tuple([tag | values]), env)
     end
   end
 
   defp value({:cons, head, tail}, binding, env) do
     with head when head != :none <- value(head, binding, env),
          tail when tail != :none <- value(tail, binding, env) do
-      [head | tail]
+      sized!([head | tail], env)
     end
   end
 
@@ -1470,4 +1499,32 @@ defmodule Herbrand.Reference do
   defp call("to_number", [text]), do: Value.to_number(text)
   defp call("substr", [text, start, len]), do: Value.substr(text, start, len)
   defp call("hash", values), do: Values.hash(values)
+
+  # A value a rule built, or the solve's end where it has more parts
+  # than the solve allows. The walk stops where the allowance does, so
+  # a value that shares its parts costs no more to refuse than the
+  # allowance.
+  defp sized!(value, %{max_value_size: :infinity}), do: value
+
+  defp sized!(value, %{max_value_size: size}) do
+    if parts(value, size) < 0 do
+      raise Error,
+        kind: :value_size,
+        message:
+          "a rule built a value of more than #{size} parts: a recursion that holds a value " <>
+            "inside the next more than once doubles it each round (`:max_value_size`)"
+    end
+
+    value
+  end
+
+  # What is left of an allowance of parts once a value's are taken from
+  # it, negative as soon as it is spent.
+  defp parts(_value, left) when left < 0, do: left
+  defp parts([head | tail], left), do: parts(tail, parts(head, left - 1))
+
+  defp parts(value, left) when is_tuple(value),
+    do: value |> Tuple.to_list() |> Enum.reduce(left - 1, &parts/2)
+
+  defp parts(_scalar, left), do: left - 1
 end

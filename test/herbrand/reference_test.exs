@@ -657,6 +657,78 @@ defmodule Herbrand.ReferenceTest do
       end
     end
 
+    test "a value that doubles each round, past the parts a solve allows" do
+      program =
+        Parser.parse_string!("""
+        .decl n(x: number) mutable
+        .input n
+        .decl any(x: number)
+        .output any
+        """).program
+
+      tree =
+        {:union,
+         [{"leaf", []}, {"fork", [{"left", {:named, "tree"}}, {"right", {:named, "tree"}}]}]}
+
+      t = %IR.Var{name: "t"}
+
+      doubled = %IR.Program{
+        statements:
+          program.statements ++
+            [
+              %IR.TypeDecl{name: "tree", kind: :alias, type: tree},
+              %IR.Relation{
+                name: "grown",
+                fields: [%IR.Field{name: "tree", type: {:named, "tree"}}]
+              },
+              %IR.Rule{
+                heads: [
+                  %IR.Atom{
+                    relation: "grown",
+                    args: [%IR.Construct{constructor: "leaf", args: []}]
+                  }
+                ],
+                body: [%IR.Atom{relation: "n", args: [%IR.Wildcard{}]}]
+              },
+              %IR.Rule{
+                heads: [
+                  %IR.Atom{
+                    relation: "grown",
+                    args: [%IR.Construct{constructor: "fork", args: [t, t]}]
+                  }
+                ],
+                body: [%IR.Atom{relation: "grown", args: [t]}]
+              },
+              %IR.Rule{
+                heads: [%IR.Atom{relation: "any", args: [%IR.Var{name: "x"}]}],
+                body: [
+                  %IR.Atom{relation: "n", args: [%IR.Var{name: "x"}]},
+                  %IR.Atom{relation: "grown", args: [%IR.Wildcard{}]}
+                ]
+              }
+            ]
+      }
+
+      # The checker warns of it and accepts it, and the type has no bound
+      # to stop at: the solve ends all the same, and says why.
+      elaborated = Herbrand.TestCheck.check!(doubled)
+
+      assert {:error, %Error{kind: :value_size, message: message}} =
+               Reference.solve(elaborated, %{"n" => [[1]]})
+
+      assert message =~ "more than 100000 parts"
+
+      assert {:error, %Error{kind: :value_size}} =
+               Reference.solve(elaborated, %{"n" => [[1]]}, max_value_size: 7)
+
+      # Nothing to derive from, nothing built.
+      assert Reference.solve(elaborated, %{"n" => []}) == {:ok, %{"any" => []}}
+
+      assert_raise ArgumentError, ~r/`:max_value_size` takes a positive integer/, fn ->
+        Reference.solve(elaborated, %{"n" => []}, max_value_size: 0)
+      end
+    end
+
     test "a negation inside its own recursion, unchecked" do
       program =
         parse("""
