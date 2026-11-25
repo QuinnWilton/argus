@@ -275,9 +275,12 @@ defmodule Argus.Test.Mutation do
   @doc "Unloads the modules a mutant was compiled into."
   @spec purge([module()]) :: :ok
   def purge(modules) do
+    # Deleted, then purged: a module only deleted stays as old code,
+    # and its literals with it, and a run of a thousand mutants fills
+    # the VM's literal area.
     for module <- modules do
-      :code.purge(module)
       :code.delete(module)
+      :code.purge(module)
     end
 
     :ok

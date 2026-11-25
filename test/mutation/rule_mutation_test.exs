@@ -97,7 +97,9 @@ defmodule Argus.Mutation.RuleMutationTest do
 
     built = if scenarios == [], do: nil, else: Scenarios.build(scenarios, dir: dir)
     beams = fixtures ++ if(built, do: built.program.beams, else: [])
-    opts = [store: Metamorphic.store(), priors: :off]
+    # A mutant that makes a relation a product of two can run for as
+    # long as it is let: half a minute says it does not run.
+    opts = [store: Metamorphic.store(), priors: :off, timeout: 30_000]
 
     observe = fn rules ->
       with {:ok, findings} <- Mutation.findings(analysis, rules, beams, opts) do
