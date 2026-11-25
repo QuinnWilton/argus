@@ -254,7 +254,6 @@ defmodule Herbrand do
   @spec solve(program() | Elaborated.t(), inputs(), [Reference.option()]) ::
           {:ok, Reference.rows()}
           | {:limit, Reference.exceeded()}
-          | {:stopped, Reference.exceeded(), Reference.published()}
           | {:bound, String.t()}
           | {:error, Reference.Error.t() | [Diagnostic.t()]}
   def solve(program, inputs, opts \\ [])

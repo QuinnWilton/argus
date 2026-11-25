@@ -116,6 +116,10 @@ which a change appeared; older names and APIs may have changed since then.
     `Herbrand.Values.decode/2`, `refused/2` and `encode/2` answer no
     collision, `collided/1` is gone, and `handed/2` refuses only a
     constructor declared otherwise.
+  - `Herbrand.Reference.solve/3` takes no `:stopped` option and answers
+    no `{:stopped, exceeded, published}`: it existed so that the reading
+    of an engine's stop could be held to a definition, and nothing reads
+    a stop now. A limit reached is `{:limit, exceeded}`.
   - A lowered program reads a constructor's given rows only where it
     needs the rows (a rule takes a value apart, an output may hold one,
     or the type's values are counted), which is what `given: :checked`

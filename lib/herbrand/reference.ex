@@ -174,32 +174,6 @@ defmodule Herbrand.Reference do
   (`Herbrand.IR.Limit`) stops the solve as it outgrows them:
   `{:limit, exceeded}`, with no output.
 
-  An engine that holds a program's rows can do more at a stop than say
-  so: FlowLog ends every recursion at the round it has reached, derives
-  the rest of the program once from what it holds, and writes that. With
-  `stopped: :published` a solve answers the same way, `{:stopped,
-  exceeded, published}` (`t:published/0`), so that code which reads an
-  engine's stop can be held to this one in an engine's place. Each
-  relation has a standing, which is all its rows may be taken for:
-
-    * `:whole` — the relation's rows: nothing it is derived from was
-      cut short;
-    * `:prefix` — rows of the relation and no others, some perhaps
-      missing: it is derived from a recursion cut short, by rules that
-      only gain rows as what they read does;
-    * `:bound` — a lattice relation derived from one: each row's value
-      was derived for its key, and the whole relation holds that key
-      with that value or a better one;
-    * `:withheld` — its rules negate or count a relation cut short, read
-      a `:bound` value outside a lattice, or read a withheld relation.
-      No row of it is derived or answered.
-
-  The recursion that held the relation past its limit is cut at the
-  round that found it there, and every recursion after it at its first
-  round: any prefix is a stop an engine may publish, and where an engine
-  cuts is its own. A type's bound reached while the rest is derived is
-  the solve's answer, as it is of any solve.
-
   ## Bounds
 
   A list type may bound its length and a union or list type may limit
@@ -250,16 +224,6 @@ defmodule Herbrand.Reference do
   @typedoc "A relation that outgrew its limit: it held `rows` when the solve stopped."
   @type exceeded :: %{relation: String.t(), limit: non_neg_integer(), rows: pos_integer()}
 
-  @typedoc "What a relation's rows are worth after a stop (see \"Limits\")."
-  @type standing :: :whole | :prefix | :bound | :withheld
-
-  @typedoc """
-  What a solve stopped at a limit held, with `stopped: :published`: the
-  standing of each relation answered (`:relations`), by its name, and
-  the rows of each that is not withheld, sorted.
-  """
-  @type published :: %{standing: %{String.t() => standing()}, rows: rows()}
-
   # A recursion over rows a test or a host gives ends long before this
   # many rounds; one that builds for ever would otherwise never return.
   @max_rounds 100_000
@@ -284,18 +248,13 @@ defmodule Herbrand.Reference do
       constructors, its lists' cells and the strings and numbers they
       hold (the default is #{@max_value_size}), or `:infinity`. An
       engine that holds a value as an id has no such end: it stops at
-      the type's `bound:`, or not at all;
-    * `:stopped` — what a limit reached answers: `:limit` (the default),
-      which is `{:limit, exceeded}` and no row, or `:published`, which
-      is `{:stopped, exceeded, published}` with what the solve held, as
-      an engine publishes a stop ("Limits").
+      the type's `bound:`, or not at all.
   """
   @type option ::
           {:mode, :semi_naive | :naive}
           | {:relations, :outputs | :all}
           | {:max_rounds, pos_integer() | :infinity}
           | {:max_value_size, pos_integer() | :infinity}
-          | {:stopped, :limit | :published}
 
   @doc """
   Solves `program` over `inputs`: each output's rows, sorted.
@@ -308,8 +267,7 @@ defmodule Herbrand.Reference do
   An input no output depends on may be left out, and is not read.
 
   A limit reached is not an error: it is the program's own answer about
-  its inputs, `{:limit, exceeded}`, or with `stopped: :published`
-  `{:stopped, exceeded, published}`.
+  its inputs, `{:limit, exceeded}`.
 
   Raises `ArgumentError` for inputs that are no map, and for an option
   it does not have or a value an option does not take.
@@ -317,7 +275,6 @@ defmodule Herbrand.Reference do
   @spec solve(Elaborated.t(), rows(), [option()]) ::
           {:ok, rows()}
           | {:limit, exceeded()}
-          | {:stopped, exceeded(), published()}
           | {:bound, String.t()}
           | {:error, Error.t()}
   def solve(program, inputs, opts \\ [])
@@ -337,7 +294,7 @@ defmodule Herbrand.Reference do
 
     # A bound reached ends the solve from wherever a row is found.
     try do
-      solved(plan, load(plan, inputs), ctx, opts)
+      solved(plan, load(plan, inputs), ctx, opts.relations)
     catch
       {:bound, type} -> {:bound, type}
     end
@@ -358,9 +315,9 @@ defmodule Herbrand.Reference do
     %{plan | strata: strata}
   end
 
-  defp solved(plan, db, ctx, opts) do
+  defp solved(plan, db, ctx, relations) do
     named =
-      case opts.relations do
+      case relations do
         :outputs -> plan.outputs
         :all -> for {key, relation} <- plan.relations, do: {relation.name, key}
       end
@@ -369,169 +326,25 @@ defmodule Herbrand.Reference do
       Map.new(named, fn {name, key} -> {name, db[key].rows |> Map.keys() |> Enum.sort()} end)
     end
 
-    stopped =
-      plan.strata
-      |> Enum.with_index()
-      |> Enum.reduce_while(db, fn {stratum, at}, db ->
+    solved =
+      Enum.reduce_while(plan.strata, db, fn stratum, db ->
         case stratum(stratum, db, plan, ctx) do
           {:ok, db} -> {:cont, db}
-          {:limit, exceeded, db} -> {:halt, {:limit, exceeded, db, at}}
+          {:limit, exceeded, _db} -> {:halt, {:limit, exceeded}}
         end
       end)
 
-    case stopped do
-      {:limit, exceeded, _db, _at} when opts.stopped == :limit ->
-        {:limit, exceeded}
-
-      {:limit, exceeded, db, at} ->
-        standing = standings(plan, at)
-        db = rest(plan, db, at, standing)
-        answered = Enum.reject(named, fn {_name, key} -> standing[key] == :withheld end)
-
-        {:stopped, exceeded,
-         %{
-           standing: Map.new(named, fn {name, key} -> {name, Map.fetch!(standing, key)} end),
-           rows: rows.(db, answered)
-         }}
-
-      db ->
-        {:ok, rows.(db, named)}
+    case solved do
+      {:limit, exceeded} -> {:limit, exceeded}
+      db -> {:ok, rows.(db, named)}
     end
-  end
-
-  # ---------------------------------------------------------------------------
-  # A stop, published
-  # ---------------------------------------------------------------------------
-
-  # The strata cut short by a stop in the stratum at `at`: that one,
-  # where it is a recursion (a relation past its limit outside any
-  # recursion is whole), and every recursion after it.
-  defp cut?(stratum, index, at), do: index >= at and stratum.recursive
-
-  # Each relation's standing after a stop in the stratum at `at`, by
-  # key. The rule is FlowLog's (`flowlog_runtime::limit::standings`): a
-  # relation is short when a cut recursion derives it or it reads one
-  # that is; a short relation is withheld when it needs whole a relation
-  # that is short (it negates or counts it, or prefers among its rows),
-  # reads a withheld one, or reads a short lattice's value and is no
-  # lattice itself.
-  defp standings(plan, at) do
-    strata = Enum.with_index(plan.strata)
-
-    read =
-      for {stratum, _index} <- strata, rule <- stratum.rules, reduce: %{} do
-        read ->
-          {reads, needs} = read(rule.full, {[], []})
-          # A preference keeps a row where an earlier tier has none of
-          # its group: what it reads, it needs whole. What it reads of
-          # its own recursion (in a program the checker did not hold,
-          # `prefer.refused`) it only reads.
-          {reads, needs} =
-            if rule.head in stratum.prefer do
-              {own, below} = Enum.split_with(reads, &(&1 in stratum.relations))
-              {own, below ++ needs}
-            else
-              {reads, needs}
-            end
-
-          Map.update(read, rule.head, {reads, needs}, fn {r, n} -> {reads ++ r, needs ++ n} end)
-      end
-
-    derived = for {stratum, index} <- strata, key <- stratum.relations, do: {key, index}
-
-    short =
-      close(
-        for({key, index} <- derived, cut?(Enum.at(plan.strata, index), index, at), do: key),
-        fn short ->
-          for {key, {reads, needs}} <- read, Enum.any?(reads ++ needs, &(&1 in short)), do: key
-        end
-      )
-
-    lattice? = fn key -> plan.relations[key].lattice != nil end
-
-    withheld =
-      close([], fn withheld ->
-        for {key, {reads, needs}} <- read,
-            key in short,
-            Enum.any?(needs, &(&1 in short)) or
-              Enum.any?(reads, fn read ->
-                read in withheld or (read in short and lattice?.(read) and not lattice?.(key))
-              end),
-            do: key
-      end)
-
-    Map.new(plan.relations, fn {key, _relation} ->
-      standing =
-        cond do
-          key not in short -> :whole
-          key in withheld -> :withheld
-          lattice?.(key) -> :bound
-          true -> :prefix
-        end
-
-      {key, standing}
-    end)
-  end
-
-  # The relations a rule's steps read rows of, and those they must read
-  # whole: one they hold absent, and every one an aggregate reads.
-  defp read(steps, acc) do
-    Enum.reduce(steps, acc, fn
-      {:scan, key, _which, _columns, _positions}, {reads, needs} ->
-        {[key | reads], needs}
-
-      {:absent, key, _columns, _positions}, {reads, needs} ->
-        {reads, [key | needs]}
-
-      {:aggregate, _var, _op, _expr, steps, _group, _type}, {reads, needs} ->
-        {inner_reads, inner_needs} = read(steps, {[], []})
-        {reads, inner_reads ++ inner_needs ++ needs}
-
-      _test, acc ->
-        acc
-    end)
-  end
-
-  # The least set that holds `seed` and whatever `more` finds for it.
-  defp close(seed, more) do
-    found = Enum.uniq(seed ++ more.(seed))
-    if length(found) == length(Enum.uniq(seed)), do: found, else: close(found, more)
-  end
-
-  # What the strata after a stop derive once from what the solve holds:
-  # a stratum outside any recursion whole, and a recursion its first
-  # round, the rules that read nothing of it. No rule of a withheld
-  # relation is run, so no row is derived from a reading that is not
-  # sound; no limit is tested, since the stop is the one already found.
-  defp rest(plan, db, at, standing) do
-    plan.strata
-    |> Enum.drop(at + 1)
-    |> Enum.reduce(db, fn stratum, db ->
-      once =
-        Enum.filter(stratum.rules, &(standing[&1.head] != :withheld and &1.deltas == []))
-
-      cond do
-        once == [] ->
-          db
-
-        stratum.prefer != [] ->
-          base = Map.take(db, stratum.relations)
-          preferred_round(%{stratum | rules: once}, db, base, plan)
-
-        true ->
-          derived = Enum.reduce(once, %{}, &derive(&1.full, &1, db, %{}, &2))
-          {db, _added} = merge(db, derived, plan)
-          db
-      end
-    end)
   end
 
   @options %{
     mode: {:semi_naive, "`:semi_naive` or `:naive`"},
     relations: {:outputs, "`:outputs` or `:all`"},
     max_rounds: {@max_rounds, "a positive integer or `:infinity`"},
-    max_value_size: {@max_value_size, "a positive integer or `:infinity`"},
-    stopped: {:limit, "`:limit` or `:published`"}
+    max_value_size: {@max_value_size, "a positive integer or `:infinity`"}
   }
 
   # The options as a map with every default, or an `ArgumentError`: an
@@ -562,7 +375,6 @@ defmodule Herbrand.Reference do
 
   defp option?(:mode, value), do: value in [:semi_naive, :naive]
   defp option?(:relations, value), do: value in [:outputs, :all]
-  defp option?(:stopped, value), do: value in [:limit, :published]
 
   defp option?(name, value) when name in [:max_rounds, :max_value_size],
     do: value == :infinity or (is_integer(value) and value > 0)
