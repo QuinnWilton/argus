@@ -767,6 +767,43 @@ defmodule Herbrand.IR do
   def put_parts(leaf, []), do: leaf
 
   @doc """
+  Every variable a value, a literal, an atom or a list of them names,
+  each as often as it is named and in the order written, an
+  aggregate's own among them.
+  """
+  @spec variables(expr() | literal() | Atom.t() | [expr() | literal() | Atom.t()]) ::
+          [String.t()]
+  def variables(nodes) when is_list(nodes), do: Enum.flat_map(nodes, &variables/1)
+  def variables(%Var{name: name}), do: [name]
+
+  def variables(%Aggregate{target: target, body: body}),
+    do: if(target, do: variables(target), else: []) ++ variables(body)
+
+  def variables(node), do: node |> inner() |> variables()
+
+  @doc """
+  The variables a value, a literal, an atom or a list of them names
+  outside any aggregate (`variables/1`, less what an aggregate names
+  for itself).
+  """
+  @spec outer_variables(expr() | literal() | Atom.t() | [expr() | literal() | Atom.t()]) ::
+          [String.t()]
+  def outer_variables(nodes) when is_list(nodes), do: Enum.flat_map(nodes, &outer_variables/1)
+  def outer_variables(%Var{name: name}), do: [name]
+  def outer_variables(%Aggregate{}), do: []
+  def outer_variables(node), do: node |> inner() |> outer_variables()
+
+  # What a literal or a value holds that may name a variable.
+  defp inner(%Atom{args: args}), do: values(args)
+  defp inner(%Not{literal: literal}), do: [literal]
+  defp inner(%Or{alternatives: alternatives}), do: Enum.concat(alternatives)
+
+  defp inner(%struct{left: left, right: right}) when struct in [Compare, StringConstraint],
+    do: [left, right]
+
+  defp inner(value), do: parts(value)
+
+  @doc """
   The type a column holds: a lattice or witness column's is the type it
   merges or carries.
   """

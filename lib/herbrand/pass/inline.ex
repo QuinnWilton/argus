@@ -570,9 +570,9 @@ defmodule Herbrand.Pass.Inline do
   defp instance(args, head, body, state) do
     n = state.next
     state = %{state | next: n + 1}
-    occurrences = Enum.frequencies(Enum.flat_map(body, &literal_vars/1))
-    outside = Map.from_keys(Enum.flat_map(body, &outer_vars/1), true)
-    in_head = Enum.frequencies(Enum.flat_map(head, &all_vars/1))
+    occurrences = Enum.frequencies(Enum.flat_map(body, &IR.variables/1))
+    outside = Map.from_keys(Enum.flat_map(body, &IR.outer_variables/1), true)
+    in_head = Enum.frequencies(Enum.flat_map(head, &IR.variables/1))
 
     # The variables the rule names once in its head and once in its
     # body, there as an argument of a positive atom.
@@ -644,7 +644,7 @@ defmodule Herbrand.Pass.Inline do
 
     # Every other variable of the rule is the rule's own.
     {renamed, state} =
-      (Enum.flat_map(head, &all_vars/1) ++ Enum.flat_map(body, &literal_vars/1))
+      (Enum.flat_map(head, &IR.variables/1) ++ Enum.flat_map(body, &IR.variables/1))
       |> Enum.uniq()
       |> Enum.reject(&is_map_key(given, &1))
       |> Enum.reduce({given, state}, fn var, {renamed, state} ->
@@ -738,33 +738,4 @@ defmodule Herbrand.Pass.Inline do
   end
 
   defp replace(value, renamed), do: IR.map_parts(value, &replace(&1, renamed))
-
-  # Every variable of a value, an aggregate's included.
-  defp all_vars(%IR.Var{name: name}), do: [name]
-
-  defp all_vars(%IR.Aggregate{target: target, body: body}),
-    do: if(target, do: all_vars(target), else: []) ++ Enum.flat_map(body, &literal_vars/1)
-
-  defp all_vars(value), do: value |> IR.parts() |> Enum.flat_map(&all_vars/1)
-
-  defp literal_vars(%IR.Atom{args: args}), do: Enum.flat_map(args, &all_vars/1)
-  defp literal_vars(%IR.Not{literal: literal}), do: literal_vars(literal)
-
-  defp literal_vars(%IR.Or{alternatives: alternatives}),
-    do: alternatives |> Enum.concat() |> Enum.flat_map(&literal_vars/1)
-
-  defp literal_vars(%{left: left, right: right}), do: all_vars(left) ++ all_vars(right)
-
-  # The variables a literal names outside any aggregate.
-  defp outer_vars(%IR.Atom{args: args}), do: Enum.flat_map(args, &plain_vars/1)
-  defp outer_vars(%IR.Not{literal: literal}), do: outer_vars(literal)
-
-  defp outer_vars(%IR.Or{alternatives: alternatives}),
-    do: alternatives |> Enum.concat() |> Enum.flat_map(&outer_vars/1)
-
-  defp outer_vars(%{left: left, right: right}), do: plain_vars(left) ++ plain_vars(right)
-
-  defp plain_vars(%IR.Var{name: name}), do: [name]
-  defp plain_vars(%IR.Aggregate{}), do: []
-  defp plain_vars(value), do: value |> IR.parts() |> Enum.flat_map(&plain_vars/1)
 end

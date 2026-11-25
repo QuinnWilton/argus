@@ -1666,7 +1666,7 @@ defmodule Herbrand.Pass.Constructors do
   end
 
   defp gives(%IR.Var{name: name}, value, bound) when not is_map_key(bound, name) do
-    if name not in vars(value) and closed?(value, bound), do: name
+    if name not in IR.outer_variables(value) and closed?(value, bound), do: name
   end
 
   defp gives(_side, _value, _bound), do: nil
@@ -1675,22 +1675,17 @@ defmodule Herbrand.Pass.Constructors do
     do: Enum.reduce(Normal.pattern_vars(pattern), bound, &Map.put_new(&2, &1, :bound))
 
   defp closed?(value, bound),
-    do: not wild?(value) and Enum.all?(vars(value), &is_map_key(bound, &1))
+    do: not wild?(value) and Enum.all?(IR.outer_variables(value), &is_map_key(bound, &1))
 
   defp opens?(value, bound) do
     open = Normal.pattern_vars(value)
 
     (wild?(value) or Enum.any?(open, &(not is_map_key(bound, &1)))) and
-      Enum.all?(vars(value) -- open, &is_map_key(bound, &1))
+      Enum.all?(IR.outer_variables(value) -- open, &is_map_key(bound, &1))
   end
 
   defp wild?(%IR.Wildcard{}), do: true
   defp wild?(value), do: value |> IR.parts() |> Enum.any?(&wild?/1)
-
-  # The variables of a value, an aggregate's own apart.
-  defp vars(%IR.Var{name: name}), do: [name]
-  defp vars(%IR.Aggregate{}), do: []
-  defp vars(value), do: value |> IR.parts() |> Enum.flat_map(&vars/1)
 
   defp substitute(%IR.Var{name: name}, name, term), do: term
 
@@ -2190,7 +2185,7 @@ defmodule Herbrand.Pass.Constructors do
   end
 
   defp typed(other, _type, state) do
-    for name <- vars(other) do
+    for name <- IR.outer_variables(other) do
       case state.types do
         %{^name => type} ->
           {name, type}

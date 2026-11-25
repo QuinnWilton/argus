@@ -560,12 +560,7 @@ defmodule Herbrand.Pass do
 
   def fresh(stem, nil, taken), do: unused(stem, taken)
 
-  def fresh(stem, %IR.Rule{heads: heads, body: body}, taken) do
-    unused(
-      stem,
-      Enum.flat_map(heads, &atom_vars/1) ++ Enum.flat_map(body, &literal_vars/1) ++ taken
-    )
-  end
+  def fresh(stem, %IR.Rule{} = rule, taken), do: unused(stem, variables(rule) ++ taken)
 
   defp unused(stem, used) do
     used = Map.from_keys(used, true)
@@ -583,30 +578,5 @@ defmodule Herbrand.Pass do
   # aggregates' included.
   @doc false
   @spec variables(IR.Rule.t()) :: [String.t()]
-  def variables(%IR.Rule{heads: heads, body: body}),
-    do: Enum.flat_map(heads, &atom_vars/1) ++ Enum.flat_map(body, &literal_vars/1)
-
-  defp atom_vars(%IR.Atom{args: args}), do: args |> IR.values() |> Enum.flat_map(&expr_vars/1)
-
-  defp literal_vars(%IR.Atom{} = atom), do: atom_vars(atom)
-  defp literal_vars(%IR.Not{literal: literal}), do: literal_vars(literal)
-
-  defp literal_vars(%IR.Or{alternatives: alternatives}),
-    do: alternatives |> Enum.concat() |> Enum.flat_map(&literal_vars/1)
-
-  defp literal_vars(%{left: left, right: right}), do: expr_vars(left) ++ expr_vars(right)
-
-  defp expr_vars(%IR.Var{name: name}), do: [name]
-  defp expr_vars(%IR.BinOp{left: left, right: right}), do: expr_vars(left) ++ expr_vars(right)
-  defp expr_vars(%IR.Call{args: args}), do: Enum.flat_map(args, &expr_vars/1)
-  defp expr_vars(%IR.Tuple{elements: elements}), do: Enum.flat_map(elements, &expr_vars/1)
-  defp expr_vars(%IR.Cast{expr: inner}), do: expr_vars(inner)
-
-  defp expr_vars(%struct{} = term) when struct in [IR.Construct, IR.Cons],
-    do: term |> IR.parts() |> Enum.flat_map(&expr_vars/1)
-
-  defp expr_vars(%IR.Aggregate{target: target, body: body}),
-    do: if(target, do: expr_vars(target), else: []) ++ Enum.flat_map(body, &literal_vars/1)
-
-  defp expr_vars(_constant), do: []
+  def variables(%IR.Rule{heads: heads, body: body}), do: IR.variables(heads) ++ IR.variables(body)
 end

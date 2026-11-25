@@ -61,7 +61,8 @@ defmodule Herbrand.Check.Warnings do
         heads: heads,
         body: body,
         origin: origin,
-        head: Enum.flat_map(heads, fn atom -> Enum.flat_map(atom.args, &outer_vars/1) end),
+        head:
+          Enum.flat_map(heads, fn atom -> Enum.flat_map(atom.args, &IR.outer_variables/1) end),
         outer: outer,
         counted: counted
       }
@@ -73,7 +74,9 @@ defmodule Herbrand.Check.Warnings do
   @spec occurrence(String.t(), [IR.Atom.t()], [IR.literal()]) :: IR.id()
   def occurrence(name, heads, body) do
     in_head =
-      Enum.find_index(heads, fn atom -> Enum.any?(atom.args, &(name in outer_vars(&1))) end)
+      Enum.find_index(heads, fn atom ->
+        Enum.any?(atom.args, &(name in IR.outer_variables(&1)))
+      end)
 
     in_body =
       Enum.find_index(body, fn literal ->
@@ -106,15 +109,11 @@ defmodule Herbrand.Check.Warnings do
   defp literal_vars(%{left: left, right: right}), do: split_vars([left, right])
 
   defp split_vars(values),
-    do: {Enum.flat_map(values, &outer_vars/1), Enum.flat_map(values, &counted_vars/1)}
-
-  defp outer_vars(%IR.Var{name: name}), do: [name]
-  defp outer_vars(%IR.Aggregate{}), do: []
-  defp outer_vars(other), do: other |> IR.parts() |> Enum.flat_map(&outer_vars/1)
+    do: {Enum.flat_map(values, &IR.outer_variables/1), Enum.flat_map(values, &counted_vars/1)}
 
   defp counted_vars(%IR.Aggregate{target: target, body: body}) do
     {outer, counted} = body_vars(body)
-    outer ++ counted ++ if(target, do: outer_vars(target), else: [])
+    outer ++ counted ++ if(target, do: IR.outer_variables(target), else: [])
   end
 
   defp counted_vars(other), do: other |> IR.parts() |> Enum.flat_map(&counted_vars/1)

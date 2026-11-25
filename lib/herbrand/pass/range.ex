@@ -280,7 +280,10 @@ defmodule Herbrand.Pass.Range do
     given = for {_at, {var, _low, _high}} <- ranges, do: var
 
     Enum.find(ranges, fn {_at, {var, low, high}} ->
-      Enum.all?(vars(low) ++ vars(high), &(&1 not in given or &1 == var))
+      Enum.all?(
+        IR.outer_variables(low) ++ IR.outer_variables(high),
+        &(&1 not in given or &1 == var)
+      )
     end) || List.first(ranges)
   end
 
@@ -345,7 +348,7 @@ defmodule Herbrand.Pass.Range do
   defp demand(site, ends, name, type) do
     relation = demand_relation(name, type)
 
-    case slice(site, Enum.flat_map(ends, &vars/1)) do
+    case slice(site, Enum.flat_map(ends, &IR.outer_variables/1)) do
       {[], _keys} ->
         [relation, %IR.Fact{relation: relation.name, args: ends}]
 
@@ -364,7 +367,7 @@ defmodule Herbrand.Pass.Range do
   # Ends that are computed: a relation that holds them beside the
   # variables they are computed from, which the rule joins on.
   defp computed(%{var: var, low: low, high: high} = site, name, type, types, ctx) do
-    {body, keys} = slice(site, vars(low) ++ vars(high))
+    {body, keys} = slice(site, IR.outer_variables(low) ++ IR.outer_variables(high))
     [l, u] = fresh(["low", "high"], site)
 
     fields =
@@ -437,7 +440,11 @@ defmodule Herbrand.Pass.Range do
 
   # The variables positive atoms give a value, in a term too.
   defp binders(body) do
-    for %IR.Atom{args: args} <- body, arg <- args, name <- vars(arg), into: %{}, do: {name, true}
+    for %IR.Atom{args: args} <- body,
+        arg <- args,
+        name <- IR.outer_variables(arg),
+        into: %{},
+        do: {name, true}
   end
 
   # The part of the rule's other literals that gives `needed` values,
@@ -455,7 +462,7 @@ defmodule Herbrand.Pass.Range do
         Enum.reject(rest, &(range(&1) != nil))
       else
         rest
-        |> Enum.reject(&(var in literal_vars(&1) or range(&1) != nil))
+        |> Enum.reject(&(var in IR.variables(&1) or range(&1) != nil))
         |> settle_usable([var])
       end
 
@@ -468,7 +475,7 @@ defmodule Herbrand.Pass.Range do
       for literal <- usable,
           literal not in found.taken,
           test?(literal),
-          Enum.all?(literal_vars(literal), &is_map_key(found.bound, &1)),
+          Enum.all?(IR.variables(literal), &is_map_key(found.bound, &1)),
           do: literal
 
     {Enum.filter(usable, &(&1 in found.taken or &1 in tests)), Enum.reverse(found.keys)}
@@ -484,7 +491,9 @@ defmodule Herbrand.Pass.Range do
       Enum.filter(usable, fn
         %IR.Atom{relation: relation, args: args} = atom ->
           atom not in found.taken and apart?.(relation) and
-            Enum.any?(args, fn arg -> Enum.any?(vars(arg), &is_map_key(found.bound, &1)) end)
+            Enum.any?(args, fn arg ->
+              Enum.any?(IR.outer_variables(arg), &is_map_key(found.bound, &1))
+            end)
 
         _other ->
           false
@@ -496,7 +505,7 @@ defmodule Herbrand.Pass.Range do
 
       more ->
         bound =
-          for atom <- more, name <- literal_vars(atom), reduce: found.bound do
+          for atom <- more, name <- IR.variables(atom), reduce: found.bound do
             bound -> Map.put_new(bound, name, :atom)
           end
 
@@ -546,7 +555,7 @@ defmodule Herbrand.Pass.Range do
     more =
       for %IR.Compare{op: :eq, left: left, right: right} <- usable,
           {%IR.Var{name: name}, value} <- [{left, right}, {right, left}],
-          Enum.any?(all_vars(value), &(&1 in dependent)),
+          Enum.any?(IR.variables(value), &(&1 in dependent)),
           name not in dependent,
           do: name
 
@@ -558,7 +567,7 @@ defmodule Herbrand.Pass.Range do
         dependent = dependent ++ more
 
         usable
-        |> Enum.reject(fn literal -> Enum.any?(literal_vars(literal), &(&1 in dependent)) end)
+        |> Enum.reject(fn literal -> Enum.any?(IR.variables(literal), &(&1 in dependent)) end)
         |> settle_usable(dependent)
     end
   end
@@ -579,7 +588,7 @@ defmodule Herbrand.Pass.Range do
     case binder(name, usable) do
       # A variable an atom holds is one the rule joins on.
       {:atom, atom} ->
-        bound = Enum.reduce(literal_vars(atom), found.bound, &Map.put_new(&2, &1, :atom))
+        bound = Enum.reduce(IR.variables(atom), found.bound, &Map.put_new(&2, &1, :atom))
         taken = if atom in found.taken, do: found.taken, else: [atom | found.taken]
         bind(rest, usable, %{found | taken: taken, bound: bound, keys: [name | found.keys]})
 
@@ -601,7 +610,7 @@ defmodule Herbrand.Pass.Range do
   defp binder(name, usable) do
     atom =
       Enum.find(usable, fn
-        %IR.Atom{args: args} -> Enum.any?(args, &(name in vars(&1)))
+        %IR.Atom{args: args} -> Enum.any?(args, &(name in IR.outer_variables(&1)))
         _other -> false
       end)
 
@@ -617,11 +626,11 @@ defmodule Herbrand.Pass.Range do
             match?(%IR.Var{name: ^name}, right) ->
               {:equality, literal, [name], read_by(left, usable)}
 
-            pattern?(left) and name in vars(left) ->
-              {:equality, literal, vars(left), read_by(right, usable)}
+            pattern?(left) and name in IR.outer_variables(left) ->
+              {:equality, literal, IR.outer_variables(left), read_by(right, usable)}
 
-            pattern?(right) and name in vars(right) ->
-              {:equality, literal, vars(right), read_by(left, usable)}
+            pattern?(right) and name in IR.outer_variables(right) ->
+              {:equality, literal, IR.outer_variables(right), read_by(left, usable)}
 
             true ->
               nil
@@ -639,9 +648,9 @@ defmodule Herbrand.Pass.Range do
   # aggregate in it shares with the rest of the rule. An aggregate's
   # other variables are bound inside it.
   defp read_by(value, body) do
-    own = vars(value)
-    inside = all_vars(value) -- own
-    everywhere = body |> Enum.flat_map(&literal_vars/1) |> Enum.frequencies()
+    own = IR.outer_variables(value)
+    inside = IR.variables(value) -- own
+    everywhere = body |> Enum.flat_map(&IR.variables/1) |> Enum.frequencies()
     counted = Enum.frequencies(inside)
     shared = for {name, count} <- counted, Map.get(everywhere, name, 0) > count, do: name
     Enum.uniq(own ++ shared)
@@ -755,25 +764,4 @@ defmodule Herbrand.Pass.Range do
   # ---------------------------------------------------------------------------
   # Variables
   # ---------------------------------------------------------------------------
-
-  # The variables of a value outside any aggregate.
-  defp vars(%IR.Var{name: name}), do: [name]
-  defp vars(%IR.Aggregate{}), do: []
-  defp vars(value), do: value |> IR.parts() |> Enum.flat_map(&vars/1)
-
-  # Every variable of a value, an aggregate's own included.
-  defp all_vars(%IR.Var{name: name}), do: [name]
-
-  defp all_vars(%IR.Aggregate{target: target, body: body}),
-    do: if(target, do: all_vars(target), else: []) ++ Enum.flat_map(body, &literal_vars/1)
-
-  defp all_vars(value), do: value |> IR.parts() |> Enum.flat_map(&all_vars/1)
-
-  defp literal_vars(%IR.Atom{args: args}), do: Enum.flat_map(args, &all_vars/1)
-  defp literal_vars(%IR.Not{literal: literal}), do: literal_vars(literal)
-
-  defp literal_vars(%IR.Or{alternatives: alternatives}),
-    do: alternatives |> Enum.concat() |> Enum.flat_map(&literal_vars/1)
-
-  defp literal_vars(%{left: left, right: right}), do: all_vars(left) ++ all_vars(right)
 end
