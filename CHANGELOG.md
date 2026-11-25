@@ -5,6 +5,12 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- `repeated_subscription` holds a subscription behind a test of a state
+  field against atoms to the gate's own proof: one whose clause hands
+  the state back as it came, so that the gate stays open, is reported
+  where it is spelled in the clause, as it was from a closure. A test
+  of the state that is no such gate (a membership test, a stored pid
+  compared) still excuses the subscription.
 - A timer armed by a helper for the pid it is handed is the server's
   own where every caller of the helper hands `self()`
   (`Argus.Extractor.Handed.self?/2`): `timer_loop_rearmed`,

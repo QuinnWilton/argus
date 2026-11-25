@@ -41,19 +41,6 @@
         "does nothing), which the rule would have to read."
   },
   %{
-    name: "a subscription behind a gate its clause leaves open",
-    property: :planted,
-    knobs: %{class: :subscribes_again, plant: :gate_left_open, via: :inline},
-    reason:
-      "A miss, by a stated heuristic of `repeated_subscription` (mailbox.ex, " <>
-        "`state_decided`): a subscription whose run a test of the callback's state " <>
-        "parameter decides is taken as guarded, whether or not the clause then closes " <>
-        "the gate it tested. The same subscription in a closure handed to `Enum.each/2` " <>
-        "is reported, because the closure's site is not decided by its maker's " <>
-        "parameter and is held to the gate's proof (`once_site`), which fails for a " <>
-        "clause that hands the state back as it came."
-  },
-  %{
     name: "an rpc with no timeout whose closure makes one of its own",
     property: :once,
     knobs: %{class: :rpc_unbounded, work: :relay},

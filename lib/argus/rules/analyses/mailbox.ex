@@ -4148,7 +4148,9 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   # A state-dependent subscription checks a callback's final state parameter, directly or
   # forwarded to a helper. Covers membership tests, stored-pid comparisons, and head
-  # patterns.
+  # patterns. A test of a field against atoms is a gate (state_gate), and is held to the
+  # gate's own proof: the site runs once where every way out closes it (once_site), and
+  # again where one hands the state back as it came.
   rule repeat_reach.guarded(s), do: state_decided(s)
 
   relation state_param(func: func_id, pos: number)
@@ -4168,5 +4170,6 @@ defmodule Argus.Rules.Analyses.Mailbox do
   rule state_decided(s) do
     param_decided(s, f, k)
     state_param(f, k)
+    not state_gate(site: s)
   end
 end
