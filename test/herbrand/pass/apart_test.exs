@@ -6,8 +6,12 @@ defmodule Herbrand.Pass.ApartTest do
   rewrites it to the matches that say so (a variable is of another
   constructor where its id says so), and both are held
   here to each other and to the definition worked out in Elixir, on
-  generated values and terms. Then what the lowering leaves, and what
-  the checker still refuses.
+  generated values and terms. The value held apart is a variable a row
+  gives, or a term the rule builds around it, written where it is
+  compared or given to a variable by an equality: a field read out of
+  such a value is a term too, a list or a constructor two unions name
+  among them, which says no type of its own. Then what the lowering
+  leaves, and what the checker still refuses.
   """
 
   use ExUnit.Case, async: true
@@ -31,13 +35,21 @@ defmodule Herbrand.Pass.ApartTest do
            | rect(w: number, h: number)
            | named(name: symbol, of: shape)
            | put(place: place, of: shape)
+           | row(of: shapes)
            | dot()
 
+    type shapes :: list(shape)
+
     type only :: one(n: number)
+
+    # Named as two of `shape`'s constructors are: a term of either name
+    # says its union only by where it stands.
+    type mark :: circle(name: symbol) | dot()
 
     input given(tag: number, shape: shape)
     input key(k: number)
     input single(only: only)
+    input marked(mark: mark)
 
     relation out(tag: number, k: number)
     output out
@@ -125,14 +137,29 @@ defmodule Herbrand.Pass.ApartTest do
 
     rule = %IR.Rule{
       heads: [%IR.Atom{relation: "out", args: [var("t"), var("k")]}],
-      body: [
-        %IR.Atom{relation: "given", args: [var("t"), var("s")]},
-        %IR.Atom{relation: "key", args: [var("k")]},
-        compare
-      ]
+      body:
+        [
+          %IR.Atom{relation: "given", args: [var("t"), var("s")]},
+          %IR.Atom{relation: "key", args: [var("k")]}
+        ] ++ List.wrap(compare)
     }
 
     %{base | statements: statements ++ [rule]}
+  end
+
+  # A value held apart from a pattern: where it is written (`:written`),
+  # or through the variable an equality gives it to (`:assigned`).
+  defp held_apart(value, pattern, how, flipped?) do
+    differ = fn value ->
+      if flipped?,
+        do: %IR.Compare{op: :ne, left: pattern, right: value},
+        else: %IR.Compare{op: :ne, left: value, right: pattern}
+    end
+
+    case how do
+      :written -> [differ.(value)]
+      :assigned -> [%IR.Compare{op: :eq, left: var("v"), right: value}, differ.(var("v"))]
+    end
   end
 
   defp apart(pattern, flipped? \\ false) do
@@ -175,9 +202,41 @@ defmodule Herbrand.Pass.ApartTest do
     StreamData.one_of([
       shape(0),
       StreamData.map({name(), inner}, fn {name, of} -> {:named, name, of} end),
-      StreamData.map({number(), number(), inner}, fn {x, y, of} -> {:put, {x, y}, of} end)
+      StreamData.map({number(), number(), inner}, fn {x, y, of} -> {:put, {x, y}, of} end),
+      StreamData.map(StreamData.list_of(inner, max_length: 2), &{:row, &1})
     ])
   end
+
+  # What a rule holds apart: the given value (`:s`), or a term built
+  # around it. A built term is of a constructor `shape` alone names, so
+  # the term says its type wherever it is written.
+  defp subject do
+    StreamData.frequency([{1, StreamData.constant(:s)}, {3, built(2)}])
+  end
+
+  defp built(depth) do
+    inner =
+      if depth == 0,
+        do: StreamData.frequency([{2, StreamData.constant(:s)}, {1, shape(0)}]),
+        else: StreamData.frequency([{1, StreamData.constant(:s)}, {2, built(depth - 1)}])
+
+    StreamData.one_of([
+      StreamData.map({name(), inner}, fn {name, of} -> {:named, name, of} end),
+      StreamData.map({number(), number(), inner}, fn {x, y, of} -> {:put, {x, y}, of} end),
+      StreamData.map(StreamData.list_of(inner, max_length: 2), &{:row, &1})
+    ])
+  end
+
+  # The value a subject is of a given shape.
+  defp value_of(:s, shape), do: shape
+  defp value_of(parts, shape) when is_list(parts), do: Enum.map(parts, &value_of(&1, shape))
+
+  defp value_of(term, shape) when is_tuple(term) and is_atom(elem(term, 0)) do
+    [tag | fields] = Tuple.to_list(term)
+    List.to_tuple([tag | Enum.map(fields, &value_of(&1, shape))])
+  end
+
+  defp value_of(constant, _shape), do: constant
 
   # A term's part: `_`, a constant, or (for a number) the rule's `k`.
   defp number_part do
@@ -211,16 +270,33 @@ defmodule Herbrand.Pass.ApartTest do
     StreamData.one_of([
       pattern(0),
       StreamData.map({name_part(), inner}, fn {name, of} -> {:named, name, of} end),
-      StreamData.map({place_part(), inner}, fn {place, of} -> {:put, place, of} end)
+      StreamData.map({place_part(), inner}, fn {place, of} -> {:put, place, of} end),
+      StreamData.map(list_part(depth - 1), &{:row, &1})
     ])
   end
 
-  # The term a generated pattern spells.
+  # A list in a term: `_`, or a list written whole. `_` stands as a
+  # constructor's field or a record's and nowhere inside a list
+  # (`H0604`), so a written list's elements are values.
+  defp list_part(depth) do
+    StreamData.frequency([
+      {1, StreamData.constant(:any)},
+      {3, StreamData.list_of(shape(depth), max_length: 2)}
+    ])
+  end
+
+  # The term a generated pattern or subject spells.
   defp spelled(:any), do: wild()
   defp spelled(:k), do: var("k")
+  defp spelled(:s), do: var("s")
   defp spelled(n) when is_integer(n), do: int(n)
   defp spelled(s) when is_binary(s), do: %IR.Str{value: s}
   defp spelled({:record, x, y}), do: %IR.Tuple{elements: [spelled(x), spelled(y)]}
+  defp spelled({x, y}) when is_integer(x), do: %IR.Tuple{elements: [int(x), int(y)]}
+
+  defp spelled(parts) when is_list(parts) do
+    List.foldr(parts, %IR.Nil{}, fn part, tail -> %IR.Cons{head: spelled(part), tail: tail} end)
+  end
 
   defp spelled(pattern) when is_tuple(pattern) do
     [tag | fields] = Tuple.to_list(pattern)
@@ -231,6 +307,11 @@ defmodule Herbrand.Pass.ApartTest do
   defp spells?(:any, _value, _k), do: true
   defp spells?(:k, value, k), do: value == k
   defp spells?({:record, x, y}, {vx, vy}, k), do: spells?(x, vx, k) and spells?(y, vy, k)
+
+  defp spells?(parts, value, k) when is_list(parts) and is_list(value) do
+    length(parts) == length(value) and
+      parts |> Enum.zip(value) |> Enum.all?(fn {part, held} -> spells?(part, held, k) end)
+  end
 
   defp spells?(pattern, value, k) when is_tuple(pattern) and is_tuple(value) do
     tuple_size(pattern) == tuple_size(value) and elem(pattern, 0) == elem(value, 0) and
@@ -250,20 +331,72 @@ defmodule Herbrand.Pass.ApartTest do
 
   defp open?(_other), do: false
 
+  # Whether a field the rewriting reads out of the subject is a list the
+  # rule spells: the pattern and the subject write one constructor at
+  # one place, down to a list on both sides. Such a field is compared
+  # as a term and names no type.
+  defp meets_list?({:row, pattern}, {:row, subject}) when pattern != :any and subject != :s,
+    do: true
+
+  defp meets_list?(pattern, subject)
+       when is_tuple(pattern) and is_tuple(subject) and tuple_size(pattern) == tuple_size(subject) and
+              elem(pattern, 0) == elem(subject, 0) and elem(pattern, 0) in [:named, :put] do
+    meets_list?(elem(pattern, 2), elem(subject, 2))
+  end
+
+  defp meets_list?(_pattern, _subject), do: false
+
+  # A pattern that writes the subject's constructors down to some part
+  # of it, so that the two are compared field by field: a pattern drawn
+  # apart from the subject seldom names its constructor twice running.
+  defp along(:s), do: StreamData.frequency([{1, StreamData.constant(:any)}, {2, pattern(1)}])
+
+  defp along({:named, name, of}) do
+    StreamData.map({StreamData.member_of([:any, name, "b"]), along(of)}, fn {name, of} ->
+      {:named, name, of}
+    end)
+  end
+
+  defp along({:put, {x, y}, of}) do
+    place = StreamData.member_of([:any, {:record, x, :any}, {:record, :k, y}])
+    StreamData.map({place, along(of)}, fn {place, of} -> {:put, place, of} end)
+  end
+
+  defp along({:row, _parts}), do: StreamData.map(list_part(1), &{:row, &1})
+  defp along(constant), do: StreamData.member_of([:any, constant])
+
+  defp case_of do
+    StreamData.bind(subject(), fn subject ->
+      pattern =
+        if subject == :s,
+          do: pattern(2),
+          else: StreamData.frequency([{1, pattern(2)}, {1, along(subject)}])
+
+      StreamData.fixed_map(%{
+        pattern: pattern,
+        subject: StreamData.constant(subject),
+        how: StreamData.member_of([:written, :assigned]),
+        flipped?: StreamData.boolean()
+      })
+    end)
+  end
+
   property "a value is apart from a term exactly where the term does not spell it" do
     check all(
-            pattern <- pattern(2),
+            %{pattern: pattern, subject: subject, how: how, flipped?: flipped?} <- case_of(),
             shapes <- StreamData.list_of(shape(2), max_length: 8),
             keys <- StreamData.map(StreamData.list_of(number(), max_length: 3), &Enum.uniq/1),
-            flipped? <- StreamData.boolean(),
             max_runs: Property.runs(300)
           ) do
-      program = program(apart(spelled(pattern), flipped?))
+      program = program(held_apart(spelled(subject), spelled(pattern), how, flipped?))
       given = shapes |> Enum.uniq() |> Enum.with_index(fn shape, tag -> [tag, shape] end)
       inputs = %{"given" => given, "key" => Enum.map(keys, &[&1]), "single" => []}
 
       expected =
-        for [tag, shape] <- given, k <- keys, not spells?(pattern, shape, k), do: [tag, k]
+        for [tag, shape] <- given,
+            k <- keys,
+            not spells?(pattern, value_of(subject, shape), k),
+            do: [tag, k]
 
       assert errors(program) == []
 
@@ -275,11 +408,19 @@ defmodule Herbrand.Pass.ApartTest do
     end
   end
 
-  test "the generated terms hold `_` in most runs, at every depth" do
-    patterns = Enum.take(pattern(2), 300)
-    assert Enum.count(patterns, &open?/1) > 150
-    assert Enum.count(patterns, &match?({:named, _, of} when of != :any, &1)) > 20
-    assert Enum.count(patterns, &match?({:put, {:record, _, _}, _}, &1)) > 20
+  test "the generated terms hold `_` in most runs, at every depth, and meet each sort of subject" do
+    cases = Property.draw(case_of(), 600)
+    patterns = Enum.map(cases, & &1.pattern)
+
+    assert Enum.count(patterns, &open?/1) > 300
+    assert Enum.count(patterns, &match?({:named, _, of} when of != :any, &1)) > 40
+    assert Enum.count(patterns, &match?({:put, {:record, _, _}, _}, &1)) > 40
+    assert Enum.count(patterns, &match?({:row, written} when is_list(written), &1)) > 20
+
+    assert Enum.count(cases, &(&1.subject == :s)) > 60
+    assert Enum.count(cases, &(&1.subject != :s and &1.how == :assigned)) > 100
+    assert Enum.count(cases, &(&1.subject != :s and &1.how == :written)) > 100
+    assert Enum.count(cases, &meets_list?(&1.pattern, &1.subject)) > 40
   end
 
   describe "the lowering" do

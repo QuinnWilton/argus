@@ -62,12 +62,28 @@ defmodule Herbrand.Pass.Constructors.Unspelled do
             term -> %IR.Compare{op: :eq, left: value, right: term}
           end
 
-        if given == nil,
-          do: [match],
-          else: [match, %IR.Compare{op: :ne, left: field, right: given}]
+        case given do
+          nil ->
+            [match]
+
+          {given, type} ->
+            [match, %IR.Compare{op: :ne, left: typed(field, type, schema), right: given}]
+        end
       end
 
     {%IR.Or{alternatives: alternatives}, [name | taken]}
+  end
+
+  # The field read out of the value, as what it is held apart from is
+  # compared with it. A field that holds a union or a list says its
+  # type: an equality elsewhere in the rule may give the value a term,
+  # and the field is then a term too (`Herbrand.Pass.Constructors.Settle`),
+  # a list or a constructor two unions name, which says no type of its
+  # own. A cast changes no value, and a cast variable is the variable.
+  defp typed(field, nil, _schema), do: field
+
+  defp typed(field, type, schema) do
+    if Schema.value(schema, type), do: %IR.Cast{expr: field, type: type}, else: field
   end
 
   # The ways `value` is none the pattern spells. A variable held apart
@@ -86,21 +102,23 @@ defmodule Herbrand.Pass.Constructors.Unspelled do
             tag -> [{{:other, tag}, nil}]
           end
 
-        others ++ within(args, field, schema, &%{term | args: &1})
+        others ++ within(args, types(fields), field, schema, &%{term | args: &1})
 
       _other ->
-        other(term, field, schema)
+        other(term, nil, field, schema)
     end
   end
 
-  defp ways(_value, pattern, field, schema), do: other(pattern, field, schema)
+  defp ways(_value, pattern, field, schema), do: other(pattern, nil, field, schema)
 
   # Each way to be a value the pattern does not spell: a term that
   # matches such values, and, where the term reads one field into
-  # `field`, what that field must differ from.
-  defp other(%IR.Wildcard{}, _field, _schema), do: []
+  # `field`, what that field must differ from and the type the field is
+  # of (`nil` where the pattern's place says none). `type` is the type
+  # the pattern stands at.
+  defp other(%IR.Wildcard{}, _type, _field, _schema), do: []
 
-  defp other(%IR.Construct{constructor: name, args: args} = term, field, schema) do
+  defp other(%IR.Construct{constructor: name, args: args} = term, _type, field, schema) do
     case Schema.constructor(schema, term) do
       {:ok, %{type: type, fields: fields}} when length(fields) == length(args) ->
         others =
@@ -118,7 +136,7 @@ defmodule Herbrand.Pass.Constructors.Unspelled do
              }, nil}
           end
 
-        others ++ within(args, field, schema, &%{term | args: &1})
+        others ++ within(args, types(fields), field, schema, &%{term | args: &1})
 
       _other ->
         raise Herbrand.Pass.Error,
@@ -127,17 +145,26 @@ defmodule Herbrand.Pass.Constructors.Unspelled do
     end
   end
 
-  defp other(%IR.Tuple{elements: elements} = tuple, field, schema),
-    do: within(elements, field, schema, &%{tuple | elements: &1})
+  defp other(%IR.Tuple{elements: elements} = tuple, type, field, schema) do
+    types =
+      case type && Schema.kind(schema, type) do
+        {:tuple, fields} when length(fields) == length(elements) -> types(fields)
+        _unsaid -> Enum.map(elements, fn _ -> nil end)
+      end
 
-  defp other(given, field, _schema), do: [{field, given}]
+    within(elements, types, field, schema, &%{tuple | elements: &1})
+  end
+
+  defp other(given, type, field, _schema), do: [{field, {given, type}}]
+
+  defp types(fields), do: Enum.map(fields, fn {_name, type} -> type end)
 
   # The ways one part differs, each with every other part left open.
-  defp within(parts, field, schema, put) do
+  defp within(parts, types, field, schema, put) do
     open = Enum.map(parts, fn _ -> %IR.Wildcard{} end)
 
-    for {part, at} <- Enum.with_index(parts),
-        {spelled, given} <- other(part, field, schema) do
+    for {{part, type}, at} <- Enum.with_index(Enum.zip(parts, types)),
+        {spelled, given} <- other(part, type, field, schema) do
       {put.(List.replace_at(open, at, spelled)), given}
     end
   end

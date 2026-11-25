@@ -227,6 +227,17 @@ defmodule Herbrand.Faults do
         new: "      Types.sealed_casts(normal, env)"
       },
       %{
+        name: "apart-field-untyped",
+        what:
+          "a field read out of a value to be held apart is compared with no type said: " <>
+            "where an equality gives the value a term the field is a list the rule " <>
+            "spells, and the lowering refuses the program",
+        file: "lib/herbrand/pass/constructors/unspelled.ex",
+        old:
+          "    if Schema.value(schema, type), do: %IR.Cast{expr: field, type: type}, else: field",
+        new: "    if false and Schema.value(schema, type), do: field, else: field"
+      },
+      %{
         name: "decided-condition-tied",
         what:
           "a preference inside a recursion is taken for decided where the earlier " <>

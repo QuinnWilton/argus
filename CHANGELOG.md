@@ -117,6 +117,12 @@ which a change appeared; older names and APIs may have changed since then.
     of more parts than `:max_value_size` (100,000 unless given) with
     `:value_size`, where a value that doubles each round ran it out of
     memory.
+  - A value held apart from a term with `_` (`whole != {:pair, _, []}`)
+    lowers where an equality gives the value a term. The field read out
+    of such a value is a term too, and a list or a constructor two
+    unions name says no type of its own: the lowering refused the
+    program ("nothing says which list type a list is of") though the
+    checker had accepted it.
   - A component takes type parameters. `type node` in a component is a
     type its instances give, `instance walk = Reach[node: func_id]`, and
     `type node, default: symbol` one an instance may leave out. It

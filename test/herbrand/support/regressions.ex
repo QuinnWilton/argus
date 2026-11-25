@@ -87,6 +87,28 @@ defmodule Herbrand.Test.Regressions do
     output out
   end
 
+  defmodule FieldApartSettled do
+    @moduledoc false
+    use Herbrand.Rules
+
+    type item :: leaf(n: number) | pair(first: item, rest: items) | unit()
+    type items :: list(item)
+
+    input given(item: item, items: items)
+
+    relation out(item: item)
+
+    # The value held apart is a term an equality gives it, so the field
+    # read out of it to be compared is a list the rule spells.
+    rule out(first) do
+      given(first, rest)
+      whole = {:pair, first, [{:leaf, 0} | rest]}
+      whole != {:pair, _, []}
+    end
+
+    output out
+  end
+
   @doc "The regressions' names."
   @spec names() :: [atom(), ...]
   def names,
@@ -95,7 +117,8 @@ defmodule Herbrand.Test.Regressions do
       :cast_value_compared,
       :inline_range_negated,
       :record_compared,
-      :inline_column_unnamed
+      :inline_column_unnamed,
+      :field_apart_settled
     ]
 
   @doc """
@@ -114,7 +137,12 @@ defmodule Herbrand.Test.Regressions do
       variable no literal of it names, read with `_` there: the
       checker accepts it, and the reference engine, which reads an
       inline relation from its definition, once asked the variable for
-      a value nothing gives.
+      a value nothing gives;
+    * `:field_apart_settled` — a value held apart from a term with `_`,
+      where an equality gives the value a term: the list read out of it
+      to be compared says no type of its own, and the lowering refused
+      the program for it. Found by the values' properties on the floor
+      toolchain, at one seed.
   """
   @spec program(atom()) :: {Herbrand.IR.Program.t(), Herbrand.Reference.rows()}
   def program(:value_left_unlowered),
@@ -128,6 +156,11 @@ defmodule Herbrand.Test.Regressions do
 
   def program(:inline_column_unnamed),
     do: {Herbrand.Link.link!(InlineColumnUnnamed), %{"pair" => [[1, 2], [2, 3]]}}
+
+  def program(:field_apart_settled) do
+    {Herbrand.Link.link!(FieldApartSettled),
+     %{"given" => [[{:unit}, []], [{:leaf, 1}, [{:unit}]]]}}
+  end
 
   def program(:record_compared),
     do: {Herbrand.Link.link!(RecordCompared), %{"edge" => [["b", "c"]]}}
