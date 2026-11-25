@@ -89,7 +89,6 @@ defmodule Argus.Mutation.RuleMutationTest do
 
   defp run(analysis, fixtures, dir) do
     root = Mutation.root(analysis)
-
     slice = MapSet.new(Scenarios.slice(analysis, 1, @exceptions))
 
     scenarios =
@@ -97,41 +96,10 @@ defmodule Argus.Mutation.RuleMutationTest do
 
     built = if scenarios == [], do: nil, else: Scenarios.build(scenarios, dir: dir)
     beams = fixtures ++ if(built, do: built.program.beams, else: [])
-    # A mutant that makes a relation a product of two can run for as
-    # long as it is let: half a minute says it does not run.
-    opts = [store: Metamorphic.store(), priors: :off, timeout: 30_000]
-
-    observe = fn rules ->
-      with {:ok, findings} <- Mutation.findings(analysis, rules, beams, opts) do
-        # A fixture module's findings, by its name as written; a
-        # scenario's are judged below.
-        places =
-          for %{kind: kind, mfa: {module, function, arity}} <- findings,
-              name = inspect(module),
-              not String.starts_with?(name, "Argus.Morph."),
-              into: MapSet.new(),
-              do: {analysis, kind, name, function, arity}
-
-        whole =
-          for %{mfa: {module, _function, _arity}} = finding <- findings,
-              not String.starts_with?(inspect(module), "Argus.Morph."),
-              into: MapSet.new(),
-              do: finding
-
-        failing =
-          if built,
-            do:
-              built
-              |> Scenarios.judge(findings, exceptions: @exceptions)
-              |> MapSet.new(fn {knobs, property, _text} -> {knobs, property} end),
-            else: MapSet.new()
-
-        {:ok, places, failing, whole}
-      end
-    end
+    observe = &observe(analysis, &1, beams, built)
 
     {:ok, copy, made} = Mutation.compile(:none, root, "Base")
-    {:ok, base_places, base_failing, base_whole} = observe.(copy)
+    {:ok, base} = observe.(copy)
     Mutation.purge(made)
 
     # The copy reports what the built-in does, or nothing below means anything.
@@ -141,23 +109,14 @@ defmodule Argus.Mutation.RuleMutationTest do
           into: MapSet.new(),
           do: {analysis, kind, inspect(module), function, arity}
 
-    assert builtin == base_places,
+    assert builtin == base.places,
            "#{analysis}'s rule module, copied, reports the fixtures otherwise than the built-in"
 
-    assert MapSet.size(base_failing) == 0,
-           "#{analysis}'s scenarios fail before any mutation: #{inspect(base_failing)}"
+    assert MapSet.size(base.failing) == 0,
+           "#{analysis}'s scenarios fail before any mutation: #{inspect(base.failing)}"
 
-    only = System.get_env("ARGUS_MUTATE_ONLY")
-    every = String.to_integer(System.get_env("ARGUS_MUTATE_EVERY", "1"))
-
-    mutants =
-      root
-      |> Mutation.own()
-      |> Enum.flat_map(&Mutation.mutants/1)
-      |> Enum.filter(&(only == nil or String.contains?(Mutation.describe(&1), only)))
-      |> Enum.take_every(every)
-
-    mutants
+    root
+    |> mutants()
     |> Enum.with_index()
     |> Task.async_stream(
       fn {mutant, index} ->
@@ -167,32 +126,7 @@ defmodule Argus.Mutation.RuleMutationTest do
               {:stillborn, message |> String.split("\n") |> hd()}
 
             {:ok, copy, made} ->
-              verdict =
-                case observe.(copy) do
-                  {:ok, places, failing, whole} ->
-                    moved = Metamorphic.differences(base_places, places)
-                    changed = MapSet.symmetric_difference(base_failing, failing)
-
-                    in_slice? = Enum.any?(changed, fn {knobs, _} -> knobs in slice end)
-
-                    reworded =
-                      for %{mfa: {module, _, _}} <-
-                            MapSet.symmetric_difference(base_whole, whole),
-                          into: %{},
-                          do: {inspect(module), %{lost: [], gained: []}}
-
-                    cond do
-                      in_slice? -> {:killed, moved, changed}
-                      MapSet.size(changed) > 0 -> {:killed_other, moved, changed}
-                      moved != %{} -> {:fixtures, moved, changed}
-                      reworded != %{} -> {:detail, reworded, changed}
-                      true -> {:survives, moved, changed}
-                    end
-
-                  {:error, reason} ->
-                    {:stillborn, "does not run: " <> String.slice(inspect(reason), 0, 200)}
-                end
-
+              verdict = verdict(observe.(copy), base, slice)
               Mutation.purge(made)
               verdict
           end
@@ -204,6 +138,75 @@ defmodule Argus.Mutation.RuleMutationTest do
       ordered: true
     )
     |> Enum.map(fn {:ok, result} -> result end)
+  end
+
+  # The mutants of the analysis's own rule modules that the run was
+  # asked for.
+  defp mutants(root) do
+    only = System.get_env("ARGUS_MUTATE_ONLY")
+    every = String.to_integer(System.get_env("ARGUS_MUTATE_EVERY", "1"))
+
+    root
+    |> Mutation.own()
+    |> Enum.flat_map(&Mutation.mutants/1)
+    |> Enum.filter(&(only == nil or String.contains?(Mutation.describe(&1), only)))
+    |> Enum.take_every(every)
+  end
+
+  # What the rule module `rules` reports of the fixtures (which
+  # findings, and each whole) and which scenario properties fail.
+  defp observe(analysis, rules, beams, built) do
+    # A mutant that makes a relation a product of two can run for as
+    # long as it is let: half a minute says it does not run.
+    opts = [store: Metamorphic.store(), priors: :off, timeout: 30_000]
+
+    with {:ok, findings} <- Mutation.findings(analysis, rules, beams, opts) do
+      # A fixture module's findings, by its name as written; a
+      # scenario's are judged.
+      whole =
+        for %{mfa: {module, _function, _arity}} = finding <- findings,
+            not String.starts_with?(inspect(module), "Argus.Morph."),
+            into: MapSet.new(),
+            do: finding
+
+      places =
+        MapSet.new(whole, fn %{kind: kind, mfa: {module, function, arity}} ->
+          {analysis, kind, inspect(module), function, arity}
+        end)
+
+      {:ok, %{places: places, whole: whole, failing: failing(built, findings)}}
+    end
+  end
+
+  defp failing(nil, _findings), do: MapSet.new()
+
+  defp failing(built, findings) do
+    built
+    |> Scenarios.judge(findings, exceptions: @exceptions)
+    |> MapSet.new(fn {knobs, property, _text} -> {knobs, property} end)
+  end
+
+  # What a mutant is, by what it was observed to report beside what
+  # the rules as written do.
+  defp verdict({:error, reason}, _base, _slice),
+    do: {:stillborn, "does not run: " <> String.slice(inspect(reason), 0, 200)}
+
+  defp verdict({:ok, seen}, base, slice) do
+    moved = Metamorphic.differences(base.places, seen.places)
+    changed = MapSet.symmetric_difference(base.failing, seen.failing)
+
+    reworded =
+      for %{mfa: {module, _, _}} <- MapSet.symmetric_difference(base.whole, seen.whole),
+          into: %{},
+          do: {inspect(module), %{lost: [], gained: []}}
+
+    cond do
+      Enum.any?(changed, fn {knobs, _} -> knobs in slice end) -> {:killed, moved, changed}
+      MapSet.size(changed) > 0 -> {:killed_other, moved, changed}
+      moved != %{} -> {:fixtures, moved, changed}
+      reworded != %{} -> {:detail, reworded, changed}
+      true -> {:survives, moved, changed}
+    end
   end
 
   # Every fixture module the suite compiles into its build: the
