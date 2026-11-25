@@ -46,7 +46,9 @@ defmodule Argus.Graph.Solve do
       it is, several as one file of all their rows, none as the empty
       relation.
     * `solve({program, analysis})` — the analysis's outputs, each file
-      by its digest in the blob store: one `Argus.FlowLog.Solve`, keyed
+      by its digest in the blob store (a constructor's rows held to
+      those the outputs name, `Argus.Graph.Named`, so that a function
+      added elsewhere moves nothing here): one `Argus.FlowLog.Solve`, keyed
       by the program's digest and its inputs', and committed (on a
       miss) to the engine this database keeps for the program and the
       analysis, which takes only the inputs whose digests moved. The
@@ -73,7 +75,7 @@ defmodule Argus.Graph.Solve do
 
   alias Argus.FlowLog.Solve
   alias Argus.FlowLog.Values
-  alias Argus.Graph.{Extension, Programs, Relations}
+  alias Argus.Graph.{Extension, Named, Programs, Relations}
   alias Argus.Staged
   alias Argus.Stages
   alias Roux.Blob
@@ -394,8 +396,22 @@ defmodule Argus.Graph.Solve do
   defquery :solve, key: {program, analysis}, store: :blob, transient: &match?({:error, _}, &1) do
     with {:ok, digest} <- Runtime.query(db, :program_digest, analysis),
          {:ok, io} <- Runtime.query(db, :program_io, analysis),
-         {:ok, inputs} <- Runtime.query(db, :analysis_inputs, {program, analysis}) do
-      run(db, program, analysis, digest, io, inputs)
+         {:ok, inputs} <- Runtime.query(db, :analysis_inputs, {program, analysis}),
+         {:ok, written} <- run(db, program, analysis, digest, io, inputs) do
+      named(db, io, written)
+    end
+  end
+
+  # An analysis's value holds, of the constructors' rows, those its
+  # outputs name (`Argus.Graph.Named`): the whole relation holds a row
+  # for every function of the program, and would move this value, and
+  # run everything that reads it, with any module added or removed.
+  defp named(_db, %{values: nil}, written), do: {:ok, written}
+
+  defp named(db, %{values: plan, outputs: outputs}, written) do
+    with {:ok, narrowed} <- Named.narrow(db.blob, plan, Map.new(outputs), written) do
+      Runtime.hold(Map.values(narrowed))
+      {:ok, narrowed}
     end
   end
 
