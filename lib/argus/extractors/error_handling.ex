@@ -1635,7 +1635,21 @@ defmodule Argus.Extractors.ErrorHandling do
   defp timer_target(_ctx, :self), do: "self"
 
   defp timer_target(ctx, dest_reg) do
-    if self_origin?(ctx.instrs, ctx.idx, {:x, dest_reg}), do: "self", else: "other"
+    if self_origin?(ctx.instrs, ctx.idx, {:x, dest_reg}) or
+         handed_self?(ctx.instrs, ctx.idx, {:x, dest_reg}),
+       do: "self",
+       else: "other"
+  end
+
+  # Whether `reg` holds a parameter every caller of the function
+  # hands `self()` (`Argus.Extractor.Handed.self?/2`): a helper that
+  # arms the timer for the pid it is handed arms it for its own
+  # process.
+  defp handed_self?(instrs, idx, reg) do
+    case Resolve.arg_position(instrs, idx, reg) do
+      {:ok, k} -> Argus.Extractor.Handed.self?(instrs, k)
+      :no -> false
+    end
   end
 
   # Whether `reg` holds the result of a `self()` call on every path to

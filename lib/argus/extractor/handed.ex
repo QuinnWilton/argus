@@ -25,6 +25,10 @@ defmodule Argus.Extractor.Handed do
   is what the loop was entered with. Any other cycle of calls met while
   it is being answered is unknown.
 
+  `self()` is no term, and is answered apart (`self?/2`): a parameter
+  every caller hands its own pid is the pid of the process the
+  function runs in, since a local call runs in its caller's process.
+
   This is knowledge of a module, not of one function, and so it is
   only had inside `within/2`: by an extractor, which is handed a
   module, or one function with what its callers hand it
@@ -41,8 +45,15 @@ defmodule Argus.Extractor.Handed do
 
   @scope :argus_handed_scope
 
-  @typedoc "What each parameter of a function is handed, where its callers agree."
-  @type params :: %{non_neg_integer() => term()}
+  @typedoc """
+  What each parameter of a function is handed, where its callers
+  agree: the term, by the parameter's position, and `{:self, k} =>
+  true` for a parameter every caller hands `self()`.
+  """
+  @type params :: %{
+          optional(non_neg_integer()) => term(),
+          optional({:self, non_neg_integer()}) => true
+        }
 
   @typedoc "`t:params/0` for each function of a module that has any, by name and arity."
   @type handed :: %{{atom(), arity()} => params()}
@@ -56,13 +67,21 @@ defmodule Argus.Extractor.Handed do
   def params(module_data) do
     within(Map.delete(module_data, :handed), fn ->
       for {{name, arity}, sites} <- callers(module_data),
-          params =
+          terms =
             for(
               k <- 0..(arity - 1)//1,
               {:ok, term} <- [answer({name, arity, k}, sites)],
               into: %{},
               do: {k, term}
             ),
+          selves =
+            for(
+              k <- 0..(arity - 1)//1,
+              all_self?({name, arity, k}, sites),
+              into: %{},
+              do: {{:self, k}, true}
+            ),
+          params = Map.merge(terms, selves),
           params != %{},
           into: %{},
           do: {{name, arity}, params}
@@ -135,6 +154,52 @@ defmodule Argus.Extractor.Handed do
         else
           _ -> :dynamic
         end
+    end
+  end
+
+  @doc """
+  Whether every caller hands `self()` as parameter `k` of the function
+  `instrs` are: false outside `within/2`, for a function with a caller
+  out of view, and where some caller hands anything else.
+  """
+  @spec self?([tuple()], non_neg_integer()) :: boolean()
+  def self?(instrs, k) do
+    case Process.get(@scope) do
+      nil ->
+        false
+
+      {:handed, handed} ->
+        with {name, arity} <- function(instrs),
+             %{{:self, ^k} => true} <- Map.get(handed, {name, arity}) do
+          true
+        else
+          _ -> false
+        end
+
+      {:module, module_data, _callers, _memo} ->
+        with {name, arity} <- function(instrs, module_data.module),
+             {:ok, sites} <- Map.fetch(scope_callers(), {name, arity}) do
+          all_self?({name, arity, k}, sites)
+        else
+          _ -> false
+        end
+    end
+  end
+
+  # Every call but the function's own that passes the parameter on
+  # hands the answer of a `self()` in its own function.
+  defp all_self?({name, arity, k}, sites) do
+    case Enum.reject(sites, &hands_on?(&1, name, arity, k)) do
+      [] ->
+        false
+
+      sites ->
+        Enum.all?(sites, fn site ->
+          Resolve.trace(site.instrs, site.idx, {:x, k}, false, fn
+            {_at, {:bif, :self, _fail, [], _dst}}, _follow -> true
+            _writer, _follow -> false
+          end)
+        end)
     end
   end
 

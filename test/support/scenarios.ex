@@ -195,8 +195,9 @@ defmodule Argus.Test.Scenarios do
     ],
     unhandled_message: [
       send: [:send, :send_after, :erlang_send_after, :process_send, :erlang_send],
-      # The send in the callback, or in a helper the callback calls.
-      where: [:inline, :helper],
+      # The send in the callback, in a helper the callback calls, or in
+      # a helper the callback hands its own pid.
+      where: [:inline, :helper, :helper_handed],
       callback: [:init, :handle_cast, :handle_call, :handle_info, :handle_continue],
       server: [:elixir, :raw],
       # The start spelled in `start_link/1`, or by a helper handed the module.

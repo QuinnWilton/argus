@@ -35,6 +35,14 @@ defmodule Argus.Extractor.HandedTest do
 
     def partly(x), do: built(x, {:local, x})
     defp built(x, name), do: {x, name}
+
+    def own_a(x), do: mine(self(), x)
+    def own_b(x), do: mine(self(), {x, x})
+    defp mine(pid, x), do: {pid, x}
+
+    def other_a(x), do: either(self(), x)
+    def other_b(pid, x), do: either(pid, x)
+    defp either(pid, x), do: {pid, x}
   end
   """
 
@@ -82,6 +90,39 @@ defmodule Argus.Extractor.HandedTest do
 
     test "a term with a part nothing reads keeps the placeholder there", %{params: params} do
       assert params[{:built, 2}] == %{1 => {:local, :dynamic}}
+    end
+
+    test "a parameter every caller hands self() is its process's own pid",
+         %{params: params} do
+      assert params[{:mine, 2}] == %{{:self, 0} => true}
+    end
+
+    test "a parameter one caller hands another pid is nothing known", %{params: params} do
+      refute Map.has_key?(params, {:either, 2})
+    end
+  end
+
+  describe "self?/2" do
+    defp instrs(data, name, arity) do
+      {:function, _, _, _, instrs} =
+        Enum.find(data.functions, &match?({:function, ^name, ^arity, _, _}, &1))
+
+      instrs
+    end
+
+    test "holds inside the module's scope, by the callers or by what was computed of them",
+         %{data: data, params: params} do
+      mine = instrs(data, :mine, 2)
+      assert Handed.within(data, fn -> Handed.self?(mine, 0) end)
+      refute Handed.within(data, fn -> Handed.self?(mine, 1) end)
+      refute Handed.within(data, fn -> Handed.self?(instrs(data, :either, 2), 0) end)
+
+      part = %{module: data.module, functions: [], handed: params}
+      assert Handed.within(part, fn -> Handed.self?(mine, 0) end)
+    end
+
+    test "does not hold with no module in scope", %{data: data} do
+      refute Handed.self?(instrs(data, :mine, 2), 0)
     end
   end
 

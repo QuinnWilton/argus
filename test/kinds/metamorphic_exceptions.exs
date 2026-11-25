@@ -7,9 +7,11 @@
 # call at a time, `Argus.Test.Morph.extract_calls/2`): it is for a
 # reader, and nothing checks it. A reason that says "reproduced by hand"
 # was confirmed with a program written for it. The others say which
-# call's move changes the module, which is measured, and what of the call
-# the finding reads there, which is read off the fixture and the rule's
-# doc and not traced through the rule.
+# call's move changes the module and which finding it loses or gains at
+# which function, both measured with that one call moved, and what of
+# the call the finding reads there, which is read off the fixture and the
+# rule's doc and agrees with what was measured, but is not traced through
+# the rule.
 [
   %{
     relation: :inline,
@@ -103,22 +105,32 @@
   },
   %{
     relation: :extract_calls,
-    moved: ["Process.send_after/3"],
+    moved: ["Process.send_after/3", "Map.put/3"],
     reason:
-      "A miss, reproduced by hand: a timer armed for a process the function is " <>
-        "handed is a timer for some other process, though every caller hands " <>
-        "`self()`. With `self()` asked for in the helper the same loop is reported. " <>
-        "What a parameter is handed is followed for terms (`Argus.Extractor.Handed`), " <>
-        "and `self()` is no term.",
+      "A miss: a timer's reference is followed from its arm to where the arming " <>
+        "function keeps it, by the call form of `Map.put/3` or by one helper that " <>
+        "puts it. With the arm in a helper that hands the reference back and the put " <>
+        "in a second helper (`HelperPutsLast`), or the `Map.put/3` itself moved into " <>
+        "one that takes three arguments (`PutIsLast`), the handler's loop and its " <>
+        "cancel are lost. One helper between is followed (the scenarios' " <>
+        "`keep: :schedule_helper`).",
     modules: [
-      "CompiledMapCalls.ResetCancelsFetched",
-      "CompiledMapCalls.ResetStoresOver",
-      "MessageOfAnswer.TimerOfLiteral",
-      "TimerRefKept.DropsRef",
       "TimerRefKept.HelperPutsLast",
       "TimerRefKept.HelperPutsLastCancelled",
       "TimerRefKept.PutIsLast",
       "TimerRefKept.PutIsLastCancelled"
+    ]
+  },
+  %{
+    relation: :extract_calls,
+    moved: ["Process.cancel_timer/1", "Map.fetch!/2"],
+    reason:
+      "An imprecision: a cancel is the stored timer's where the fetch of the field " <>
+        "and the cancel are in the handler. With either in a helper the handler is " <>
+        "read as arming over a timer it never cancelled, and is reported as the loop " <>
+        "armed again in place of the cancel without a flush.",
+    modules: [
+      "CompiledMapCalls.ResetCancelsFetched"
     ]
   },
   %{
@@ -169,9 +181,11 @@
     moved: ["Process.monitor/1", "Process.demonitor/2", "GenServer.stop/1"],
     reason:
       "A false positive behind a helper: a monitor's reference handed back by a " <>
-        "one-line helper is read as dropped by the helper, and a release or a stop in " <>
-        "a helper of its own is not paired with the stop or the release beside it " <>
-        "(the pairs MonitorReleased holds are by function).",
+        "one-line helper is read as dropped by the helper (MonitorOfAnswer), or as " <>
+        "never released, so that its `:DOWN` finds no clause (DemonitorFlushPaths: " <>
+        "the caller's flushing demonitor is not the helper's), and a release or a " <>
+        "stop in a helper of its own is not paired with the stop or the release " <>
+        "beside it (the pairs MonitorReleased holds are by function).",
     modules: [
       "DemonitorFlushPaths.FlushesOnEveryPath",
       "MonitorOfAnswer.ThroughWrapper",
@@ -273,8 +287,8 @@
     reason:
       "By the call's place: a cookie's verification and the decode of its bytes are " <>
         "tied within the action, and each of the three calls between them, moved out, " <>
-        "cuts the tie (the decode is then one call from the action, and reported as " <>
-        "that).",
+        "cuts the tie (the decode is then reported as fed by the request, not as the " <>
+        "action's own).",
     modules: [
       "CompiledMapCalls.FetchedCookies"
     ]

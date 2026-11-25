@@ -5,6 +5,12 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- A timer armed by a helper for the pid it is handed is the server's
+  own where every caller of the helper hands `self()`
+  (`Argus.Extractor.Handed.self?/2`): `timer_loop_rearmed`,
+  `timer_cancel_without_flush` and a timer's unhandled message are
+  reported through `defp arm(pid), do: Process.send_after(pid, :tick,
+  1_000)` as they are with `self()` spelled in place.
 - `kills_monitored_child` reads a stop from the table of stops: a
   monitored process stopped with `Agent.stop`, `:gen_server.stop`,
   `:gen_statem.stop`, `:proc_lib.stop` or `:supervisor.terminate_child`
