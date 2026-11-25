@@ -3,6 +3,8 @@ defmodule Argus.Transcript.FunctionTest do
 
   alias Argus.Transcript.Function
 
+  doctest Argus.Transcript.Function
+
   test "compiler numbering is independent of targets, captures, and literal data" do
     make = fn label, index, uniq, target ->
       {:function, :outer, 1, label,
@@ -18,8 +20,12 @@ defmodule Argus.Transcript.FunctionTest do
     a = Function.canonical(Example, make.(12, 0, 44, 20), %{}, %{20 => {Example, :inner, 1}})
     b = Function.canonical(Example, make.(80, 9, 55, 88), %{}, %{88 => {Example, :inner, 1}})
     c = Function.canonical(Example, make.(80, 9, 55, 88), %{}, %{88 => {Example, :other, 1}})
-    assert a == b
-    refute a == c
+    # One function, numbered otherwise by its file: alike but for the
+    # file's own labels, which each gives back.
+    assert %{b | labels: a.labels} == a
+    assert Function.to_disassembled(a) == Function.to_disassembled(b)
+    assert {a.labels, b.labels} == {%{1 => 12}, %{1 => 80}}
+    refute %{c | labels: a.labels} == a
     assert a.entry == 1
     assert {:move, {:literal, [{:f, 900} | 4]}, {:x, 1}} in a.instructions
 
@@ -100,6 +106,51 @@ defmodule Argus.Transcript.FunctionTest do
               [{:label, 10}, {:line, 1}, {:unknown_hint, {:f, 99}}, {:jump, {:f, 10}}]}
 
     assert canonical.lines == %{1 => 100}
+  end
+
+  test "each label reads back as the file's, and the file's labels as the function's own" do
+    file =
+      {:function, :f, 1, 31,
+       [
+         {:label, 30},
+         {:func_info, {:atom, Example}, {:atom, :f}, 1},
+         {:label, 31},
+         {:test, :is_nil, {:f, 33}, [{:x, 0}]},
+         {:label, 32},
+         {:jump, {:f, 30}},
+         {:label, 33},
+         :return
+       ]}
+
+    canonical = Function.canonical(Example, file, %{}, %{})
+
+    assert canonical.labels == %{1 => 30, 2 => 31, 3 => 32, 4 => 33}
+    assert Function.file_label(canonical, canonical.entry) == 31
+    assert Function.file_label(canonical, 0) == nil
+    assert Function.file_label(canonical, 5) == nil
+
+    # Read through `labels`, the canonical instructions are the file's.
+    back = fn
+      {kind, label} when kind in [:label, :f] -> {kind, Function.file_label(canonical, label)}
+      other -> other
+    end
+
+    restored =
+      Enum.map(canonical.instructions, fn
+        {:test, op, fail, args} -> {:test, op, back.(fail), args}
+        {:jump, target} -> {:jump, back.(target)}
+        other -> back.(other)
+      end)
+
+    assert restored == elem(file, 4)
+  end
+
+  test "a function that keeps its compiler numbering reads each label back as itself" do
+    function =
+      {:function, :f, 0, 10, [{:label, 10}, {:unknown_hint, {:f, 99}}, {:jump, {:f, 10}}]}
+
+    assert Function.canonical(Example, function, %{}, %{}).labels == %{10 => 10}
+    assert Function.from_disassembled(Example, function).labels == %{10 => 10}
   end
 
   test "a function round-trips through the shape the disassembler prints" do

@@ -55,6 +55,29 @@ which a change appeared; older names and APIs may have changed since then.
   are `Argus.Graph.Relations.raw_rows/3`, for what hands them on
   unread (the priors' questions) and for a test of the ids.
 
+- **Breaking for readers of labels: a label is the function's own, and
+  `Argus.Transcript.Function.file_label/2` reads it back as the BEAM
+  file's.** Since extraction reads a module through its transcript
+  (`Argus.Transcript`), every label argus writes is numbered inside
+  its function, from 1 in the order the function defines its labels:
+  the `label` columns of `label_at`, `jump`, `branch`, `select_branch`
+  and `function_entry`, and `Argus.Cfg.Block.label`. Before, they were
+  the labels the compiler numbers through the whole module, the `N` of
+  the `{:label, N}` and `{:f, N}` a disassembly of the file prints.
+  The function's own numbering is what lets a function's facts stand
+  when another function of its module is edited, so it stays; nothing
+  said it had changed, and a reader that joined a block's label to the
+  file's disassembly found nothing. The way back is kept on the
+  transcript: a function's `labels` gives the file's label of each of
+  its own, and `file_label/2` reads one.
+
+  ```elixir
+  {:ok, disassembly} = BeamSpy.BeamFile.disassemble(beam)
+  transcript = Argus.Transcript.new(disassembly)
+  function = Argus.Transcript.function(transcript, :run, 1)
+  Argus.Transcript.Function.file_label(function, block.label)
+  ```
+
 - **A value's id is 128 bits, and nothing looks for two values under
   one.** A union value, a list and a function are held by an engine as
   an id computed from their contents. The id was 64 bits of a SHA-256,

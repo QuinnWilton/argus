@@ -4,7 +4,9 @@ defmodule Argus.Transcript.Function do
   numbering.
 
   Branch labels are numbered from 1 in the order the function defines
-  them, and its entry label with them. A closure keeps the function it
+  them, and its entry label with them, and `labels` gives each the
+  label the BEAM file numbers it as (`file_label/2`): what a reader that
+  holds the file's own disassembly joins by. A closure keeps the function it
   names and its captures; the loader's lambda index and the module
   checksum are zeroed. A line marker holds the rank of its source line
   among the function's own lines (0 for no location), so markers keep
@@ -23,8 +25,12 @@ defmodule Argus.Transcript.Function do
 
   @typedoc """
   A canonical function: `entry` its entry label, `lines` the source line
-  of each line rank its markers hold, `exported?` whether the module
-  exports it.
+  of each line rank its markers hold, `labels` the BEAM file's label of
+  each label it defines, `exported?` whether the module exports it.
+
+  `lines` and `labels` say where the function stands in its file and
+  among its module's functions. They are no part of what it is: two
+  functions alike but for them are one function, moved.
   """
   @type t :: %__MODULE__{
           module: module(),
@@ -33,11 +39,21 @@ defmodule Argus.Transcript.Function do
           entry: non_neg_integer(),
           instructions: [instr()],
           lines: %{optional(pos_integer()) => non_neg_integer()},
+          labels: %{optional(pos_integer()) => non_neg_integer()},
           exported?: boolean()
         }
 
   @enforce_keys [:module, :name, :arity, :entry, :instructions]
-  defstruct [:module, :name, :arity, :entry, :instructions, lines: %{}, exported?: false]
+  defstruct [
+    :module,
+    :name,
+    :arity,
+    :entry,
+    :instructions,
+    lines: %{},
+    labels: %{},
+    exported?: false
+  ]
 
   @doc """
   Each function's entry label and the function it enters, over a
@@ -67,7 +83,7 @@ defmodule Argus.Transcript.Function do
   @spec canonical(module(), disassembled(), map(), map()) :: t()
   def canonical(module, {:function, _, _, _, _} = original, line_table, entries) do
     {{:function, name, arity, entry, instructions}, lines} = relative_lines(original, line_table)
-    {entry, instructions} = renumbered(entry, instructions, entries)
+    {entry, instructions, labels} = renumbered(entry, instructions, entries)
 
     %__MODULE__{
       module: module,
@@ -75,28 +91,62 @@ defmodule Argus.Transcript.Function do
       arity: arity,
       entry: entry,
       instructions: instructions,
-      lines: lines
+      lines: lines,
+      labels: labels
     }
   end
 
   defp renumbered(entry, instructions, entries) do
-    labels =
-      instructions
-      |> Enum.flat_map(fn
+    defined =
+      Enum.flat_map(instructions, fn
         {:label, label} -> [label]
         _ -> []
       end)
-      |> Enum.with_index(1)
-      |> Map.new()
-      |> Map.put(0, 0)
+
+    labels = defined |> Enum.with_index(1) |> Map.new() |> Map.put(0, 0)
 
     {Map.fetch!(labels, entry),
-     Enum.map(instructions, &(&1 |> closure(entries) |> remap(labels)))}
+     Enum.map(instructions, &(&1 |> closure(entries) |> remap(labels))),
+     defined |> Enum.with_index(1) |> Map.new(fn {file, own} -> {own, file} end)}
   rescue
     # Unknown label-bearing operands retain their original numbering. A new
     # compiler shape can cost reuse without making the function unanalyzable.
-    KeyError -> {entry, instructions}
+    KeyError ->
+      kept =
+        for {:label, label} <- instructions, into: %{}, do: {label, label}
+
+      {entry, instructions, kept}
   end
+
+  @doc """
+  The label the BEAM file numbers the function's `label` as: the `N` of
+  the `{:label, N}` and `{:f, N}` the file's own disassembly prints.
+  Nil for a label the function does not define (0, "no label", among
+  them).
+
+  Every label argus writes is the function's own (the `label` columns of
+  `label_at`, `jump`, `branch`, `select_branch` and `function_entry`,
+  and `Argus.Cfg.Block`'s), so that a function's facts are the same
+  wherever it stands in its module. This is the way back, for a reader
+  that shows the file's disassembly beside them.
+
+      iex> function =
+      ...>   Argus.Transcript.Function.canonical(
+      ...>     Demo,
+      ...>     {:function, :run, 0, 12, [{:label, 11}, {:label, 12}, {:jump, {:f, 11}}]},
+      ...>     %{},
+      ...>     %{}
+      ...>   )
+      iex> function.instructions
+      [{:label, 1}, {:label, 2}, {:jump, {:f, 1}}]
+      iex> Argus.Transcript.Function.file_label(function, 2)
+      12
+      iex> Argus.Transcript.Function.file_label(function, 0)
+      nil
+  """
+  @spec file_label(t(), non_neg_integer()) :: non_neg_integer() | nil
+  def file_label(%__MODULE__{labels: labels}, label) when is_integer(label),
+    do: Map.get(labels, label)
 
   @doc """
   A function taken as it is given, with no renumbering: for a caller
@@ -110,7 +160,9 @@ defmodule Argus.Transcript.Function do
       arity: arity,
       entry: entry,
       instructions: instructions,
-      lines: lines
+      lines: lines,
+      # Taken as given: each label is the one it was handed as.
+      labels: for({:label, label} <- instructions, into: %{}, do: {label, label})
     }
   end
 

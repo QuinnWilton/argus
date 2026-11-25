@@ -31,6 +31,28 @@ defmodule Argus.TranscriptTest do
       end
     end
 
+    test "each function's labels read back as the labels the file numbers them" do
+      for module <- [Argus.Tsv, :lists, Argus.Test.Fixtures.ClosureModule] do
+        data = disassembled(module)
+        transcript = Transcript.new(data)
+
+        for {{:function, name, arity, entry, instructions}, function} <-
+              Enum.zip(data.functions, transcript.functions) do
+          file = for {:label, label} <- instructions, do: label
+          own = for {:label, label} <- function.instructions, do: label
+
+          assert Enum.map(own, &Transcript.Function.file_label(function, &1)) == file,
+                 "#{inspect(module)}.#{name}/#{arity}"
+
+          assert Transcript.Function.file_label(function, function.entry) == entry
+        end
+
+        # A module's labels are its functions' between them, each once.
+        all = Enum.flat_map(transcript.functions, &Map.values(&1.labels))
+        assert all == Enum.uniq(all)
+      end
+    end
+
     test "says which functions the module exports" do
       transcript = Transcript.new(disassembled(Argus.Tsv))
 

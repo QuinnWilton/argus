@@ -6,6 +6,12 @@ defmodule Argus.Cfg.Block do
   `range` is the inclusive instruction-index span within the function's raw
   beam_disasm stream (the same indexing as `Argus.InstrId.idx`, including
   `label`/`line` pseudo-instructions).
+
+  `label` is the label the block starts at, or `nil`, as the facts
+  number it: inside its function, from 1 in the order the function
+  defines its labels, and not as the BEAM file numbers it through the
+  module. `Argus.Transcript.Function.file_label/2` reads it back as the
+  file's, for a reader that shows the file's own disassembly.
   """
 
   @enforce_keys [:id, :range]
