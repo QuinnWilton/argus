@@ -78,6 +78,11 @@ which a change appeared; older names and APIs may have changed since then.
   Argus.Transcript.Function.file_label(function, block.label)
   ```
 
+- `Argus.Cfg.Function.region/2` is back: the block and every block it
+  dominates, in block order. 0.22 removed it as a function nothing in
+  argus calls; gloss attributes source constructs by it, and lowdown,
+  planchette and encore through gloss.
+
 - **A value's id is 128 bits, and nothing looks for two values under
   one.** A union value, a list and a function are held by an engine as
   an id computed from their contents. The id was 64 bits of a SHA-256,

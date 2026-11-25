@@ -85,6 +85,27 @@ defmodule Argus.Cfg.Function do
   end
 
   @doc """
+  The single-entry region rooted at `block_id`: the block and every
+  block it dominates (`dominates?/3`), in ascending block order. A
+  block unreachable from the entry is a region of itself alone.
+
+  Nothing in argus calls it. It is for a reader of the graph that maps
+  a source construct to the blocks it compiled to (gloss attributes a
+  `case` arm, a `with` clause and a `try` handler by it), so a search
+  for callers inside argus is no reason to remove it.
+  """
+  @spec region(t(), Block.id()) :: [Block.id()]
+  def region(%__MODULE__{dom_children: children}, block_id) do
+    [block_id] |> dominated(children, []) |> Enum.sort()
+  end
+
+  # The dominator tree is a tree: no block is met twice.
+  defp dominated([], _children, acc), do: acc
+
+  defp dominated([id | rest], children, acc),
+    do: dominated(Map.get(children, id, []) ++ rest, children, [id | acc])
+
+  @doc """
   Whether control can pass from instruction `from` to instruction `to`
   within one trip through the function: later in the same block, or in a
   block the forward edges lead to. An edge into a block that dominates

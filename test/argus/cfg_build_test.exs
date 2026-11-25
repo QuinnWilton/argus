@@ -146,6 +146,7 @@ defmodule Argus.CfgBuildTest do
 
     # The branch block dominates both arms and the merge.
     assert Function.dominates?(fun, branch.id, merge.id)
+    assert merge.id in Function.region(fun, branch.id)
   end
 
   test "if/else: post-dominators and control dependence over the diamond" do
@@ -352,6 +353,20 @@ defmodule Argus.CfgBuildTest do
 
         assert fun.ipdom == textbook_idom(:exit, exit_succs, exit_preds),
                "#{fun.func}/#{fun.arity}: ipdom"
+      end
+    end
+
+    test "a block's region is the block and the blocks it dominates, in block order", ctx do
+      for fun <- ctx.functions ++ ctx.many_clauses, {id, _block} <- fun.blocks do
+        dominated = for {other, _} <- fun.blocks, Function.dominates?(fun, id, other), do: other
+
+        assert Function.region(fun, id) == Enum.sort(Enum.uniq([id | dominated])),
+               "#{fun.func}/#{fun.arity}, block #{id}"
+      end
+
+      # The entry's region is every block control reaches.
+      for fun <- ctx.functions do
+        assert Function.region(fun, fun.entry) == Enum.sort(fun.rpo)
       end
     end
 
