@@ -26,6 +26,31 @@ defmodule Herbrand.Test.Property do
   end
 
   @doc """
+  The first `count` values of a generator, the same for one seed of the
+  suite (`mix test --seed`): what a test that counts over a draw
+  counts over, so that a count that fails fails again at its seed.
+  `Enum.take/2` of a generator starts from a seed of its own each time
+  it is called.
+  """
+  @spec draw(StreamData.t(value), pos_integer(), integer()) :: [value] when value: term()
+  def draw(generator, count, seed \\ ExUnit.configuration()[:seed]) do
+    key = {__MODULE__, make_ref()}
+    Process.put(key, [])
+
+    {:ok, _ran} =
+      StreamData.check_all(
+        generator,
+        [initial_seed: {seed, seed, seed}, max_runs: count],
+        fn value ->
+          Process.put(key, [value | Process.get(key)])
+          {:ok, nil}
+        end
+      )
+
+    key |> Process.delete() |> Enum.reverse()
+  end
+
+  @doc """
   The steps a failing program of a property over whole programs is
   shrunk by. A program is some hundreds of choices and each step runs
   the property again, so an uncapped shrink of a slow property is

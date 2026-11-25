@@ -1263,7 +1263,7 @@ defmodule Herbrand.Pass.DemandTest do
   defp sorted(other), do: other
 
   test "the generated programs hold every rule, key and scope, and demand that matters" do
-    shapes = Enum.take(shape(), 300)
+    shapes = Property.draw(shape(), 300)
 
     for kind <- [:edge, :chain, :back, :next, :zero],
         do: assert(Enum.any?(shapes, &(kind in &1.rules)))

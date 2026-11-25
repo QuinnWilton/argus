@@ -193,7 +193,7 @@ defmodule Herbrand.InvariantsPropertyTest do
     end
 
     test "the generated programs are refused and accepted, and some would make a value of the closed type" do
-      programs = Enum.take(GenerateSealed.program(), 400)
+      programs = Property.draw(GenerateSealed.program(), 400)
       count = fn sort -> Enum.count(programs, &(sort in &1.kept)) end
 
       # Each is some of the programs, by margins no run of the
@@ -360,7 +360,7 @@ defmodule Herbrand.InvariantsPropertyTest do
     end
 
     test "the generated readers ask and do not, and the inputs hold a key nothing asked for or none" do
-      generated = Enum.take(DemandNegated.program(), 300)
+      generated = Property.draw(DemandNegated.program(), 600)
       sorts = Enum.frequencies_by(generated, & &1.sort)
       assert sorts.asked > 50 and sorts.unasked > 50
 
@@ -378,11 +378,11 @@ defmodule Herbrand.InvariantsPropertyTest do
           DemandNegated.unasked_key?(made.reader, made.inputs, rows[DemandNegated.all()])
         end
 
-      # Each is a count over one draw of the generator, which no seed
-      # fixes: the bound is that the case is met, well below what a
-      # draw gives, and not how often.
-      assert Enum.count(met, & &1) > 10
-      assert Enum.count(met, &(not &1)) > 10
+      # The draw is the suite's seed's (`Property.draw/2`), so a count
+      # that falls short does so again at its seed. Over the sweep's
+      # seeds a draw of this size meets each case some seventy times.
+      assert Enum.count(met, & &1) > 20
+      assert Enum.count(met, &(not &1)) > 20
     end
 
     test "the generated programs demand relations of every sort, and most are accepted" do
@@ -427,7 +427,7 @@ defmodule Herbrand.InvariantsPropertyTest do
 
     test "the generated programs fit and do not, in two tiers and in three" do
       table = Invariants.codes()
-      made = Enum.take(GenerateDecided.program(), 300)
+      made = Property.draw(GenerateDecided.program(), 600)
 
       {accepted, refused} =
         Enum.split_with(made, &(Invariants.refusal(&1.program, table) == :accepted))
@@ -447,9 +447,10 @@ defmodule Herbrand.InvariantsPropertyTest do
           Enum.any?(rows, fn [_f, _s, t] -> t in ~w[any own bad] end)
         end)
 
-      # A count over one draw of the generator, which no seed fixes: the
-      # bound is that the case is met, well below what a draw gives.
-      assert later > 10
+      # The draw is the suite's seed's (`Property.draw/2`): over the
+      # sweep's seeds one of this size derives such a row some seventy
+      # times.
+      assert later > 20
     end
   end
 
