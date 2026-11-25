@@ -56,7 +56,7 @@ defmodule Herbrand.Test.Property do
 
     written =
       Emit.emit(
-        Pass.lower(Herbrand.TestCheck.check!(program), [:components, :range]).program
+        Pass.lower(Herbrand.TestCheck.check!(program), [:range]).program
         |> unranged()
       )
 

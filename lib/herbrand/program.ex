@@ -416,22 +416,6 @@ defmodule Herbrand.Program do
   @spec declarations(IR.Program.t()) :: %{IR.id() => %{String.t() => resolved()}}
   defdelegate declarations(program), to: Flat
 
-  @doc """
-  The relations behind every relation reference: by the id of the
-  statement that holds it, then by the reference as spelled, each
-  relation it resolves to as `instantiate/1` gives relations. A
-  top-level statement's reference resolves to one. A component's
-  resolves to one in each instance made of the component, which are
-  instances of one declaration unless the name is the component's own
-  in one and an enclosing scope's in another. A reference to no
-  declaration has no entry.
-
-  A component nothing instantiates is resolved as `declarations/1`
-  resolves it, and the same errors are raised.
-  """
-  @spec resolutions(IR.Program.t()) :: %{IR.id() => %{String.t() => [declared(), ...]}}
-  defdelegate resolutions(program), to: Flat
-
   @typedoc """
   Where an instantiated statement came from: its statement's id in the
   program, and the instances it was made through, as the ids of their
@@ -467,12 +451,10 @@ defmodule Herbrand.Program do
   every rule, fact and directive of the top level and of each instance
   with its relation references rewritten to those names.
 
-  A rule or a fact of a demanded relation is read with its guard
-  written after its body (`Herbrand.Pass.Demand`), a fact as the rule
-  that makes it. `unguarded` holds the rules that derive a demanded
-  relation and could not be read so: a rule of several heads, a
-  component's rule of a relation its component does not declare, and
-  the rule a binding of an instance stands for.
+  Every rule and fact is as its author wrote it, and a relation says
+  its demand. `statements` holds the rules, facts and directives
+  together, in the order they are written, and `rules`, `facts`,
+  `inputs`, `outputs` and `limits` each kind of them.
   """
   @type instantiated :: %{
           relations: [declared()],
@@ -482,6 +464,27 @@ defmodule Herbrand.Program do
           inputs: [{IR.Input.t(), origin()}],
           outputs: [{IR.Output.t(), origin()}],
           limits: [{IR.Limit.t(), origin()}],
+          statements: [{IR.statement(), origin()}],
+          bindings: [binding()]
+        }
+
+  @typedoc """
+  A program instantiated and read with its demands
+  (`Herbrand.Pass.Demand.read/1`): a rule or a fact of a demanded
+  relation with its guard written after its body, a fact as the rule
+  that makes it. `unguarded` holds the rules that derive a demanded
+  relation and could not be read so: a rule of several heads whose
+  guards differ, and the rule a binding of an instance stands for.
+  """
+  @type read :: %{
+          relations: [declared()],
+          types: [{IR.TypeDecl.t(), origin()}],
+          rules: [{IR.Rule.t(), origin()}],
+          facts: [{IR.Fact.t(), origin()}],
+          inputs: [{IR.Input.t(), origin()}],
+          outputs: [{IR.Output.t(), origin()}],
+          limits: [{IR.Limit.t(), origin()}],
+          statements: [{IR.statement(), origin()}],
           bindings: [binding()],
           unguarded: [{IR.Rule.t(), origin()}]
         }
@@ -517,21 +520,32 @@ defmodule Herbrand.Program do
   together (an unknown or circular component, an instance path that
   leads nowhere).
 
-  With `demand: :declared` no guard is written: the rules are as their
-  authors wrote them and each relation says its demand, for a reader
-  that holds demand itself (`Herbrand.Reference`).
+  The rules are as their authors wrote them and each relation says
+  its demand. `Herbrand.Pass.Demand.read/1` reads the answer with each
+  demanded relation's guard written into its rules, which is how the
+  checker and whoever asks what a solve keeps read a program.
   """
-  @spec instantiate(IR.Program.t(), demand: :read | :declared) :: instantiated()
-  defdelegate instantiate(program, opts \\ []), to: Flat
+  @spec instantiate(IR.Program.t()) :: instantiated()
+  defdelegate instantiate(program), to: Flat
+
+  @doc """
+  The program with no component and no instance in it, and for each of
+  its statements the index of the top-level statement of `program` it
+  was made from: every relation and type under the name it has in the
+  flat program (`walk.reaches`), every rule, fact and directive of the
+  top level and of each instance, and each binding of an instance as
+  the rule it stands for. A program that holds no component and no
+  instance is itself.
+
+  It is what the checker elaborates (`Herbrand.Elaborated`), so every
+  reader after the checker reads this program and none reads a
+  component. Raises `Herbrand.Program.Error` as `instantiate/1` does.
+  """
+  @spec flat(IR.Program.t()) :: {IR.Program.t(), [non_neg_integer()]}
+  def flat(%IR.Program{} = program), do: Flat.program(program, Flat.instantiate(program))
 
   @doc false
   defdelegate rename(statement, resolve), to: Flat
-
-  @doc false
-  defdelegate binding_rules(init, members), to: Flat
-
-  @doc false
-  defdelegate component_members(program), to: Flat
 
   @doc """
   The program with rows given to some of its inputs written into it: each

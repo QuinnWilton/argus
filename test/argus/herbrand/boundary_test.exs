@@ -69,7 +69,7 @@ defmodule Herbrand.BoundaryTest do
           Herbrand.Check.Safety,
           Herbrand.Check.Stratify,
           Herbrand.Diagnostic,
-          Herbrand.Pass.Instantiate,
+          Herbrand.Pass.Names,
           Herbrand.Reference,
           Herbrand.Reference.Plan,
           Herbrand.Reference.Value,

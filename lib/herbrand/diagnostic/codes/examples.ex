@@ -433,33 +433,6 @@ defmodule Herbrand.Diagnostic.Codes.Examples do
       """,
       says: "`+` is applied to a `symbol`"
     },
-    negation_per_instance: %{
-      whole?: false,
-      wrong: ~S"""
-      component Signed do
-        relation val(node: symbol, v: num)
-        relation neg(node: symbol, v: num)
-        rule neg(n, -v), do: val(n, v)
-      end
-
-      component Whole, extends: Signed do
-        type num :: number
-      end
-
-      component Real, extends: Signed do
-        type num :: f64
-      end
-
-      instance whole = Whole
-      instance real = Real
-      rule whole.val(n, k), do: size(n, k)
-      rule real.val(n, to_float(k)), do: size(n, k)
-      rule out(n), do: whole.neg(n, _) and real.neg(n, _)
-      """,
-      right: nil,
-      says:
-        "a value is negated as a float in one instance of its component and as a whole number in another"
-    },
     function_arity: %{
       whole?: false,
       wrong: ~S"""
@@ -1460,7 +1433,6 @@ defmodule Herbrand.Diagnostic.Codes.Examples do
     tier_on_input: @macros,
     witness_read: @long,
     demanded_input: @macros,
-    demand_component_rule: @long,
     demand_relation: @macros,
     union_without_constructor: @macros,
     field_twice: @macros,

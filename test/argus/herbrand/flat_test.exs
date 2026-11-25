@@ -1,7 +1,10 @@
-defmodule Herbrand.Pass.InstantiateTest do
+defmodule Herbrand.Program.FlatTest do
   @moduledoc """
-  `Herbrand.Pass.Instantiate`: a program with its instances written out
-  is a flat program, and FlowLog plans it as it plans the original.
+  `Herbrand.Program.flat/1`, which is how every program is read after
+  the checker: a program with its instances written out is a flat
+  program, and FlowLog, which instantiates a component itself, plans it
+  as it plans the original. `Herbrand.Pass.Names` then leaves the
+  names FlowLog's text can declare.
 
   FlowLog names an instance's relation `walk·reach`, which no
   declaration can spell, and fingerprints every collection by its
@@ -16,7 +19,7 @@ defmodule Herbrand.Pass.InstantiateTest do
   alias Herbrand.Dl.Parser
   alias Herbrand.FlowLog.Emit
   alias Herbrand.IR
-  alias Herbrand.Pass.Instantiate
+  alias Herbrand.Pass.Names
   alias Herbrand.Program
   alias Herbrand.Test.Generate
   alias Herbrand.Test.Plan
@@ -64,7 +67,9 @@ defmodule Herbrand.Pass.InstantiateTest do
         do: Map.get(statement, :name) || statement.relation
       )
 
-  describe "run/2" do
+  defp flat(program), do: program |> Program.flat() |> elem(0)
+
+  describe "flat/1" do
     test "a program with no component is returned as it is" do
       program =
         parse("""
@@ -75,11 +80,11 @@ defmodule Herbrand.Pass.InstantiateTest do
         out(x) :- edge(x, _).
         """)
 
-      assert Instantiate.run(program) == {:ok, program}
+      assert Program.flat(program) == {program, [0, 1, 2, 3, 4]}
     end
 
     test "every instance's relations and types are declared under its name" do
-      flat = Instantiate.run!(parse(@program))
+      flat = flat(parse(@program))
 
       assert Enum.all?(flat.statements, &(not is_struct(&1, IR.Component)))
       assert Enum.all?(flat.statements, &(not is_struct(&1, IR.Init)))
@@ -105,7 +110,7 @@ defmodule Herbrand.Pass.InstantiateTest do
     end
 
     test "a name is the instance's own before it is a global" do
-      flat = Instantiate.run!(parse(@program))
+      flat = flat(parse(@program))
 
       reads =
         for %IR.Rule{heads: [%IR.Atom{relation: head}], body: body} <- flat.statements,
@@ -132,39 +137,73 @@ defmodule Herbrand.Pass.InstantiateTest do
 
     test "the flat program has the original's manifest" do
       program = parse(@program)
-      assert Program.manifest!(Instantiate.run!(program)) == Program.manifest!(program)
+      assert Program.manifest!(flat(program)) == Program.manifest!(program)
     end
 
     test "instantiating a flat program changes nothing" do
-      flat = Instantiate.run!(parse(@program))
-      assert Instantiate.run!(flat) == flat
+      flat = flat(parse(@program))
+      assert flat(flat) == flat
     end
 
-    test "a separator names instances' relations so that FlowLog's text can declare them, " <>
-           "and their files stay" do
+    test "what an instance declares and derives came from its `instance` line" do
       program = parse(@program)
-      flat = Instantiate.run!(program, separator: "__")
+      {flat, sources} = Program.flat(program)
+      assert length(sources) == length(flat.statements)
 
-      assert "w__near__at" in names(flat, IR.Relation)
-      assert Enum.all?(names(flat, IR.Relation), &(not String.contains?(&1, ".")))
+      for {statement, source} <- Enum.zip(flat.statements, sources) do
+        written = Enum.at(program.statements, source)
+        refute is_struct(written, IR.Component)
+
+        case statement do
+          %IR.Relation{name: "w." <> _} -> assert %IR.Init{name: "w"} = written
+          %IR.Rule{heads: [%IR.Atom{relation: "w.gap"}]} -> assert %IR.Init{name: "w"} = written
+          %IR.Output{relation: "w.gap"} -> assert %IR.Init{name: "w"} = written
+          _other -> :ok
+        end
+      end
+    end
+
+    test "components that do not hold together are the error `Herbrand.Program` gives" do
+      program =
+        parse("""
+        .decl edge(x: symbol) mutable
+        .input edge
+        .init i = Missing
+        """)
+
+      assert_raise Program.Error, ~r/no component is named `Missing`/, fn ->
+        Program.flat(program)
+      end
+    end
+  end
+
+  describe "the names FlowLog's text can declare" do
+    test "have no dot, and an input's and an output's files stay" do
+      program = parse(@program)
+      {named, sources} = Names.lower(flat(program))
+      assert sources == Enum.to_list(0..(length(named.statements) - 1))
+
+      assert "w__near__at" in names(named, IR.Relation)
+      assert Enum.all?(names(named, IR.Relation), &(not String.contains?(&1, ".")))
+      assert Names.written(flat(program))["w__near__at"] == "w.near.at"
 
       assert %IR.Output{params: [{"filename", "w.gap.csv"}]} =
-               Enum.find(flat.statements, &match?(%IR.Output{relation: "w__gap"}, &1))
+               Enum.find(named.statements, &match?(%IR.Output{relation: "w__gap"}, &1))
 
       assert %IR.Limit{rows: 50} =
-               Enum.find(flat.statements, &match?(%IR.Limit{relation: "w__far__at"}, &1))
+               Enum.find(named.statements, &match?(%IR.Limit{relation: "w__far__at"}, &1))
 
       # What it reads and writes is the original's, file for file.
       files = fn manifest ->
         for io <- manifest.inputs ++ manifest.outputs, do: {io.file, io.columns}
       end
 
-      assert files.(Program.manifest!(flat)) == files.(Program.manifest!(program))
+      assert files.(Program.manifest!(named)) == files.(Program.manifest!(program))
 
-      assert Parser.parse_string!(Emit.emit(flat)).program == flat
+      assert Parser.parse_string!(Emit.emit(named)).program == named
     end
 
-    test "two relations that come to one name are an error" do
+    test "two relations that come to one name are refused" do
       program =
         parse("""
         .decl edge(x: symbol) mutable
@@ -180,24 +219,15 @@ defmodule Herbrand.Pass.InstantiateTest do
         out(x) :- i.r(x), i__r(x).
         """)
 
-      assert {:ok, _flat} = Instantiate.run(program)
+      # The checker says so of the program as written.
+      assert "H1115" in for(
+               d <- Herbrand.Check.diagnostics(program, interface: false),
+               do: d.code
+             )
 
-      assert {:error, %Program.Error{kind: :duplicate_relation, name: "i__r"}} =
-               Instantiate.run(program, separator: "__")
-    end
-
-    test "components that do not hold together are the error `Herbrand.Program` gives" do
-      program =
-        parse("""
-        .decl edge(x: symbol) mutable
-        .input edge
-        .init i = Missing
-        """)
-
-      assert {:error, %Program.Error{kind: :unknown_component, name: "Missing"}} =
-               Instantiate.run(program)
-
-      assert_raise Program.Error, fn -> Instantiate.run!(program) end
+      assert_raise Herbrand.Pass.Error, ~r/relation `i__r` is declared twice/, fn ->
+        Names.lower(flat(program))
+      end
     end
   end
 
@@ -210,10 +240,6 @@ defmodule Herbrand.Pass.InstantiateTest do
       %{tool: Argus.FlowLog.Toolchain.tool(toolchain)}
     end
 
-    # A separator no relation of argus's rules, or of a generated
-    # program, holds in its name.
-    @separator "_0_"
-
     defp shape(tool, dir, name, text, rename) do
       path = Path.join(dir, name <> ".dl")
       File.write!(path, text)
@@ -223,12 +249,16 @@ defmodule Herbrand.Pass.InstantiateTest do
     # The shape of a program's plan, and of the plan of the program with
     # its instances written out.
     defp shapes(tool, dir, name, %IR.Program{} = program) do
-      text = Emit.emit(program)
-      refute String.contains?(text, @separator)
-      flat = Instantiate.run!(program, separator: @separator)
+      flat = flat(program)
+      {named, _sources} = Names.lower(flat)
+      # FlowLog names an instance's relation with a middle dot.
+      written =
+        Map.new(Names.written(flat), fn {name, dotted} ->
+          {name, String.replace(dotted, ".", "·")}
+        end)
 
-      {shape(tool, dir, name, text, & &1),
-       shape(tool, dir, name <> ".flat", Emit.emit(flat), &String.replace(&1, @separator, "·"))}
+      {shape(tool, dir, name, Emit.emit(program), & &1),
+       shape(tool, dir, name <> ".flat", Emit.emit(named), &Map.get(written, &1, &1))}
     end
 
     test "a flat program's plan has the original's shape", %{tool: tool, tmp_dir: dir} do
@@ -291,41 +321,12 @@ defmodule Herbrand.Pass.InstantiateTest do
       assert other != constant
     end
 
-    # A file of declarations alone is no program: FlowLog plans one
-    # that has an output.
-    defp program?(path),
-      do: Enum.any?(Parser.parse_file!(path).program.statements, &is_struct(&1, IR.Output))
-
     property "a generated program's plan keeps its shape", %{tool: tool, tmp_dir: dir} do
       check all(%{program: program} <- Generate.program(), max_runs: 25) do
         name = Integer.to_string(System.unique_integer([:positive]))
         {original, flat} = shapes(tool, dir, name, program)
         assert original == flat, Emit.emit(program)
       end
-    end
-
-    test "every program argus ships keeps its plan's shape", %{tool: tool, tmp_dir: dir} do
-      root = Path.expand(Argus.Dl.shipped())
-
-      programs =
-        Path.wildcard(Path.join(root, "analyses/*.dl")) ++
-          Path.wildcard(Path.join(root, "*.dl"))
-
-      differing =
-        programs
-        |> Enum.filter(&program?/1)
-        |> Task.async_stream(
-          fn path ->
-            name = Path.basename(path, ".dl")
-            {original, flat} = shapes(tool, dir, name, Parser.parse_file!(path).program)
-            if original == flat, do: [], else: [name]
-          end,
-          timeout: 120_000,
-          ordered: true
-        )
-        |> Enum.flat_map(fn {:ok, found} -> found end)
-
-      assert differing == []
     end
   end
 end

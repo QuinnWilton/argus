@@ -62,7 +62,7 @@ defmodule Herbrand.Check.Demand do
   keeps them, and `inputs` the keys of the relations given from
   outside.
   """
-  @spec check(Program.instantiated(), %{String.t() => map()}, %{String.t() => term()}) :: t()
+  @spec check(Program.read(), %{String.t() => map()}, %{String.t() => term()}) :: t()
   def check(flat, relations, inputs) do
     declared =
       for %{demand: %{}} = relation <- flat.relations,
@@ -580,7 +580,7 @@ defmodule Herbrand.Check.Demand do
                   "#{binding.relation}(...)`, which is read with the guard"
             }
 
-          _rule when length(heads) > 1 ->
+          _several_heads ->
             %{
               code: :demand_heads,
               message: "a rule of several heads derives the demanded relation `#{name}`",
@@ -591,21 +591,6 @@ defmodule Herbrand.Check.Demand do
                   "not share"
               ],
               help: "write the rule once for each head"
-            }
-
-          _rule ->
-            %{
-              code: :demand_component_rule,
-              message:
-                "a component's rule derives the demanded relation `#{name}`, which the " <>
-                  "component does not declare",
-              at: {[{:head, index}], last(name)},
-              notes: [
-                "`#{last(name)}` is declared `#{said}`, and a rule is read with that guard " <>
-                  "where its own scope names the relation: here another instance of the " <>
-                  "component may derive another relation"
-              ],
-              help: "derive `#{last(name)}` in the scope that declares it"
             }
         end
 

@@ -648,13 +648,13 @@ defmodule Herbrand.ReferenceTest do
       assert {:error, %Error{kind: :unresolved}} =
                Reference.solve(Herbrand.Elaborated.unchecked(program), %{})
 
-      assert {:error, %Error{kind: :unresolved}} =
-               Reference.solve(
-                 Herbrand.Elaborated.unchecked(%IR.Program{
-                   statements: [%IR.Init{name: "i", component: "Missing"}]
-                 }),
-                 %{}
-               )
+      # A program whose components do not hold together is no program
+      # to elaborate, checked or not.
+      assert_raise Herbrand.Program.Error, ~r/no component is named `Missing`/, fn ->
+        Herbrand.Elaborated.unchecked(%IR.Program{
+          statements: [%IR.Init{name: "i", component: "Missing"}]
+        })
+      end
     end
 
     test "a negation inside its own recursion, unchecked" do

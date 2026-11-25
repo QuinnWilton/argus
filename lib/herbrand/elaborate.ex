@@ -12,83 +12,31 @@ defmodule Herbrand.Elaborate do
   # would each do it its own way. A whole number written out is of the
   # width of what it meets and a float of its precision, and neither is
   # a rewrite: the text is the same at every width.
-  #
-  # A component's rule is typed in each instance, and is rewritten where
-  # every instance agrees. One a rule negates as a float in one
-  # instance and as a whole number in another has no one text, and is
-  # a fault (`H0409`).
 
   alias Herbrand.IR
-  alias Herbrand.Program
   alias Herbrand.Typing
-  alias Herbrand.Values.Schema
-
-  @typedoc "A rule at fault: its id, and the instances it is made through."
-  @type fault :: %{id: IR.id(), via: [IR.id()]}
 
   @doc """
-  The program with its types' rewrites made, given the program
-  instantiated (`Herbrand.Program.instantiate/1`), or the rules that
-  have no one rewriting.
+  The flat program (`Herbrand.Program.flat/1`) with its types' rewrites
+  made.
   """
-  @spec program(IR.Program.t(), Program.instantiated()) ::
-          {:ok, IR.Program.t()} | {:error, [fault()]}
-  def program(%IR.Program{statements: statements} = program, flat) do
+  @spec program(IR.Program.t()) :: IR.Program.t()
+  def program(%IR.Program{statements: statements} = program) do
     if Enum.any?(statements, &negates?/1) do
-      ctx =
-        Typing.context(
-          Schema.new(for({decl, _origin} <- flat.types, do: decl)),
-          for(relation <- flat.relations, do: {relation.name, relation.fields})
-        )
+      ctx = Typing.context(program)
 
-      # What each instance of each rule says of its negations, in the
-      # order they are written.
-      said =
-        for {%IR.Rule{} = rule, %{id: id} = origin} <- flat.rules,
-            negates?(rule),
-            reduce: %{} do
-          acc ->
-            floats = rule |> negations(ctx) |> Enum.reverse()
-            Map.update(acc, id, [{floats, origin}], &[{floats, origin} | &1])
-        end
-
-      case for(
-             {_id, [{floats, _} | rest]} <- said,
-             {other, origin} <- rest,
-             other != floats,
-             do: origin
-           ) do
-        [] ->
-          floats = Map.new(said, fn {id, [{floats, _origin} | _]} -> {id, floats} end)
-          {:ok, %{program | statements: rewritten(statements, [], floats)}}
-
-        faults ->
-          {:error, Enum.uniq(faults)}
-      end
+      %{
+        program
+        | statements:
+            Enum.map(statements, fn
+              %IR.Rule{} = rule -> if negates?(rule), do: rewrite(rule, ctx), else: rule
+              statement -> statement
+            end)
+      }
     else
-      {:ok, program}
+      program
     end
   end
-
-  defp rewritten(statements, prefix, floats) do
-    statements
-    |> Enum.with_index()
-    |> Enum.map(fn
-      {%IR.Component{body: body} = component, index} ->
-        %{component | body: rewritten(body, prefix ++ [index], floats)}
-
-      {%IR.Rule{} = rule, index} ->
-        case Map.fetch(floats, prefix ++ [index]) do
-          {:ok, said} -> rewrite(rule, said)
-          :error -> rule
-        end
-
-      {statement, _index} ->
-        statement
-    end)
-  end
-
-  defp negates?(%IR.Component{body: body}), do: Enum.any?(body, &negates?/1)
 
   defp negates?(%IR.Rule{} = rule) do
     {_rule, found} = walk(rule, false, nil, fn zero, _value, _env, _found -> {zero, true} end)
@@ -97,22 +45,13 @@ defmodule Herbrand.Elaborate do
 
   defp negates?(_other), do: false
 
-  # Whether each negation of a rule is of a float, last first.
-  defp negations(rule, ctx) do
-    {_rule, floats} =
-      walk(rule, [], ctx, fn zero, value, env, floats ->
-        float? = Typing.primitive(Typing.type_of(value, env, ctx), ctx) in [:f32, :f64]
-        {zero, [float? | floats]}
-      end)
-
-    floats
-  end
-
-  defp rewrite(rule, said) do
-    {rule, []} =
-      walk(rule, said, nil, fn
-        _zero, _value, _env, [true | rest] -> {%IR.Float{text: "0.0"}, rest}
-        zero, _value, _env, [false | rest] -> {zero, rest}
+  # The rule with the zero of each negation of a float written `0.0`.
+  defp rewrite(rule, ctx) do
+    {rule, nil} =
+      walk(rule, nil, ctx, fn zero, value, env, nil ->
+        if Typing.primitive(Typing.type_of(value, env, ctx), ctx) in [:f32, :f64],
+          do: {%IR.Float{text: "0.0"}, nil},
+          else: {zero, nil}
       end)
 
     rule

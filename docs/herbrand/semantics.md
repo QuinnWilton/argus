@@ -40,7 +40,8 @@ that inherit it: each of them declares the type, and its instances hold the
 inherited relations at it, so one walk carries a name in one instance and a
 number in another. A
 program means what it means with every instance written out
-(`Herbrand.Pass.Instantiate`). <a id="component.bind"></a>An instance may give a member of its component a
+(`Herbrand.Program.flat/1`), which is the program the checker elaborates and
+every reader after it reads. <a id="component.bind"></a>An instance may give a member of its component a
 relation of the scope the instance is made in (`instance walk = Reach, edge:
 calls`), which means the rule `walk.edge(from, to) :- calls(from, to)`, with a
 variable for each column of the member: the member holds the relation's rows,
@@ -332,9 +333,10 @@ nothing for any other. `demand: [:x]` on `reaches(x, y)` makes
 - <a id="demand.refused"></a>A key column is no lattice's and no witness (`H1002`). An input is not
   demanded, since no rule derives its rows (`H1003`), and an instance gives a
   demanded member no relation (`H1004`). A rule of several heads derives a
-  demanded relation only where every head takes the same atom (`H1005`), and
-  a component's rule derives one only where the component declares it or an
-  instance it makes does (`H1006`). A demand relation that a program built as
+  demanded relation only where every head takes the same atom (`H1005`). A
+  component's rule that derives a demanded relation of the scope around its
+  instance is read with the guard in each instance, as any rule of the
+  relation is. A demand relation that a program built as
   data names is of its relation's scope, is not the relation itself, has a
   column of each key's kind of value, and has no lattice or witness column
   and no preference (`H1009`).

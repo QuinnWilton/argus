@@ -20,13 +20,21 @@ defmodule Herbrand.Pass.WitnessTest do
   defp program(text, marks), do: Conformance.mark(Parser.parse_string!(text).program, marks)
 
   defp lowered(text, marks) do
-    {lowered, _sources} = Witness.lower(program(text, marks))
+    {lowered, _sources} = Witness.lower(flat(program(text, marks)))
     Emit.emit(lowered)
+  end
+
+  # The program as a pass is given it: its instances made, under names
+  # FlowLog's text can declare.
+  defp flat(program) do
+    {flat, _sources} = Herbrand.Program.flat(program)
+    {named, _sources} = Herbrand.Pass.Names.lower(flat)
+    named
   end
 
   # The lowered program held to the written one over generated rows.
   defp rows_agree(text, marks) do
-    program = program(text, marks)
+    program = flat(program(text, marks))
     {lowered, _sources} = Witness.lower(program)
     Invariants.rows_agree!(program, lowered)
   end
@@ -155,7 +163,7 @@ defmodule Herbrand.Pass.WitnessTest do
     assert text =~ "out(x, v) :-\n  lo__value(x, v).\n"
   end
 
-  test "a component's relation is lowered inside it" do
+  test "an instance's relation is lowered under the instance's name" do
     text =
       lowered(
         """
@@ -176,11 +184,11 @@ defmodule Herbrand.Pass.WitnessTest do
         witness: %{"lo" => ["why"]}
       )
 
-    assert text =~ "  .decl lo__value(x: symbol, v: min<number>)\n"
-    assert text =~ "  lo__found(x, why) :-\n    seed(x, v, why),\n    lo__value(x, v).\n"
-    assert text =~ ~s|a.lo__value(x, 0) :-\n  w(x, _).\n|
-    assert text =~ ~s|a.lo__found(x, "zero") :-\n  w(x, _),\n  a.lo__value(x, 0).\n|
-    assert text =~ "out(x, why) :-\n  a.lo(x, _, why).\n"
+    assert text =~ ".decl a__lo__value(x: symbol, v: min<number>)\n"
+    assert text =~ "a__lo__found(x, why) :-\n  a__seed(x, v, why),\n  a__lo__value(x, v).\n"
+    assert text =~ ~s|a__lo__value(x, 0) :-\n  w(x, _).\n|
+    assert text =~ ~s|a__lo__found(x, "zero") :-\n  w(x, _),\n  a__lo__value(x, 0).\n|
+    assert text =~ "out(x, why) :-\n  a__lo(x, _, why).\n"
   end
 
   test "a limit on the relation is a limit on its values, which every reader depends on" do

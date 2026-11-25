@@ -94,10 +94,6 @@ defmodule Herbrand.Pass.Range do
   # equal to a variable of the pass's own that takes them. A rule with a
   # disjunction is lowered as the rules it stands for
   # (`Herbrand.Pass.conjunctive/1`).
-  #
-  # The pass reads a program whose components are instantiated
-  # (`Herbrand.Pass.Instantiate`), and `Herbrand.Pass` instantiates one
-  # that has both.
 
   @behaviour Herbrand.Pass
 
@@ -131,7 +127,6 @@ defmodule Herbrand.Pass.Range do
   def used?(%IR.Program{statements: statements}), do: Enum.any?(statements, &uses?/1)
 
   defp uses?(%IR.Rule{body: body}), do: Enum.any?(body, &ranged?/1)
-  defp uses?(%IR.Component{body: body}), do: Enum.any?(body, &uses?/1)
   defp uses?(_other), do: false
 
   defp ranged?(%IR.Or{alternatives: alternatives}),
@@ -193,13 +188,7 @@ defmodule Herbrand.Pass.Range do
   def powers(type), do: "herbrand__pow2__#{type}"
 
   @impl true
-  def lower(%IR.Program{statements: statements} = program) do
-    for %IR.Component{name: name} <- statements do
-      raise Herbrand.Pass.Error,
-            "the component `#{name}` is not instantiated; ranges are lowered in a program " <>
-              "with none (`Herbrand.Pass.Instantiate`)"
-    end
-
+  def lower(%IR.Program{} = program) do
     # A term of a name two unions declare says which it is of.
     %IR.Program{statements: statements} = program = Resolve.program(program)
 

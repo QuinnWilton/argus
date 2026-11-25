@@ -191,7 +191,7 @@ defmodule Herbrand.Test.Invariants do
   """
   @spec untyped(IR.Program.t(), Reference.rows()) :: [{String.t(), term()}]
   def untyped(%IR.Program{} = program, rows) do
-    plan = Plan.build(program)
+    plan = Plan.build(Herbrand.Elaborated.unchecked(program).program)
     by_name = Map.new(plan.relations, fn {_key, relation} -> {relation.name, relation} end)
 
     for {name, rows} <- rows, row <- rows, fault <- row_faults(by_name[name], row, plan) do
@@ -279,7 +279,7 @@ defmodule Herbrand.Test.Invariants do
 
   # An answer over every relation as the answer over the outputs.
   defp outputs({:ok, rows}, program) do
-    names = for %IR.Output{relation: name} <- flat(program.statements), do: name
+    names = for %IR.Output{relation: name} <- program.statements, do: name
     {:ok, Map.take(rows, names)}
   end
 
@@ -295,13 +295,6 @@ defmodule Herbrand.Test.Invariants do
   end
 
   defp written(answer, _lowered), do: answer
-
-  defp flat(statements) do
-    Enum.flat_map(statements, fn
-      %IR.Component{} -> []
-      statement -> [statement]
-    end)
-  end
 
   @doc """
   An accepted program run every way a host runs one: solved as written,
@@ -324,9 +317,12 @@ defmodule Herbrand.Test.Invariants do
     outputs = Answers.reference(elaborated, inputs)
 
     # For an engine that holds nothing but values, which are given as
-    # ids only where a host prepares them (below).
-    bare = Pass.lower(elaborated, [:constructors])
-    lowered = bare.program |> solved!(inputs, shown) |> outputs(program) |> written(bare)
+    # ids only where a host prepares them (below), and an instance's
+    # name as it is declared.
+    bare = Pass.lower(elaborated, [:constructors, :instance_names])
+
+    lowered =
+      bare.program |> solved!(inputs, shown) |> outputs(elaborated.program) |> written(bare)
 
     hold!(
       lowered == outputs,
@@ -362,22 +358,47 @@ defmodule Herbrand.Test.Invariants do
   end
 
   @doc """
-  An elaborated program types every variable an atom holds, in every
-  instance of every rule: what a pass or an engine declares a relation
+  An elaborated program holds no component and no instance, names
+  every relation its rules, facts and directives name, and types every
+  variable an atom holds: what a pass or an engine declares a relation
   for, or computes at a width, it reads off `Herbrand.Typing` and has
-  no second way to find.
+  no second way to find, and none of them resolves a name.
   """
   @spec typed!(Herbrand.Elaborated.t(), shown()) :: :ok
-  def typed!(%Herbrand.Elaborated{program: program}, shown) do
-    flat = Herbrand.Program.instantiate(program)
+  def typed!(%Herbrand.Elaborated{program: %IR.Program{statements: statements} = program}, shown) do
+    scoped = for %struct{} <- statements, struct in [IR.Component, IR.Init], do: struct
+    hold!(scoped == [], shown, "an elaborated program holds #{inspect(scoped)}")
 
-    ctx =
-      Herbrand.Typing.context(
-        Schema.new(for({decl, _origin} <- flat.types, do: decl)),
-        for(relation <- flat.relations, do: {relation.name, relation.fields})
-      )
+    declared =
+      for %IR.Relation{name: name} <- statements, into: %{}, do: {Herbrand.Name.key(name), true}
 
-    for {%IR.Rule{heads: heads, body: body}, _origin} <- flat.rules do
+    named =
+      Enum.flat_map(statements, fn
+        %IR.Rule{heads: heads, body: body} ->
+          Enum.map(heads, & &1.relation) ++
+            for({_how, name} <- IR.body_references(body) ++ IR.head_references(heads), do: name)
+
+        %struct{relation: name} when struct in [IR.Fact, IR.Input, IR.Output, IR.Limit] ->
+          [name]
+
+        %IR.Relation{demand: {name, _columns}} ->
+          [name]
+
+        _other ->
+          []
+      end)
+
+    undeclared = for name <- named, not is_map_key(declared, Herbrand.Name.key(name)), do: name
+
+    hold!(
+      undeclared == [],
+      shown,
+      "an elaborated program names #{inspect(Enum.uniq(undeclared))}, which it does not declare"
+    )
+
+    ctx = Herbrand.Typing.context(program)
+
+    for %IR.Rule{heads: heads, body: body} <- statements do
       env = Herbrand.Typing.variables(heads ++ body, ctx)
 
       untyped =
@@ -441,8 +462,9 @@ defmodule Herbrand.Test.Invariants do
 
   @spec passes_agree!(IR.Program.t(), Reference.rows(), shown()) :: :ok
   def passes_agree!(%IR.Program{} = program, inputs, shown) do
-    written = Answers.reference(program, inputs, check: false)
-    used = Pass.used(program)
+    written = flat_names(Answers.reference(program, inputs, check: false))
+    elaborated = Herbrand.TestCheck.check!(program)
+    used = Pass.used(elaborated)
 
     held =
       [[:constructors], Enum.uniq([:constructors | Pass.features(:flowlog)])] ++
@@ -451,7 +473,7 @@ defmodule Herbrand.Test.Invariants do
         end
 
     for held <- Enum.uniq(held) do
-      whole = Pass.lower(Herbrand.TestCheck.check!(program), held)
+      whole = Pass.lower(elaborated, held)
       lowered = whole.program
 
       hold!(
@@ -480,7 +502,7 @@ defmodule Herbrand.Test.Invariants do
         end
 
       hold!(
-        answer == written,
+        flat_names(answer) == written,
         shown,
         "lowered for an engine that holds #{inspect(held)} it answers #{inspect(answer)}, " <>
           "and as written #{inspect(written)}"
@@ -489,6 +511,17 @@ defmodule Herbrand.Test.Invariants do
 
     :ok
   end
+
+  # An answer with each relation under the name it has for an engine of
+  # text: an instance's relation answers under `walk.reaches` to an
+  # engine that takes the name, and under `walk__reaches` to any other.
+  defp flat_names({:ok, rows}),
+    do: {:ok, Map.new(rows, fn {name, rows} -> {Pass.flat_name(name), rows} end)}
+
+  defp flat_names({:limit, %{relation: relation} = stop}),
+    do: {:limit, %{stop | relation: Pass.flat_name(relation)}}
+
+  defp flat_names(other), do: other
 
   @symbols ~w[a b c k]
   @numbers [0, 1, 2, 3, -1]
@@ -506,7 +539,7 @@ defmodule Herbrand.Test.Invariants do
   """
   @spec rows_agree!(IR.Program.t(), IR.Program.t()) :: :ok | :no_inputs | :nothing_derived
   def rows_agree!(%IR.Program{} = program, %IR.Program{} = lowered) do
-    plan = Plan.build(program)
+    plan = Plan.build(Herbrand.Elaborated.unchecked(program).program)
     # An input no output depends on is not in the plan, and is given no rows.
     inputs = for key <- plan.inputs, relation = plan.relations[key], do: relation
 

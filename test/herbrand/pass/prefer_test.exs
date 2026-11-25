@@ -22,10 +22,18 @@ defmodule Herbrand.Pass.PreferTest do
   # The lowered program's text. Whatever the text, the lowered program
   # gives the rows the written one gives, over generated rows.
   defp lowered(text, marks) do
-    program = program(text, marks)
+    program = flat(program(text, marks))
     {lowered, _sources} = Prefer.lower(program)
     assert Invariants.rows_agree!(program, lowered) in [:ok, :nothing_derived]
     Emit.emit(lowered)
+  end
+
+  # The program as a pass is given it: its instances made, under names
+  # FlowLog's text can declare.
+  defp flat(program) do
+    {flat, _sources} = Herbrand.Program.flat(program)
+    {named, _sources} = Herbrand.Pass.Names.lower(flat)
+    named
   end
 
   @sites """
@@ -108,7 +116,7 @@ defmodule Herbrand.Pass.PreferTest do
     assert text =~ ~s|pick__tier0("dflt").\n|
   end
 
-  test "a component's relation is lowered inside it, for every tier an instance uses" do
+  test "an instance's relation is lowered for the tiers its own rules use" do
     text =
       lowered(
         """
@@ -131,32 +139,20 @@ defmodule Herbrand.Pass.PreferTest do
         tiers: %{"here.site" => [2]}
       )
 
-    assert text =~ """
-           .comp Sited {
-             .decl found(f: symbol, at: symbol)
-             .decl site(f: symbol, at: symbol)
-             .decl site__tier0(f: symbol, at: symbol)
-             .decl site__tier2(f: symbol, at: symbol)
-             .decl site__any0(f: symbol)
+    for made <- ~w[here__site__tier0 here__site__tier2],
+        do: assert(text =~ ".decl #{made}(f: symbol, at: symbol)\n")
 
-             site__any0(f) :-
-               site__tier0(f, _).
+    assert text =~ ".decl here__site__any0(f: symbol)\n"
+    assert text =~ "here__site(f, at) :-\n  here__site__tier2(f, at),\n  !here__site__any0(f).\n"
+    assert text =~ "here__site__tier0(f, s) :-\n  here__found(f, s).\n"
+    assert text =~ ~s|here__site__tier2(f, "") :-\n  call(f, _).\n|
 
-             site(f, at) :-
-               site__tier0(f, at).
+    # The other instance's rules are in one tier, and it keeps every row.
+    refute text =~ "there__site__"
+    assert text =~ "there__site(f, s) :-\n  there__found(f, s).\n"
 
-             site(f, at) :-
-               site__tier2(f, at),
-               !site__any0(f).
-
-             site__tier0(f, s) :-
-               found(f, s).
-           }
-           """
-
-    assert text =~ ~s|here.site__tier2(f, "") :-\n  call(f, _).\n|
     # Readers read the relation, as before.
-    assert text =~ "out(f, s) :-\n  here.site(f, s),\n  there.site(f, _).\n"
+    assert text =~ "out(f, s) :-\n  here__site(f, s),\n  there__site(f, _).\n"
   end
 
   test "names what it will make, and nothing for a relation of one tier" do

@@ -68,7 +68,8 @@ defmodule Herbrand.InvariantsPropertyTest do
             # refused where they are given, by the reference engine and
             # on the way to a FlowLog engine alike, and each says the
             # input, the column and the string.
-            read = Herbrand.Reference.Plan.build(program).relations
+            read =
+              Herbrand.Reference.Plan.build(Herbrand.Elaborated.unchecked(program).program).relations
 
             strays =
               for {relation, _column, _kind} = stray <- GenerateSealed.strays(program, inputs),

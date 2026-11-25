@@ -25,7 +25,6 @@ defmodule Herbrand.Pass.Closed do
   def used?(%IR.Program{statements: statements}), do: Enum.any?(statements, &uses?/1)
 
   defp uses?(%IR.TypeDecl{members: members}), do: members != nil
-  defp uses?(%IR.Component{body: body}), do: Enum.any?(body, &uses?/1)
   defp uses?(_other), do: false
 
   @impl true

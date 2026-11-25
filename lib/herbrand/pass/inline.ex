@@ -86,10 +86,6 @@ defmodule Herbrand.Pass.Inline do
   # that reads it (`known` above binds `size` nowhere). It is only ever
   # read where something does bind them, which the checker tells on the
   # rule written out (`H0601`, `H0602`, at the atom that reads it).
-  #
-  # The pass reads a program whose components are instantiated
-  # (`Herbrand.Pass.Instantiate`), and `Herbrand.Pass` instantiates one
-  # that has both.
 
   @behaviour Herbrand.Pass
 
@@ -118,17 +114,10 @@ defmodule Herbrand.Pass.Inline do
   def used?(%IR.Program{statements: statements}), do: Enum.any?(statements, &uses?/1)
 
   defp uses?(%IR.Relation{inline: inline?}), do: inline?
-  defp uses?(%IR.Component{body: body}), do: Enum.any?(body, &uses?/1)
   defp uses?(_other), do: false
 
   @impl true
   def lower(%IR.Program{statements: statements}) do
-    for %IR.Component{name: name} <- statements do
-      raise Herbrand.Pass.Error,
-            "the component `#{name}` is not instantiated; inline relations are written in " <>
-              "in a program with none (`Herbrand.Pass.Instantiate`)"
-    end
-
     env = env(statements)
 
     # What a statement becomes stands where the statement stood: a

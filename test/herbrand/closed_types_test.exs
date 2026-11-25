@@ -251,7 +251,7 @@ defmodule Herbrand.ClosedTypesTest do
       # Base holds a union too, which is lowered beside the closed type.
       linked = Link.trace!(module)
       assert :closed in Pass.used(linked.program)
-      lowered = Pass.lower(Herbrand.TestCheck.check!(linked), [:components, :constructors])
+      lowered = Pass.lower(Herbrand.TestCheck.check!(linked), [:instance_names, :constructors])
 
       assert length(lowered.program.statements) == length(linked.program.statements)
       assert lowered.origins == linked.origins

@@ -6,8 +6,7 @@ defmodule Herbrand.Pass.Error do
   linked. A pass that meets one that is not raises this, with a message
   that says what it met: a construct the checker refuses (an inline
   relation that reads itself, a term nothing says the type of), or a
-  form the pass does not read (a component not yet instantiated, an
-  atom that names its arguments).
+  form the pass does not read (an atom that names its arguments).
 
   It is the caller's program that is at fault, and never the pass: a
   fault of a pass's own raises whatever it raises, and nothing that
@@ -33,8 +32,8 @@ defmodule Herbrand.Pass do
   | Feature | Pass | What is left |
   | --- | --- | --- |
   | `:demand` | `Herbrand.Pass.Demand` | each demanded relation's rules with the demand relation's atom ahead of their bodies |
-  | `:components` | `Herbrand.Pass.Instantiate` | every instance's statements, at the top level |
-  | `:bindings` | `Herbrand.Pass.Bind` | the rule each binding of an instance stands for |
+  | `:bindings` | `Herbrand.Pass.Bind` | a member that a binding alone fills, read as the relation it is given |
+  | `:instance_names` | `Herbrand.Pass.Names` | an instance's relation under a name with no dot (`walk__reaches`) |
   | `:inline` | `Herbrand.Pass.Inline` | each inline relation's rules, written into its readers |
   | `:range` | `Herbrand.Pass.Range` | a relation of each range's numbers |
   | `:witness` | `Herbrand.Pass.Witness` | lattice relations of one column, joined after their fixpoint |
@@ -43,35 +42,36 @@ defmodule Herbrand.Pass do
   | `:closed` | `Herbrand.Pass.Closed` | a closed type as the subtype of `symbol` it is, its members left out |
   | `:sealed` | `Herbrand.Pass.Sealed` | a sealed subtype as the subtype it is, its makers left out |
 
+  A pass reads a program with no component in it: the checker
+  instantiates a program's components as it elaborates it
+  (`Herbrand.Elaborated`), so an instance's relation is a relation
+  like any other, named `walk.reaches`, and each binding of an instance
+  is the rule it stands for.
+
   The reference engine (`Herbrand.Reference`) holds every feature: it
   evaluates each from its definition in `docs/herbrand/semantics.md`,
   not through a pass, so that a pass is held to the definition by
-  running a program both ways. FlowLog holds components, and not what
-  an instance gives its members (`Herbrand.IR.Init`): where its
-  components are left as written, each binding is left as its rule,
-  and where a pass instantiates them, a member that a binding alone
-  fills is read as the relation it is given and is gone from the
-  program, so nothing can ask for it by name. An inline
-  relation's definition is a rewriting, and the reference engine makes
-  the plainest one that says it (`Herbrand.Reference.Inline`: each atom
-  as its rules' bodies with an equality for each column, a negated
-  predicate as each rule holding in no way), by no code of
-  `Herbrand.Pass.Inline`, which is held to it. A demanded relation
-  (`demand:`, `Herbrand.Pass.Demand`) and a preference inside a
-  recursion (`Herbrand.Pass.Decided`) it holds itself too: it derives a
-  demanded relation at the keys its demand relation holds, and solves
-  the recursion in rounds that keep what the preference keeps. (The
-  checker reads a demanded relation's rules and an inline relation's
-  through the passes, and asks the decided pass which preferences
-  stand.)
+  running a program both ways. An inline relation's definition is a
+  rewriting, and the reference engine makes the plainest one that says
+  it (`Herbrand.Reference.Inline`: each atom as its rules' bodies with
+  an equality for each column, a negated predicate as each rule holding
+  in no way), by no code of `Herbrand.Pass.Inline`, which is held to
+  it. A demanded relation (`demand:`, `Herbrand.Pass.Demand`) and a
+  preference inside a recursion (`Herbrand.Pass.Decided`) it holds
+  itself too: it derives a demanded relation at the keys its demand
+  relation holds, and solves the recursion in rounds that keep what the
+  preference keeps. (The checker reads a demanded relation's rules and
+  an inline relation's through the passes, and asks the decided pass
+  which preferences stand.)
 
-  The passes for inline relations and ranges read a program with no
-  component, and a program with both has its components instantiated
-  first, whichever engine it is lowered for. An engine that holds
-  components is given text, and FlowLog's text declares no name with a
-  dot: for such an engine an instance's relation is named with two
-  underscores (`walk__reaches`), and an output keeps the file its dotted
-  name has (`walk.reaches.csv`). `flat_name/1` is that name.
+  FlowLog holds none. It is given text, and its text declares no name
+  with a dot: an instance's relation is named with two underscores
+  (`walk__reaches`), and an output keeps the file its dotted name has
+  (`walk.reaches.csv`). `flat_name/1` is that name. The rule a binding
+  stands for is a rule any engine solves, at the cost of a relation
+  that copies another: for an engine that does not ask for it, a member
+  that a binding alone fills is read as the relation it is given and is
+  gone from the program, so nothing can ask for it by name.
 
   Lowering union values and lists takes options, how ids are computed
   (`t:Herbrand.Values.id_option/0`), and has a second half: the
@@ -107,8 +107,7 @@ defmodule Herbrand.Pass do
       the rules it becomes with an inline relation written in;
     * what an instance of a component declares and derives stands where
       the instance is made (its `instance` line), in that module, as
-      do the rules its bindings stand for, and the component is left
-      where no instance needs it;
+      do the rules its bindings stand for;
     * a relation made for a range stands with the rule that holds the
       range, and a type's powers of two with the first such rule;
     * an inline relation nothing reads as a relation is gone, with its
@@ -117,8 +116,8 @@ defmodule Herbrand.Pass do
   A linked program's statements are left in the order of what they came
   from, so the lowered program is the program its modules' files spell
   when read in order. A program that is not linked keeps the order its
-  passes give it, which for instantiated components is every
-  declaration ahead of the rules.
+  passes give it, which for a program with instances is every
+  declaration ahead of the rules (`Herbrand.Program.flat/1`).
 
   ## Generated names
 
@@ -148,7 +147,7 @@ defmodule Herbrand.Pass do
   alias Herbrand.Pass.Constructors
   alias Herbrand.Pass.Demand
   alias Herbrand.Pass.Inline
-  alias Herbrand.Pass.Instantiate
+  alias Herbrand.Pass.Names
   alias Herbrand.Pass.Prefer
   alias Herbrand.Pass.Range
   alias Herbrand.Pass.Sealed
@@ -158,8 +157,8 @@ defmodule Herbrand.Pass do
   @typedoc "A feature of the language that a pass lowers."
   @type feature ::
           :demand
-          | :components
           | :bindings
+          | :instance_names
           | :inline
           | :range
           | :witness
@@ -192,8 +191,8 @@ defmodule Herbrand.Pass do
   # In the order they run.
   @passes [
     Demand,
-    Instantiate,
     Bind,
+    Names,
     Inline,
     Range,
     Witness,
@@ -203,18 +202,11 @@ defmodule Herbrand.Pass do
     Sealed
   ]
 
-  # The passes that read a program with no component in it.
-  @flat [Inline, Range]
-
-  # What joins an instance's name to its relation's where a program
-  # lowered for an engine of text has its components instantiated.
-  @flat_separator "__"
-
   @engines %{
     reference: [
       :demand,
-      :components,
       :bindings,
+      :instance_names,
       :inline,
       :range,
       :witness,
@@ -223,7 +215,7 @@ defmodule Herbrand.Pass do
       :closed,
       :sealed
     ],
-    flowlog: [:components]
+    flowlog: []
   }
 
   @doc "The passes, in the order they run."
@@ -234,11 +226,27 @@ defmodule Herbrand.Pass do
   @spec features(engine()) :: [feature()]
   def features(engine) when is_map_key(@engines, engine), do: Map.fetch!(@engines, engine)
 
-  # The features a program uses, in the order of their passes.
+  # The features a program uses, in the order of their passes: of an
+  # elaborated program, or of a program with no component in it (a
+  # lowered one), which is read as holding no binding.
   @doc false
-  @spec used(IR.Program.t()) :: [feature()]
-  def used(%IR.Program{} = program),
-    do: for(pass <- @passes, pass.used?(program), do: pass.feature())
+  @spec used(Elaborated.t() | IR.Program.t()) :: [feature()]
+  def used(%Elaborated{} = elaborated), do: Enum.map(using(elaborated), & &1.feature())
+
+  def used(%IR.Program{statements: statements} = program) do
+    for %struct{} <- statements, struct in [IR.Component, IR.Init] do
+      raise ArgumentError,
+            "the program holds a component or an instance; the features of a program are " <>
+              "told of it elaborated (`Herbrand.Check.check/2`)"
+    end
+
+    used(%Elaborated{program: program})
+  end
+
+  # The passes of the features a program uses.
+  defp using(%Elaborated{program: program, bindings: bindings}) do
+    for pass <- @passes, if(pass == Bind, do: bindings != [], else: pass.used?(program)), do: pass
+  end
 
   @doc """
   An elaborated program (`Herbrand.Check.check/2`; a lowered program
@@ -266,21 +274,36 @@ defmodule Herbrand.Pass do
   def lower(program, engine, opts) when is_atom(engine),
     do: lower(program, features(engine), opts)
 
-  def lower(%Elaborated{} = elaborated, held, opts) when is_list(held),
-    do: lowered(elaborated, held, opts)
+  def lower(%Elaborated{} = elaborated, held, opts) when is_list(held) do
+    case held -- features(:reference) do
+      [] ->
+        lowered(elaborated, held, opts)
+
+      unknown ->
+        raise ArgumentError,
+              "#{inspect(unknown)} names no feature of the language; the features are " <>
+                inspect(features(:reference))
+    end
+  end
 
   def lower(other, held, _opts) when is_list(held),
     do: Elaborated.required!(other, "Herbrand.Pass.lower/3")
 
   defp lowered(%Elaborated{program: program, origins: origins} = elaborated, held, opts) do
     %IR.Program{statements: written} = program
-    passes = needed(program, held)
-    # Each statement beside the index of the written statement it came from.
-    start = %{program: program, from: Enum.to_list(0..(length(written) - 1)//1), made: %{}}
+    passes = needed(elaborated, held)
+
+    # Each statement beside the index of the written statement it came
+    # from, and what the passes so far say of the lowering.
+    start = %{
+      program: program,
+      from: Enum.to_list(0..(length(written) - 1)//1),
+      made: %{bindings: elaborated.bindings}
+    }
 
     %{program: lowered, from: from, made: made} =
       Enum.reduce(passes, start, fn pass, %{program: program, from: from} = state ->
-        {lowered, sources, made} = run(pass, program, opts, held)
+        {lowered, sources, made} = run(pass, program, opts, state.made)
         from = List.to_tuple(from)
 
         %{
@@ -292,12 +315,12 @@ defmodule Herbrand.Pass do
 
     if passes != [], do: lowered |> distinct!() |> collisions_apart!()
 
-    # A pass that instantiates components declares what the instances
-    # hold ahead of the rules. Put back in the order of what each
-    # statement came from, a linked program is its modules' files read
-    # in order (`Herbrand.FlowLog.Emit.files/2`); what one statement
-    # became keeps the order its pass gave it. A program linked from no
-    # module keeps the order its passes give it.
+    # A program with instances declares what they hold ahead of its
+    # rules (`Herbrand.Program.flat/1`). Put back in the order of what
+    # each statement came from, a linked program is its modules' files
+    # read in order (`Herbrand.FlowLog.Emit.files/2`); what one
+    # statement became keeps the order its pass gave it. A program
+    # linked from no module keeps the order its passes give it.
     {statements, from} =
       if origins == nil do
         {lowered.statements, from}
@@ -312,10 +335,10 @@ defmodule Herbrand.Pass do
 
     %Lowered{
       program: lowered,
-      origins: origins(origins, from),
+      origins: origins && Origins.select(origins, from),
       sources: from,
       boundary: made[:boundary],
-      stops: stops(elaborated, lowered, Map.get(made, :counted, %{}), Witness in passes)
+      stops: stops(program, lowered, Map.get(made, :counted, %{}), Witness in passes)
     }
   end
 
@@ -323,16 +346,16 @@ defmodule Herbrand.Pass do
   # bound of the type whose values the limited relation counts
   # (`Herbrand.Pass.Constructors`), or the limit of the relation the
   # program limits.
-  defp stops(written, %IR.Program{statements: statements}, counted, witnesses?) do
-    scopes = [statements | for(%IR.Component{body: body} <- statements, do: body)]
-
-    case for(scope <- scopes, %IR.Limit{relation: relation} <- scope, do: relation) do
+  defp stops(%IR.Program{} = written, %IR.Program{statements: statements}, counted, witnesses?) do
+    case for(%IR.Limit{relation: relation} <- statements, do: relation) do
       [] ->
         %{}
 
       limited ->
-        %{relations: relations} = Elaborated.declared(written)
-        declared = Map.new(relations, &{Lowered.key(&1.name), &1})
+        declared =
+          for %IR.Relation{name: name} = relation <- written.statements,
+              into: %{},
+              do: {Lowered.key(name), relation}
 
         Map.new(limited, fn relation ->
           stop =
@@ -379,11 +402,8 @@ defmodule Herbrand.Pass do
   @doc false
   @spec distinct!(IR.Program.t()) :: IR.Program.t()
   def distinct!(%IR.Program{statements: statements} = program) do
-    scopes = [statements | for(%IR.Component{body: body} <- statements, do: body)]
-
-    for scope <- scopes,
-        {_key, [first, _second | _]} <-
-          scope
+    for {_key, [first, _second | _]} <-
+          statements
           |> Enum.flat_map(fn
             %IR.Relation{name: name} -> [name]
             _other -> []
@@ -413,11 +433,9 @@ defmodule Herbrand.Pass do
   @spec collisions_apart!(IR.Program.t()) :: IR.Program.t()
   def collisions_apart!(%IR.Program{statements: statements} = program) do
     collision = Herbrand.Name.key(Constructors.collision())
-    scopes = [statements | for(%IR.Component{body: body} <- statements, do: body)]
 
     reads =
-      for scope <- scopes,
-          %IR.Rule{heads: heads, body: body} <- scope,
+      for %IR.Rule{heads: heads, body: body} <- statements,
           %IR.Atom{relation: head} <- heads,
           {_how, read} <- IR.body_references(body),
           reduce: %{} do
@@ -438,73 +456,63 @@ defmodule Herbrand.Pass do
 
   @doc """
   The name an instance's relation has in a program lowered for an
-  engine that holds components, where a pass before had to instantiate
-  them: `walk.reaches` is `walk__reaches`. A relation of no instance
-  keeps its name.
+  engine of text (`Herbrand.Pass.Names`): `walk.reaches` is
+  `walk__reaches`. A relation of no instance keeps its name.
   """
   @spec flat_name(String.t()) :: String.t()
-  def flat_name(relation) when is_binary(relation),
-    do: String.replace(relation, ".", @flat_separator)
+  defdelegate flat_name(relation), to: Names, as: :flat
 
   # A pass's program and sources, and what else it says of the lowering.
-  defp run(Constructors, program, opts, _held) do
-    %{program: lowered, sources: sources} = made = Constructors.lowered(program, opts)
+  # The constructor pass names what it answers as the program declares
+  # it, so it is told the names the pass before it wrote otherwise.
+  defp run(Constructors, program, opts, made) do
+    %{program: lowered, sources: sources} =
+      made = Constructors.lowered(program, opts, Map.get(made, :written, %{}))
+
     {lowered, sources, Map.take(made, [:boundary, :counted])}
   end
 
-  # An engine that holds components reads a program's text, which names
-  # no relation with a dot.
-  defp run(Instantiate, program, _opts, held) do
-    {lowered, sources} =
-      if :components in held,
-        do: Instantiate.traced!(program, separator: @flat_separator, bindings: :read),
-        else: Instantiate.lower(program)
-
+  defp run(Bind, program, _opts, %{bindings: bindings}) do
+    {lowered, sources} = Bind.lower(program, bindings)
     {lowered, sources, %{}}
+  end
+
+  defp run(Names, program, _opts, _made) do
+    {lowered, sources} = Names.lower(program)
+    {lowered, sources, %{written: Names.written(program)}}
   end
 
   # An inline relation's rule is written into readers that ask for
   # other columns than its own, so a term of a name two unions declare
   # says which it is of before any is.
-  defp run(Inline, program, _opts, _held) do
+  defp run(Inline, program, _opts, _made) do
     {lowered, sources} = program |> Resolve.program() |> Inline.lower()
     {lowered, sources, %{}}
   end
 
-  defp run(pass, program, _opts, _held) do
+  defp run(pass, program, _opts, _made) do
     {lowered, sources} = pass.lower(program)
     {lowered, sources, %{}}
   end
 
   # Each pass leaves the features of the passes after it as they are,
   # so what is needed can be told before any has run.
-  defp needed(program, held) do
-    needed = for pass <- @passes, pass.feature() not in held, pass.used?(program), do: pass
+  defp needed(%Elaborated{program: program} = elaborated, held) do
+    needed = for pass <- using(elaborated), pass.feature() not in held, do: pass
 
-    # A pass that reads a flat program has the components instantiated
-    # first, whether or not the engine holds them.
-    # So has a preference derived inside a recursion.
-    flat? = Enum.any?(needed, &(&1 in @flat)) or (Prefer in needed and Prefer.recursive?(program))
-
-    # In the passes' order: a demanded relation's guards are written
-    # before the instances are made.
-    if flat? and Instantiate not in needed and Instantiate.used?(program),
-      do: Enum.filter(@passes, &(&1 == Instantiate or &1 in needed)),
+    # The constructor pass names relations for the program's types and
+    # relations, and reads a program whose names have no dot, whether
+    # or not the engine takes one.
+    if Constructors in needed and Names not in needed and Names.used?(program),
+      do: Enum.filter(@passes, &(&1 == Names or &1 in needed)),
       else: needed
   end
-
-  defp origins(%Origins{statements: statements} = origins, sources),
-    do: %{origins | statements: sources |> Enum.map(&elem(statements, &1)) |> List.to_tuple()}
-
-  # A program linked from no module (a file's) has no origins to keep.
-  defp origins(nil, _sources), do: nil
 
   # The helpers below are the passes' own (`@doc false`).
 
   # Rewrites a program a statement at a time: `fun` is given each
-  # statement that is not a component, with its id, and answers the
-  # statements that take its place. A component keeps its place and its
-  # members are rewritten inside it. Answers the program and its sources.
+  # statement with its id, and answers the statements that take its
+  # place. Answers the program and its sources.
   @doc false
   @spec rewrite(IR.Program.t(), (IR.statement(), IR.id() -> [IR.statement()])) ::
           {IR.Program.t(), sources()}
@@ -512,17 +520,8 @@ defmodule Herbrand.Pass do
     {statements, sources} =
       statements
       |> Enum.with_index()
-      |> Enum.flat_map(fn
-        {%IR.Component{body: body} = component, index} ->
-          members =
-            body
-            |> Enum.with_index()
-            |> Enum.flat_map(fn {member, at} -> fun.(member, [index, at]) end)
-
-          [{%{component | body: members}, index}]
-
-        {statement, index} ->
-          Enum.map(fun.(statement, [index]), &{&1, index})
+      |> Enum.flat_map(fn {statement, index} ->
+        Enum.map(fun.(statement, [index]), &{&1, index})
       end)
       |> Enum.unzip()
 

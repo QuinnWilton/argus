@@ -57,8 +57,8 @@ defmodule Herbrand.Reference do
   ## What it accepts
 
   Everything `Herbrand.Check` accepts but `mean`, a `sum` of floats, a
-  float `^`, `ord` and external functions: components and instances
-  (`Herbrand.Pass.Instantiate`), demand, inline relations, ranges,
+  float `^`, `ord` and external functions: components and instances,
+  demand, inline relations, ranges,
   floats, tuples, nominal types, union values and lists, `min` and `max`
   lattice columns, witness columns, preference, aggregates, negation,
   disjunction, several heads, head expressions, `hash`, `min`, `max`,
@@ -84,9 +84,9 @@ defmodule Herbrand.Reference do
   (`Herbrand.Values.hash/1`), so a lowered program computes here the ids
   it computes there.
 
-  The one thing shared with the passes is what comes before any of
-  them: a component's instances are made by
-  `Herbrand.Pass.Instantiate`, and a rule is read as one head and one
+  What it shares with the passes is what comes before any of them: a
+  component's instances are made as the checker elaborates a program
+  (`Herbrand.Elaborated`), and a rule is read as one head and one
   conjunction by `Herbrand.Check.Normal`.
 
   An input's rows may hold values, written as `Herbrand.Values` writes

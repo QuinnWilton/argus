@@ -139,6 +139,22 @@ defmodule Herbrand.Faults do
         new: "          is.(:le, op.(:add, number, p), u)"
       },
       %{
+        name: "instance-demand-unqualified",
+        what:
+          "an instance's demanded relation says its demand relation as its component " <>
+            "spells it, and so by a name the flat program does not declare",
+        file: "lib/herbrand/program/flat.ex",
+        old: "relation.demand && {relation.demand.relation, relation.demand.columns}",
+        new: "relation.demand && {relation.demand.spelled, relation.demand.columns}"
+      },
+      %{
+        name: "instance-facts-left-out",
+        what: "the flat program of a program with instances holds every statement but its facts",
+        file: "lib/herbrand/program/flat.ex",
+        old: "flat.rules ++ flat.facts ++ flat.inputs ++ flat.outputs ++ flat.limits do",
+        new: "flat.rules ++ flat.inputs ++ flat.outputs ++ flat.limits do"
+      },
+      %{
         name: "demand-guard-left-off",
         what: "a rule of more than one literal is given no guard of its demand",
         file: "lib/herbrand/pass/demand.ex",
@@ -157,8 +173,8 @@ defmodule Herbrand.Faults do
         name: "witness-left-for-flowlog",
         what: "FlowLog is taken to hold witness columns, and is given no pass for them",
         file: "lib/herbrand/pass.ex",
-        old: "    flowlog: [:components]",
-        new: "    flowlog: [:components, :witness]"
+        old: "    flowlog: []",
+        new: "    flowlog: [:witness]"
       },
       %{
         name: "apart-asks-the-wrong-constructor",

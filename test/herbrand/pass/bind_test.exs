@@ -13,7 +13,6 @@ defmodule Herbrand.Pass.BindTest do
   alias Herbrand.IR
   alias Herbrand.Link
   alias Herbrand.Pass
-  alias Herbrand.Pass.Instantiate
   alias Herbrand.Test.Answers
 
   defmodule Lib do
@@ -152,36 +151,28 @@ defmodule Herbrand.Pass.BindTest do
     assert Answers.reference(given.program, @inputs) == expected
   end
 
-  test "an engine that holds components is given each binding as its rule", %{given: given} do
-    # No inline relation, so nothing instantiates the components.
-    program = %{given.program | statements: Enum.map(given.program.statements, &computed/1)}
-    lowered = Pass.lower(Herbrand.TestCheck.check!(program), :flowlog).program
+  test "elaborated, each binding is its rule, and an engine that asks for the rules keeps them",
+       %{given: given} do
+    elaborated = Herbrand.TestCheck.check!(given)
+    assert {"walk.edge", "calls"} in elaborated.bindings
+    assert {"twice.inner.edge", "twice.edge"} in elaborated.bindings
 
-    assert Enum.any?(lowered.statements, &is_struct(&1, IR.Component))
-    refute Pass.Bind.used?(lowered)
+    # The rule stands at its instance, whichever scope makes it: the
+    # top level, or the component an instance of which makes another.
+    rules = for %IR.Rule{} = rule <- elaborated.program.statements, do: rule
+    assert Enum.any?(rules, &copies?(&1, "walk.edge", "calls"))
+    assert Enum.any?(rules, &copies?(&1, "twice.inner.edge", "twice.edge"))
 
-    assert for(%IR.Init{name: "walk"} = init <- lowered.statements, do: init) ==
-             [%IR.Init{name: "walk", component: "Walk"}]
+    kept = Pass.lower(elaborated, [:bindings, :instance_names]).program
+    names = for %IR.Relation{name: name} <- kept.statements, do: name
+    assert "walk.edge" in names and "twice.inner.seed" in names
+    assert Enum.any?(kept.statements, &copies?(&1, "walk.edge", "calls"))
 
-    # The rule stands after its instance, in the scope that makes it:
-    # the top level, and the body of the component.
-    assert [%IR.Init{name: "walk"}, edge | _] =
-             Enum.drop_while(lowered.statements, &(not match?(%IR.Init{name: "walk"}, &1)))
-
-    assert copies?(edge, "walk.edge", "calls")
-
-    %IR.Component{body: body} =
-      Enum.find(lowered.statements, &match?(%IR.Component{name: "Twice"}, &1))
-
-    assert [%IR.Init{name: "inner"}, inner | _] =
-             Enum.drop_while(body, &(not match?(%IR.Init{name: "inner"}, &1)))
-
-    assert copies?(inner, "inner.edge", "edge")
-
-    assert Answers.reference(lowered, @inputs) == Answers.reference(given.program, @inputs)
+    assert Answers.reference(kept, @inputs, check: false) ==
+             Answers.reference(given.program, @inputs)
   end
 
-  test "instantiated, a member a binding alone fills is read as the relation it is given",
+  test "lowered, a member a binding alone fills is read as the relation it is given",
        %{given: given} do
     lowered = Pass.lower(Herbrand.TestCheck.check!(given), :flowlog)
     names = for %IR.Relation{name: name} <- lowered.program.statements, do: name
@@ -230,13 +221,13 @@ defmodule Herbrand.Pass.BindTest do
              end)
   end
 
-  test "instantiated as the definition, every binding keeps its rule", %{given: given} do
-    flat = Instantiate.run!(given.program)
+  test "read so or as its rule, a binding answers the same", %{given: given} do
+    {flat, _sources} = Herbrand.Program.flat(given.program)
     names = for %IR.Relation{name: name} <- flat.statements, do: name
     assert "walk.edge" in names
     assert "twice.inner.seed" in names
 
-    read = given.program |> Instantiate.traced!(bindings: :read) |> elem(0)
+    read = read(given.program)
     refute "walk.edge" in for(%IR.Relation{name: name} <- read.statements, do: name)
     assert Answers.reference(read, @inputs) == Answers.reference(flat, @inputs)
   end
@@ -262,7 +253,7 @@ defmodule Herbrand.Pass.BindTest do
       rule out(x), do: q.right(x)
       """)
 
-    read = program |> Instantiate.traced!(bindings: :read) |> elem(0)
+    read = read(program)
     names = for %IR.Relation{name: name} <- read.statements, do: name
     assert "p.left" in names and "q.left" in names
     refute "p.right" in names
@@ -296,7 +287,7 @@ defmodule Herbrand.Pass.BindTest do
       """)
 
     assert Check.diagnostics(program) |> Enum.filter(&Diagnostic.error?/1) == []
-    read = program |> Instantiate.traced!(bindings: :read) |> elem(0)
+    read = read(program)
     names = for %IR.Relation{name: name} <- read.statements, do: name
     assert Enum.all?(~w[l.given l.shown l.capped], &(&1 in names))
 
@@ -371,6 +362,13 @@ defmodule Herbrand.Pass.BindTest do
     end
   end
 
+  # The program with each member a binding alone fills read as the
+  # relation it is given.
+  defp read(program) do
+    elaborated = Herbrand.Elaborated.unchecked(program)
+    elaborated.program |> Pass.Bind.lower(elaborated.bindings) |> elem(0)
+  end
+
   # Whether a rule copies `from` into `to`, column for column.
   defp copies?(%IR.Rule{heads: [head], body: [%IR.Atom{} = read]}, to, from),
     do: head.relation == to and read.relation == from and head.args == read.args
@@ -387,10 +385,6 @@ defmodule Herbrand.Pass.BindTest do
           do: read
     )
   end
-
-  # A relation as a computed one: `inline:` taken off.
-  defp computed(%IR.Relation{} = relation), do: %{relation | inline: false}
-  defp computed(statement), do: statement
 
   defp module(name, body) do
     module = Module.concat(__MODULE__, name)

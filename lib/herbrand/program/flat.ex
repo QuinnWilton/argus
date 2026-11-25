@@ -53,24 +53,6 @@ defmodule Herbrand.Program.Flat do
 
   defp same_fields?(found, other), do: found == other
 
-  @doc false
-  @spec resolutions(IR.Program.t()) :: %{IR.id() => %{String.t() => [Program.declared(), ...]}}
-  def resolutions(%IR.Program{statements: statements}) do
-    {state, declared} = everywhere(statements)
-
-    Enum.reduce(state.refs, %{}, fn {id, spelled, resolved}, acc ->
-      case declared do
-        %{^resolved => relation} ->
-          Map.update(acc, id, %{spelled => [relation]}, fn names ->
-            Map.update(names, spelled, [relation], &Enum.uniq(&1 ++ [relation]))
-          end)
-
-        _undeclared ->
-          acc
-      end
-    end)
-  end
-
   # The flat program with what no instance reached resolved too: each
   # such component as its own instance, under a name no program can
   # spell. With it, every relation by its key.
@@ -96,44 +78,113 @@ defmodule Herbrand.Program.Flat do
   end
 
   @doc false
-  @spec instantiate(IR.Program.t(), demand: :read | :declared) :: Program.instantiated()
-  def instantiate(%IR.Program{statements: statements}, opts \\ []) do
-    state = flatten(statements, Keyword.get(opts, :demand, :read))
+  @spec instantiate(IR.Program.t()) :: Program.instantiated()
+  def instantiate(%IR.Program{statements: statements}) do
+    state = flatten(statements)
 
     renamed =
       for {statement, id, via, resolve} <- Enum.reverse(state.statements) do
         {rename(statement, resolve), %{id: id, via: via}}
       end
 
-    relations = Enum.reverse(state.top) ++ Enum.reverse(state.instantiated)
-
     %{
-      relations: relations,
+      relations: Enum.reverse(state.top) ++ Enum.reverse(state.instantiated),
       types:
         for({decl, id, via} <- Enum.reverse(state.type_decls), do: {decl, %{id: id, via: via}}),
-      rules: for({%IR.Rule{}, _origin} = entry <- renamed, do: entry),
-      facts: for({%IR.Fact{}, _origin} = entry <- renamed, do: entry),
-      inputs: for({%IR.Input{}, _origin} = entry <- renamed, do: entry),
-      outputs: for({%IR.Output{}, _origin} = entry <- renamed, do: entry),
-      limits: for({%IR.Limit{}, _origin} = entry <- renamed, do: entry),
-      bindings: Enum.reverse(state.bindings),
-      unguarded: unguarded(renamed, relations, state.guarded)
+      bindings: Enum.reverse(state.bindings)
+    }
+    |> Map.merge(stated(renamed))
+  end
+
+  @doc """
+  The rules, facts and directives of a flat program, each kind in the
+  order it is written: what `instantiate/1` answers of them, and what a
+  reader that rewrites some of them (`Herbrand.Pass.Demand.read/1`)
+  answers again of what it made.
+  """
+  @spec stated([{IR.statement(), Program.origin()}]) :: %{
+          statements: [{IR.statement(), Program.origin()}],
+          rules: [{IR.Rule.t(), Program.origin()}],
+          facts: [{IR.Fact.t(), Program.origin()}],
+          inputs: [{IR.Input.t(), Program.origin()}],
+          outputs: [{IR.Output.t(), Program.origin()}],
+          limits: [{IR.Limit.t(), Program.origin()}]
+        }
+  def stated(statements) do
+    %{
+      statements: statements,
+      rules: for({%IR.Rule{}, _origin} = entry <- statements, do: entry),
+      facts: for({%IR.Fact{}, _origin} = entry <- statements, do: entry),
+      inputs: for({%IR.Input{}, _origin} = entry <- statements, do: entry),
+      outputs: for({%IR.Output{}, _origin} = entry <- statements, do: entry),
+      limits: for({%IR.Limit{}, _origin} = entry <- statements, do: entry)
     }
   end
 
-  # The rules that derive a demanded relation and were not read with
-  # its guard.
-  defp unguarded(renamed, relations, guarded) do
-    demanded = for %{demand: %{}} = relation <- relations, into: %{}, do: {relation.key, true}
+  @doc """
+  The program with no component and no instance in it, given the same
+  program instantiated (`instantiate/1`), and for each of its statements
+  the index of the top-level statement it was made from: a top-level
+  statement's own, and for what an instance declares or derives the
+  `Herbrand.IR.Init` that made the instance (the outermost one, for an
+  instance made inside a component). A component is the source of
+  nothing: what it holds stands where it is instantiated.
 
-    if demanded == %{} do
-      []
+  Every relation and type an instance declares is declared under its
+  instance's name (`walk.reaches`, `runs.walk.reaches` for an instance
+  made inside one), every rule, fact and directive of an instance is a
+  statement that says those names, and each binding of an instance is
+  the rule it stands for. A relation says its demand by the demand
+  relation's name here.
+
+  The flat program declares its types and then its relations, the top
+  level's first and then each instance's, which is the order FlowLog
+  lists them in. Rules, facts and directives follow in the order of the
+  top level, an instance's standing where its `Herbrand.IR.Init` stood:
+  its rules, then its facts, then its directives. A program that holds
+  no component and no instance is itself.
+  """
+  @spec program(IR.Program.t(), Program.instantiated()) ::
+          {IR.Program.t(), [non_neg_integer()]}
+  def program(%IR.Program{statements: written} = program, flat) do
+    if Enum.any?(written, &(is_struct(&1, IR.Component) or is_struct(&1, IR.Init))) do
+      statements =
+        for {statement, origin} <-
+              flat.rules ++ flat.facts ++ flat.inputs ++ flat.outputs ++ flat.limits do
+          {statement, place(origin)}
+        end
+
+      # Stable: what one instance makes of a kind stays in the order
+      # it was made in.
+      {statements, sources} =
+        Enum.unzip(
+          Enum.map(flat.types, fn {decl, origin} -> {decl, place(origin)} end) ++
+            Enum.map(flat.relations, &{relation(&1), place(&1)}) ++
+            Enum.sort_by(statements, fn {_statement, place} -> place end)
+        )
+
+      {%IR.Program{statements: statements}, sources}
     else
-      for {%IR.Rule{heads: heads}, %{id: id}} = entry <- renamed,
-          not MapSet.member?(guarded, id),
-          Enum.any?(heads, &is_map_key(demanded, key(&1.relation))),
-          do: entry
+      {program, Enum.to_list(0..(length(written) - 1)//1)}
     end
+  end
+
+  # Where a statement stands at the top level: its own index, or that of
+  # the outermost instantiation it was made through.
+  defp place(%{via: [[index | _] | _]}), do: index
+  defp place(%{id: [index | _], via: []}), do: index
+
+  defp relation(%{name: name, fields: fields} = relation) do
+    %IR.Relation{
+      name: name,
+      fields: fields,
+      mode: relation.mode,
+      library: relation.library,
+      shared: relation.shared,
+      prefer: relation.prefer,
+      inline: relation.inline,
+      demand: relation.demand && {relation.demand.relation, relation.demand.columns}
+    }
   end
 
   # A statement with every relation reference rewritten by `resolve`.
@@ -230,45 +281,47 @@ defmodule Herbrand.Program.Flat do
   # same in lower case, which is what references are matched on.
   @doc false
   @spec linked(IR.Program.t()) :: linked()
-  def linked(%IR.Program{statements: statements}) do
-    state = flatten(statements)
-    relations = Enum.reverse(state.top) ++ Enum.reverse(state.instantiated)
-    declared = declared(relations)
+  def linked(%IR.Program{} = program) do
+    # A demanded relation's rules are read with their guard: what a
+    # solve keeps of a program follows what its rules read.
+    flat = program |> instantiate() |> Herbrand.Pass.Demand.read()
+    declared = declared(flat.relations)
+    stated = for {%IR.Fact{relation: relation}, _origin} <- flat.facts, do: relation
 
     # Only here is a rule read as the rules FlowLog makes of it: whoever
     # asks for names alone does not pay for the rewriting.
     {rules, facts} =
-      state.rules
-      |> Enum.reverse()
-      |> Enum.reduce({[], state.facts}, fn {rule, resolve}, {rules, facts} ->
-        {made, stated} = folded(rule, resolve)
+      Enum.reduce(flat.rules, {[], stated}, fn {rule, _origin}, {rules, facts} ->
+        {made, stated} = folded(rule)
         {made ++ rules, stated ++ facts}
       end)
 
+    params = fn entries ->
+      for {%{relation: name, params: params}, _origin} <- entries, do: {name, params}
+    end
+
+    rows = for {%IR.Limit{relation: name, rows: rows}, _origin} <- flat.limits, do: {name, rows}
+
     %{
-      relations: relations,
+      relations: flat.relations,
       rules: Enum.map(rules, &bound_rule(&1, declared)),
       facts: MapSet.new(facts, &bound(&1, declared)),
-      inputs: directives(state.inputs, declared, ".input"),
-      outputs: directives(state.outputs, declared, ".output"),
-      limits: directives(state.limits, declared, ".limitsize"),
-      types: state.types
+      inputs: directives(params.(flat.inputs), declared, ".input"),
+      outputs: directives(params.(flat.outputs), declared, ".output"),
+      limits: directives(rows, declared, ".limitsize"),
+      types:
+        for(
+          {%IR.TypeDecl{name: name, type: type}, _origin} <- flat.types,
+          into: %{},
+          do: {name, type}
+        )
     }
   end
 
   # The program's statements gathered as FlowLog's assembler gathers them:
   # top-level relations, each instance's, and every rule, fact and
   # directive with its references renamed to the flat program's names.
-  defp flatten(statements, demand \\ :read) do
-    # A demanded relation's rules are read with their guard, here and so
-    # by everything that reads a program's names, but for a reader that
-    # holds demand itself.
-    {statements, guarded} =
-      case demand do
-        :read -> Herbrand.Pass.Demand.read(statements)
-        :declared -> {statements, MapSet.new()}
-      end
-
+  defp flatten(statements) do
     indexed = Enum.with_index(statements)
 
     state = %{
@@ -278,18 +331,11 @@ defmodule Herbrand.Program.Flat do
         end,
       top: [],
       instantiated: [],
-      rules: [],
-      facts: [],
-      inputs: [],
-      outputs: [],
-      limits: [],
       refs: [],
       statements: [],
       bindings: [],
-      guarded: guarded,
       type_decls:
-        for({%IR.TypeDecl{} = decl, index} <- Enum.reverse(indexed), do: {decl, [index], []}),
-      types: for(%IR.TypeDecl{name: name, type: type} <- statements, into: %{}, do: {name, type})
+        for({%IR.TypeDecl{} = decl, index} <- Enum.reverse(indexed), do: {decl, [index], []})
     }
 
     instances = top_instances(statements)
@@ -346,36 +392,18 @@ defmodule Herbrand.Program.Flat do
     error in Error -> reraise %{error | id: error.id || id}, __STACKTRACE__
   end
 
-  defp references(state, %IR.Rule{heads: heads, body: body} = rule, id, resolve) do
+  defp references(state, %IR.Rule{heads: heads, body: body}, id, resolve) do
     # An aggregate in a head's argument reads relations too.
     body =
       for {_how, relation} <- IR.body_references(body) ++ IR.head_references(heads),
           do: {relation, resolve.(relation)}
 
     heads = Enum.map(heads, &{&1.relation, resolve.(&1.relation)})
-
-    refer(%{state | rules: [{rule, resolve} | state.rules]}, id, heads ++ body)
+    refer(state, id, heads ++ body)
   end
 
-  defp references(state, %IR.Fact{relation: relation}, id, resolve) do
-    resolved = resolve.(relation)
-    refer(%{state | facts: [resolved | state.facts]}, id, [{relation, resolved}])
-  end
-
-  defp references(state, %IR.Input{relation: relation, params: params}, id, resolve) do
-    resolved = resolve.(relation)
-    refer(%{state | inputs: [{resolved, params} | state.inputs]}, id, [{relation, resolved}])
-  end
-
-  defp references(state, %IR.Output{relation: relation, params: params}, id, resolve) do
-    resolved = resolve.(relation)
-    refer(%{state | outputs: [{resolved, params} | state.outputs]}, id, [{relation, resolved}])
-  end
-
-  defp references(state, %IR.Limit{relation: relation, rows: rows}, id, resolve) do
-    resolved = resolve.(relation)
-    refer(%{state | limits: [{resolved, rows} | state.limits]}, id, [{relation, resolved}])
-  end
+  defp references(state, %{relation: relation}, id, resolve),
+    do: refer(state, id, [{relation, resolve.(relation)}])
 
   # The rules FlowLog makes of one written rule, each as the relation it
   # derives and those it reads: one for each head and alternative, less
@@ -384,7 +412,7 @@ defmodule Herbrand.Program.Flat do
   # has nothing behind it and is dropped too, with whatever only those
   # rules read. A rule with nothing left to test is a fact of its
   # relation. `Herbrand.Check.Normal` makes FlowLog's rewrites.
-  defp folded(%IR.Rule{} = rule, resolve) do
+  defp folded(%IR.Rule{} = rule) do
     # A linked program names no argument by its field: only a program
     # read before it is linked does, and only then is the rule rebuilt.
     if(named?(rule), do: unnamed(rule), else: rule)
@@ -402,11 +430,10 @@ defmodule Herbrand.Program.Flat do
           {rules, facts}
 
         :fact ->
-          {rules, [resolve.(normal.relation) | facts]}
+          {rules, [normal.relation | facts]}
 
         _keep_or_no_rows ->
-          read = normal.body |> read() |> Enum.map(resolve)
-          {[%{heads: [resolve.(normal.relation)], body: read} | rules], facts}
+          {[%{heads: [normal.relation], body: read(normal.body)} | rules], facts}
       end
     end)
   end
@@ -522,11 +549,7 @@ defmodule Herbrand.Program.Flat do
               made_by: decl.made_by && Enum.map(decl.made_by, &scoped_relation(&1, scope))
           }
 
-          %{
-            state
-            | types: Map.put(state.types, scoped.name, scoped.type),
-              type_decls: [{scoped, id, via} | state.type_decls]
-          }
+          %{state | type_decls: [{scoped, id, via} | state.type_decls]}
       end
 
     state =
@@ -655,16 +678,13 @@ defmodule Herbrand.Program.Flat do
     error in Error -> reraise %{error | id: error.id || id}, __STACKTRACE__
   end
 
-  @doc """
-  The rules an instance's bindings stand for, each with its binding's
-  place among them: `walk.edge(from, to) :- calls(from, to)` for `edge:
-  calls`, a variable for each column the component's `members` declare
-  for the relation, named as the column is. A binding of a member the component does not
-  declare stands for no rule (`Herbrand.Check`, `H0205`).
-  """
-  @spec binding_rules(IR.Init.t(), [{IR.statement(), IR.id()}]) ::
-          [{IR.Rule.t(), non_neg_integer()}]
-  def binding_rules(%IR.Init{name: instance, bindings: bindings}, members) do
+  # The rules an instance's bindings stand for, each with its binding's
+  # place among them: `walk.edge(from, to) :- calls(from, to)` for
+  # `edge: calls`, a variable for each column the component's `members`
+  # declare for the relation, named as the column is. A binding of a
+  # member the component does not declare stands for no rule
+  # (`Herbrand.Check`, `:binding_unknown_member`).
+  defp binding_rules(%IR.Init{name: instance, bindings: bindings}, members) do
     columns =
       for {%IR.Relation{name: name, fields: fields}, _id} <- members,
           into: %{},
@@ -680,23 +700,6 @@ defmodule Herbrand.Program.Flat do
       }
 
       {rule, at}
-    end
-  end
-
-  @doc """
-  Every component's statements as an instance of it holds them, each
-  with its id (its parent's first), by the component's name: what
-  `binding_rules/2` reads a member's columns from.
-  """
-  @spec component_members(IR.Program.t()) :: %{String.t() => [{IR.statement(), IR.id()}]}
-  def component_members(%IR.Program{statements: statements}) do
-    components =
-      for {%IR.Component{} = component, index} <- Enum.with_index(statements), into: %{} do
-        {component.name, {component, index}}
-      end
-
-    for {name, _component} <- components, into: %{} do
-      {name, body(components, name, [])}
     end
   end
 

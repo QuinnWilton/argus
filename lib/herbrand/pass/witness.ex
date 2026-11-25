@@ -86,7 +86,6 @@ defmodule Herbrand.Pass.Witness do
 
   alias Herbrand.IR
   alias Herbrand.Pass
-  alias Herbrand.Program
 
   @impl true
   def feature, do: :witness
@@ -95,7 +94,6 @@ defmodule Herbrand.Pass.Witness do
   def used?(%IR.Program{statements: statements}), do: Enum.any?(statements, &uses?/1)
 
   defp uses?(%IR.Relation{fields: fields}), do: shape(fields) != nil
-  defp uses?(%IR.Component{body: body}), do: Enum.any?(body, &uses?/1)
   defp uses?(_other), do: false
 
   @doc """
@@ -145,27 +143,14 @@ defmodule Herbrand.Pass.Witness do
 
   @impl true
   def lower(%IR.Program{} = program) do
-    resolutions = Program.resolutions(program)
-
-    # The shape of the witness relation a statement's reference names,
-    # or `nil` for any other relation.
-    shape = fn id, spelled ->
-      declared = resolutions |> Map.get(id, %{}) |> Map.get(spelled, [])
-
-      case Enum.uniq(Enum.map(declared, &shape(&1.fields))) do
-        [] ->
-          nil
-
-        [shape] ->
-          shape
-
-        _mixed ->
-          raise Herbrand.Pass.Error,
-                "`#{spelled}` names a relation with witnesses in one instance and another " <>
-                  "relation in another; instantiate the program first " <>
-                  "(`Herbrand.Pass.Instantiate`)"
+    shapes =
+      for %IR.Relation{name: name, fields: fields} <- program.statements, reduce: %{} do
+        shapes -> Map.put_new(shapes, Herbrand.Name.key(name), shape(fields))
       end
-    end
+
+    # The shape of the witness relation a reference names, or `nil` for
+    # any other relation.
+    shape = fn spelled -> shapes[Herbrand.Name.key(spelled)] end
 
     Pass.rewrite(program, fn
       %IR.Relation{fields: fields} = relation, _id ->
@@ -174,11 +159,11 @@ defmodule Herbrand.Pass.Witness do
           shape -> declaration(relation, shape)
         end
 
-      %IR.Rule{} = rule, id ->
-        rule(rule, &shape.(id, &1))
+      %IR.Rule{} = rule, _id ->
+        rule(rule, shape)
 
-      %IR.Fact{relation: spelled, args: args} = fact, id ->
-        case shape.(id, spelled) do
+      %IR.Fact{relation: spelled, args: args} = fact, _id ->
+        case shape.(spelled) do
           nil -> [fact]
           shape -> fact(spelled, positional!(spelled, args), shape)
         end
@@ -187,8 +172,8 @@ defmodule Herbrand.Pass.Witness do
       # holds a row for each key as it is found. A rule that reads no
       # witness reads `r__value` alone, so a limit left on `r` would
       # hold a relation that nothing need compute.
-      %IR.Limit{relation: spelled} = limit, id ->
-        case shape.(id, spelled) do
+      %IR.Limit{relation: spelled} = limit, _id ->
+        case shape.(spelled) do
           nil -> [limit]
           _shape -> [%{limit | relation: value(spelled)}]
         end

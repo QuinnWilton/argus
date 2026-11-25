@@ -51,17 +51,16 @@ defmodule Herbrand.Pass.Prefer do
   # `r__tier<n>`: `r__decided<k>` holds the groups an earlier rule's
   # condition holds of.
   #
-  # What the pass makes stands where the relation was declared, in its
-  # component when it has one, and a rule keeps its place. A relation
-  # declared in a component is given every tier some instance's rules
-  # use, so an instance may hold a tier nothing in it derives.
+  # What the pass makes stands where the relation was declared, and a
+  # rule keeps its place.
 
   @behaviour Herbrand.Pass
+
+  import Herbrand.Name, only: [key: 1]
 
   alias Herbrand.IR
   alias Herbrand.Pass
   alias Herbrand.Pass.Decided
-  alias Herbrand.Program
 
   @impl true
   def feature, do: :prefer
@@ -71,7 +70,6 @@ defmodule Herbrand.Pass.Prefer do
 
   defp uses?(%IR.Relation{prefer: by}), do: by != nil
   defp uses?(%IR.Rule{tier: tier}), do: tier != 0
-  defp uses?(%IR.Component{body: body}), do: Enum.any?(body, &uses?/1)
   defp uses?(_other), do: false
 
   @doc """
@@ -93,109 +91,63 @@ defmodule Herbrand.Pass.Prefer do
   defp any(name, tier), do: "#{name}__any#{tier}"
 
   @impl true
-  def lower(%IR.Program{statements: statements} = program) do
+  def lower(%IR.Program{} = program) do
     # A preference inside a recursion is read as negations of what
-    # decides it below the recursion (`Herbrand.Pass.Decided`), in a
-    # flat program: `Herbrand.Pass` instantiates one that has such a
-    # relation and components both.
-    if Enum.any?(statements, &is_struct(&1, IR.Component)) do
-      tiered(program)
-    else
-      {read, from} = Decided.rewrite(program)
-      {lowered, sources} = tiered(read)
-      from = List.to_tuple(from)
-      {lowered, Enum.map(sources, &elem(from, &1))}
-    end
-  end
-
-  @doc """
-  Whether the program has a preference derived inside a recursion,
-  which is lowered in a program with no component.
-  """
-  @spec recursive?(IR.Program.t()) :: boolean()
-  def recursive?(%IR.Program{} = program) do
-    used?(program) and program |> Pass.Instantiate.run!() |> Decided.recursive?()
+    # decides it below the recursion (`Herbrand.Pass.Decided`).
+    {read, from} = Decided.rewrite(program)
+    {lowered, sources} = tiered(read)
+    from = List.to_tuple(from)
+    {lowered, Enum.map(sources, &elem(from, &1))}
   end
 
   defp tiered(%IR.Program{} = program) do
-    resolutions = Program.resolutions(program)
-    tiers = tiers(program, resolutions)
+    tiers = tiers(program)
 
-    # Whether the reference a statement spells is to a relation the pass
-    # splits by tier.
-    split? = fn id, spelled ->
-      case resolutions |> Map.get(id, %{}) |> Map.get(spelled, []) do
-        [] ->
-          false
-
-        declared ->
-          case Enum.uniq(Enum.map(declared, &match?([_, _ | _], Map.get(tiers, &1.id, [])))) do
-            [split?] ->
-              split?
-
-            _mixed ->
-              raise Herbrand.Pass.Error,
-                    "`#{spelled}` names a relation with tiers in one instance and one " <>
-                      "without in another; instantiate the program first " <>
-                      "(`Herbrand.Pass.Instantiate`)"
-          end
-      end
-    end
+    # Whether a reference is to a relation the pass splits by tier.
+    split? = fn spelled -> match?([_, _ | _], Map.get(tiers, key(spelled), [])) end
 
     Pass.rewrite(program, fn
       %IR.Relation{prefer: nil} = relation, _id ->
         [relation]
 
-      %IR.Relation{} = relation, id ->
-        declaration(relation, Map.get(tiers, id, []))
+      %IR.Relation{name: name} = relation, _id ->
+        declaration(relation, Map.get(tiers, key(name), []))
 
-      %IR.Rule{heads: heads, tier: tier} = rule, id ->
+      %IR.Rule{heads: heads, tier: tier} = rule, _id ->
         heads =
           Enum.map(heads, fn %IR.Atom{relation: spelled} = head ->
-            if split?.(id, spelled), do: %{head | relation: tier(spelled, tier)}, else: head
+            if split?.(spelled), do: %{head | relation: tier(spelled, tier)}, else: head
           end)
 
         [%{rule | heads: heads, tier: 0}]
 
-      %IR.Fact{relation: spelled} = fact, id ->
-        if split?.(id, spelled), do: [%{fact | relation: tier(spelled, 0)}], else: [fact]
+      %IR.Fact{relation: spelled} = fact, _id ->
+        if split?.(spelled), do: [%{fact | relation: tier(spelled, 0)}], else: [fact]
 
       other, _id ->
         [other]
     end)
   end
 
-  # The tiers of each relation with a preference, by its declaration's
-  # id: those of the rules and facts that derive it, in any instance.
-  defp tiers(%IR.Program{statements: statements}, resolutions) do
+  # The tiers of each relation with a preference, by its key: those of
+  # the rules and facts that derive it.
+  defp tiers(%IR.Program{statements: statements}) do
+    preferred =
+      for %IR.Relation{name: name, prefer: by} <- statements, by != nil, into: %{} do
+        {key(name), true}
+      end
+
     derivations =
-      statements
-      |> Enum.with_index()
-      |> Enum.flat_map(fn
-        {%IR.Component{body: body}, index} ->
-          for {member, at} <- Enum.with_index(body), do: {member, [index, at]}
-
-        {statement, index} ->
-          [{statement, [index]}]
-      end)
-      |> Enum.flat_map(fn
-        {%IR.Rule{heads: heads, tier: tier}, id} ->
-          for head <- heads, do: {id, head.relation, tier}
-
-        {%IR.Fact{relation: relation}, id} ->
-          [{id, relation, 0}]
-
-        _other ->
-          []
+      Enum.flat_map(statements, fn
+        %IR.Rule{heads: heads, tier: tier} -> for head <- heads, do: {key(head.relation), tier}
+        %IR.Fact{relation: relation} -> [{key(relation), 0}]
+        _other -> []
       end)
 
-    for {id, spelled, tier} <- derivations,
-        declared <- resolutions |> Map.get(id, %{}) |> Map.get(spelled, []),
-        declared.prefer != nil,
-        reduce: %{} do
-      acc -> Map.update(acc, declared.id, [tier], &Enum.uniq([tier | &1]))
+    for {relation, tier} <- derivations, is_map_key(preferred, relation), reduce: %{} do
+      acc -> Map.update(acc, relation, [tier], &Enum.uniq([tier | &1]))
     end
-    |> Map.new(fn {id, tiers} -> {id, Enum.sort(tiers)} end)
+    |> Map.new(fn {relation, tiers} -> {relation, Enum.sort(tiers)} end)
   end
 
   defp declaration(%IR.Relation{} = relation, tiers) when length(tiers) < 2,

@@ -549,96 +549,78 @@ defmodule Herbrand.Pass.DemandTest do
       assert Answers.reference(walks.program, @inputs) == expected
     end
 
-    test "is lowered inside the component for an engine that holds components",
+    test "is lowered at each instance, whose relation its own demand relation guards",
          %{walks: walks, walks_by_hand: by_hand} do
-      # An engine that holds components is given them as written, and
-      # holds no binding.
-      lowered = Pass.lower(Herbrand.TestCheck.check!(walks.program), [:components]).program
-      assert Enum.any?(lowered.statements, &is_struct(&1, IR.Component))
+      elaborated = Herbrand.TestCheck.check!(walks.program)
+      assert Demand.used?(elaborated.program)
+
+      # For an engine that takes an instance's name as it is declared.
+      lowered = Pass.lower(elaborated, [:instance_names]).program
       refute Demand.used?(lowered)
 
-      # Each guard is the first literal of its rule, named as the scope
-      # the rule is written in names it: a component's own, an instance
-      # it makes, and the program's instance.
-      for_flowlog = Pass.lower(Herbrand.TestCheck.check!(walks.program), :flowlog).program
-      assert Enum.any?(for_flowlog.statements, &is_struct(&1, IR.Component))
+      # Each guard is the first literal of its rule, and is the demand
+      # relation of the instance the rule is made in: a component's
+      # own, an instance it makes, and the program's instance.
+      assert Enum.uniq(guards(lowered.statements, "near.hop")) == ["near.hop_asked"]
+      assert Enum.uniq(guards(lowered.statements, "far.hop")) == ["far.hop_asked"]
 
-      within =
-        Enum.flat_map(for_flowlog.statements, fn
-          %IR.Component{body: body} -> body
-          _other -> []
-        end)
+      assert Enum.uniq(guards(lowered.statements, "outer.inner.hop")) ==
+               ["outer.inner.hop_asked"]
 
-      assert Enum.uniq(guards(within, "hop")) == ["hop_asked"]
-      assert Enum.uniq(guards(within, "inner.hop")) == ["inner.hop_asked"]
-      assert Enum.uniq(guards(for_flowlog.statements, "far.hop")) == ["far.hop_asked"]
+      for_flowlog = Pass.lower(elaborated, :flowlog).program
+      assert guards(for_flowlog.statements, "far__hop") == List.duplicate("far__hop_asked", 4)
 
       expected = Answers.reference(by_hand.program, @inputs)
       assert Answers.reference(lowered, @inputs, check: false) == expected
       assert lowered_answer(walks.program, @inputs) == expected
     end
 
-    test "is lowered the same where a pass instantiates the components", %{
-      walks: walks,
-      walks_by_hand: by_hand
-    } do
-      lowered = Pass.lower(Herbrand.TestCheck.check!(walks.program), []).program
-      refute Enum.any?(lowered.statements, &is_struct(&1, IR.Component))
-      refute Demand.used?(lowered)
+    test "is declared on each instance's relation in the elaborated program", %{walks: walks} do
+      %{program: flat} = Herbrand.TestCheck.check!(walks.program)
 
-      assert Answers.reference(lowered, @inputs, check: false) ==
-               Answers.reference(by_hand.program, @inputs)
+      assert %IR.Relation{demand: {"outer.inner.hop_asked", ["from"]}} =
+               Enum.find(flat.statements, &match?(%IR.Relation{name: "outer.inner.hop"}, &1))
 
-      # An engine that holds components is given them instantiated
-      # where the program has an inline relation, and the guards are
-      # written first all the same: ahead of each body.
-      {a, b} = {%IR.Var{name: "a"}, %IR.Var{name: "b"}}
-      symbol = &%IR.Field{name: &1, type: :symbol}
-
-      inlined = %IR.Program{
-        statements:
-          walks.program.statements ++
-            [
-              %IR.Relation{name: "twin", fields: [symbol.("a"), symbol.("b")], inline: true},
-              %IR.Rule{
-                heads: [%IR.Atom{relation: "twin", args: [a, b]}],
-                body: [%IR.Compare{op: :eq, left: a, right: b}]
-              },
-              %IR.Rule{
-                heads: [%IR.Atom{relation: "out", args: [%IR.Str{value: "twin"}, a, b]}],
-                body: [
-                  %IR.Atom{relation: "edge", args: [a, %IR.Wildcard{}]},
-                  %IR.Atom{relation: "twin", args: [a, b]}
-                ]
-              }
-            ]
-      }
-
-      for_flowlog = Pass.lower(Herbrand.TestCheck.check!(inlined), :flowlog).program
-      refute Enum.any?(for_flowlog.statements, &is_struct(&1, IR.Component))
-
-      guards =
-        for %IR.Rule{heads: [%IR.Atom{relation: "far__hop"}], body: [first | _]} <-
-              for_flowlog.statements,
-            do: first.relation
-
-      assert guards == List.duplicate("far__hop_asked", 4)
-
-      # Instantiated with the demand still declared, each rule holds
-      # its guard, after its body.
-      flat = Pass.Instantiate.run!(walks.program)
-      refute Demand.used?(flat)
-
-      assert Enum.any?(flat.statements, fn
+      # No rule holds a guard: an engine that holds demand reads the
+      # declaration, and any other is given the rules lowered.
+      refute Enum.any?(flat.statements, fn
                %IR.Rule{heads: [%IR.Atom{relation: "far.hop"}], body: body} ->
-                 match?(%IR.Atom{relation: "far.hop_asked"}, List.last(body))
+                 Enum.any?(body, &match?(%IR.Atom{relation: "far.hop_asked"}, &1))
 
                _other ->
                  false
              end)
+    end
 
-      assert Answers.reference(flat, @inputs, check: false) ==
-               Answers.reference(by_hand.program, @inputs)
+    test "guards a component's rule of a relation the scope around its instance declares" do
+      {linked, _sources} =
+        module("Around", """
+        input n(x: symbol)
+        input size(x: symbol, n: number)
+        relation asked(x: symbol)
+        rule asked(x), do: n(x)
+        relation out(x: symbol)
+        output out
+        relation o(x: symbol), demand: [:x]
+        rule o_asked(x), do: asked(x)
+        component C do
+          relation seed(x: symbol)
+          rule o(x), do: seed(x)
+        end
+        instance c = C, seed: size_of
+        relation size_of(x: symbol)
+        rule size_of(x), do: size(x, _)
+        rule out(x), do: o(x)
+        """)
+
+      assert errors(linked) == []
+      lowered = Pass.lower(Herbrand.TestCheck.check!(linked), :flowlog).program
+      assert guards(lowered.statements, "o") == ["o_asked"]
+
+      # `o` holds what the instance derives, at the keys asked for alone.
+      inputs = %{"n" => [["a"]], "size" => [["a", 1], ["b", 2]]}
+      assert Answers.reference(linked.program, inputs) == {:ok, %{"out" => [["a"]]}}
+      assert lowered_answer(linked.program, inputs) == {:ok, %{"out" => [["a"]]}}
     end
   end
 
@@ -646,7 +628,7 @@ defmodule Herbrand.Pass.DemandTest do
     test "is each rule with its guard after its body, and the declaration's demand", %{
       declared: declared
     } do
-      flat = Program.instantiate(declared.program)
+      flat = declared.program |> Program.instantiate() |> Demand.read()
       assert flat.unguarded == []
 
       assert %{demand: %{relation: "reaches_asked", spelled: "reaches_asked", columns: ["from"]}} =
@@ -667,7 +649,7 @@ defmodule Herbrand.Pass.DemandTest do
     end
 
     test "names an instance's demand relation as the flat program does", %{walks: walks} do
-      flat = Program.instantiate(walks.program)
+      flat = walks.program |> Program.instantiate() |> Demand.read()
       assert flat.unguarded == []
 
       assert %{demand: %{relation: "outer.inner.hop_asked", spelled: "hop_asked"}} =
@@ -719,18 +701,7 @@ defmodule Herbrand.Pass.DemandTest do
      rule [o(x), p(x)], do: n(x)
      rule out(x), do: o(x) and p(x)
      """, 12, "a rule of several heads derives the demanded relation `o`",
-     "write the rule once for each head"},
-    {"a component's rule of a demanded relation it does not declare", "H1006",
-     """
-     relation o(x: symbol), demand: [:x]
-     rule o_asked(x), do: asked(x)
-     component C do
-       relation seed(x: symbol)
-       rule o(x), do: seed(x)
-     end
-     instance c = C, seed: n
-     rule out(x), do: o(x)
-     """, 13, "a component's rule derives the demanded relation `o`", "derive `o` in the scope"}
+     "write the rule once for each head"}
   ]
 
   for {{title, code, body, line, message, said}, index} <- Enum.with_index(@faults) do
@@ -1268,16 +1239,16 @@ defmodule Herbrand.Pass.DemandTest do
       assert errors(program) == []
       assert sorted(Answers.reference(program, inputs, check: false)) == expected
 
-      # For FlowLog: guards written in, the component kept.
+      # For FlowLog: guards written in, at the instance where the
+      # program has one.
       lowered = Pass.lower(Herbrand.TestCheck.check!(program), :flowlog).program
       refute Demand.used?(lowered)
-      assert Enum.any?(lowered.statements, &is_struct(&1, IR.Component)) == shape.component?
       assert sorted(Answers.reference(lowered, inputs, check: false)) == expected
 
-      # For an engine that holds nothing: the component instantiated.
+      # For an engine that takes an instance's name as it is declared.
       assert sorted(
                Answers.reference(
-                 Pass.lower(Herbrand.TestCheck.check!(program), []).program,
+                 Pass.lower(Herbrand.TestCheck.check!(program), [:instance_names]).program,
                  inputs,
                  check: false
                )

@@ -90,16 +90,31 @@ defmodule Herbrand.Link.Origins do
   @spec place(t(), IR.id()) :: place() | nil
   def place(%__MODULE__{statements: statements, modules: modules}, [index | rest])
       when is_integer(index) and index >= 0 and index < tuple_size(statements) do
-    {module, [local]} = elem(statements, index)
-    %{file: file, spans: spans} = Map.fetch!(modules, module)
-
-    case nearest(spans, [local | rest]) do
-      nil -> nil
-      line -> %{module: module, file: file, line: line, until: until(spans, line)}
+    with {module, [local]} <- elem(statements, index),
+         %{file: file, spans: spans} = Map.fetch!(modules, module),
+         line when line != nil <- nearest(spans, [local | rest]) do
+      %{module: module, file: file, line: line, until: until(spans, line)}
     end
   end
 
   def place(%__MODULE__{}, _id), do: nil
+
+  @doc """
+  The origins of a program made from the one these are of: `sources`
+  holds, for each of its statements, the index of the statement it was
+  made from. A statement made from one these say nothing of (a
+  statement added to a linked program after it was linked) has no
+  place.
+  """
+  @spec select(t(), [non_neg_integer()]) :: t()
+  def select(%__MODULE__{statements: statements} = origins, sources) do
+    selected =
+      Enum.map(sources, fn index ->
+        if index < tuple_size(statements), do: elem(statements, index)
+      end)
+
+    %{origins | statements: List.to_tuple(selected)}
+  end
 
   defp nearest(spans, id) do
     case spans do

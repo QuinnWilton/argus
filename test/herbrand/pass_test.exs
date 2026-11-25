@@ -73,27 +73,35 @@ defmodule Herbrand.PassTest do
   end
 
   test "an engine holds the features it names, and the reference engine every one" do
-    assert Pass.features(:flowlog) == [:components]
+    assert Pass.features(:flowlog) == []
 
     assert Enum.sort(Pass.features(:reference)) ==
              Enum.sort(Enum.map(Pass.passes(), & &1.feature()))
   end
 
-  test "a program's features are found, in a component too" do
-    assert Pass.used(program()) == [:components, :witness, :prefer]
+  test "a program's features are found once it is elaborated, an instance's too" do
+    assert Pass.used(Herbrand.TestCheck.check!(program())) == [:instance_names, :witness, :prefer]
     assert Pass.used(Parser.parse_string!(".decl a(x: symbol)\n.output a\n").program) == []
+
+    # A component's statements are no program's until an instance makes them.
+    assert_raise ArgumentError, ~r/holds a component or an instance/, fn ->
+      Pass.used(program())
+    end
   end
 
   test "only the passes an engine needs run, and a program that needs none is itself" do
-    program = program()
-    assert Pass.lower(Herbrand.TestCheck.check!(program), :reference).program == program
+    elaborated = Herbrand.TestCheck.check!(program())
+    refute Enum.any?(elaborated.program.statements, &is_struct(&1, IR.Component))
+    assert Pass.lower(elaborated, :reference).program == elaborated.program
 
-    lowered = Pass.lower(Herbrand.TestCheck.check!(program), :flowlog).program
-    assert Pass.used(lowered) == [:components]
+    lowered = Pass.lower(elaborated, :flowlog).program
+    assert Pass.used(lowered) == []
+    assert "a__lo__value" in for(%IR.Relation{name: name} <- lowered.statements, do: name)
 
-    flat = Pass.lower(Herbrand.TestCheck.check!(program), []).program
-    assert Pass.used(flat) == []
-    refute Enum.any?(flat.statements, &is_struct(&1, IR.Component))
+    # An engine that takes an instance's name as it is declared keeps it.
+    dotted = Pass.lower(elaborated, [:instance_names]).program
+    assert Pass.used(dotted) == [:instance_names]
+    assert "a.lo__value" in for(%IR.Relation{name: name} <- dotted.statements, do: name)
 
     assert Pass.lower(Herbrand.TestCheck.check!(lowered), :flowlog).program == lowered
   end
@@ -146,7 +154,7 @@ defmodule Herbrand.PassTest do
     end
 
     witnessed =
-      Pass.lower(Herbrand.TestCheck.check!(program()), [:components, :prefer]).program
+      Pass.lower(Herbrand.TestCheck.check!(program()), [:instance_names, :prefer]).program
 
     refute Pass.Witness.used?(witnessed)
 

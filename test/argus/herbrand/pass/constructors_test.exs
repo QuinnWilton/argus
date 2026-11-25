@@ -282,8 +282,17 @@ defmodule Herbrand.Pass.ConstructorsTest do
   alias Herbrand.Values
 
   defp lowered(module, opts \\ []) do
-    %{program: lowered} = Constructors.lowered(Link.link!(module), opts)
+    {program, written} = flat(Link.link!(module))
+    %{program: lowered} = Constructors.lowered(program, opts, written)
     Emit.emit(lowered)
+  end
+
+  # The program as the constructor pass is given it: no component in
+  # it, and no name with a dot.
+  defp flat(program) do
+    {flat, _sources} = Herbrand.Program.flat(program)
+    {named, _sources} = Pass.Names.lower(flat)
+    {named, Pass.Names.written(flat)}
   end
 
   # The rule of the text whose head begins `head`, to its closing dot.
@@ -709,12 +718,13 @@ defmodule Herbrand.Pass.ConstructorsTest do
       assert text =~ ".output one__wrapped(filename=\"one.wrapped.csv\")\n"
       refute text =~ ".comp"
 
-      boundary = Constructors.lowered(program, []).boundary
+      {flat, written} = flat(program)
+      boundary = Constructors.lowered(flat, [], written).boundary
       assert {"one__wrapped", [{:named, "shape"}]} = boundary.outputs["one.wrapped"]
       assert {"both", [:int32]} = boundary.outputs["both"]
     end
 
-    test "says where each statement came from, an instance's where the instance is made" do
+    test "says where each statement came from" do
       program = Link.link!(Chain)
       {lowered, sources} = Constructors.lower(program)
       assert length(sources) == length(lowered.statements)
@@ -736,23 +746,6 @@ defmodule Herbrand.Pass.ConstructorsTest do
             :ok
         end
       end
-
-      # What an instance declares and derives came from its `instance`
-      # line; no statement came from a component.
-      program = Link.link!(Cases.Instances)
-      {lowered, sources} = Constructors.lower(program)
-      assert length(sources) == length(lowered.statements)
-
-      for {statement, source} <- Enum.zip(lowered.statements, sources) do
-        written = Enum.at(program.statements, source)
-        refute is_struct(written, IR.Component)
-
-        case statement do
-          %IR.Relation{name: "one__" <> _} -> assert %IR.Init{name: "one"} = written
-          %IR.Rule{heads: [%IR.Atom{relation: "one__" <> _} | _]} -> assert is_struct(written)
-          _other -> :ok
-        end
-      end
     end
 
     test "is a program the checker accepts, with no value left in it" do
@@ -767,7 +760,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
     test "is the written one for an engine that holds values, and for a program with none" do
       program = Link.link!(Chain)
       assert Pass.lower(Herbrand.TestCheck.check!(program), :reference).program == program
-      assert :constructors in Pass.used(program)
+      assert :constructors in Pass.used(Herbrand.TestCheck.check!(program))
       refute :constructors in Pass.features(:flowlog)
 
       plain = Herbrand.Conformance.program(hd(Herbrand.Conformance.cases([:recursion])))

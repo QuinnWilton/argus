@@ -6,10 +6,17 @@ defmodule Herbrand.Elaborated do
   `Herbrand.FlowLog.prepare/2`, `Herbrand.Reference.solve/3`).
 
   Checking is where a program's meaning is settled, and some of it is
-  settled by the types the checker finds. The elaborated program has
-  that written into it, so that no reader after the checker has to
-  find it again, and none can be given a program nothing checked:
+  settled by what the checker resolves and the types it finds. The
+  elaborated program has that written into it, so that no reader after
+  the checker has to find it again, and none can be given a program
+  nothing checked:
 
+    * it holds no component and no instance
+      (`Herbrand.Program.flat/1`): every relation and type an instance
+      declares is declared under its instance's name (`walk.reaches`),
+      every rule, fact and directive of an instance is a statement that
+      says those names, and each binding of an instance is the rule it
+      stands for;
     * every rewrite that follows from a type is made: `-w` of a float
       is `0.0 - w`, where the rule as written says `0 - w`
       (`Herbrand.Elaborate`);
@@ -19,12 +26,14 @@ defmodule Herbrand.Elaborated do
   Its fields:
 
     * `program` — the elaborated program;
-    * `entry`, `origins`, `modules` — as the linked program it was
-      checked from says them (`Herbrand.Link.Linked`): where each
-      statement was written, and the rule modules it was linked from;
-    * `warnings` — what the checker found that is no error;
-    * `declared` — the program's declarations with its components
-      instantiated, as the checker read them (`declared/1`).
+    * `entry`, `modules` — as the linked program it was checked from
+      says them (`Herbrand.Link.Linked`): the rule modules it was
+      linked from;
+    * `origins` — where each statement was written. What an instance
+      declares and derives is at the instance (its `instance` line);
+    * `bindings` — the members its instances gave relations
+      (`t:binding/0`), each of which the program holds a rule for;
+    * `warnings` — what the checker found that is no error.
 
   A program lowered (`Herbrand.Lowered`) is elaborated too: a pass is
   given an elaborated program and leaves one.
@@ -37,22 +46,15 @@ defmodule Herbrand.Elaborated do
   alias Herbrand.Program
 
   @enforce_keys [:program]
-  defstruct [:program, entry: nil, origins: nil, modules: %{}, warnings: [], declared: nil]
+  defstruct [:program, entry: nil, origins: nil, modules: %{}, warnings: [], bindings: []]
 
   @typedoc """
-  A program's declarations with its components instantiated: every
-  relation and type under the name it has in the flat program, and the
-  directives with their references resolved
-  (`Herbrand.Program.instantiate/2`, less the rules and facts, which an
-  elaboration may rewrite).
+  A member an instance gave a relation (`instance walk = Reach, edge:
+  calls`), as the two are named in the elaborated program: `walk.edge`
+  and `calls`. The program holds the rule the binding stands for,
+  `walk.edge(from, to) :- calls(from, to)`.
   """
-  @type declared :: %{
-          relations: [Program.declared()],
-          types: [{IR.TypeDecl.t(), Program.origin()}],
-          inputs: [{IR.Input.t(), Program.origin()}],
-          outputs: [{IR.Output.t(), Program.origin()}],
-          limits: [{IR.Limit.t(), Program.origin()}]
-        }
+  @type binding :: {member :: String.t(), relation :: String.t()}
 
   @type t :: %__MODULE__{
           program: IR.Program.t(),
@@ -60,29 +62,38 @@ defmodule Herbrand.Elaborated do
           origins: Origins.t() | nil,
           modules: %{module() => binary()},
           warnings: [Diagnostic.t()],
-          declared: declared() | nil
+          bindings: [binding()]
         }
 
-  @declared [:relations, :types, :inputs, :outputs, :limits]
-
-  @doc """
-  The program's declarations with its components instantiated
-  (`t:declared/0`): what a reader after the checker names an input, an
-  output or a limited relation by. The checker instantiates a program
-  to check it and keeps this of what it found, so a checked program is
-  not instantiated again for it. One taken unchecked is instantiated
-  here.
-  """
-  @spec declared(t()) :: declared()
-  def declared(%__MODULE__{declared: nil, program: program}),
-    do: program |> Program.instantiate() |> Map.take(@declared)
-
-  def declared(%__MODULE__{declared: declared}), do: declared
-
   @doc false
-  @spec put_declared(t(), Program.instantiated()) :: t()
-  def put_declared(%__MODULE__{} = elaborated, flat),
-    do: %{elaborated | declared: Map.take(flat, @declared)}
+  @spec new(Linked.t(), Program.instantiated()) :: t()
+  def new(%Linked{program: program, origins: origins} = linked, flat) do
+    {%IR.Program{statements: statements} = program, sources} = Program.Flat.program(program, flat)
+
+    # A program with instances declares what they hold ahead of its
+    # rules. Put in the order of what each statement came from, a linked
+    # program is its modules' files read in order.
+    {program, sources} =
+      if origins == nil do
+        {program, sources}
+      else
+        {statements, sources} =
+          statements
+          |> Enum.zip(sources)
+          |> Enum.sort_by(fn {_statement, index} -> index end)
+          |> Enum.unzip()
+
+        {%{program | statements: statements}, sources}
+      end
+
+    %__MODULE__{
+      program: program,
+      entry: linked.entry,
+      origins: origins && Origins.select(origins, sources),
+      modules: linked.modules,
+      bindings: for(%{bound: bound, to: to} <- flat.bindings, do: {bound, to})
+    }
+  end
 
   @doc """
   A program taken as elaborated without a check, as it is written.
@@ -90,16 +101,18 @@ defmodule Herbrand.Elaborated do
   For a program something else vouches for: one a pass made, which the
   checker need not accept (a lowered program declares relations under
   names the checker keeps for the passes), and a test of what a reader
-  does with a program the checker refuses. Nothing is rewritten, so a
-  reader of it meets whatever the checker would have refused or made
-  explicit. A host has no use for it: `Herbrand.Check.check/2` is how
-  a program becomes one of these.
+  does with a program the checker refuses. Its components are
+  instantiated, as an elaborated program's are, and nothing else is
+  rewritten, so a reader of it meets whatever the checker would have
+  refused or made explicit. A host has no use for it:
+  `Herbrand.Check.check/2` is how a program becomes one of these.
+
+  Raises `Herbrand.Program.Error` for a program whose components do
+  not hold together.
   """
   @spec unchecked(IR.Program.t() | Linked.t()) :: t()
-  def unchecked(%IR.Program{} = program), do: %__MODULE__{program: program}
-
-  def unchecked(%Linked{program: program, entry: entry, origins: origins, modules: modules}),
-    do: %__MODULE__{program: program, entry: entry, origins: origins, modules: modules}
+  def unchecked(%IR.Program{} = program), do: unchecked(Linked.new(program))
+  def unchecked(%Linked{program: program} = linked), do: new(linked, Program.instantiate(program))
 
   @doc """
   Raises for a program that is not elaborated, given to `reader`: the

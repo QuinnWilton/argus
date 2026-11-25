@@ -183,32 +183,17 @@ defmodule Herbrand.Check do
     {flat, diagnostics} =
       try do
         flat = Program.instantiate(program)
-        {flat, flat(flat, ctx)}
+        {flat, flat |> Pass.Demand.read() |> flat(Map.put(ctx, :flat, flat))}
       rescue
         error in Program.Error -> {nil, [structure(error, ctx)]}
       end
 
-    {elaborated, diagnostics} =
-      if errors?(diagnostics) do
-        {nil, diagnostics}
-      else
-        case Elaborate.program(program, flat) do
-          {:ok, elaborated} ->
-            # The declarations are as instantiated here: an elaboration
-            # rewrites values in rules, and no name.
-            {Elaborated.put_declared(
-               %Elaborated{
-                 program: elaborated,
-                 entry: linked.entry,
-                 origins: origins,
-                 modules: linked.modules
-               },
-               flat
-             ), diagnostics}
-
-          {:error, faults} ->
-            {nil, diagnostics ++ Enum.map(faults, &Report.diagnostic(:error, negated(), &1, ctx))}
-        end
+    # What the readers after the checker take: the program with its
+    # instances made, and what follows from its types written in.
+    elaborated =
+      if not errors?(diagnostics) do
+        elaborated = Elaborated.new(linked, flat)
+        %{elaborated | program: Elaborate.program(elaborated.program)}
       end
 
     # A component's rule is checked in every instance, and found at fault
@@ -222,23 +207,6 @@ defmodule Herbrand.Check do
       |> Enum.sort_by(&{&1.span == nil, &1.span && &1.span.file, &1.span && &1.span.line})
 
     {elaborated, diagnostics}
-  end
-
-  # A component's rule that negates a float in one instance and a whole
-  # number in another (`Herbrand.Elaborate`).
-  defp negated do
-    %{
-      code: :negation_per_instance,
-      message:
-        "a value is negated as a float in one instance of its component and as a whole " <>
-          "number in another",
-      at: {[], nil},
-      notes: [
-        "`-x` is `0.0 - x` of a float and `0 - x` of a whole number, and a component's " <>
-          "rule is one text in every instance"
-      ],
-      help: "write the zero out: `0.0 - x` or `0 - x`"
-    }
   end
 
   # The diagnostics at the rule modules asked for (`:of`), and those at
@@ -1465,8 +1433,8 @@ defmodule Herbrand.Check do
   defp decided(faults, entries, ctx) do
     verdicts =
       try do
-        {read, _sources} = Pass.Demand.lower(ctx.program)
-        flat = Pass.Instantiate.run!(read)
+        {flat, _sources} = Program.Flat.program(ctx.program, ctx.flat)
+        {flat, _sources} = Pass.Demand.lower(flat)
 
         {written, _sources} =
           if Pass.Inline.used?(flat), do: Pass.Inline.lower(flat), else: {flat, []}

@@ -86,6 +86,26 @@ which a change appeared; older names and APIs may have changed since then.
     more than one mistake are split.
   - `Herbrand.check/2`, `Herbrand.solve/3` and `Herbrand.explain/1` take a
     program from its module's name.
+  - A checked program has its instances made. `Herbrand.Check.check/2`
+    answers a program with no component in it (`Herbrand.Elaborated`,
+    `Herbrand.Program.flat/1`): an instance's relation is a relation
+    named `walk.reaches`, and each binding of an instance is the rule it
+    stands for. Every pass and both engines read that program, and none
+    instantiates one. FlowLog is given no `.comp`: its text names an
+    instance's relation `walk__reaches`, as it did wherever a pass had
+    to instantiate. So `Herbrand.Pass.Instantiate` and the `:components`
+    feature are gone; the features are `:instance_names`
+    (`Herbrand.Pass.Names`) and `:bindings`, and
+    `Herbrand.Pass.lower/3` refuses a feature it does not know. A
+    component's rule is elaborated and lowered in each instance apart,
+    so two diagnostics have nothing left to say and are gone: a rule
+    that negates a float in one instance and a whole number in another
+    (`H0409`), and a component's rule that derives a demanded relation
+    of the scope around it (`H1006`), which is read with the guard as
+    any rule of the relation is. `Herbrand.Elaborated.declared/1` (read
+    the program), `Herbrand.Program.instantiate/2`'s `demand:` option
+    (`Herbrand.Pass.Demand.read/1`) and `Herbrand.Program.resolutions/1`
+    are gone with them.
 - `kills_monitored_child` reads a stop from the table of stops: a
   monitored process stopped with `Agent.stop`, `:gen_server.stop`,
   `:gen_statem.stop`, `:proc_lib.stop` or `:supervisor.terminate_child`

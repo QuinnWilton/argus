@@ -43,8 +43,6 @@ defmodule Herbrand.Reference.Plan do
   alias Herbrand.Check.Normal
   alias Herbrand.Graph
   alias Herbrand.IR
-  alias Herbrand.Pass.Instantiate
-  alias Herbrand.Program
   alias Herbrand.Reference.Error
   alias Herbrand.Reference.Inline
   alias Herbrand.Reference.Value
@@ -201,7 +199,7 @@ defmodule Herbrand.Reference.Plan do
 
     %IR.Program{statements: statements} =
       instantiated =
-      program |> instantiate() |> demanded() |> Resolve.program() |> Inline.read()
+      program |> demanded() |> Resolve.program() |> Inline.read()
 
     schema = Schema.new(instantiated)
     typing = Typing.context(instantiated)
@@ -359,13 +357,6 @@ defmodule Herbrand.Reference.Plan do
 
     guard = %IR.Atom{relation: demand, args: key}
     %{rule | heads: [head], body: [guard | Enum.concat(held)] ++ body}
-  end
-
-  defp instantiate(program) do
-    Instantiate.run!(program, demand: :declared)
-  rescue
-    error in Program.Error ->
-      reraise Error, [kind: :unresolved, message: error.message], __STACKTRACE__
   end
 
   # ---------------------------------------------------------------------------

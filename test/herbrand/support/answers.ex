@@ -181,7 +181,7 @@ defmodule Herbrand.Test.Answers do
   """
   @spec probed(IR.Program.t()) :: IR.Program.t()
   def probed(%IR.Program{statements: statements} = program) do
-    plan = Reference.Plan.build(program)
+    plan = Reference.Plan.build(Elaborated.unchecked(program).program)
     outputs = for %IR.Output{relation: name} <- statements, do: String.downcase(name)
 
     probes =

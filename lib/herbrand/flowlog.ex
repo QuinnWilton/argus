@@ -224,18 +224,13 @@ defmodule Herbrand.FlowLog do
     do: Elaborated.required!(other, "Herbrand.FlowLog.prepare/2")
 
   # An input or an output is named as its relation is declared, however
-  # the directive spells it, in a component's instance or out of one.
-  defp declared(elaborated) do
-    %{relations: relations, types: types, inputs: inputs, outputs: outputs} =
-      Elaborated.declared(elaborated)
-
-    names = Map.new(relations, &{&1.key, &1.name})
+  # the directive spells it.
+  defp declared(%Elaborated{program: %IR.Program{statements: statements}}) do
+    relations = for %IR.Relation{} = relation <- statements, do: relation
+    names = Map.new(relations, &{Herbrand.Name.key(&1.name), &1.name})
     named = &Map.get(names, Herbrand.Name.key(&1), &1)
-
-    given =
-      Map.new(inputs, fn {%IR.Input{relation: name}, _origin} ->
-        {Herbrand.Name.key(name), true}
-      end)
+    inputs = for %IR.Input{relation: relation} <- statements, do: relation
+    given = Map.new(inputs, &{Herbrand.Name.key(&1), true})
 
     %{
       # The lowered program holds a closed type as the subtype it is,
@@ -243,21 +238,15 @@ defmodule Herbrand.FlowLog do
       # written.
       closed:
         Values.Closed.new(
-          Values.Schema.new(for({decl, _origin} <- types, do: decl)),
+          Values.Schema.new(for(%IR.TypeDecl{} = decl <- statements, do: decl)),
           for(
-            %{key: key, name: name, fields: fields} <- relations,
-            is_map_key(given, key),
+            %IR.Relation{name: name, fields: fields} <- relations,
+            is_map_key(given, Herbrand.Name.key(name)),
             do: {name, fields}
           )
         ),
-      inputs:
-        for({%IR.Input{relation: relation}, _origin} <- inputs, uniq: true, do: named.(relation)),
-      outputs:
-        for(
-          {%IR.Output{relation: relation}, _origin} <- outputs,
-          uniq: true,
-          do: named.(relation)
-        )
+      inputs: inputs |> Enum.map(named) |> Enum.uniq(),
+      outputs: for(%IR.Output{relation: relation} <- statements, uniq: true, do: named.(relation))
     }
   end
 

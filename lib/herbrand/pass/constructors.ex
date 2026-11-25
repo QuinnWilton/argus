@@ -278,7 +278,6 @@ defmodule Herbrand.Pass.Constructors do
   alias Herbrand.IR
   alias Herbrand.Pass
   alias Herbrand.Pass.Constructors.Made
-  alias Herbrand.Pass.Instantiate
   alias Herbrand.Typing
   alias Herbrand.Values
   alias Herbrand.Values.Boundary
@@ -302,7 +301,6 @@ defmodule Herbrand.Pass.Constructors do
   def used?(%IR.Program{statements: statements}), do: Enum.any?(statements, &uses?/1)
 
   defp uses?(%IR.TypeDecl{} = decl), do: Schema.declares?(decl)
-  defp uses?(%IR.Component{body: body}), do: Enum.any?(body, &uses?/1)
   defp uses?(_other), do: false
 
   @doc "The name of the output that holds the types in which two values share an id."
@@ -323,9 +321,7 @@ defmodule Herbrand.Pass.Constructors do
   What one run of the pass answers:
 
     * `program`, `sources` — the program with no union or list type,
-      and where each of its statements came from: what an instance of a
-      component declares or derives came from the statement that made
-      the instance (`Herbrand.Pass.Instantiate.traced!/2`);
+      and where each of its statements came from;
     * `boundary` — what reads the lowered program's answer back as the
       written program's (`Herbrand.Values.decode/2`) and writes the
       written program's inputs as the lowered program's
@@ -345,14 +341,14 @@ defmodule Herbrand.Pass.Constructors do
   (`t:lowered/0`), from one plan. Raises `Herbrand.Pass.Error` for a
   program `Herbrand.Check` refuses.
   """
-  @spec lowered(IR.Program.t(), [option()]) :: lowered()
-  def lowered(%IR.Program{} = program, opts) do
-    plan = plan(program, opts)
+  @spec lowered(IR.Program.t(), [option()], %{String.t() => String.t()}) :: lowered()
+  def lowered(%IR.Program{} = program, opts, written \\ %{}) do
+    plan = plan(program, opts, written)
     {statements, sources} = plan |> statements() |> Enum.unzip()
 
     %{
       program: %IR.Program{statements: statements},
-      sources: Enum.map(sources, &elem(plan.placed, &1)),
+      sources: sources,
       boundary: boundary(plan),
       counted: plan.counted
     }
@@ -409,8 +405,7 @@ defmodule Herbrand.Pass.Constructors do
   # The plan: levels, every rule lowered, and which levels build what
   # ---------------------------------------------------------------------------
 
-  defp plan(program, opts) do
-    {flat, placed, written} = flat(program)
+  defp plan(flat, opts, written) do
     # A term of a name two unions declare says which it is of.
     flat = Resolve.program(flat)
     schema = Schema.new(flat)
@@ -530,7 +525,6 @@ defmodule Herbrand.Pass.Constructors do
 
     %{
       flat: flat,
-      placed: placed,
       written: written,
       schema: schema,
       relations: relations,
@@ -696,30 +690,6 @@ defmodule Herbrand.Pass.Constructors do
     do: is_map_key(made, constructor) or is_map_key(compared, constructor)
 
   defp usort(levels), do: levels |> Enum.uniq() |> Enum.sort()
-
-  # The program without components, the statement of the program as
-  # given that each of its statements came from, and the names its
-  # instances' relations had with a dot.
-  defp flat(program) do
-    if Instantiate.used?(program) do
-      dotted = Instantiate.run!(program)
-      {flat, sources} = Instantiate.traced!(program, separator: "__")
-
-      written =
-        for {%IR.Relation{name: name}, %IR.Relation{name: with_dot}} <-
-              Enum.zip(relations(flat), relations(dotted)),
-            name != with_dot,
-            into: %{},
-            do: {name, with_dot}
-
-      {flat, List.to_tuple(sources), written}
-    else
-      {program, List.to_tuple(Enum.to_list(0..(length(program.statements) - 1)//1)), %{}}
-    end
-  end
-
-  defp relations(%IR.Program{statements: statements}),
-    do: for(%IR.Relation{} = relation <- statements, do: relation)
 
   # The statements lowered: with every value that can be built ahead of
   # its rule built so, and again, for the constructors a recursion takes
