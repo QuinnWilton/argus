@@ -63,6 +63,16 @@ defmodule Herbrand.Faults do
         new: "    Map.merge(Map.take(closed, []), Map.get(env, :sealed, %{}))"
       },
       %{
+        name: "closed-given-unheld",
+        what:
+          "the rows an input is given are not held to a closed type's members: a " <>
+            "string that is none is a row, and a value of the type",
+        file: "lib/herbrand/values/closed.ex",
+        old:
+          "        if is_binary(value) and value not in members, do: {value, closed, members}\n",
+        new: "        if false and value not in members, do: {value, closed, members}\n"
+      },
+      %{
         name: "demand-unasked-accepted",
         what:
           "a demanded relation that is read and that nothing asks for is accepted: it " <>

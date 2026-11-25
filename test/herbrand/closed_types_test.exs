@@ -256,17 +256,85 @@ defmodule Herbrand.ClosedTypesTest do
       assert length(lowered.program.statements) == length(linked.program.statements)
       assert lowered.origins == linked.origins
     end
+  end
 
-    test "an input's rows are not held to the members, and a rule reads them as strings" do
-      program =
-        program("""
-        rule out(n), do: spec(n, r) and r != "permanent"
-        """)
+  describe "the rows an input is given" do
+    defmodule Given do
+      @moduledoc false
+      use Herbrand.Rules
 
-      rows = %{"spec" => [["a", "permanent"], ["b", "whatever"]], "raw" => []}
+      type restart :: one_of("permanent", "transient", "temporary")
+      type kept :: subtype(restart)
+      type child :: record(name: symbol, restart: restart)
+      type policy :: always(restart: restart) | as_of(child: child) | never()
+      type policies :: list(policy)
 
-      assert {:ok, %{"out" => [["b"]]}} =
-               Reference.solve(Herbrand.TestCheck.check!(program), rows)
+      input spec(name: symbol, restart: restart)
+      input held(name: symbol, restart: kept)
+      input policy(name: symbol, policies: policies)
+      input unread(restart: restart)
+
+      relation out(name: symbol)
+      rule out(n), do: spec(n, r) and r != "permanent"
+      rule out(n), do: held(n, _)
+      rule out(n), do: policy(_, [{:as_of, {n, _}} | _])
+      rule out(n), do: policy(n, [{:always, _} | _])
+      output out
+    end
+
+    @given %{"spec" => [], "held" => [], "policy" => [], "unread" => []}
+
+    defp given(rows) do
+      checked = Herbrand.TestCheck.check!(Link.link!(Given))
+      {:ok, prepared} = Herbrand.FlowLog.prepare(checked)
+      rows = Map.merge(@given, rows)
+      {Reference.solve(checked, rows), Herbrand.FlowLog.inputs(prepared, rows)}
+    end
+
+    test "are read where every string a closed type holds is a member" do
+      assert {{:ok, %{"out" => [["b"], ["c"], ["d"], ["e"]]}}, {:ok, _files}} =
+               given(%{
+                 "spec" => [["a", "permanent"], ["b", "transient"]],
+                 "held" => [["c", "temporary"]],
+                 "policy" => [
+                   ["e", [{:always, "transient"}, {:never}]],
+                   ["f", []],
+                   ["g", [{:as_of, {"d", "permanent"}}]]
+                 ]
+               })
+    end
+
+    for {where, rows, column, type} <- [
+          {"in a column of the type", %{"spec" => [["a", "permanent"], ["b", "whatever"]]},
+           "`restart` of the input `spec`", "restart"},
+          {"in a column of a subtype of it", %{"held" => [["b", "whatever"]]},
+           "`restart` of the input `held`", "restart"},
+          {"in a record's field in a union value",
+           %{"policy" => [["b", [{:as_of, {"c", "whatever"}}]]]},
+           "`policies` of the input `policy`", "restart"},
+          {"in a union value in a list",
+           %{"policy" => [["b", [{:never}, {:always, "whatever"}]]]},
+           "`policies` of the input `policy`", "restart"}
+        ] do
+      test "are refused for a string that is no member #{where}, by input, column and string" do
+        assert {{:error, %Reference.Error{kind: :bad_input, message: message}},
+                {:error, {:bad_input, message}}} = given(unquote(Macro.escape(rows)))
+
+        assert message =~ ~s|"whatever" is given in the column #{unquote(column)}|
+        assert message =~ "no member of the closed type `#{unquote(type)}`"
+        assert message =~ ~s|one of "permanent", "transient", "temporary"|
+      end
+    end
+
+    test "are not read of an input no output depends on, as none of its rows is" do
+      assert {{:ok, %{"out" => []}}, {:ok, _files}} = given(%{"unread" => [["whatever"]]})
+    end
+
+    test "that are no rows of the relation are refused as that, as before" do
+      assert {{:error, %Reference.Error{kind: :bad_input, message: message}}, _files} =
+               given(%{"spec" => [["a"]]})
+
+      assert message =~ "is not a row of `spec`"
     end
   end
 end

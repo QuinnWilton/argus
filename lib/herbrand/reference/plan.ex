@@ -49,6 +49,7 @@ defmodule Herbrand.Reference.Plan do
   alias Herbrand.Reference.Inline
   alias Herbrand.Reference.Value
   alias Herbrand.Typing
+  alias Herbrand.Values.Closed
   alias Herbrand.Values.Resolve
   alias Herbrand.Values.Schema
 
@@ -151,7 +152,8 @@ defmodule Herbrand.Reference.Plan do
           indexes: %{key() => [[non_neg_integer()]]},
           schema: Schema.t(),
           types: %{String.t() => type()},
-          bounds: %{String.t() => bound()}
+          bounds: %{String.t() => bound()},
+          closed: Closed.t()
         }
 
   @typedoc """
@@ -161,7 +163,17 @@ defmodule Herbrand.Reference.Plan do
   """
   @type bound :: %{max: integer() | nil, limit: integer() | nil}
 
-  @enforce_keys [:relations, :strata, :outputs, :inputs, :facts, :indexes, :schema, :types]
+  @enforce_keys [
+    :relations,
+    :strata,
+    :outputs,
+    :inputs,
+    :facts,
+    :indexes,
+    :schema,
+    :types,
+    :closed
+  ]
   defstruct [
     :relations,
     :strata,
@@ -171,6 +183,7 @@ defmodule Herbrand.Reference.Plan do
     :indexes,
     :schema,
     :types,
+    :closed,
     bounds: %{}
   ]
 
@@ -236,8 +249,24 @@ defmodule Herbrand.Reference.Plan do
       indexes: indexes(strata),
       schema: schema,
       types: types,
-      bounds: bounds(schema)
+      bounds: bounds(schema),
+      closed: closed(statements, schema)
     }
+  end
+
+  # The inputs' columns that hold a closed type, whose given rows are
+  # held to its members (`Herbrand.Values.Closed`).
+  defp closed(statements, schema) do
+    inputs = for %IR.Input{relation: name} <- statements, into: %{}, do: {key(name), true}
+
+    Closed.new(
+      schema,
+      for(
+        %IR.Relation{name: name, fields: fields} <- statements,
+        is_map_key(inputs, key(name)),
+        do: {name, fields}
+      )
+    )
   end
 
   defp bounds(schema) do

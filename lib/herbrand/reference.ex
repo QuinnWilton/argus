@@ -11,7 +11,9 @@ defmodule Herbrand.Reference.Error do
     * `:unsupported` — a feature the reference does not hold (`mean`,
       a `sum` of floats, a float `^`, `ord`, external functions);
     * `:bad_input` — rows for a relation that is no input of the
-      program, a row that is not of its relation's columns, a name that
+      program, a row that is not of its relation's columns, a string
+      that is no member of the closed type its column holds (the
+      message names the input, the column and the string), a name that
       is no string or rows that are no list, or rows given twice for one
       relation under names that differ only in case;
     * `:missing_input` — no rows given for an input an output depends
@@ -212,6 +214,7 @@ defmodule Herbrand.Reference do
   alias Herbrand.Reference.Plan
   alias Herbrand.Reference.Value
   alias Herbrand.Values
+  alias Herbrand.Values.Closed
   alias Herbrand.Values.Schema
 
   # The values built so far, by type, for the types that limit theirs:
@@ -596,7 +599,9 @@ defmodule Herbrand.Reference do
         given =
           case {relation.input, by_key} do
             {true, %{^key => {_name, rows}}} ->
-              Enum.map(rows, &row!(&1, relation, plan))
+              given = Enum.map(rows, &row!(&1, relation, plan))
+              members!(plan, key, rows)
+              given
 
             {true, _missing} ->
               raise Error,
@@ -691,6 +696,16 @@ defmodule Herbrand.Reference do
 
       _unlimited ->
         counted
+    end
+  end
+
+  # A closed type's values are its members, and a rule reads one only
+  # from a column of the type: a string that is none is refused where
+  # it is given, the one place it could come in.
+  defp members!(plan, key, rows) do
+    case Closed.stray(plan.closed, key, rows) do
+      nil -> :ok
+      stray -> raise Error, kind: :bad_input, message: Closed.message(stray)
     end
   end
 

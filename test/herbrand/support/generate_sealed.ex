@@ -2,11 +2,13 @@ defmodule Herbrand.Test.GenerateSealed do
   @moduledoc """
   A generator of programs over a sealed type and a closed type, for the
   property that neither gains a value the program was not given: a
-  sealed type's values are its makers', and a closed type's its members.
+  sealed type's values are its makers', and a closed type's its
+  members, in the rows an input is given too.
 
   Every program holds the same declarations (`Menu`): a sealed `name`
   with one maker, a subtype of it, a closed `kind`, a union and a list
-  that hold names, inputs, tables of facts, and the maker's rules. What
+  that hold names, a union and a list that hold kinds, inputs, tables
+  of facts, and the maker's rules. What
   differs is which of the menu's other rules it keeps, and its inputs.
   The menu's rules are of two sorts, told apart by the relation each
   derives:
@@ -35,11 +37,15 @@ defmodule Herbrand.Test.GenerateSealed do
     type kind :: one_of("red", "green", "blue")
     type target :: named(name: name) | nowhere()
     type names :: list(name)
+    type shade :: tinted(kind: kind) | plain()
+    type kinds :: list(kind)
 
     input raw(text: symbol)
     input known(name: name)
     input tagged(name: name, kind: kind)
     input aimed(target: target)
+    input painted(shade: shade)
+    input mixed(kinds: kinds)
 
     # Tables: a fact states a constant of either type, of any relation.
     relation listed(name: name)
@@ -86,6 +92,9 @@ defmodule Herbrand.Test.GenerateSealed do
     rule out_kind(k), do: palette(k)
     rule out_kind("blue"), do: raw(_)
     rule out_kind(k), do: tagged(_, k) and k != "red"
+    rule out_kind(k), do: painted({:tinted, k})
+    rule out_kind(k), do: mixed([k | _])
+    rule out_kind(k), do: mixed([_, k | _])
     rule out_text(n), do: known(n)
     rule out_text(k), do: tagged(_, k)
     rule out_text(k), do: out_kind(k)
@@ -190,13 +199,16 @@ defmodule Herbrand.Test.GenerateSealed do
 
   defp inputs do
     name = StreamData.member_of(~w[a b main given])
-    # An input's rows are whatever they are given: a kind that is no
-    # member is still a row.
+    # Now and then a kind that is no member, which is refused where it
+    # is given to an input the program reads.
     kind =
       StreamData.frequency([
-        {6, StreamData.member_of(@members)},
+        {14, StreamData.member_of(@members)},
         {1, StreamData.constant("mauve")}
       ])
+
+    shade =
+      StreamData.one_of([StreamData.map(kind, &{:tinted, &1}), StreamData.constant({:plain})])
 
     target =
       StreamData.one_of([StreamData.map(name, &{:named, &1}), StreamData.constant({:nowhere})])
@@ -207,7 +219,9 @@ defmodule Herbrand.Test.GenerateSealed do
       "raw" => rows.(StreamData.map(StreamData.member_of(@texts), &[&1])),
       "known" => rows.(StreamData.map(name, &[&1])),
       "tagged" => rows.(StreamData.map({name, kind}, fn {n, k} -> [n, k] end)),
-      "aimed" => rows.(StreamData.map(target, &[&1]))
+      "aimed" => rows.(StreamData.map(target, &[&1])),
+      "painted" => rows.(StreamData.map(shade, &[&1])),
+      "mixed" => rows.(StreamData.map(StreamData.list_of(kind, max_length: 3), &[&1]))
     })
   end
 
@@ -252,9 +266,28 @@ defmodule Herbrand.Test.GenerateSealed do
 
   defp values(value, {:named, name}, :sealed) when name in ["name", "local"], do: [value]
   defp values(value, {:named, "kind"}, :closed), do: [value]
+  defp values({:tinted, kind}, {:named, "shade"}, :closed), do: [kind]
+  defp values(kinds, {:named, "kinds"}, :closed) when is_list(kinds), do: kinds
   defp values({:named, name}, {:named, "target"}, :sealed), do: [name]
   defp values(names, {:named, "names"}, :sealed) when is_list(names), do: names
   defp values(_value, _type, _which), do: []
+
+  @doc """
+  The strings `inputs` give where the closed type is held that are no
+  member of it, each with the input and the column it is given in.
+  """
+  @spec strays(IR.Program.t(), Herbrand.Reference.rows()) :: [
+          {String.t(), String.t(), String.t()}
+        ]
+  def strays(%IR.Program{statements: statements}, inputs) do
+    for %IR.Relation{name: relation, fields: fields} <- statements,
+        row <- Map.get(inputs, relation, []),
+        {value, %IR.Field{name: column, type: type}} <- Enum.zip(row, fields),
+        held <- values(value, type, :closed),
+        held not in @members,
+        uniq: true,
+        do: {relation, column, held}
+  end
 
   @doc "The constants the program's facts state where the type is held."
   @spec stated(IR.Program.t(), :sealed | :closed) :: [String.t()]

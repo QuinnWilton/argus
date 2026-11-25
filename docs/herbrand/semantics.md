@@ -72,8 +72,11 @@ each column's type.
   string where the type is held, could be any string and are refused
   (`H0508`), in every rule. So a value of the type that a rule derives is a
   member written out, or one read from a column of the type. A row holds the
-  string, and an input's rows are whatever they are given: who gives them
-  answers for their being members, as for a sealed type's.
+  string. An input's rows are held to the members where they are given
+  (`input.refused`): a string that is none, in a column of the type or in a
+  record's field, a union value's or a list's element of it, is refused there,
+  the one place it could come in. So a value of a closed type is a member in
+  every row of every solve.
 - <a id="value.sealed"></a>A sealed subtype (`type name :: subtype(symbol), made_by: [spelled]`) is a
   subtype whose values a rule does not make by saying so. A value of it is
   given, stated or made: given in an input's rows, stated by a fact of any
@@ -940,8 +943,9 @@ constructor with a boolean field, as it refuses such an output (`H1209`).
 and the values in them are not built: they count toward no bound.
 
 <a id="input.refused"></a>An input's rows are given to the solve. Rows for a relation that is not an
-input are refused, and so is a row that is not of its relation's columns. An
-input an output depends on must be given.
+input are refused, and so is a row that is not of its relation's columns, and
+one that holds, where a closed type is held, a string that is no member of it
+(`value.closed`). An input an output depends on must be given.
 
 An output's rows are a set. Their order is not specified. FlowLog writes each
 output file sorted, and the reference engine returns each relation's rows

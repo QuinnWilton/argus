@@ -8,6 +8,7 @@ defmodule Herbrand.InvariantsPropertyTest do
   use ExUnit.Case, async: true
   use ExUnitProperties
 
+  alias Herbrand.Diagnostic.Codes
   alias Herbrand.IR
   alias Herbrand.Reference
   alias Herbrand.Test.Answers
@@ -42,7 +43,7 @@ defmodule Herbrand.InvariantsPropertyTest do
   end
 
   describe "sealed and closed types" do
-    property "a forging rule is refused, and an accepted program holds only what it was given" do
+    property "a forging rule is refused, a given kind that is no member is refused, and an accepted program holds only what it was given" do
       table = Invariants.codes()
 
       check all(
@@ -61,23 +62,64 @@ defmodule Herbrand.InvariantsPropertyTest do
 
           :accepted ->
             refute :forge in kept, "accepted with a rule that forges\n" <> shown.()
-            {:ok, rows} = Invariants.solved!(program, inputs, shown)
 
-            # A name is an input's, a fact's or the maker's.
-            names =
-              GenerateSealed.held(program, inputs, :sealed) ++
-                GenerateSealed.stated(program, :sealed) ++
-                GenerateSealed.held(program, Map.take(rows, ["made"]), :sealed)
+            # A kind that is no member, given to an input the program
+            # reads, in a column, a union value or a list: the rows are
+            # refused where they are given, by the reference engine and
+            # on the way to a FlowLog engine alike, and each says the
+            # input, the column and the string.
+            read = Herbrand.Reference.Plan.build(program).relations
 
-            assert GenerateSealed.held(program, rows, :sealed) -- names == [], shown.()
+            strays =
+              for {relation, _column, _kind} = stray <- GenerateSealed.strays(program, inputs),
+                  is_map_key(read, relation),
+                  do: stray
 
-            # A kind is a member or an input's: no rule makes another.
-            kinds = GenerateSealed.members() ++ GenerateSealed.held(program, inputs, :closed)
-            assert GenerateSealed.held(program, rows, :closed) -- kinds == [], shown.()
+            checked = Herbrand.TestCheck.check!(program)
+            {:ok, prepared} = Herbrand.FlowLog.prepare(checked)
+            given = Herbrand.FlowLog.inputs(prepared, inputs)
 
-            Invariants.runs!(program, inputs, shown)
+            if strays != [] do
+              assert {:error, %Reference.Error{kind: :bad_input, message: message}} =
+                       Reference.solve(checked, inputs),
+                     shown.()
+
+              assert {:error, {:bad_input, at_engine}} = given, shown.()
+
+              for said <- [message, at_engine] do
+                assert Enum.any?(strays, fn {relation, column, kind} ->
+                         said =~ "the column `#{column}` of the input `#{relation}`" and
+                           String.starts_with?(said, inspect(kind))
+                       end),
+                       said <> "\n" <> shown.()
+              end
+            else
+              assert {:ok, _files} = given, shown.()
+              closed_held!(program, inputs, shown)
+            end
         end
       end
+    end
+
+    # What an accepted program holds of the two types, over inputs
+    # whose every kind is a member where the program reads it.
+    defp closed_held!(program, inputs, shown) do
+      {:ok, rows} = Invariants.solved!(program, inputs, shown)
+
+      # A name is an input's, a fact's or the maker's.
+      names =
+        GenerateSealed.held(program, inputs, :sealed) ++
+          GenerateSealed.stated(program, :sealed) ++
+          GenerateSealed.held(program, Map.take(rows, ["made"]), :sealed)
+
+      assert GenerateSealed.held(program, rows, :sealed) -- names == [], shown.()
+
+      # A kind is a member, in every row: no rule makes another, and no
+      # input the program reads was given one.
+      assert GenerateSealed.held(program, rows, :closed) -- GenerateSealed.members() == [],
+             shown.()
+
+      Invariants.runs!(program, inputs, shown)
     end
 
     test "the generated programs are refused and accepted, and some would make a value of the closed type" do
@@ -94,6 +136,15 @@ defmodule Herbrand.InvariantsPropertyTest do
 
       assert Enum.count(programs, &(&1.kept == [:out])) > 200
       assert Enum.any?(GenerateSealed.menu(), &match?({:forge, _}, &1))
+
+      # Some are given a kind that is no member, in a column, in a
+      # union value and in a list, and most are given none.
+      strays = for made <- programs, do: GenerateSealed.strays(made.program, made.inputs)
+      assert Enum.count(strays, &(&1 == [])) > 200
+
+      for input <- ~w[tagged painted mixed] do
+        assert Enum.any?(strays, &List.keymember?(&1, input, 0)), input
+      end
     end
   end
 
@@ -146,7 +197,7 @@ defmodule Herbrand.InvariantsPropertyTest do
           nothing_asks =
             for %{severity: :error, code: code} <-
                   Herbrand.Check.diagnostics(unasked, interface: false),
-                code == Herbrand.Diagnostic.Codes.code(:demand_unasked),
+                code == Codes.code(:demand_unasked),
                 do: code
 
           refused? = nothing_asks != []
@@ -189,7 +240,7 @@ defmodule Herbrand.InvariantsPropertyTest do
 
     property "a negation or a count of a demanded relation answers as of the relation with no demand where its rule asks, and otherwise at a key it does not ask for" do
       table = Invariants.codes()
-      warning = Herbrand.Diagnostic.Codes.code(:demand_negated)
+      warning = Codes.code(:demand_negated)
 
       check all(
               generated <- DemandNegated.program(),

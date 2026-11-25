@@ -15,7 +15,10 @@ defmodule Herbrand.FlowLog.Prepared do
       instance's as `instance.relation`);
     * `boundary` — how the written program's values cross to the lowered
       program's ids and back (`Herbrand.Values.Boundary`), or `nil` for a
-      program with no union or list type.
+      program with no union or list type;
+    * `closed` — the columns of the written program's inputs that hold
+      a closed type, whose given rows are held to its members
+      (`Herbrand.Values.Closed`).
 
   The first two are what a host reads. The others are what
   `Herbrand.FlowLog.inputs/2` and `Herbrand.FlowLog.answer/2` read.
@@ -25,9 +28,10 @@ defmodule Herbrand.FlowLog.Prepared do
   alias Herbrand.Lowered
   alias Herbrand.Program.Manifest
   alias Herbrand.Values.Boundary
+  alias Herbrand.Values.Closed
 
-  @enforce_keys [:text, :manifest, :program, :lowered, :inputs, :outputs, :boundary]
-  defstruct [:text, :manifest, :program, :lowered, :inputs, :outputs, :boundary]
+  @enforce_keys [:text, :manifest, :program, :lowered, :inputs, :outputs, :boundary, :closed]
+  defstruct [:text, :manifest, :program, :lowered, :inputs, :outputs, :boundary, :closed]
 
   @type t :: %__MODULE__{
           text: String.t(),
@@ -36,7 +40,8 @@ defmodule Herbrand.FlowLog.Prepared do
           lowered: Lowered.t(),
           inputs: [String.t()],
           outputs: [String.t()],
-          boundary: Boundary.t() | nil
+          boundary: Boundary.t() | nil,
+          closed: Closed.t()
         }
 end
 
@@ -195,7 +200,7 @@ defmodule Herbrand.FlowLog do
 
   def prepare(%Elaborated{program: program} = elaborated, opts) when is_list(opts) do
     lowered = Pass.lower(elaborated, :flowlog, Keyword.get(opts, :values, []))
-    %{inputs: inputs, outputs: outputs} = declared(elaborated)
+    %{inputs: inputs, outputs: outputs, closed: closed} = declared(elaborated)
 
     {:ok,
      %Prepared{
@@ -205,7 +210,8 @@ defmodule Herbrand.FlowLog do
        lowered: lowered,
        inputs: inputs,
        outputs: outputs,
-       boundary: lowered.boundary
+       boundary: lowered.boundary,
+       closed: closed
      }}
   rescue
     # A pass says so by name when it is the program it cannot lower. Any
@@ -220,11 +226,30 @@ defmodule Herbrand.FlowLog do
   # An input or an output is named as its relation is declared, however
   # the directive spells it, in a component's instance or out of one.
   defp declared(elaborated) do
-    %{relations: relations, inputs: inputs, outputs: outputs} = Elaborated.declared(elaborated)
+    %{relations: relations, types: types, inputs: inputs, outputs: outputs} =
+      Elaborated.declared(elaborated)
+
     names = Map.new(relations, &{&1.key, &1.name})
     named = &Map.get(names, Herbrand.Name.key(&1), &1)
 
+    given =
+      Map.new(inputs, fn {%IR.Input{relation: name}, _origin} ->
+        {Herbrand.Name.key(name), true}
+      end)
+
     %{
+      # The lowered program holds a closed type as the subtype it is,
+      # its members left out: they are read here, of the program as
+      # written.
+      closed:
+        Values.Closed.new(
+          Values.Schema.new(for({decl, _origin} <- types, do: decl)),
+          for(
+            %{key: key, name: name, fields: fields} <- relations,
+            is_map_key(given, key),
+            do: {name, fields}
+          )
+        ),
       inputs:
         for({%IR.Input{relation: relation}, _origin} <- inputs, uniq: true, do: named.(relation)),
       outputs:
@@ -253,13 +278,22 @@ defmodule Herbrand.FlowLog do
   `max:`, which is the solve's answer for such inputs, and, for a
   program prepared with `given: :checked`, `{:collision, type}` for two
   given values under one id, which is the solve's answer too
-  (`Herbrand.Values.encode/2`). Raises `ArgumentError` for a term that
+  (`Herbrand.Values.encode/2`). Answers `{:error, {:bad_input,
+  message}}` for a string that is no member of the closed type its
+  column holds, in a column or at any depth of a value, where an
+  output depends on the input: a closed type's values are its members,
+  and the rows an input is given are the one way another could come
+  in. The message names the input, the column and the string, as the
+  reference engine's does (`:bad_input`). Raises `ArgumentError` for a term that
   is no value of its column's type, and for rows given under a name
   that is no input of the program, which would otherwise be read by
   nothing.
   """
   @spec inputs(Prepared.t(), Reference.rows()) ::
-          {:ok, files()} | {:bound, String.t()} | {:collision, String.t()}
+          {:ok, files()}
+          | {:bound, String.t()}
+          | {:collision, String.t()}
+          | {:error, {:bad_input, String.t()}}
   def inputs(%Prepared{manifest: manifest, boundary: boundary} = prepared, rows)
       when is_map(rows) do
     declared = Map.new(prepared.inputs, &{Herbrand.Name.key(&1), true})
@@ -275,7 +309,8 @@ defmodule Herbrand.FlowLog do
             "rows are given for `#{name}`, which is no input of the program (#{inputs})"
     end
 
-    with {:ok, rows} <- given(rows, boundary) do
+    with :ok <- members(prepared, rows),
+         {:ok, rows} <- given(rows, boundary) do
       by_key = Map.new(rows, fn {name, rows} -> {lowered_key(name), rows} end)
 
       {:ok,
@@ -290,6 +325,22 @@ defmodule Herbrand.FlowLog do
   # the components were instantiated for FlowLog (`walk__edge`,
   # `Herbrand.Pass.flat_name/1`) are one key.
   defp lowered_key(name), do: name |> Pass.flat_name() |> Herbrand.Name.key()
+
+  # The rows of each input an engine reads, held to the members of the
+  # closed types its columns hold. Rows of an input no output depends
+  # on are read by nothing, here as in the reference engine.
+  defp members(%Prepared{manifest: manifest, closed: closed}, rows) do
+    read = Map.new(manifest.inputs, &{lowered_key(&1.name), true})
+
+    Enum.find_value(Enum.sort(rows), :ok, fn {name, rows} ->
+      with true <- is_map_key(read, lowered_key(name)),
+           %{} = stray <- Values.Closed.stray(closed, Herbrand.Name.key(name), rows) do
+        {:error, {:bad_input, Values.Closed.message(stray)}}
+      else
+        _members -> nil
+      end
+    end)
+  end
 
   defp given(rows, nil), do: {:ok, rows}
   defp given(rows, %Values.Boundary{} = boundary), do: Values.encode(rows, boundary)

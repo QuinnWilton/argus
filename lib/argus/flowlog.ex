@@ -213,6 +213,12 @@ defmodule Argus.FlowLog do
   def describe_error({:value_bound, type}),
     do: "the solve would have built a list of the type `#{type}` past its `max:`"
 
+  # Rows given to a rule module's input that Herbrand refuses where
+  # they are given (`Herbrand.FlowLog.inputs/2`): its message names the
+  # input, the column and the value.
+  def describe_error({:bad_input, message}) when is_binary(message),
+    do: "the rows given to the program are refused: #{message}"
+
   def describe_error({:flowlog_error, kind, message}),
     do: "the engine refused the commit (#{kind}): #{message}"
 

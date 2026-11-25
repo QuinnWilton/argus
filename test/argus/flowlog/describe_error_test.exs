@@ -121,6 +121,7 @@ defmodule Argus.FlowLog.DescribeErrorTest do
       {:crashed, "** (RuntimeError) no"},
       {:missing_output, "shape.csv"},
       {:missing_entry, "abc"},
+      {:bad_input, ~s|"x" is given in the column `kind` of the input `tagged`|},
       {:rules_not_found, "/nowhere/rules.dl"},
       {:unknown_analysis, :nope},
       {:link_failed, :call, :enoent},

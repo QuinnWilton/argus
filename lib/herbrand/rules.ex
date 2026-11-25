@@ -88,9 +88,10 @@ defmodule Herbrand.Rules do
         * `one_of("permanent", "transient")` — a closed type: a subtype
           of `symbol` whose values are the members it lists. A string
           written where the type is held and misspelt is an error
-          (`H0505`) and not a rule that never fires, and no rule makes
+          (`H0505`) and not a rule that never fires, no rule makes
           a value of it by a cast of a value or by a computation
-          (`H0508`);
+          (`H0508`), and an input's rows are refused where they are
+          given for a string there that is no member;
         * `subtype(symbol), made_by: [relation, ...]` — a sealed
           subtype: a value of it is given by an input, stated by a
           fact, or made by a rule of a relation named, which alone may

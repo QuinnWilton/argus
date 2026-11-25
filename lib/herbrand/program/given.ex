@@ -8,6 +8,7 @@ defmodule Herbrand.Program.Given do
   import Herbrand.Name, only: [key: 1]
 
   alias Herbrand.IR
+  alias Herbrand.Values.Closed
   alias Herbrand.Values.Schema
 
   @doc false
@@ -118,7 +119,7 @@ defmodule Herbrand.Program.Given do
   end
 
   defp given_value({:scalar, :symbol}, text, type, schema, place) when is_binary(text) do
-    case closed_members(schema, type) do
+    case Closed.members(schema, type) do
       {closed, members} ->
         if text not in members do
           raise ArgumentError,
@@ -192,29 +193,6 @@ defmodule Herbrand.Program.Given do
     do: no_value!(value, "the type `#{name}`", place)
 
   defp given_value(_kind, value, _type, _schema, place), do: no_value!(value, "its type", place)
-
-  # The closed type a column's type is or descends from, with its
-  # members, or `nil` for a type that lists none.
-  defp closed_members(schema, {lattice, type}) when lattice in [:min, :max, :witness],
-    do: closed_members(schema, type)
-
-  defp closed_members(schema, {:named, name}), do: closed_members(schema, name, [])
-  defp closed_members(_schema, _unnamed), do: nil
-
-  defp closed_members(%Schema{types: types} = schema, name, seen) do
-    key = key(name)
-
-    case types do
-      %{^key => %IR.TypeDecl{name: declared, members: [_ | _] = members}} ->
-        {declared, members}
-
-      %{^key => %IR.TypeDecl{type: {:named, parent}}} ->
-        if key in seen, do: nil, else: closed_members(schema, parent, [key | seen])
-
-      _open_or_undeclared ->
-        nil
-    end
-  end
 
   defp no_value!(value, type, place) do
     raise ArgumentError, "#{inspect(value)} is no value of #{type}, which #{place} holds"

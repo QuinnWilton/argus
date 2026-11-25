@@ -254,9 +254,11 @@ defmodule Herbrand.IR do
 
     `members` makes a subtype of `symbol` a closed one: the strings a
     program may write where the type is held (`Herbrand.Check`,
-    `H0505`), or `nil` for a type that takes any. It is a matter of the
-    checker alone: at run time the type is a `symbol`, and FlowLog's
-    text has no word for its members.
+    `H0505`) and an input may be given there
+    (`Herbrand.Values.Closed`), or `nil` for a type that takes any. It
+    is a matter of the checker and of where rows are given: in a solve
+    the type is a `symbol`, and FlowLog's text has no word for its
+    members.
 
     `made_by` makes a subtype a sealed one: the relations whose rules
     may read a value as the type with `as` or write a constant of it in

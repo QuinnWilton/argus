@@ -1681,7 +1681,7 @@ defmodule Herbrand.Conformance.Values do
         features: [:nominal_type],
         program: Closed,
         inputs: %{
-          "spec" => [["a", "permanent"], ["b", "transient"], ["c", "given"]],
+          "spec" => [["a", "permanent"], ["b", "transient"]],
           "raw" => [["d", "once"], ["e", "other"]]
         },
         expect:
@@ -1691,10 +1691,20 @@ defmodule Herbrand.Conformance.Values do
              "all" => [
                ["a", "permanent"],
                ["b", "transient"],
-               ["c", "given"],
                ["d", "temporary"]
              ]
            }}
+      },
+      %Case{
+        name: "a given string that is no member of a closed type is refused where it is given",
+        rules: ~w[value.closed input.refused],
+        features: [:nominal_type, :inputs],
+        program: Closed,
+        inputs: %{
+          "spec" => [["a", "permanent"], ["c", "given"]],
+          "raw" => []
+        },
+        expect: {:refused, :bad_input}
       },
       %Case{
         name: "a cast of a value to a closed type is refused: it could be any string",

@@ -45,9 +45,18 @@ which a change appeared; older names and APIs may have changed since then.
     `relation r(...), demand: [:key]` declares `r_asked(key)`, and a demand
     relation is declared nowhere else. A demanded relation that is read and
     that nothing asks for is an error, and a negation or a count of one at
-    a key the rule does not ask for is a warning.
+    a key the rule does not ask for is a warning. A count is read with the
+    atoms beside it: `asked(x)` beside `c = count(o(x, _))` asks for the key
+    counted at, and is not warned of.
   - A closed type's values are its members: a cast of a value to one, and a
-    computed string where one is held, are errors.
+    computed string where one is held, are errors. So are the rows an input
+    is given: a string that is no member, in a column of the type or inside
+    a record, a union value or a list there, is refused where the rows are
+    given, with the input, the column and the string
+    (`Herbrand.Reference.solve/3`: `:bad_input`;
+    `Herbrand.FlowLog.inputs/2`: `{:error, {:bad_input, message}}`). An
+    input's rows were "whatever they are given" before, and a rule read a
+    string that was no member as a value of the type.
   - Every diagnostic is in one table, `Herbrand.Diagnostic.Codes`, with
     what to write instead and a program that shows it. The codes are
     renumbered by family, four digits (`H0101`), and several that meant
