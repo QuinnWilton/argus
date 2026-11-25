@@ -13,10 +13,15 @@ defmodule Argus.Graph.Sites do
       its table back and disassembles nothing.
     * `site_fences(program)` — each module's fence, by which an ID is
       sent to the tables that can hold it.
+    * `site({program, id})` — the instruction one ID names, found by
+      the fences in the table that holds it. The fences are the whole
+      program's, and move with any module added or removed; this
+      answer moves only when the instruction does, so it is the seam
+      that keeps what read it from running again.
 
-  `of_program/2` is the lookup a `findings` query anchors with: it reads
-  the fences, and the table of each module an ID can be in, as
-  dependencies of the query that asks.
+  `of_program/2` is the lookup a `findings` query anchors with: it asks
+  `site` for each ID, and so depends on the instructions its rows name
+  and on nothing else of the program.
   """
 
   use Roux.Query,
@@ -75,15 +80,23 @@ defmodule Argus.Graph.Sites do
         do: {fence, key}
   end
 
+  defquery :site, key: {program, id}, returns: {:ok, Argus.InstrId.t()} | :error do
+    db
+    |> Runtime.query(:site_fences, program)
+    |> Sites.routed(fn key ->
+      with {:error, _} <- Runtime.query(db, :site_table, key), do: :error
+    end)
+    |> Sites.fetch(id)
+  end
+
   @doc """
   The lookup over every module of `program`. Called in a query, the
-  query depends on the program's fences and on the table of each module
-  an ID it asks about can be in.
+  query depends on each instruction it asks about (`site`), and not on
+  the program's fences: a module added beside the ones its IDs are in
+  does not run it again.
   """
   @spec of_program(Roux.Database.t(), term()) :: Sites.t()
   def of_program(db, program) do
-    Sites.routed(Runtime.query(db, :site_fences, program), fn key ->
-      with {:error, _} <- Runtime.query(db, :site_table, key), do: :error
-    end)
+    Sites.asked(fn id -> Runtime.query(db, :site, {program, id}) end)
   end
 end

@@ -138,6 +138,14 @@ defmodule Argus.Sites do
   end
 
   @doc """
+  Lookup by asking `fetch` for each ID: for a caller that keeps the
+  answers itself (`Argus.Graph.Sites`, which asks the query graph for
+  each instruction, so that what reads one depends on that one alone).
+  """
+  @spec asked((String.t() -> {:ok, InstrId.t()} | :error)) :: t()
+  def asked(fetch) when is_function(fetch, 1), do: %__MODULE__{fetch: fetch}
+
+  @doc """
   Lookup by the ID's own text, for rows with no program behind them
   (see the moduledoc).
 

@@ -87,6 +87,7 @@ defmodule Argus.Graph.CodeClosureTest do
       {:extraction_errors, program},
       {:site_table, key},
       {:site_fences, program},
+      {:site, {program, "no instruction"}},
       {:line_table, key},
       {:declaration_line, key},
       {:located, {program, @analysis}},

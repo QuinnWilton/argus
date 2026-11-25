@@ -27,9 +27,11 @@ defmodule Argus.Graph do
       analysis_inputs({p, a}) ─ program_digest(a) ← program_io(a) ← program_files(a)
            │
       solve({p, a})              one engine commit, kept by its key
-           │
+           │                     ── cutoff: the rows it answers, and of
+           │                     the values' rows those they name
       findings({p, a})           line-free (store: :blob); an instruction
-           │                     is found by site_fences(p), site_table(k)
+           │                     is found by site({p, id}) ── cutoff,
+           │                     over site_fences(p), site_table(k)
       located({p, a})            placed: line_table(k), declaration_line(k)
 
   A program is any term naming a set of beams (`:project` for a Mix
