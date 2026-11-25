@@ -813,24 +813,24 @@ defmodule Argus.Rules.Clientlib.Calls do
   The first-argument tag the clause holding `site` serves: clause_call's,
   or "any" for a call every clause shares, or a hop with no site.
   """
-  relation site_clause(func: func_id, site: where, tag: symbol), prefer: [by: [:func, :site]]
+  relation site_clause(func: func_id, site: where, tag: symbol)
 
   rule site_clause(f, site, tag) do
     site_request(func: f, site: site)
     clause_at(site, f, tag)
   end
 
-  @doc """
-  `clause_call`, by where its call is. `site_clause`'s preference is decided inside
-  `site_request`'s recursion, so what sets its first tier apart reads the site whole.
-  """
+  # `site_clause` is derived inside `site_request`'s recursion, where no negation of
+  # itself stratifies: the fallback negates `clause_at`, which lies below it.
+  rule site_clause(f, site, "any") do
+    site_request(func: f, site: site)
+    not clause_at(site: site, func: f)
+  end
+
+  @doc "`clause_call`, by where its call is."
   relation clause_at(site: where, func: func_id, tag: symbol)
 
   rule clause_at({:at, id}, f, tag), do: clause_call(id, f, tag)
-
-  rule site_clause(f, site, "any"), tier: 1 do
-    site_request(func: f, site: site)
-  end
 
   @doc """
   Propagate async dependencies over the same process boundaries as sync dependencies,
