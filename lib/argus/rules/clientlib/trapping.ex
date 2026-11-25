@@ -215,7 +215,7 @@ defmodule Argus.Rules.Clientlib.Trapping do
     process_trap_reach.reaches(entry, func)
   end
 
-  instance process_trap_reach = BackwardToFunction, edge: own_stack_edge
+  instance process_trap_reach = Backward[target: func_id], edge: own_stack_edge
 
   rule process_trap_reach.seed(func, func) do
     trap_exit(func: func)
@@ -267,7 +267,7 @@ defmodule Argus.Rules.Clientlib.Trapping do
     enters_loop_of.reaches(f, mod)
   end
 
-  instance enters_loop_of = Backward, edge: own_stack_edge
+  instance enters_loop_of = Backward[target: symbol], edge: own_stack_edge
 
   rule enters_loop_of.seed(g, mod) do
     call_arg(caller: g, callee: callee, arg_pos: 0, value: mod)

@@ -586,7 +586,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
     atoms_fed_back(f)
   end
 
-  instance atoms_reach = BackwardToFunction, edge: call_edge
+  instance atoms_reach = Backward[target: func_id], edge: call_edge
 
   rule atoms_reach.seed(f, f), do: sink_arg_bounded(func: f, arg_pos: 0, list_param: "atoms")
 
@@ -724,7 +724,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   # Walk backward from sink functions to request entries, avoiding unrelated code
   # reachable from those entries.
-  instance sink_func_reach = BackwardToFunction, edge: call_edge
+  instance sink_func_reach = Backward[target: func_id], edge: call_edge
 
   rule sink_func_reach.seed(func, func), do: sink(func: func)
 
@@ -1756,7 +1756,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   # Nearby exported callers provide evidence of public reachability. An exported sink
   # function already serves as its own anchor.
-  instance sink_callers = BoundedFromFunction
+  instance sink_callers = Bounded[root: func_id]
   rule sink_callers.edge(h, g), do: call_edge(g, h)
 
   rule sink_callers.root(func, func), do: exposed_sink(func: func)
@@ -1866,7 +1866,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   # A sink of every kind, from the function holding it up through its
   # callers: a controller action that holds the sink is the endpoint
   # itself, and a code or command sink has its route as the others do.
-  instance sink_reach = Backward, edge: call_edge
+  instance sink_reach = Backward[target: symbol], edge: call_edge
 
   rule sink_reach.seed(g, sink), do: sink_call(id: sink, func: g)
 
@@ -2024,7 +2024,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   # The request reaches the stream through detached or stored-fun execution, or the
   # streaming function starts a fun that may enumerate it. Known limit: a returned stream
   # later enumerated by another process appears to run in the request.
-  instance detach_reach = BackwardToFunction, edge: call_edge
+  instance detach_reach = Backward[target: func_id], edge: call_edge
 
   rule detach_reach.seed(f, via) do
     task_supervisor_start(func: via, operation: op)

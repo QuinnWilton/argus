@@ -18,14 +18,14 @@ defmodule Argus.Rules.Clientlib.Dictionary do
 
   # Functions whose own stack puts, or erases, a key (own_stack_edge):
   # the calls into them are where a caller does.
-  instance key_put_below = Backward, edge: own_stack_edge
+  instance key_put_below = Backward[target: symbol], edge: own_stack_edge
 
   rule key_put_below.seed(f, k) do
     dictionary_operation(func: f, operation: "put", key: k)
     k != "dynamic"
   end
 
-  instance key_erase_below = Backward, edge: own_stack_edge
+  instance key_erase_below = Backward[target: symbol], edge: own_stack_edge
 
   rule key_erase_below.seed(f, k), do: dictionary_operation(func: f, operation: "erase", key: k)
 
@@ -170,7 +170,7 @@ defmodule Argus.Rules.Clientlib.Dictionary do
   end
 
   # The functions whose stack reaches such an operation.
-  instance default_reach = Backward, edge: own_stack_edge
+  instance default_reach = Backward[target: symbol], edge: own_stack_edge
 
   rule default_reach.seed(f, op) do
     default_of_key(operation: op)

@@ -488,7 +488,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   # ── Where each producer runs ─────────────────────────────────────────
   #
   # The functions that reach a producer on their own stack.
-  instance message_reach = BackwardToFunction, edge: own_stack_edge
+  instance message_reach = Backward[target: func_id], edge: own_stack_edge
 
   rule message_reach.seed(p, p), do: self_message(func: p)
   rule message_reach.seed(p, p), do: repeated_message(func: p)
@@ -1022,7 +1022,7 @@ defmodule Argus.Rules.Clientlib.Runs do
 
   # A start callback's own steps are on its walk already; rooting them
   # too keeps once_code what the steps reach.
-  instance once_reach = Forward
+  instance once_reach = Forward[root: symbol]
 
   rule once_reach.edge(f, g) do
     own_stack_edge(f, g)
@@ -1092,7 +1092,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   end
 
   # A receive loop's way back to itself, on its own stack.
-  instance loop_back = BackwardToFunction, edge: own_stack_edge
+  instance loop_back = Backward[target: func_id], edge: own_stack_edge
 
   rule loop_back.seed(f, f), do: receives(f)
 

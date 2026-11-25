@@ -8,7 +8,7 @@ defmodule Argus.Rules.Clientlib.Reach do
   instance gives is written into the walk, so an edge costs no relation, and neither
   does a `seed` or a `root` given whole.
 
-      instance own = Backward, edge: own_stack_edge, seed: blocking_site
+      instance own = Backward[target: symbol], edge: own_stack_edge, seed: blocking_site
 
   The edges analyses share are named once: `call_edge` itself (call, closure and
   fun-reference edges); in `Argus.Rules.Clientlib.RunsElsewhere` `own_stack_edge`
@@ -24,17 +24,18 @@ defmodule Argus.Rules.Clientlib.Reach do
   A walk's nodes are functions. What it carries beside them (a backward walk's
   `target`, a forward walk's `root`) is whatever the instance seeds: an instruction,
   a name, or a function. The walk is written once, with that column's type left to
-  the component that extends it: `Backward` carries text, `BackwardToFunction` a
-  function, and so for the others. `BackwardWalk` and `ForwardWalk` leave their
-  `node` too, so a program outside argus can walk a graph of its own
+  its instance, a type parameter: `Backward[target: symbol]` carries text and
+  `Backward[target: func_id]` a function, and so for the others. `Backward` and
+  `Forward` take their `node` so too, a function unless the instance says
+  otherwise, so a program outside argus can walk a graph of its own
   (`examples/contributor/reachability.exs` walks names).
 
   ## From 0.21
 
   0.21's `reach.dl` had a component for each walk over each edge, and a `cut` member
   for the edges to leave out. A walk is now one of four (`Backward`, `BackwardSet`,
-  `Forward`, `ForwardSet`; `BackwardToFunction` and `ForwardFromFunction` where what
-  it carries is a function), and the edge is what its instance gives:
+  `Forward`, `ForwardSet`), and the edge is what its instance gives, as the type of
+  what it carries is:
 
   | 0.21 | now |
   |---|---|
@@ -45,8 +46,7 @@ defmodule Argus.Rules.Clientlib.Reach do
   | a `...Cut` component and its `cut` | the walk, and a rule of the instance's `edge` that leaves the cut out: `rule walk.edge(f, g), do: call_edge(f, g) and not cut(f, g)` |
 
   0.21's `Backward` and `Forward` were the walks with no edge at all, which the
-  others extended: `BackwardWalk` and `ForwardWalk` are that now, and `Backward` and
-  `Forward` are walks over functions.
+  others extended. They are the walks themselves now.
   """
 
   # A program outside argus instantiates these over relations of its own
@@ -56,7 +56,10 @@ defmodule Argus.Rules.Clientlib.Reach do
 
   # ── Backward: which functions reach a seeded (func, target) ──────────
 
-  component BackwardWalk do
+  component Backward do
+    type node, default: func_id
+    type target
+
     relation edge(func: node, callee: node), inline: true
     relation seed(func: node, target: target)
     relation reaches(func: node, target: target)
@@ -66,16 +69,6 @@ defmodule Argus.Rules.Clientlib.Reach do
       edge(f, g)
       reaches(g, t)
     end
-  end
-
-  component Backward, extends: BackwardWalk do
-    type node :: func_id
-    type target :: symbol
-  end
-
-  component BackwardToFunction, extends: BackwardWalk do
-    type node :: func_id
-    type target :: func_id
   end
 
   # Backward parameter flow through `call_arg_derived`. A caller parameter reaches a
@@ -130,7 +123,13 @@ defmodule Argus.Rules.Clientlib.Reach do
 
   # ── Forward: what each root reaches ──────────────────────────────────
 
-  component ForwardWalk do
+  # A root may be what a started process runs (`root: runs`): only a
+  # function is walked from, and the walk is still asked of the start as a
+  # whole.
+  component Forward do
+    type node, default: func_id
+    type root
+
     relation edge(func: node, callee: node), inline: true
     relation root(root: root, func: node)
     relation reaches(root: root, func: node)
@@ -140,23 +139,6 @@ defmodule Argus.Rules.Clientlib.Reach do
       reaches(r, g)
       edge(g, h)
     end
-  end
-
-  component Forward, extends: ForwardWalk do
-    type node :: func_id
-    type root :: symbol
-  end
-
-  component ForwardFromFunction, extends: ForwardWalk do
-    type node :: func_id
-    type root :: func_id
-  end
-
-  # A root that is what a started process runs: only a function is walked
-  # from, and the walk is still asked of the start as a whole.
-  component ForwardFromStart, extends: ForwardWalk do
-    type node :: func_id
-    type root :: runs
   end
 
   component ForwardSet do
@@ -177,7 +159,9 @@ defmodule Argus.Rules.Clientlib.Reach do
   # `call_edge` as it stands the walk is forward; over the same edge turned round
   # (`rule near.edge(h, g), do: call_edge(g, h)`) it runs from a few interesting
   # functions to the callers that reach them within `limit` calls.
-  component BoundedWalk do
+  component Bounded do
+    type root
+
     relation edge(func: func_id, callee: func_id), inline: true
     relation root(root: root, func: func_id)
     relation limit(calls: number)
@@ -200,14 +184,6 @@ defmodule Argus.Rules.Clientlib.Reach do
 
     rule reaches(r, f), do: root(r, f)
     rule reaches(r, f), do: calls(root: r, func: f)
-  end
-
-  component Bounded, extends: BoundedWalk do
-    type root :: symbol
-  end
-
-  component BoundedFromFunction, extends: BoundedWalk do
-    type root :: func_id
   end
 
   # Forward reach along paths without a guard of the requested kind. `guarded` cuts call
@@ -272,7 +248,9 @@ defmodule Argus.Rules.Clientlib.Reach do
   # BackwardUnguarded restricted to one process's stack. Exclude detached or deferred
   # work, such as task closures, spawned functions and registered callbacks
   # (runs_elsewhere).
-  component BackwardUnguardedSameProcessWalk do
+  component BackwardUnguardedSameProcess do
+    type target
+
     relation seed(func: func_id, target: target)
     relation guarded(call: symbol)
     relation reaches(func: func_id, target: target)
@@ -299,13 +277,5 @@ defmodule Argus.Rules.Clientlib.Reach do
       not call_instr(func: f, callee: h)
       not fun_handed(caller: f, callee: h)
     end
-  end
-
-  component BackwardUnguardedSameProcess, extends: BackwardUnguardedSameProcessWalk do
-    type target :: symbol
-  end
-
-  component BackwardUnguardedSameProcessToFunction, extends: BackwardUnguardedSameProcessWalk do
-    type target :: func_id
   end
 end

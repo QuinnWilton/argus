@@ -87,7 +87,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Draining do
     demand_reach.reaches(h, func)
   end
 
-  instance demand_reach = ForwardFromFunction, edge: same_module_own_stack_edge
+  instance demand_reach = Forward[root: func_id], edge: same_module_own_stack_edge
 
   rule demand_reach.root(f, f) do
     behaves_as(m, "Broadway.Producer")

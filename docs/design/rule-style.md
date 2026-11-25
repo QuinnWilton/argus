@@ -190,7 +190,9 @@ A module's statements, in the order written:
   budget.
 - `component Name do ... end` (and `component Name, extends: Parent do ... end`)
   holds relations and rules to be instantiated; `instance walk = Name` makes
-  an instance, whose relations are `walk.reaches(f, t)`. An includer gives an
+  an instance, whose relations are `walk.reaches(f, t)`. A type a component
+  leaves to its instance is a type parameter (`type target`), given in
+  brackets: `instance walk = Name[target: symbol]`. An includer gives an
   instance its starting rows with rules of its own (`rule walk.seed(f, t), do:
   ...`). In the shipped FlowLog text, and to `mix argus.debug`, an instance's
   relation is `walk__reaches`: the programs are written with their instances
@@ -489,9 +491,9 @@ that holds either kind on purpose stays `symbol`: a tagged union such as
 The reachability components (`Argus.Rules.Clientlib.Reach`) walk functions,
 and what a walk carries beside them, its `target` or its `root`, is an
 instruction or a name in one instance and a function in another. Each walk is
-written once, in a component that leaves that column's type to the ones that
-extend it: `Backward` declares `type target :: symbol`, and
-`BackwardToFunction` `type target :: func_id`. A column that also
+written once, in a component that leaves that column's type to its instance:
+`Backward` declares the type parameter `type target`, and an instance is
+`Backward[target: symbol]` or `Backward[target: func_id]`. A column that also
 takes a plain string stays `symbol` too, and so does everything derived from
 it.
 

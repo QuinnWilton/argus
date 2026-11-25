@@ -745,7 +745,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
     takes_message(recv, msg)
   end
 
-  instance flush_scope = ForwardFromFunction
+  instance flush_scope = Forward[root: func_id]
 
   rule flush_scope.edge(f, g) do
     own_stack_edge(f, g)
@@ -1471,7 +1471,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   # A repeatable root reaches a dropped-reference monitor without a state-dependent call
   # guarding it. Repeated registration of the same process can add monitors. Whether the
   # protocol actually repeats the pid is unknown, so this is informational.
-  instance unasked = BackwardUnguardedSameProcess, guarded: state_decided
+  instance unasked = BackwardUnguardedSameProcess[target: symbol], guarded: state_decided
 
   rule unasked.seed(f, s) do
     monitor_ref_dropped(s, f)
@@ -1867,7 +1867,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
     drops_record_of(g, s)
   end
 
-  instance again_toward = BackwardUnguardedSameProcessToFunction
+  instance again_toward = BackwardUnguardedSameProcess[target: func_id]
 
   rule again_toward.seed(f, f) do
     monitor_taken_again(s)
@@ -2282,7 +2282,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   # What the process runs: the spawned function and what it calls in its
   # own process.
-  instance spawned_reach = ForwardFromStart
+  instance spawned_reach = Forward[root: runs]
 
   rule spawned_reach.edge(f, g) do
     own_stack_edge(f, g)
@@ -3639,7 +3639,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   # arm reached only once a call failed (`{:error, _} -> retry(state)`) is
   # a retry, armed again only while the work keeps failing
   # (attesto_phoenix's signal sweeper, astarte's reconnect).
-  instance tick_path = Forward
+  instance tick_path = Forward[root: symbol]
 
   rule tick_path.edge(f, g) do
     same_module_own_stack_edge(f, g)
@@ -3734,7 +3734,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   # Follow same-module, same-process callback work without re-entering handle_info
   # wholesale. Calls forwarding the loop's literal message are checked separately as
   # explicit dispatch to that clause.
-  instance arm_path = Forward
+  instance arm_path = Forward[root: symbol]
 
   rule arm_path.edge(f, g) do
     same_module_own_stack_edge(f, g)
@@ -4061,7 +4061,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   # Trace registrations backward through same-process calls without successful connection
   # guards. Attribute endpoint-internal subscriptions to the caller's endpoint API site.
-  instance render_reach = BackwardUnguardedSameProcess
+  instance render_reach = BackwardUnguardedSameProcess[target: symbol]
 
   rule render_reach.seed(f, id) do
     process_registration(site: id, func: f)
@@ -4122,7 +4122,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   rule reached_every_run(e, id), do: repeat_reach.reaches(e, id)
 
-  instance subscription_reach = Backward, edge: own_stack_edge
+  instance subscription_reach = Backward[target: symbol], edge: own_stack_edge
 
   rule subscription_reach.seed(f, id), do: subscription_call(site: id, func: f)
 
@@ -4135,7 +4135,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   # Trace subscriptions backward through same-process calls not restricted to once-only
   # sites. Attribute endpoint internals to the caller's subscription site.
-  instance repeat_reach = BackwardUnguardedSameProcess
+  instance repeat_reach = BackwardUnguardedSameProcess[target: symbol]
 
   rule repeat_reach.seed(f, id) do
     subscription_call(id, f, "subscribe")

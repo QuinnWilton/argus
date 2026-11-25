@@ -46,15 +46,15 @@ defmodule Argus.DlComponentsTest do
       function_def(func: g, mod: m)
     end
 
-    instance call = Backward
+    instance call = Backward[target: symbol]
     rule call.edge(f, g), do: call_edge(f, g)
     rule call.seed(f, "x"), do: call_edge(f, {:mfa, "M", "sink", 0})
 
-    instance same = Backward
+    instance same = Backward[target: symbol]
     rule same.edge(f, g), do: own_stack_edge(f, g)
     rule same.seed(f, "x"), do: call_edge(f, {:mfa, "M", "sink", 0})
 
-    instance intra = Backward
+    instance intra = Backward[target: symbol]
     rule intra.edge(f, g), do: same_module_edge(f, g)
     fact intra.seed({:mfa, "M", "c", 0}, "c")
 
@@ -62,11 +62,11 @@ defmodule Argus.DlComponentsTest do
     rule call_set.edge(f, g), do: call_edge(f, g)
     rule call_set.seed(f), do: call_edge(f, {:mfa, "M", "sink", 0})
 
-    instance forward = Forward
+    instance forward = Forward[root: symbol]
     rule forward.edge(f, g), do: call_edge(f, g)
     fact forward.root("a", {:mfa, "M", "a", 0})
 
-    instance forward_intra = Forward
+    instance forward_intra = Forward[root: symbol]
     rule forward_intra.edge(f, g), do: same_module_edge(f, g)
     fact forward_intra.root("a", {:mfa, "M", "a", 0})
 
@@ -74,14 +74,14 @@ defmodule Argus.DlComponentsTest do
     rule forward_set.edge(f, g), do: call_edge(f, g)
     fact forward_set.root({:mfa, "M", "a", 0})
 
-    instance forward_same = Forward
+    instance forward_same = Forward[root: symbol]
     rule forward_same.edge(f, g), do: own_stack_edge(f, g)
     fact forward_same.root("a", {:mfa, "M", "a", 0})
 
     relation cut(func: func_id, callee: func_id)
     fact cut({:mfa, "M", "k", 0}, {:mfa, "M", "sink", 0})
 
-    instance forward_cut = Forward
+    instance forward_cut = Forward[root: symbol]
 
     rule forward_cut.edge(f, g) do
       own_stack_edge(f, g)
@@ -90,12 +90,12 @@ defmodule Argus.DlComponentsTest do
 
     fact forward_cut.root("e", {:mfa, "M", "e", 0})
 
-    instance bounded = Bounded
+    instance bounded = Bounded[root: symbol]
     rule bounded.edge(f, g), do: call_edge(f, g)
     fact bounded.root("a", {:mfa, "M", "a", 0})
     fact bounded.limit(1)
 
-    instance bounded_back = Bounded
+    instance bounded_back = Bounded[root: symbol]
     rule bounded_back.edge(g, f), do: call_edge(f, g)
     fact bounded_back.root("c", {:mfa, "M", "c", 0})
     fact bounded_back.limit(1)

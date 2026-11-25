@@ -1007,7 +1007,7 @@ defmodule Argus.Rules.Clientlib.Processes do
 
   # Seed same-process dictionary reachability from reads and writes whose keys have a
   # corresponding write or read elsewhere.
-  instance dict_stack = BackwardToFunction, edge: own_stack_edge
+  instance dict_stack = Backward[target: func_id], edge: own_stack_edge
 
   rule dict_stack.seed(f, f) do
     reads_dictionary(f, k)

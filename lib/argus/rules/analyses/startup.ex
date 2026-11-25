@@ -102,10 +102,10 @@ defmodule Argus.Rules.Analyses.Startup do
     not start_acked(op, init)
   end
 
-  # Same-process work before startup acknowledgement (`OwnStackBeforeAck`). Exclude
+  # Same-process work before startup acknowledgement (a walk over `before_ack_edge`). Exclude
   # detached funs, post-ack calls, and logging/telemetry side paths. Traverse backward
   # from supervisor calls, unbounded socket/receive waits, and server loops.
-  instance own_stack = OwnStackBeforeAck
+  instance own_stack = Backward[target: symbol], edge: before_ack_edge
 
   rule own_stack.seed(g, site) do
     supervisor_management_call(id: site, func: g)
@@ -492,7 +492,7 @@ defmodule Argus.Rules.Analyses.Startup do
     sync_call_site(id: site, caller_func: h, timeout_ms: -1)
   end
 
-  instance infinite_call_reach = Backward
+  instance infinite_call_reach = Backward[target: symbol]
 
   rule infinite_call_reach.edge(f, g) do
     own_stack_edge(f, g)
@@ -807,7 +807,7 @@ defmodule Argus.Rules.Analyses.Startup do
 
   rule connects_in_process(f, api), do: connect_reach.reaches(f, api)
 
-  instance connect_reach = Backward
+  instance connect_reach = Backward[target: symbol]
 
   rule connect_reach.edge(f, g) do
     own_stack_edge(f, g)
@@ -1277,7 +1277,7 @@ defmodule Argus.Rules.Analyses.Startup do
     supervisor_management_call(id: call, func: g, api: api, operation: op, target: sup)
   end
 
-  instance after_ack = ForwardFromFunction
+  instance after_ack = Forward[root: func_id]
 
   rule after_ack.edge(f, g) do
     own_stack_edge(f, g)

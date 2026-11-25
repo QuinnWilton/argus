@@ -47,7 +47,9 @@ defmodule Argus.Rules.Clientlib.ProcessKind do
   # Both start from process_entry. Client APIs run in their callers and are not
   # automatically server code; detached monitors belong to their new process even when
   # detached effects are server-caused.
-  instance server_reach = Forward, edge: same_module_own_stack_edge, root: process_entry
+  instance server_reach = Forward[root: symbol],
+    edge: same_module_own_stack_edge,
+    root: process_entry
 
   relation server_side(mod: symbol, func: func_id)
 
@@ -60,7 +62,7 @@ defmodule Argus.Rules.Clientlib.ProcessKind do
     relation seed(func: func_id)
     relation runs(mod: module_name, func: func_id)
 
-    instance walk = BackwardToFunction
+    instance walk = Backward[target: func_id]
 
     rule walk.edge(f, g) do
       own_stack_edge(f, g)

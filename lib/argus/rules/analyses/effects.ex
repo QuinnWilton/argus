@@ -191,7 +191,7 @@ defmodule Argus.Rules.Analyses.Effects do
   # staged_processes.dl): the task its handle names, wherever it was started. A task
   # started and not waited on runs on its own; one started in a helper and awaited in
   # the body holds the transaction.
-  instance body_reach = ForwardFromFunction
+  instance body_reach = Forward[root: func_id]
 
   rule body_reach.edge(f, g) do
     call_edge(f, g)
@@ -233,7 +233,7 @@ defmodule Argus.Rules.Analyses.Effects do
 
   rule runs_from_transaction(body, via), do: started_reach.reaches(body, via)
 
-  instance started_reach = ForwardFromFunction, edge: call_edge
+  instance started_reach = Forward[root: func_id], edge: call_edge
 
   rule started_reach.root(body, body), do: transaction_body(body: body)
 

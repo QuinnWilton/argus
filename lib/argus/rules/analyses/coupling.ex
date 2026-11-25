@@ -179,7 +179,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   # The caller's once-phase step that registers with the keeper, directly or through
   # helpers/client APIs. Anchor in the caller's startup or continuation code. The
   # backward traversal uses the same edges as `once_code`.
-  instance once_path = BackwardToFunction
+  instance once_path = Backward[target: func_id]
 
   rule once_path.edge(f, g) do
     own_stack_edge(f, g)
@@ -422,7 +422,7 @@ defmodule Argus.Rules.Analyses.Coupling do
     stateful_module_dependency(child, {:mod, sibling}, w)
   end
 
-  instance teardown_reach = BackwardToFunction, edge: call_edge
+  instance teardown_reach = Backward[target: func_id], edge: call_edge
 
   rule teardown_reach.seed(w, w), do: sibling_witness(w)
 
@@ -855,7 +855,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   # Follow same-module helpers for starts, monitors, and :DOWN matching, including
   # gen_statem helpers. Seed traversal only at relevant start and monitor functions to
   # avoid materializing every intra-module path.
-  instance module_reach = BackwardToFunction, edge: same_module_edge
+  instance module_reach = Backward[target: func_id], edge: same_module_edge
 
   rule module_reach.seed(s, s), do: dynamic_child(caller_func: s)
   rule module_reach.seed(m, m), do: monitors_started_child(func: m)

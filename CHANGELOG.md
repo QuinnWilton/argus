@@ -108,7 +108,17 @@ which a change appeared; older names and APIs may have changed since then.
     are gone with them.
   - A component takes type parameters. `type node` in a component is a
     type its instances give, `instance walk = Reach[node: func_id]`, and
-    `type node, default: symbol` one an instance may leave out.
+    `type node, default: symbol` one an instance may leave out. It
+    replaces a component that left a type to the components extending
+    it, which is how `Argus.Rules.Clientlib.Reach` said what a walk
+    carries: `Backward`, `BackwardToFunction`, `Forward`,
+    `ForwardFromFunction`, `ForwardFromStart`, `Bounded`,
+    `BoundedFromFunction` and the two `BackwardUnguardedSameProcess`
+    components are four, and an instance says the type: `instance holds
+    = Backward[target: func_id], edge: holding_edge` for `instance holds
+    = BackwardToFunction, edge: holding_edge`. `BackwardWalk`,
+    `ForwardWalk`, `BoundedWalk` and `OwnStackBeforeAck` are gone (the
+    last is `Backward[target: symbol], edge: before_ack_edge`).
     `extends:` stays for a component that adds members to another. An
     instance that gives a parameter no type, a parameter the component
     does not have, and a parameter outside a component are `H0208` to

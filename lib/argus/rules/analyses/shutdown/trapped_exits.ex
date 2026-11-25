@@ -168,11 +168,11 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
 
   # Find loops reached on the same stack after trapping setup, including loops in spawned
   # entry functions.
-  instance trap_loop_caller = BackwardToFunction, edge: own_stack_edge
+  instance trap_loop_caller = Backward[target: func_id], edge: own_stack_edge
 
   rule trap_loop_caller.seed(f, f), do: trap_loop_candidate(f)
 
-  instance trap_loop = ForwardFromFunction
+  instance trap_loop = Forward[root: func_id]
 
   rule trap_loop.edge(f, g) do
     own_stack_edge(f, g)

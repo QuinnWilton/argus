@@ -38,23 +38,13 @@ defmodule Argus.Examples.Reachability do
   # an instance. Backward seed(func, target) finds callers of that
   # function. Each instance has its own seed and reaches relations.
   #
-  # argus's `Backward` and `Forward` walk functions (`func_id`). The walks
-  # themselves leave their columns' types to the component that extends
-  # them, and these facts name functions by plain names, so the example
-  # declares walks over names.
-  component NamedBackward, extends: BackwardWalk do
-    type node :: symbol
-    type target :: symbol
-  end
-
-  component NamedForward, extends: ForwardWalk do
-    type node :: symbol
-    type root :: symbol
-  end
-
-  instance calls = NamedBackward
-  instance own = NamedBackward
-  instance held = NamedBackward
+  # argus's `Backward` and `Forward` walk functions (`func_id`) unless
+  # their instance says otherwise. These facts name functions by plain
+  # names, so each instance gives its walk's `node` that type, beside
+  # the type of what the walk carries.
+  instance calls = Backward[node: symbol, target: symbol]
+  instance own = Backward[node: symbol, target: symbol]
+  instance held = Backward[node: symbol, target: symbol]
 
   # Each walk follows the edge its instance names. An edge is an inline
   # relation: its rule is written into the walk, and it is no relation of
@@ -83,7 +73,7 @@ defmodule Argus.Examples.Reachability do
 
   # Forward root(root_identity, first_function) enumerates reached functions.
   # The root reaches itself.
-  instance forward = NamedForward
+  instance forward = Forward[node: symbol, root: symbol]
   rule forward.edge(f, g), do: call_edge(f, g)
   fact forward.root("entry", "entry")
 

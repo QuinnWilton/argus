@@ -58,7 +58,7 @@ defmodule Argus.Rules.Clientlib.InitPhase do
     not side_call(f, g)
   end
 
-  instance before_ack = ForwardFromFunction, edge: before_ack_edge
+  instance before_ack = Forward[root: func_id], edge: before_ack_edge
 
   rule before_ack.root(i, i), do: acks_in_init(i)
 
@@ -72,15 +72,7 @@ defmodule Argus.Rules.Clientlib.InitPhase do
   # Walk backward from startup waits through same-process calls before acknowledgement.
   # Exclude side_call and acked_edge (before_ack_edge). Each instance seeds its own sites; startup's
   # own_stack uses the same walk.
-  component OwnStackBeforeAck, extends: Backward do
-    rule edge(f, g), do: before_ack_edge(f, g)
-  end
-
-  component OwnStackBeforeAckToFunction, extends: BackwardToFunction do
-    rule edge(f, g), do: before_ack_edge(f, g)
-  end
-
-  instance init_rpc_reach = OwnStackBeforeAck
+  instance init_rpc_reach = Backward[target: symbol], edge: before_ack_edge
 
   rule init_rpc_reach.seed(g, site) do
     rpc_call(id: site, func: g)
