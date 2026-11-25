@@ -5,6 +5,10 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- `terminal_without_stop` reads a state function's bare `:stop` as the
+  machine stopped: a state whose way out is `def closed(:cast, :quit,
+  _data), do: :stop` was reported as one that never stops, where
+  `{:stop, :normal, data}` was not.
 - **A store that has lost what a kept manifest names is solved again in
   the run that finds it so.** With a manifest kept and two modules or
   more, a store that was removed, or collected past the period it keeps

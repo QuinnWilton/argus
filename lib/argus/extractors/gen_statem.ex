@@ -1006,12 +1006,27 @@ defmodule Argus.Extractors.GenStatem do
   # see. Recording them keeps a state that only ever returns a bare
   # keep/repeat from being misread as an outgoing-less terminal state.
   defp transitions_from_bare_actions(facts, mod_str, from_state, instrs) do
-    if bare_action_return?(instrs) do
-      add_fact(facts, :statem_transition, [mod_str, from_state, "event", from_state])
-    else
-      facts
-    end
+    facts =
+      if bare_action_return?(instrs),
+        do: add_fact(facts, :statem_transition, [mod_str, from_state, "event", from_state]),
+        else: facts
+
+    if bare_stop_return?(instrs),
+      do: add_fact(facts, :statem_transition, [mod_str, from_state, "event", "stop"]),
+      else: facts
   end
+
+  # A bare `:stop` is the machine stopped with reason `:normal`. The
+  # atom is a common message as well, so only one the function returns
+  # as it is counts: loaded into x0 with the return next, or with only
+  # the frame's release between.
+  defp bare_stop_return?([{:move, {:atom, :stop}, {:x, 0}}, :return | _rest]), do: true
+
+  defp bare_stop_return?([{:move, {:atom, :stop}, {:x, 0}}, {:deallocate, _}, :return | _rest]),
+    do: true
+
+  defp bare_stop_return?([_instr | rest]), do: bare_stop_return?(rest)
+  defp bare_stop_return?([]), do: false
 
   # Also scan for literal return values moved to x0. The site is the
   # return-tuple construction naming the target state.
