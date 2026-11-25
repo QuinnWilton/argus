@@ -17,6 +17,12 @@ defmodule Mix.Tasks.Herbrand.Nominal do
   another. Those are left as they are for a person to judge. It ends
   with what stayed untyped and why.
 
+  The report is of the columns the project's own sources declare. Its
+  programs may include rule modules of a dependency, which are read
+  with them, since a value is followed through every rule; what the
+  inference finds in the dependency's columns is the dependency's to
+  judge, and is left out, with a line that says how many columns were.
+
   Run it when a schema's types change. A run on rules it has already
   typed reports nothing to type.
 
@@ -33,8 +39,17 @@ defmodule Mix.Tasks.Herbrand.Nominal do
     {opts, _rest} = OptionParser.parse!(args, strict: [write: :boolean])
     Mix.Task.run("compile")
 
-    report = programs() |> Enum.map(&Link.trace!/1) |> Nominal.infer()
+    whole = programs() |> Enum.map(&Link.trace!/1) |> Nominal.infer()
+    report = Nominal.of(whole, fn {file, _line} -> own_source?(file) end)
     print(report)
+
+    case columns(whole) - columns(report) do
+      0 ->
+        :ok
+
+      elsewhere ->
+        info("\nLeft out: #{elsewhere} columns declared outside this project's sources.")
+    end
 
     if Keyword.get(opts, :write, false), do: write(report.typed)
   end
@@ -55,6 +70,14 @@ defmodule Mix.Tasks.Herbrand.Nominal do
     mixed(report.mixed)
     joined(report.joined, report.crossed)
     left(report.left)
+  end
+
+  # How many columns a report is of.
+  defp columns(report) do
+    left = report.left |> Map.values() |> Enum.map(&length/1) |> Enum.sum()
+
+    length(report.typed) + length(report.mixed) + length(report.joined) +
+      length(report.crossed) + left
   end
 
   defp info(text), do: Mix.shell().info(text)

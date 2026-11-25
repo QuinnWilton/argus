@@ -15,9 +15,10 @@ defmodule Herbrand.Nominal do
 
   ## Columns
 
-  A column is a field of a declaration, by the declaration's file and
-  line: a component's relation is one column set however many instances
-  are made of it. A relation one program writes to a file and another
+  A column is a field of a declaration, by the declaration's file,
+  line and name: a component's relation is one column set however many
+  instances are made of it, and the relation of a demanded relation's
+  keys, which is declared where that relation is, is another relation. A relation one program writes to a file and another
   reads as an input of the file's name is one relation, so its two
   declarations get one answer.
 
@@ -44,7 +45,8 @@ defmodule Herbrand.Nominal do
   nothing built or plain does, and the typing leaves every rule one
   FlowLog accepts with no cast added: a column into which a rule or a
   fact writes a string that a closed type does not list is not typed
-  with that type. A column nothing reaches (a table
+  with that type, and one into which any string is written is not typed
+  with a sealed type, whose values only its makers make. A column nothing reaches (a table
   of constants) takes the one subtype it is joined against, if there is
   exactly one. Typing one column settles others, so this runs to a
   fixpoint.
@@ -128,11 +130,48 @@ defmodule Herbrand.Nominal do
     columns = columns(read, classes, parents)
     rules = read |> Enum.flat_map(&skeletons(&1, classes)) |> Enum.uniq()
     closed = for %{closed: closed} <- read, pair <- closed, into: %{}, do: pair
-    ctx = %{rules: rules, parents: parents, closed: closed, neighbours: neighbours(rules)}
+    sealed = for %{sealed: sealed} <- read, name <- sealed, into: MapSet.new(), do: name
+
+    ctx = %{
+      rules: rules,
+      parents: parents,
+      closed: closed,
+      sealed: sealed,
+      neighbours: neighbours(rules)
+    }
 
     state = %{types: Map.new(columns, fn {unit, column} -> {unit, column.state} end), log: []}
     state |> solve(ctx) |> report(columns, ctx)
   end
+
+  @doc """
+  The report of the columns declared where `own?` says, and of no
+  other: a column is kept when one of its declarations is at a site
+  `own?` answers true for.
+
+  A project's programs include a library's rule modules, and the
+  inference reads them all together, as it must to follow a value. What
+  it finds in the library's columns is the library's to judge and to
+  change, so a project is shown its own (`mix herbrand.nominal`).
+  """
+  @spec of(report(), (site() -> boolean())) :: report()
+  def of(report, own?) when is_function(own?, 1) do
+    keep = fn entries -> Enum.filter(entries, &own_column?(&1, own?)) end
+
+    %{
+      typed: keep.(report.typed),
+      mixed: keep.(report.mixed),
+      joined: keep.(report.joined),
+      crossed: keep.(report.crossed),
+      left: Map.new(report.left, fn {why, columns} -> {why, keep.(columns)} end)
+    }
+  end
+
+  # An entry of a report is a column, or holds one.
+  defp own_column?(%{column: column}, own?), do: own_column?(column, own?)
+
+  defp own_column?(%{sites: sites}, own?),
+    do: Enum.any?(sites, fn {site, _field} -> own?.(site) end)
 
   # ---------------------------------------------------------------------------
   # Reading the programs
@@ -168,9 +207,15 @@ defmodule Herbrand.Nominal do
       for relation <- flat.relations, into: %{} do
         local = relation.name |> String.split(".") |> List.last()
 
+        {file, line} = at = site.(relation.id)
+
         {relation.key,
          %{
-           site: site.(relation.id),
+           site: at,
+           # Two relations may be declared at one line: a demanded
+           # relation declares the relation of its keys where it stands.
+           # A declaration is told from another by its name too.
+           declaration: {file, line, local},
            name: local,
            fields: relation.fields,
            library: relation.library
@@ -202,6 +247,14 @@ defmodule Herbrand.Nominal do
             flat.types,
           do: {name, members}
         ),
+      # A sealed type's values are made by its makers alone: no rule
+      # writes a string where a column of the type stands.
+      sealed:
+        for(
+          {%IR.TypeDecl{kind: :subtype, name: name, made_by: made_by}, _origin} <- flat.types,
+          made_by != nil,
+          do: name
+        ),
       rules:
         for(
           {rule, origin} <- flat.rules,
@@ -227,15 +280,15 @@ defmodule Herbrand.Nominal do
           {key, stem} <- written,
           %{relations: reading, inputs: inputs} <- read,
           MapSet.member?(inputs, stem),
-          do: {Map.fetch!(relations, key).site, Map.fetch!(reading, stem).site}
+          do: {Map.fetch!(relations, key).declaration, Map.fetch!(reading, stem).declaration}
 
-    sites =
+    declarations =
       for %{relations: relations} <- read,
-          {_key, %{site: site}} <- relations,
+          {_key, %{declaration: declaration}} <- relations,
           uniq: true,
-          do: site
+          do: declaration
 
-    merge(links, Map.new(sites, &{&1, &1}))
+    merge(links, Map.new(declarations, &{&1, &1}))
   end
 
   defp merge(links, classes) do
@@ -258,10 +311,12 @@ defmodule Herbrand.Nominal do
       for %{relations: relations, inputs: inputs, written: written} <- read,
           {key, relation} <- relations do
         derived? = not MapSet.member?(inputs, key) or List.keymember?(written, key, 0)
-        {Map.fetch!(classes, relation.site), relation, derived?}
+        {Map.fetch!(classes, relation.declaration), relation, derived?}
       end
 
-    exchanged = for {site, class} <- classes, site != class, into: MapSet.new(), do: class
+    exchanged =
+      for {declaration, class} <- classes, declaration != class, into: MapSet.new(), do: class
+
     roots = for {name, _parent} <- parents, into: MapSet.new(), do: root(name, parents)
 
     occurrences
@@ -272,7 +327,10 @@ defmodule Herbrand.Nominal do
           not Enum.any?(group, fn {_class, relation, _derived?} -> relation.library end)
 
       declared =
-        group |> Enum.map(&elem(&1, 1)) |> Enum.uniq_by(& &1.site) |> Enum.sort_by(& &1.site)
+        group
+        |> Enum.map(&elem(&1, 1))
+        |> Enum.uniq_by(& &1.declaration)
+        |> Enum.sort_by(& &1.declaration)
 
       [%{name: name, fields: fields} | _] = declared
 
@@ -327,7 +385,7 @@ defmodule Herbrand.Nominal do
     node = fn relation, index ->
       key = Herbrand.Name.key(relation)
       instance = if String.contains?(key, "."), do: key
-      {Map.fetch!(classes, Map.fetch!(relations, key).site), instance, index}
+      {Map.fetch!(classes, Map.fetch!(relations, key).declaration), instance, index}
     end
 
     head = fn relation, args ->
@@ -657,7 +715,9 @@ defmodule Herbrand.Nominal do
   defp fills?(:const, _type, _rule, _of, _ctx), do: true
 
   # A string is a value of a closed type only where the type lists it
-  # (`H0505`), and of a subtype of one only where that one does.
+  # (`H0505`), and of a subtype of one only where that one does. Of a
+  # sealed type it is none (`H0507`): a column a rule or a fact writes a
+  # string into is not typed with one.
   defp fills?({:const, text}, type, _rule, _of, ctx), do: member?(text, type, ctx)
   defp fills?({:cast, cast}, type, _rule, _of, ctx), do: widens?(cast, type, ctx.parents)
 
@@ -667,10 +727,11 @@ defmodule Herbrand.Nominal do
   defp fills?(_built_or_plain, _type, _rule, _of, _ctx), do: false
 
   defp member?(text, type, ctx) do
-    case ctx.closed do
-      %{^type => members} -> text in members
-      _open -> true
-    end and
+    not MapSet.member?(ctx.sealed, type) and
+      case ctx.closed do
+        %{^type => members} -> text in members
+        _open -> true
+      end and
       case ctx.parents do
         %{^type => {:named, parent}} -> member?(text, parent, ctx)
         _root -> true

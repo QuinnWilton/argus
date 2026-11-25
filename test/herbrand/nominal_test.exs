@@ -235,6 +235,129 @@ defmodule Herbrand.NominalTest do
     assert "exported.func" not in all
   end
 
+  describe "two relations declared at one line" do
+    defmodule Demanded do
+      use Herbrand.Rules
+
+      include Herbrand.NominalTest.Facts
+
+      # The relation of the keys is declared where `calls_at` is, and
+      # its first column is `calls_at`'s second.
+      relation calls_at(site: symbol, func: symbol), demand: [:func]
+      rule calls_at(i, f), do: instruction(id: i, func: f, op: "call")
+      rule calls_at_asked(f), do: function(id: f)
+
+      relation out(site: symbol)
+      output out
+      rule out(i), do: calls_at(site: i)
+    end
+
+    test "a demanded relation's columns are not its keys' relation's" do
+      report = Nominal.infer([Link.trace!(Demanded)])
+      typed = for %{column: column, type: type} <- report.typed, do: {column.name, type}
+
+      assert {"calls_at.site", "instr_id"} in typed
+      assert {"calls_at.func", "func_id"} in typed
+      assert {"calls_at_asked.func", "func_id"} in typed
+      assert report.mixed == []
+    end
+  end
+
+  describe "a sealed type" do
+    defmodule Sealed do
+      use Herbrand.Rules
+
+      type module_name :: subtype(symbol), made_by: [named]
+
+      input defined(module: module_name)
+      input word(text: symbol)
+
+      relation named(text: symbol, module: module_name), inline: true
+      rule named(text, as(text, module_name)), do: word(text)
+
+      # A module flows in, and a word no module is named by is written
+      # in beside it: the column is no column of modules.
+      relation target(of: symbol)
+      rule target(m), do: defined(m)
+      rule target("dynamic"), do: word(_)
+
+      # Only modules.
+      relation owner(of: symbol)
+      rule owner(m), do: defined(m)
+
+      relation out(of: symbol)
+      output out
+      rule out(m), do: target(m)
+      rule out(m), do: owner(m)
+    end
+
+    test "is no type of a column a rule writes a string into" do
+      assert [] =
+               Sealed |> Link.trace!() |> Check.diagnostics() |> Enum.filter(&Check.errors?([&1]))
+
+      report = Nominal.infer([Link.trace!(Sealed)])
+      typed = for %{column: column, type: type} <- report.typed, do: {column.name, type}
+
+      assert {"owner.of", "module_name"} in typed
+      refute Enum.any?(typed, &match?({"target.of", _type}, &1))
+    end
+  end
+
+  describe "of/2" do
+    use ExUnitProperties
+
+    # Every column a report is of, by its declarations.
+    defp columns(report) do
+      entries =
+        report.typed ++
+          report.mixed ++ report.joined ++ report.crossed ++ Enum.concat(Map.values(report.left))
+
+      Enum.map(entries, fn
+        %{column: column} -> column.sites
+        %{sites: sites} -> sites
+      end)
+    end
+
+    property "a report of some sites is the columns declared there, each as it was reported",
+             %{report: report} do
+      lines =
+        for sites <- columns(report), {{_file, line}, _field} <- sites, uniq: true, do: line
+
+      check all(own <- map(list_of(member_of(lines)), &MapSet.new/1)) do
+        own? = fn {_file, line} -> MapSet.member?(own, line) end
+        ours = Nominal.of(report, own?)
+        theirs = Nominal.of(report, &(not own?.(&1)))
+
+        # Every column kept has a declaration at an own site, and no
+        # column that has one is dropped.
+        kept = columns(ours)
+        assert Enum.all?(kept, fn sites -> Enum.any?(sites, fn {site, _} -> own?.(site) end) end)
+
+        dropped = columns(report) -- kept
+
+        refute Enum.any?(dropped, fn sites ->
+                 Enum.any?(sites, fn {site, _} -> own?.(site) end)
+               end)
+
+        # Between the sites asked for and the rest, every column is
+        # reported, under the heading it had.
+        for key <- [:typed, :mixed, :joined, :crossed] do
+          assert Enum.sort(Enum.uniq(ours[key] ++ theirs[key])) == Enum.sort(report[key])
+          assert ours[key] -- report[key] == []
+        end
+
+        for {why, entries} <- report.left do
+          assert Enum.sort(Enum.uniq(ours.left[why] ++ theirs.left[why])) == Enum.sort(entries)
+        end
+      end
+    end
+
+    test "of every site it is the report, and of none it is empty", %{report: report} do
+      assert Nominal.of(report, fn _site -> true end) == report
+      assert columns(Nominal.of(report, fn _site -> false end)) == []
+    end
+  end
+
   describe "a program the inference cannot read" do
     test "one with no record of where it was written, or an input it does not declare, is refused" do
       linked = Link.trace!(Stage)

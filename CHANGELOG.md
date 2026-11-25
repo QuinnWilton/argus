@@ -5,6 +5,16 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **`mix herbrand.nominal` reports the project's own columns, and two
+  faults of its inference are mended.** A project whose programs
+  include a dependency's rule modules was shown that dependency's
+  candidates; the report is now of the columns its own sources declare
+  (`Herbrand.Nominal.of/2`). The inference took a demanded relation and
+  the relation of its keys, which are declared at one line, for one
+  set of columns, and proposed a sealed type for a column a rule writes
+  a string into: both proposed typings that were wrong, and neither is
+  proposed now.
+
 - **The relation of a demand's keys takes the key columns' types, and
   `H0503` says so where an asker meets it.** `r_asked` is declared by
   `demand:` with each key column's type, a nominal type among them. A
