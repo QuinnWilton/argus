@@ -13,7 +13,7 @@ defmodule Argus.Schema.Tls do
         fields: [
           {:id, :instr_id, "the instruction"},
           {:func, :func_id, "the function"},
-          {:setting, :symbol, "'none' | 'peer' | 'absent'"}
+          {:setting, {:one_of, :tls_setting}, "'none' | 'peer' | 'absent'"}
         ],
         doc: """
         TLS peer-verification mode from literal options or bare atoms. `absent` means \
@@ -28,7 +28,7 @@ defmodule Argus.Schema.Tls do
           {:id, :instr_id, "the instruction"},
           {:func, :func_id, "the calling function"},
           {:api, :symbol, "the connect API"},
-          {:options, :symbol, "how options were supplied: 'literal' | 'dynamic'"}
+          {:options, {:one_of, :options_form}, "how options were supplied: 'literal' | 'dynamic'"}
         ],
         doc: """
         A TLS connection call. Unresolved options remain `dynamic` and do not establish \

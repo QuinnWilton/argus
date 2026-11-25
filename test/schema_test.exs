@@ -53,10 +53,12 @@ defmodule Argus.SchemaTest do
         assert is_atom(fname),
                "field name must be an atom: #{inspect(rel.name)}.#{inspect(fname)}"
 
-        # A kind, or a value of a union type the schema declares.
+        # A kind, a value of a union type the schema declares, or a word
+        # of a closed type it declares.
         known? =
           case ftype do
             {:value, type} -> MapSet.member?(types, type)
+            {:one_of, type} -> Enum.any?(Schema.closed(), &(&1.name == type))
             kind -> kind in [:symbol, :number, :int64, :instr_id, :func_id, :label, :module_name]
           end
 

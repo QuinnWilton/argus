@@ -83,7 +83,7 @@ defmodule Argus.Rules.Layer2 do
   A call argument that is one term on every path that reaches the call: a literal, or a tuple, list or map the function builds, whose parts no path agrees on are `unknown`. Every argument of every local and remote call, and of an `apply` (`apply_site`). An argument with no row here is no one term.
 
   """
-  input arg_term(id: instr_id, pos: number, kind: symbol, value: symbol)
+  input arg_term(id: instr_id, pos: number, kind: term_kind, value: symbol)
 
   @doc """
   What one of the first two elements of a tuple argument is: a tuple the function builds, a literal one, a record updated in place, or one taken from a row a read found. Only an argument that is no parameter and no atom, number or binary, and only an element that is named.
@@ -181,7 +181,7 @@ defmodule Argus.Rules.Layer2 do
           caller: func_id,
           callee: func_id,
           arg_pos: symbol,
-          via: symbol,
+          via: handed_via,
           source: source
         )
 
@@ -199,8 +199,8 @@ defmodule Argus.Rules.Layer2 do
           id: instr_id,
           func: func_id,
           callee: func_id,
-          fate: symbol,
-          raises: symbol,
+          fate: result_fate,
+          raises: raise_way,
           target: symbol
         )
 
@@ -211,7 +211,7 @@ defmodule Argus.Rules.Layer2 do
   A catch-all that only logs or ignores the message. All uses of the message or derived values must go to Logger, `:logger`, IO, or `inspect/2`. Testing, returning, storing, or otherwise passing the message disqualifies it.
 
   """
-  input callback_drops(func: func_id, callback: symbol)
+  input callback_drops(func: func_id, callback: server_handler)
 
   @doc """
   A `handle_call/3` `{:noreply, _}` return reachable without reading `from`. Traces paths that do not read `{x,1}` or call with arity at least two. Recorded per return site so a correctly deferred sibling clause cannot hide a missing reply.
@@ -223,13 +223,13 @@ defmodule Argus.Rules.Layer2 do
   A non-catch-all clause accepting messages by shape without comparing their value or tag. Records `any` or `tuple` with arity, including `{ref, result}` guarded by `is_reference(ref)`. Complements `callback_tag` when checking whether a message is handled.
 
   """
-  input callback_open(func: func_id, callback: symbol, shape: symbol, arity: number)
+  input callback_open(func: func_id, callback: server_handler, shape: open_shape, arity: number)
 
   @doc """
   A callback clause accepting a tuple headed by a reference, such as the `{ref, result}` reply from an `async_nolink` task.
 
   """
-  input callback_ref_head(func: func_id, callback: symbol)
+  input callback_ref_head(func: func_id, callback: server_handler)
 
   @doc """
   A literal OTP callback return tag built into `{x,0}` immediately before return. Tail calls have no row because the callee supplies the shape. Absence means unknown: `callback_return_opaque` says where a return is.
@@ -253,25 +253,25 @@ defmodule Argus.Rules.Layer2 do
   A possible message tag handled by a callback. Counts every atom comparison in the body without tracking registers. This over-approximation is safe for rules that report missing handlers: extra tags suppress findings.
 
   """
-  input callback_tag(func: func_id, callback: symbol, tag: symbol)
+  input callback_tag(func: func_id, callback: server_handler, tag: symbol)
 
   @doc """
   A callback clause's message shape: atom `tag` with arity 0, or a tuple of the given arity headed by `tag`. Reads clause heads only, unlike `callback_tag`, so an atom handler does not count as a handler for a tuple with that tag.
 
   """
-  input callback_tag_shape(func: func_id, callback: symbol, tag: symbol, arity: number)
+  input callback_tag_shape(func: func_id, callback: server_handler, tag: symbol, arity: number)
 
   @doc """
   A callback clause handling all `:DOWN` reasons for a monitor type: `any` or `process`. Reference, object, and state restrictions are allowed; reason restrictions are not (`Argus.Extractors.CallbackTag.MessageClauses.takes_down/2`).
 
   """
-  input callback_takes_down(func: func_id, callback: symbol, type: symbol)
+  input callback_takes_down(func: func_id, callback: server_handler, type: symbol)
 
   @doc """
   A callback clause handling trapped `:EXIT` messages for every exit reason. Sender and state restrictions are allowed; reason restrictions are not (`Argus.Extractors.CallbackTag.MessageClauses.takes_exit?/2`).
 
   """
-  input callback_takes_exit(func: func_id, callback: symbol)
+  input callback_takes_exit(func: func_id, callback: server_handler)
 
   @doc """
   A literal integer idle timeout in an OTP callback return. Schedules `:timeout`, cancelled if another message arrives first.
@@ -283,7 +283,7 @@ defmodule Argus.Rules.Layer2 do
   An unguarded catch-all, established by the absence of branches to the function's `func_info` failure label. Every input matches; guarded catch-alls do not qualify.
 
   """
-  input callback_total(func: func_id, callback: symbol)
+  input callback_total(func: func_id, callback: server_handler)
 
   @doc """
   A cancellation inside a `handle_info/2` clause for a literal atom, with the head test dominating the call and the message argument unchanged. A timer for this message has already fired.
@@ -295,7 +295,7 @@ defmodule Argus.Rules.Layer2 do
   An exception class handled by the try at `id`: some path accepts the class and returns without re-raising. Reason restrictions are allowed. `*` means no class test, including Erlang `catch Expr`, which has no separate span. Re-raise-only handlers have no row.
 
   """
-  input catch_class(id: instr_id, func: func_id, class: symbol, span_end: span_end)
+  input catch_class(id: instr_id, func: func_id, class: catch_class, span_end: span_end)
 
   @doc """
   A non-exhaustive `case` in a handler after comparison with `tag`. An unexpected reason raises `CaseClauseError`. The tag distinguishes this case from compiler-generated field-access checks.
@@ -307,25 +307,25 @@ defmodule Argus.Rules.Layer2 do
   A tag matched at the head of the reason's first tuple element, such as `:shutdown` in `{{:shutdown, _}, _}`. Distinguishes a GenServer call's wrapped shutdown reason from a plain `{:shutdown, _}` reason.
 
   """
-  input catch_inner_tag(id: instr_id, func: func_id, class: symbol, tag: symbol)
+  input catch_inner_tag(id: instr_id, func: func_id, class: catch_class, tag: symbol)
 
   @doc """
   An atom compared in a handler clause, attributed to its exception class. Includes body comparisons, so it over-approximates handled reason tags. Consumers check for missing tags; extra tags suppress findings.
 
   """
-  input catch_tag(id: instr_id, func: func_id, class: symbol, tag: symbol)
+  input catch_tag(id: instr_id, func: func_id, class: catch_class, tag: symbol)
 
   @doc """
   An exception class caught without restricting its reason. No reason of that class escapes the matching clause.
 
   """
-  input catch_total(id: instr_id, func: func_id, class: symbol)
+  input catch_total(id: instr_id, func: func_id, class: catch_class)
 
   @doc """
   A tag matched at the head of an exception-reason tuple. Distinguishes `{:noproc, _}` from bare `:noproc` and nested `{{:shutdown, _}, _}`. `*` denotes a clause accepting tuple reasons without testing their elements.
 
   """
-  input catch_tuple_tag(id: instr_id, func: func_id, class: symbol, tag: symbol)
+  input catch_tuple_tag(id: instr_id, func: func_id, class: catch_class, tag: symbol)
 
   @doc """
   A child-spec field read from the function's argument, with its option key and default. Shorthand starts resolve it through `shorthand_option`; a known options argument lacking the key uses the default. Other arguments leave the value unknown.
@@ -343,7 +343,7 @@ defmodule Argus.Rules.Layer2 do
   A module's `child_spec/1` type for shorthand starts: the stated type or `worker` for a known map lacking it. Delegation to another module's `child_spec/1` has no row.
 
   """
-  input child_spec_type(mod: module_name, type: symbol)
+  input child_spec_type(mod: module_name, type: child_spec_kind)
 
   @doc """
   A call or send reached only when the first argument has `tag`, either as an atom or tuple head. Every path must establish a tag; one row is emitted per possible tag. Enables clause-specific call-chain analysis. gen_statem event functions use `"<type> <content>"`, or the type alone when content is unknown; `clause_event` splits these tags.
@@ -375,7 +375,13 @@ defmodule Argus.Rules.Layer2 do
         )
 
   @doc "Exact argument identity on every reaching path; a derived value is unknown here."
-  input code_arg_identity(id: instr_id, func: func_id, pos: number, kind: symbol, value: symbol)
+  input code_arg_identity(
+          id: instr_id,
+          func: func_id,
+          pos: number,
+          kind: arg_identity_kind,
+          value: symbol
+        )
 
   @doc "Calls in a module containing a template compiler, retaining invocation identity."
   input code_call(id: instr_id, func: func_id, callee: func_id)
@@ -429,7 +435,7 @@ defmodule Argus.Rules.Layer2 do
   A call that registers a name or starts a process, including via registration and `start_child` with a name in its child spec.
 
   """
-  input creating_operation(id: instr_id, func: func_id, api: symbol, scope: symbol, key: ident)
+  input creating_operation(id: instr_id, func: func_id, api: name_api, scope: symbol, key: ident)
 
   @doc """
   The argument is exactly this value on every path to the call: the caller's parameter, or a field projected out of a remote call's result in the same function. Rows are emitted at decoding calls, and at local calls of a function whose decoder decodes its parameter, at that position. A join of different values, a computed value, or a local helper's result has no row.
@@ -448,7 +454,7 @@ defmodule Argus.Rules.Layer2 do
   The bytes a `binary_to_term/1,2` call decodes come, on every path the module shows, from a BEAM file's chunks or object code (`:beam_lib`, `:code.get_object_code/1`), from a file whose path is made of the project's own build directories and literals alone, or from a file whose path is made of literals alone (`Argus.Extractors.DecodedOrigin`). A parameter of a function callers outside the module can run, and a value whose making the walk does not see, is none of them.
 
   """
-  input decoded_origin(id: instr_id, func: func_id, origin: symbol, path: symbol)
+  input decoded_origin(id: instr_id, func: func_id, origin: decoded_origin_kind, path: symbol)
 
   @doc """
   Every accepted payload from this decoded term follows a successful local recursive validator. Rejected error envelopes may be returned unchanged; projecting or consuming their rejected payload is not certified. Validation accepts only inert scalars and recursively checks list heads/tails, every tuple element, and map keys/values. The proof follows exact values and accepted verdicts, including exception handlers; unknown operations establish no safety. This does not exclude compressed ETF allocation or make decoding without safe immune to atom creation.
@@ -460,13 +466,13 @@ defmodule Argus.Rules.Layer2 do
   A demonitor call and whether `[:flush]` is present. Flushing removes an already queued `:DOWN`; cancellation alone does not. Unresolved options use `no_flush` so they cannot suppress a finding.
 
   """
-  input demonitor_call(id: instr_id, func: func_id, flush: symbol)
+  input demonitor_call(id: instr_id, func: func_id, flush: demonitor_flush)
 
   @doc """
   A process-dictionary put, get, or erase, including Elixir wrappers. `erase/0` uses an unknown key.
 
   """
-  input dictionary_operation(id: instr_id, func: func_id, operation: symbol, key: symbol)
+  input dictionary_operation(id: instr_id, func: func_id, operation: dictionary_op, key: symbol)
 
   @doc """
   A source stored under `key` in the running process's dictionary. Reads of the same `dict` source in that process may resolve to it (`clientlib/processes.dl`).
@@ -507,7 +513,7 @@ defmodule Argus.Rules.Layer2 do
   A library call (`Enum.map/2`, `Enum.reduce/3`, `Map.new/2`, `:lists.foldl/3`, ...) running `fun` on each element in the calling process (`Argus.Extractors.TermFlow.Library`). `fun` is handed the elements (a map's `{key, value}` pairs, a fold's accumulator) as `element` value_args; when the call's answer holds what `fun` answers, a `call_result_var` row names `fun` as its callee. Otherwise (`Enum.each/2`, `Enum.filter/2`, ...) what `fun` answers is dropped.
 
   """
-  input element_fun(id: instr_id, caller: func_id, fun: func_id, answers: symbol)
+  input element_fun(id: instr_id, caller: func_id, fun: func_id, answers: fun_answers)
 
   @doc """
   A call the function makes only once a value matched an error: on the branch a test of `:error` or `{:error, _}` takes, and what that branch dominates (`Argus.Extractors.ErrorHandling.ErrorBranch`). A timer armed there is a retry.
@@ -566,7 +572,7 @@ defmodule Argus.Rules.Layer2 do
           func: func_id,
           table_ref: symbol,
           operation: symbol,
-          kind: symbol
+          kind: ets_op_kind
         )
 
   @doc "The table operand of an ETS operation is the function's own parameter."
@@ -711,7 +717,7 @@ defmodule Argus.Rules.Layer2 do
   An extractor fallback to `dynamic` or a skipped fact. Emitted only with imprecision tracing, enabled by the `coverage` analysis. The versioned `category` vocabulary is documented in `lib/argus/extractor/helpers.ex`; changes are recorded in CHANGELOG for coverage-diff consumers.
 
   """
-  input imprecision(category: symbol, func: func_id, relation: symbol, reason: symbol)
+  input imprecision(category: symbol, func: func_id, relation: symbol, reason: imprecision_reason)
 
   @doc """
   A call that every continuing path through a `handle_info/2` clause for atom `tag` must execute. Excludes `{:stop, ...}` returns. Distinguishes timers rearmed on every iteration from retries rearmed on only some branches. Computed for atom tags only.
@@ -786,8 +792,8 @@ defmodule Argus.Rules.Layer2 do
   input mnesia_operation(
           id: instr_id,
           func: func_id,
-          operation: symbol,
-          kind: symbol,
+          operation: mnesia_op,
+          kind: mnesia_op_kind,
           table: ident,
           key: ident
         )
@@ -814,13 +820,19 @@ defmodule Argus.Rules.Layer2 do
   Where a monitor reference or monitored pid is stored: a returned state `field`, an ETS operation (`table`), or a returned value (`returned`, optionally a tuple element). `holds` distinguishes a stored reference from a pid-only record. Pid storage requires the whole pid, not another part of its source message. `returns_from` and `returned_field_from` trace storage through helpers.
 
   """
-  input monitor_kept(id: instr_id, func: func_id, kind: symbol, where: symbol, holds: symbol)
+  input monitor_kept(
+          id: instr_id,
+          func: func_id,
+          kind: monitor_kept_kind,
+          where: symbol,
+          holds: monitor_holds
+        )
 
   @doc """
   What the options a monitor was taken with change of it. A `tag` replaces `:DOWN` in the message of the monitor's end; an `alias` of `reply_demonitor` ends the monitor when a reply sent to the alias is received. `unknown` marks options that are not one literal list: the monitor may answer to another tag or end at a reply. A monitor taken with no options has no row.
 
   """
-  input monitor_option(id: instr_id, func: func_id, option: symbol, value: symbol)
+  input monitor_option(id: instr_id, func: func_id, option: monitor_option_kind, value: symbol)
 
   @doc """
   A monitor reference overwritten before its first read, at the monitor or in a caller the monitoring function hands it back to: one caller that drops it is enough, whatever the others keep. On that path the program cannot demonitor using the reference.
@@ -841,17 +853,17 @@ defmodule Argus.Rules.Layer2 do
   input name_lookup(
           id: instr_id,
           func: func_id,
-          api: symbol,
+          api: lookup_api,
           scope: symbol,
           key: ident,
-          checked: symbol
+          checked: lookup_checked
         )
 
   @doc """
   A `Process.unregister/1` or `:erlang.unregister/1` call. Raises if the name is already unregistered, including when a preceding lookup becomes stale.
 
   """
-  input name_release(id: instr_id, func: func_id, api: symbol, key: ident)
+  input name_release(id: instr_id, func: func_id, api: name_api, key: ident)
 
   @doc "Named process registration detected in code."
   input named_process(mod: module_name, name: symbol)
@@ -860,13 +872,13 @@ defmodule Argus.Rules.Layer2 do
   The failure class of a first use of an unchecked `whereis` result: `error` for sends or BIFs, `exit` for calls, `none` for casts, and `any` when unknown. A handler must catch this class to cover an unregistered name. A result its private function returns is used in the module's callers, each of which says (none when it tests the result against nil); one an exported function returns is used where it is returned (`any`).
 
   """
-  input nil_use(id: instr_id, func: func_id, use: instr_id, fails: symbol)
+  input nil_use(id: instr_id, func: func_id, use: instr_id, fails: nil_fails)
 
   @doc """
   Which nodes a `:global` call's node-list argument names: `local` for a list of only the local node, `cluster` for one that holds the connected nodes, `unknown` for anything else (`Argus.Extractor.Resolve.node_list/3`).
 
   """
-  input node_list_arg(id: instr_id, pos: number, nodes: symbol)
+  input node_list_arg(id: instr_id, pos: number, nodes: node_list)
 
   @doc """
   The string an atom is made of at `id` is, on every reaching path, an option's value: the second element of a list's pair whose first element the function compares to literal atoms, or what a lookup in an option list (proplists, Keyword) answers under a literal atom key (`Argus.Extractors.OptionValues`).
@@ -929,19 +941,25 @@ defmodule Argus.Rules.Layer2 do
   A process allocation at start site `id`. Spawns use the resolved entry function; server and child-spec starts use the literal callback module.
 
   """
-  input process_start(id: instr_id, func: func_id, process: object, kind: symbol, runs: runs)
+  input process_start(id: instr_id, func: func_id, process: object, kind: start_kind, runs: runs)
 
   @doc """
   A subscription, unsubscription, group join, or group leave. Includes PubSub and `:pg` APIs, module subscription wrappers (`via`), and dynamic module calls (`apply`), as recognized by `Argus.Extractors.LiveView`.
 
   """
-  input pubsub_call(id: instr_id, func: func_id, operation: symbol, via: symbol)
+  input pubsub_call(id: instr_id, func: func_id, operation: pubsub_op, via: symbol)
 
   @doc """
   A remote call in a quote's literal or a macro's rebuilt return value (`Argus.Extractors.Quoted`). It runs where the quote expands, not where the beams call: `unsafe_input.dl` keeps a hidden helper a generated function calls as a way in, and does not count a `__name__` hook only expansions call as one.
 
   """
-  input quoted_call(func: func_id, mod: module_name, name: symbol, arity: number, context: symbol)
+  input quoted_call(
+          func: func_id,
+          mod: module_name,
+          name: symbol,
+          arity: number,
+          context: quote_context
+        )
 
   @doc """
   A way `func` can raise that no try taking every class covers: an instruction of its own, a failing clause head included (`own_code()`), a call through a fun or an apply (`dynamic_callee()`), or a call to `via`, which raises out of `func` when it raises. A function with no row raises nothing; whether its callees do is the rules' question (`Argus.Extractors.ErrorHandling.RaiseSources`).
@@ -965,7 +983,7 @@ defmodule Argus.Rules.Layer2 do
   The compiler's receive marker for the reference a call answers (`recv_marker_bind`, `recv_marker_use`): `bound` where the function binds the answer to a marker, `used` where a receive of the function starts from the mark of it. The compiler marks only a reference a receive matches, in the function or in a caller it is handed back to: bound and not used, the wait for it is a caller's.
 
   """
-  input receive_marker(call: instr_id, func: func_id, how: symbol)
+  input receive_marker(call: instr_id, func: func_id, how: marker_how)
 
   @doc """
   A receive clause's literal atom pattern, or `any` for other patterns. Used to check whether a flush after `cancel_timer/1` accepts the timer message.
@@ -983,7 +1001,7 @@ defmodule Argus.Rules.Layer2 do
   A receive clause accepting every exit reason for a pinned monitor reference (`down`, including custom tags) or sender (`exit`). The pinned value may come from outside the function. A possible preceding demonitor excludes `down` rows. The receive is bounded by the target's lifetime while the monitor or link remains active.
 
   """
-  input receive_signal(id: instr_id, func: func_id, signal: symbol)
+  input receive_signal(id: instr_id, func: func_id, signal: receive_signal_kind)
 
   @doc """
   A receive clause with fixed tag `:DOWN`, regardless of restrictions on reference, object, or reason. Catch-alls do not qualify.
@@ -1031,7 +1049,7 @@ defmodule Argus.Rules.Layer2 do
   How a non-runtime call's result is used when the function never compares with `:badrpc`: shape-matched with a possible clause-less exit, boolean-tested, or returned. Extends `rpc_result` to wrappers. Excludes compiler-generated callees and predicates ending in `?`, whose RPC sites are reported directly.
 
   """
-  input result_tested(id: instr_id, func: func_id, callee: func_id, how: symbol)
+  input result_tested(id: instr_id, func: func_id, callee: func_id, how: result_test)
 
   @doc "`func` may return the source, directly or by a tail call."
   input return_var(func: func_id, source: source)
@@ -1076,7 +1094,7 @@ defmodule Argus.Rules.Layer2 do
   How an RPC result is used: compared with `:badrpc`, tested as a boolean, matched by shape, matched by wildcard, returned, or passed on unchecked. Shape matching in a function with a clause-less exit may raise on `{:badrpc, _}`; boolean tests treat that tuple as truthy.
 
   """
-  input rpc_result(id: instr_id, func: func_id, handling: symbol)
+  input rpc_result(id: instr_id, func: func_id, handling: rpc_handling)
 
   @doc """
   A module a local or remote call names that belongs to the runtime every program runs on (ERTS, Kernel, STDLIB, Elixir, Logger) and not to the program.
@@ -1150,20 +1168,25 @@ defmodule Argus.Rules.Layer2 do
           func: func_id,
           use: instr_id,
           path: symbol,
-          kind: symbol
+          kind: result_use_kind
         )
 
   @doc """
   An exact field projection, preserving the containing value's identity. Equal key names in different maps and distinct fields of one call result do not alias. Nested projections form a chain.
 
   """
-  input security_value_field(value: symbol, parent: symbol, kind: symbol, key: symbol)
+  input security_value_field(value: symbol, parent: symbol, kind: value_field_kind, key: symbol)
 
   @doc """
   An identity's root. A call root names its instruction, so two invocations of the same API remain distinct. Local roots describe supported single writes but make no claim about their contents. Literals use Terms.spell/1.
 
   """
-  input security_value_origin(value: symbol, func: func_id, kind: symbol, source: symbol)
+  input security_value_origin(
+          value: symbol,
+          func: func_id,
+          kind: value_origin_kind,
+          source: symbol
+        )
 
   @doc """
   A `send` instruction (`send/2`, which compiles to one rather than a call) whose message is derived from a parameter of the sending function, with call_arg_param's data-flow semantics. A send through a call (`Process.send/3`) has call_arg_param rows instead.
@@ -1194,7 +1217,7 @@ defmodule Argus.Rules.Layer2 do
   input shared_store_gate(
           site: instr_id,
           func: func_id,
-          kind: symbol,
+          kind: result_source,
           source: instr_id,
           value: symbol
         )
@@ -1206,7 +1229,7 @@ defmodule Argus.Rules.Layer2 do
   input shared_store_operation(
           site: instr_id,
           func: func_id,
-          operation: symbol,
+          operation: store_op,
           store: ident,
           key: ident
         )
@@ -1214,14 +1237,14 @@ defmodule Argus.Rules.Layer2 do
   @doc "A wrapper maps a required result to a literal return; used to retain absence polarity."
   input shared_store_return_choice(
           func: func_id,
-          kind: symbol,
+          kind: result_source,
           source: instr_id,
           tested: symbol,
           returned: symbol
         )
 
   @doc "Transparent call-result returns; copied fields or control-selected data do not qualify."
-  input shared_store_returned_call(func: func_id, kind: symbol, source: instr_id)
+  input shared_store_returned_call(func: func_id, kind: result_source, source: instr_id)
 
   @doc "A deterministic key expression whose equal input identities produce the same key."
   input shared_store_transform(func: func_id)
@@ -1311,13 +1334,13 @@ defmodule Argus.Rules.Layer2 do
   An enabled socket transport from an endpoint's compiled `__sockets__/0`. Records only present, non-false transports, matching Phoenix.
 
   """
-  input socket_transport(endpoint: module_name, path: symbol, transport: symbol)
+  input socket_transport(endpoint: module_name, path: symbol, transport: socket_transport_kind)
 
   @doc """
   Normalized return claims from `@spec` (`Argus.Specs`): `can_fail`, `total`, `constant`, `no_return`, or `returns_pid`. Failure values include `{:error, _}`, `:error`, `nil`, `false`, `:undefined`, and `{:EXIT, _}`. A function may have several shapes; no row means unknown. Specs come from analyzed BEAMs or the code path, with `clientlib/specs.dl` preferring analyzed definitions. Rules use these unverified claims only to confirm or suppress findings.
 
   """
-  input spec_return(func: func_id, shape: symbol, origin: symbol)
+  input spec_return(func: func_id, shape: spec_shape, origin: spec_origin)
 
   @doc """
   Parameter-derived bytes in the first argument of a query/query! call. This is only a candidate: the callee must independently be proven to implement a generated SQL adapter API before this becomes a sink. The dialect is unknown; bound-value arguments are excluded.
@@ -1371,7 +1394,7 @@ defmodule Argus.Rules.Layer2 do
   An `:erlang.start_timer/3,4` and its destination. `self` requires `self()` on every path. Its `{:timeout, ref, msg}` message carries a reference, so it is excluded from `timer_arm` flush checks.
 
   """
-  input start_timer_arm(id: instr_id, func: func_id, target: symbol)
+  input start_timer_arm(id: instr_id, func: func_id, target: timer_target)
 
   @doc """
   A GenServer handler call or send unreachable when input state field `key` equals atom `value`, but reachable for another value (`Argus.Extractors.StateGate`).
@@ -1422,7 +1445,7 @@ defmodule Argus.Rules.Layer2 do
   A non-catch-all clause accepting gen_statem event content by shape without testing its value or tag. Equivalent to `callback_open` for the content register `{x, 1}`.
 
   """
-  input statem_info_open(mod: module_name, func: func_id, shape: symbol)
+  input statem_info_open(mod: module_name, func: func_id, shape: open_shape)
 
   @doc """
   An atom compared anywhere in a gen_statem callback. Over-approximates content tags among event types and state names; consumers check for missing tags.
@@ -1443,7 +1466,7 @@ defmodule Argus.Rules.Layer2 do
   input statem_insert(id: instr_id, func: func_id, clause: symbol, type: symbol, content: symbol)
 
   @doc "Module implementing gen_statem behaviour."
-  input statem_module(mod: module_name, callback_mode: symbol)
+  input statem_module(mod: module_name, callback_mode: callback_mode)
 
   @doc """
   A function of a `state_functions` machine that may return a callee's result. Local calls name the callee; remote calls, applies, and throws are `dynamic_callee()`. gen_statem treats a thrown value as the callback result.
@@ -1461,7 +1484,7 @@ defmodule Argus.Rules.Layer2 do
   input statem_target_param(mod: module_name, func: func_id, pos: symbol)
 
   @doc "Timeout set in a gen_statem state."
-  input statem_timeout(mod: module_name, state: symbol, type: symbol, value: symbol)
+  input statem_timeout(mod: module_name, state: symbol, type: statem_timeout_kind, value: symbol)
 
   @doc "State transition in a gen_statem."
   input statem_transition(mod: module_name, from_state: symbol, event: symbol, to_state: symbol)
@@ -1485,7 +1508,7 @@ defmodule Argus.Rules.Layer2 do
   Whether a child type is explicit or an extractor default. Maps and OTP tuples determine the type, including the map default `worker`. Shorthand forms defer to `Module.child_spec/1`, so their provisional type must not be trusted without this relation.
 
   """
-  input supervisor_child_form(supervisor: module_name, position: number, form: symbol)
+  input supervisor_child_form(supervisor: module_name, position: number, form: child_form)
 
   @doc """
   An atom registration name in a child spec's `:name` option, keyed by supervisor and position. Resolves named `DynamicSupervisor.start_child` targets to the registering child. Via and global names are excluded.
@@ -1542,13 +1565,19 @@ defmodule Argus.Rules.Layer2 do
   A term containing a source, identified by its construction instruction. Includes maps, tuples, lists, records, and calls with known result shapes such as process starts or `Map.put/3`.
 
   """
-  input term_allocation(func: func_id, term: object, shape: symbol, tag: symbol, arity: symbol)
+  input term_allocation(
+          func: func_id,
+          term: object,
+          shape: allocation_shape,
+          tag: symbol,
+          arity: symbol
+        )
 
   @doc """
   An element of a tuple or of a list an argument holds, at any depth. An improper list's elements are those before its tail (`term_tail`).
 
   """
-  input term_element(term: symbol, index: number, kind: symbol, value: symbol)
+  input term_element(term: symbol, index: number, kind: term_kind, value: symbol)
 
   @doc "The function an external fun (`&Mod.fun/1`) an argument holds names."
   input term_fun(term: symbol, mod: module_name, name: symbol, arity: number)
@@ -1560,7 +1589,7 @@ defmodule Argus.Rules.Layer2 do
   input term_size(term: symbol, size: number)
 
   @doc "What an improper list ends in, in place of the empty list."
-  input term_tail(term: symbol, kind: symbol, value: symbol)
+  input term_tail(term: symbol, kind: term_kind, value: symbol)
 
   @doc """
   An object's base source. Fields absent from `term_update_overwrites` retain the source's values; a cons cell's base is its tail.
@@ -1584,8 +1613,8 @@ defmodule Argus.Rules.Layer2 do
   input timer_arm(
           id: instr_id,
           func: func_id,
-          target: symbol,
-          message: symbol,
+          target: timer_target,
+          message: timer_message,
           param: number,
           literal: symbol
         )
@@ -1606,7 +1635,7 @@ defmodule Argus.Rules.Layer2 do
   Where a timer reference goes: returned, stored under a literal map key, discarded before any read, or unknown. Discarded references cannot be used to cancel the timer.
 
   """
-  input timer_ref(id: instr_id, func: func_id, flow: symbol, key: symbol)
+  input timer_ref(id: instr_id, func: func_id, flow: timer_ref_flow, key: symbol)
 
   @doc """
   A map update storing a call result under `key`. Combined with `returns_call`, identifies the state field holding a timer reference.
@@ -1624,7 +1653,7 @@ defmodule Argus.Rules.Layer2 do
   A TLS connection call. Unresolved options remain `dynamic` and do not establish insecure configuration.
 
   """
-  input tls_connect(id: instr_id, func: func_id, api: symbol, options: symbol)
+  input tls_connect(id: instr_id, func: func_id, api: symbol, options: options_form)
 
   @doc """
   A verification setting used only for a TLS server, including listener or handshake calls and options flowing exclusively to them. Here `verify_none` disables client-certificate requests; it does not describe verification of a remote server.
@@ -1636,13 +1665,13 @@ defmodule Argus.Rules.Layer2 do
   TLS peer-verification mode from literal options or bare atoms. `absent` means known options omit `verify`, so the library default applies. Erlang `:ssl` clients before OTP 26 defaulted to no verification.
 
   """
-  input tls_verification(id: instr_id, func: func_id, setting: symbol)
+  input tls_verification(id: instr_id, func: func_id, setting: tls_setting)
 
   @doc """
   A module identified as developer tooling or test support by its name or compile path (`Argus.Extractors.Tooling`). `clientlib/tooling.dl` lowers finding severity there; the tooling prior classifies unresolved modules.
 
   """
-  input tooling_module(mod: module_name, basis: symbol)
+  input tooling_module(mod: module_name, basis: tooling_basis)
 
   @doc """
   A try protecting only external-state operations and non-raising instructions, or only log construction and emission. A catch-all here handles peer, port, registration, or logging failures rather than errors in arbitrary application code (`Argus.Extractors.ErrorHandling.Boundary`).
@@ -1666,7 +1695,7 @@ defmodule Argus.Rules.Layer2 do
   A call reachable from the try at `id` before its `try_end`. Nested protected calls belong to both tries; calls in a nested handler belong only to the outer try. `catch_total` and `catch_tag` describe the handler at the same `id`.
 
   """
-  input try_covers(id: instr_id, func: func_id, call: instr_id, kind: symbol)
+  input try_covers(id: instr_id, func: func_id, call: instr_id, kind: try_kind)
 
   @doc """
   Every use of a closure value invokes or passes it to a call within the try's protected region. The closure may be constructed outside the try, but cannot escape through a return, store, or send. Rules separately check whether execution moves to another process; `fun_handed` alone cannot prove exclusive use here.
@@ -1714,7 +1743,13 @@ defmodule Argus.Rules.Layer2 do
   A filesystem path contains client_name from parameter one of a known consume_uploaded_entries callback. Other fields, unrelated parameters and arbitrary configurable paths do not create upload origins. The operation's actual source/destination argument is retained while tracing the path.
 
   """
-  input upload_path_use(id: instr_id, func: func_id, api: symbol, source: symbol, shape: symbol)
+  input upload_path_use(
+          id: instr_id,
+          func: func_id,
+          api: symbol,
+          source: symbol,
+          shape: upload_shape
+        )
 
   @doc """
   The `binary_to_term` call is reached only when a cryptographic verification the function performs succeeds: a boolean verify or constant-time compare (`Plug.Crypto.secure_compare/2`, `:crypto.hash_equals/2`, `:crypto.verify`, `:public_key.verify`) tested against `true`/`false`, or a MAC/HMAC digest (`:crypto.mac`, `:crypto.hmac`) compared for equality against the supplied digest, with the decode on the accepting edge (`Argus.Extractors.VerificationGate`). A gated decode is re-ranked below an ungated one, never dropped: the secret's strength and whether the gate covers these exact bytes stay unproven.

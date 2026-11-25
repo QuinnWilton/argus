@@ -43,7 +43,7 @@ defmodule Argus.Schema.Web do
         fields: [
           {:id, :instr_id, "instruction ID of the call"},
           {:func, :func_id, "containing function ID"},
-          {:operation, :symbol, "subscribe | unsubscribe"},
+          {:operation, {:one_of, :pubsub_op}, "subscribe | unsubscribe"},
           {:via, :symbol,
            "pubsub (Phoenix.PubSub, :pg), the module whose subscribe/1,2 or " <>
              "unsubscribe/1 it is, or apply (a module held in a value)"}

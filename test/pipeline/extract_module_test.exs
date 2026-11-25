@@ -43,9 +43,10 @@ defmodule Argus.Pipeline.ExtractModuleTest do
 
     # The pipeline decodes the relations the in-process passes read,
     # by their columns, and holds each producer's rows to the types
-    # their functions and values are of; nothing else of the schema.
+    # their functions and values are of and to the words their closed
+    # columns list; nothing else of the schema.
     typed = MapSet.new(Pipeline.typed_relations(), &"columns #{&1}")
-    values = ["types", "valued"]
+    values = ["closed_columns", "types", "valued"]
     assert reads[:base] != []
     assert Enum.all?(reads[:base] -- values, &MapSet.member?(typed, &1))
     assert values -- reads[:base] == []

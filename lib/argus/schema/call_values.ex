@@ -63,8 +63,8 @@ defmodule Argus.Schema.CallValues do
           {:id, :instr_id, "instruction ID of the call"},
           {:func, :func_id, "function containing the call"},
           {:callee, :func_id, "callee function ID (mod:func/arity)"},
-          {:fate, :symbol, "used | ignored | returned | dynamic"},
-          {:raises, :symbol,
+          {:fate, {:one_of, :result_fate}, "used | ignored | returned | dynamic"},
+          {:raises, {:one_of, :raise_way},
            "the class a failing call raises: exit (a call into a process) | " <>
              "error (a BIF, an ETS operation) | * (either)"},
           {:target, :symbol, "the first argument, inspected, when it is a literal; else empty"}
@@ -82,7 +82,7 @@ defmodule Argus.Schema.CallValues do
         fields: [
           {:id, :instr_id, "instruction ID of the call"},
           {:func, :func_id, "function containing the call"},
-          {:api, :symbol,
+          {:api, {:one_of, :name_api},
            "register | start_link | start | start_via | registry_register | start_child"},
           {:scope, :symbol, "the Registry, for start_via and registry_register; empty otherwise"},
           {:key, {:value, :ident}, "what names the name claimed; `dynamic()` where nothing does"}
@@ -228,8 +228,9 @@ defmodule Argus.Schema.CallValues do
         fields: [
           {:id, :instr_id, "instruction ID of the call"},
           {:func, :func_id, "function containing the call"},
-          {:operation, :symbol, "dirty_read | dirty_write | dirty_delete | dirty_delete_object"},
-          {:kind, :symbol, "read | write"},
+          {:operation, {:one_of, :mnesia_op},
+           "dirty_read | dirty_write | dirty_delete | dirty_delete_object"},
+          {:kind, {:one_of, :mnesia_op_kind}, "read | write"},
           {:table, {:value, :ident}, "what names the table"},
           {:key, {:value, :ident}, "what names the key"}
         ],
@@ -273,10 +274,11 @@ defmodule Argus.Schema.CallValues do
         fields: [
           {:id, :instr_id, "instruction ID of the lookup"},
           {:func, :func_id, "function containing the lookup"},
-          {:api, :symbol, "whereis | registry_lookup | via_whereis | registered"},
+          {:api, {:one_of, :lookup_api}, "whereis | registry_lookup | via_whereis | registered"},
           {:scope, :symbol, "the Registry, for registry_lookup and via_whereis; empty otherwise"},
           {:key, {:value, :ident}, "what names the name looked up; `any()` for registered"},
-          {:checked, :symbol, "checked | unchecked: is the result tested against nil before use"}
+          {:checked, {:one_of, :lookup_checked},
+           "checked | unchecked: is the result tested against nil before use"}
         ],
         doc: """
         A process-name lookup, its name identity, and whether the result is checked for \
@@ -293,7 +295,7 @@ defmodule Argus.Schema.CallValues do
           {:use, :instr_id,
            "the call that first uses the result, or, when that use is no call, the " <>
              "lookup or the call that brought the result to func"},
-          {:fails, :symbol,
+          {:fails, {:one_of, :nil_fails},
            "error | exit | none | any: how that use fails when the result is nil"}
         ],
         doc: """
@@ -310,8 +312,9 @@ defmodule Argus.Schema.CallValues do
         layer: 2,
         fields: [
           {:func, :func_id, "function ID (mod:func/arity)"},
-          {:shape, :symbol, "can_fail | total | constant | no_return | returns_pid"},
-          {:origin, :symbol,
+          {:shape, {:one_of, :spec_shape},
+           "can_fail | total | constant | no_return | returns_pid"},
+          {:origin, {:one_of, :spec_origin},
            "analyzed | installed: read from the analyzed beam, or from the code path"}
         ],
         doc: """
@@ -354,7 +357,7 @@ defmodule Argus.Schema.CallValues do
         layer: 2,
         fields: [
           {:mod, :module_name, "the module, inspected"},
-          {:basis, :symbol,
+          {:basis, {:one_of, :tooling_basis},
            "mix (an Elixir module under Mix.) | test_support (compiled from test/support/ " <>
              "or from a test/ directory within a lib/) | build (a Mix SCM, task or " <>
              "compiler, or a module of compiler hooks alone)"}
@@ -384,7 +387,7 @@ defmodule Argus.Schema.CallValues do
           {:mod, :module_name, "the called module, inspected"},
           {:name, :symbol, "the called function's name"},
           {:arity, :number, "the call's arity, or -1 when its arguments are not known"},
-          {:context, :symbol,
+          {:context, {:one_of, :quote_context},
            "function (inside a function or nested quote the quote defines) | expansion (at the " <>
              "top of the code a macro returns)"}
         ],
@@ -401,7 +404,7 @@ defmodule Argus.Schema.CallValues do
         fields: [
           {:id, :instr_id, "instruction ID of the call"},
           {:func, :func_id, "function containing the call"},
-          {:api, :symbol, "unregister"},
+          {:api, {:one_of, :name_api}, "unregister"},
           {:key, {:value, :ident}, "what names the name released"}
         ],
         doc: """

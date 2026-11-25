@@ -16,7 +16,8 @@ defmodule Argus.Schema.Coverage do
            "what we were trying to resolve (e.g. genserver_callee, ets_table_name)"},
           {:func, :func_id, "function ID where the fallback occurred"},
           {:relation, :symbol, "the fact relation that received the dynamic placeholder"},
-          {:reason, :symbol, "why imprecision: dynamic | unresolvable | skipped | missing"}
+          {:reason, {:one_of, :imprecision_reason},
+           "why imprecision: dynamic | unresolvable | skipped | missing"}
         ],
         doc: """
         An extractor fallback to `dynamic` or a skipped fact. Emitted only with \

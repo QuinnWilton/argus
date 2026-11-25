@@ -25,7 +25,8 @@ defmodule Argus.Schema.ErrorHandling do
         fields: [
           {:id, :instr_id, "the try (or catch) instruction"},
           {:func, :func_id, "the function"},
-          {:class, :symbol, "a class the handler takes: 'error' | 'exit' | 'throw' | '*'"},
+          {:class, {:one_of, :catch_class},
+           "a class the handler takes: 'error' | 'exit' | 'throw' | '*'"},
           {:span_end, {:value, :span_end},
            "the handler's own last line marker; `unended()` for a catch or none"}
         ],
@@ -42,7 +43,7 @@ defmodule Argus.Schema.ErrorHandling do
         fields: [
           {:id, :instr_id, "the try instruction"},
           {:func, :func_id, "the function"},
-          {:class, :symbol, "the class caught without a pattern on the reason"}
+          {:class, {:one_of, :catch_class}, "the class caught without a pattern on the reason"}
         ],
         doc: """
         An exception class caught without restricting its reason. No reason of that \
@@ -55,7 +56,8 @@ defmodule Argus.Schema.ErrorHandling do
         fields: [
           {:id, :instr_id, "the try instruction"},
           {:func, :func_id, "the function"},
-          {:class, :symbol, "the class the clause catches: 'error' | 'exit' | 'throw' | '*'"},
+          {:class, {:one_of, :catch_class},
+           "the class the clause catches: 'error' | 'exit' | 'throw' | '*'"},
           {:tag, :symbol, "an atom the clause compares against; the struct name for `rescue X`"}
         ],
         doc: """
@@ -70,7 +72,8 @@ defmodule Argus.Schema.ErrorHandling do
         fields: [
           {:id, :instr_id, "the try instruction"},
           {:func, :func_id, "the function"},
-          {:class, :symbol, "the class the clause catches: 'error' | 'exit' | 'throw' | '*'"},
+          {:class, {:one_of, :catch_class},
+           "the class the clause catches: 'error' | 'exit' | 'throw' | '*'"},
           {:tag, :symbol,
            "an atom the clause compares as a tuple's first element; * for any tuple"}
         ],
@@ -86,7 +89,8 @@ defmodule Argus.Schema.ErrorHandling do
         fields: [
           {:id, :instr_id, "the try instruction"},
           {:func, :func_id, "the function"},
-          {:class, :symbol, "the class the clause catches: 'error' | 'exit' | 'throw' | '*'"},
+          {:class, {:one_of, :catch_class},
+           "the class the clause catches: 'error' | 'exit' | 'throw' | '*'"},
           {:tag, :symbol,
            "an atom the clause compares as the first element of the reason's first element"}
         ],
@@ -234,7 +238,8 @@ defmodule Argus.Schema.ErrorHandling do
           {:id, :instr_id, "the try (or catch) instruction"},
           {:func, :func_id, "the function"},
           {:call, :instr_id, "a call inside its protected region"},
-          {:kind, :symbol, "'try' | 'catch' (Erlang's `catch Expr`, which takes every class)"}
+          {:kind, {:one_of, :try_kind},
+           "'try' | 'catch' (Erlang's `catch Expr`, which takes every class)"}
         ],
         doc: """
         A call reachable from the try at `id` before its `try_end`. Nested protected \
@@ -280,7 +285,8 @@ defmodule Argus.Schema.ErrorHandling do
         fields: [
           {:id, :instr_id, "the rpc call site"},
           {:func, :func_id, "the function"},
-          {:handling, :symbol, "'badrpc' | 'boolean' | 'case' | 'matched' | 'returned' | 'other'"}
+          {:handling, {:one_of, :rpc_handling},
+           "'badrpc' | 'boolean' | 'case' | 'matched' | 'returned' | 'other'"}
         ],
         doc: """
         How an RPC result is used: compared with `:badrpc`, tested as a boolean, matched \
@@ -296,7 +302,7 @@ defmodule Argus.Schema.ErrorHandling do
           {:id, :instr_id, "the call"},
           {:func, :func_id, "the function making it"},
           {:callee, :func_id, "what it calls (Mod:fun/arity)"},
-          {:how, :symbol, "'case' | 'boolean' | 'returned'"}
+          {:how, {:one_of, :result_test}, "'case' | 'boolean' | 'returned'"}
         ],
         doc: """
         How a non-runtime call's result is used when the function never compares with \
@@ -311,8 +317,8 @@ defmodule Argus.Schema.ErrorHandling do
         fields: [
           {:id, :instr_id, "the send_after / send_interval site"},
           {:func, :func_id, "the function"},
-          {:target, :symbol, "'self' | 'other'"},
-          {:message, :symbol, "'bare' | 'param' | 'dynamic'"},
+          {:target, {:one_of, :timer_target}, "'self' | 'other'"},
+          {:message, {:one_of, :timer_message}, "'bare' | 'param' | 'dynamic'"},
           {:param, :number, "the parameter position when message is 'param', else -1"},
           {:literal, :symbol, "the inspected message when it is 'bare', else ''"}
         ],
@@ -344,7 +350,8 @@ defmodule Argus.Schema.ErrorHandling do
         fields: [
           {:id, :instr_id, "the :erlang.start_timer/3,4 site"},
           {:func, :func_id, "the function arming it"},
-          {:target, :symbol, "'self' when it arms the calling process, else 'other'"}
+          {:target, {:one_of, :timer_target},
+           "'self' when it arms the calling process, else 'other'"}
         ],
         doc: """
         An `:erlang.start_timer/3,4` and its destination. `self` requires `self()` on \
@@ -373,7 +380,7 @@ defmodule Argus.Schema.ErrorHandling do
         fields: [
           {:id, :instr_id, "the send_after / send_interval site"},
           {:func, :func_id, "the function"},
-          {:flow, :symbol, "'returned' | 'stored' | 'discarded' | 'dynamic'"},
+          {:flow, {:one_of, :timer_ref_flow}, "'returned' | 'stored' | 'discarded' | 'dynamic'"},
           {:key, :symbol, "the inspected map key the ref is stored under, else ''"}
         ],
         doc: """
@@ -586,7 +593,7 @@ defmodule Argus.Schema.ErrorHandling do
         layer: 2,
         fields: [
           {:func, :func_id, "the callback"},
-          {:callback, :symbol, "'handle_call' | 'handle_cast' | 'handle_info'"}
+          {:callback, {:one_of, :server_handler}, "'handle_call' | 'handle_cast' | 'handle_info'"}
         ],
         doc: """
         A callback clause accepting a tuple headed by a reference, such as the `{ref, \

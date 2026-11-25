@@ -21,6 +21,213 @@ defmodule Argus.Rules.Types do
   # A module's name as `inspect/1` spells it, and no word for none.
   type module_name :: subtype(symbol), made_by: [module_named]
 
+  # What a term a call is handed is: a literal by its sort, a term the function builds by its
+  # shape, an element of a call's result, or `unknown` for a part no path agrees on.
+  type term_kind ::
+         one_of(
+           "atom",
+           "int",
+           "bigint",
+           "float",
+           "binary",
+           "list",
+           "improper",
+           "tuple",
+           "map",
+           "fun",
+           "call_field",
+           "other",
+           "unknown"
+         )
+
+  # How a protected region is written: `try`, or Erlang's older `catch Expr`.
+  type try_kind :: one_of("try", "catch")
+
+  # What stands at a site a block is known by: a call, a receive or a branch.
+  type site_kind :: one_of("call", "receive", "branch")
+
+  # The class of exception a handler takes, or `*` for every class.
+  type catch_class :: one_of("error", "exit", "throw", "*")
+
+  # How a call names no callee: through a fun value, or through a computed module and function.
+  type dynamic_call_kind :: one_of("call_fun", "apply")
+
+  # A GenServer callback that takes a message.
+  type server_handler :: one_of("handle_call", "handle_cast", "handle_info")
+
+  # What a clause that takes messages it does not name takes: any term, or any tuple.
+  type open_shape :: one_of("any", "tuple")
+
+  # What an ETS call does to its table, or `unknown` for a call that is neither.
+  type ets_op_kind :: one_of("read", "write", "delete", "unknown")
+
+  # What a Mnesia call does to its table.
+  type mnesia_op_kind :: one_of("read", "write")
+
+  # A process dictionary call.
+  type dictionary_op :: one_of("put", "get", "erase")
+
+  # A call of a shared store: one that reads, or one that writes.
+  type store_op :: one_of("get", "put")
+
+  # A PubSub call: one that subscribes, or one that takes the subscription back.
+  type pubsub_op :: one_of("subscribe", "unsubscribe")
+
+  # The signal a receive clause takes: a monitor's `:DOWN`, or a link's `:EXIT`.
+  type receive_signal_kind :: one_of("down", "exit")
+
+  # Whether a demonitor also takes a `:DOWN` already delivered out of the mailbox.
+  type demonitor_flush :: one_of("flush", "no_flush")
+
+  # Where a monitor's reference is kept: a field of the state, a table, or the function's answer.
+  type monitor_kept_kind :: one_of("field", "table", "returned")
+
+  # What is kept of a monitor: its reference, or the pid alone.
+  type monitor_holds :: one_of("ref", "pid")
+
+  # What a receive does with the marker it takes: binds it, or uses one bound before.
+  type marker_how :: one_of("bound", "used")
+
+  # An option a monitor is made with, or `unknown` for options the code does not show.
+  type monitor_option_kind :: one_of("unknown", "tag", "alias")
+
+  # What a TLS connection's options say of peer verification, or `absent` where they say nothing.
+  type tls_setting :: one_of("none", "peer", "absent")
+
+  # How a call's options are written: a literal list, or a value the code computes.
+  type options_form :: one_of("literal", "dynamic")
+
+  # Whom a timer's message goes to: the process that arms it, or another.
+  type timer_target :: one_of("self", "other")
+
+  # What a timer sends: a bare literal, a parameter, or a term the code computes.
+  type timer_message :: one_of("bare", "param", "dynamic")
+
+  # What becomes of a timer's reference.
+  type timer_ref_flow :: one_of("returned", "stored", "discarded", "dynamic")
+
+  # How a call's result is tested.
+  type result_test :: one_of("case", "boolean", "returned")
+
+  # How an rpc call's result is handled.
+  type rpc_handling :: one_of("badrpc", "boolean", "case", "matched", "returned", "other")
+
+  # What becomes of a call's result.
+  type result_fate :: one_of("returned", "ignored", "used", "dynamic")
+
+  # The class a failing call raises, or `*` for either.
+  type raise_way :: one_of("exit", "error", "*")
+
+  # How a name is looked up.
+  type lookup_api :: one_of("whereis", "registry_lookup", "via_whereis", "registered")
+
+  # Whether a name lookup's result is tested against nil before it is used.
+  type lookup_checked :: one_of("checked", "unchecked")
+
+  # How a use of a lookup's result fails where the result is nil.
+  type nil_fails :: one_of("error", "exit", "none", "any")
+
+  # A call that makes a name stand for a process, or takes the name back.
+  type name_api ::
+         one_of(
+           "register",
+           "start_link",
+           "start",
+           "start_via",
+           "registry_register",
+           "start_child",
+           "unregister"
+         )
+
+  # What a function's spec says of its answer.
+  type spec_shape :: one_of("can_fail", "total", "constant", "no_return", "returns_pid")
+
+  # Where a spec was read: the analyzed beam, or the code path.
+  type spec_origin :: one_of("analyzed", "installed")
+
+  # What a node list argument names, or `unknown` where the code does not show it.
+  type node_list :: one_of("local", "cluster", "unknown")
+
+  # The kind of start a process comes of.
+  type start_kind :: one_of("spawn", "server", "agent")
+
+  # The way a value reaches a callee's parameter.
+  type handed_via :: one_of("call", "init", "spawn", "child", "closure", "resolver", "element")
+
+  # The shape of a term a function builds.
+  type allocation_shape :: one_of("map", "tuple", "list")
+
+  # Whether a call that runs a fun on each element keeps what the fun answers.
+  type fun_answers :: one_of("kept", "dropped")
+
+  # Where a quoted call stands: in a function the quote defines, or at the top of the code a macro returns.
+  type quote_context :: one_of("expansion", "function")
+
+  # Why a module is tooling and no part of the running system.
+  type tooling_basis :: one_of("mix", "test_support", "build")
+
+  # A gen_statem's callback mode, or `unknown` where the code does not show it.
+  type callback_mode :: one_of("state_functions", "handle_event_function", "unknown")
+
+  # How a child is listed: a spec written out, or a module's shorthand.
+  type child_form :: one_of("explicit", "shorthand")
+
+  # A Phoenix socket's transport.
+  type socket_transport_kind :: one_of("websocket", "longpoll")
+
+  # What a function does with a checked call's result.
+  type result_use_kind :: one_of("value", "forward", "test", "raise")
+
+  # What a shared store's result is known by: the site, or the call.
+  type result_source :: one_of("site", "call")
+
+  # Why a row holds a placeholder for something the code does not show.
+  type imprecision_reason :: one_of("dynamic", "unresolvable", "skipped", "missing")
+
+  # A Mnesia call that reads or writes a table, by its function's name.
+  type mnesia_op ::
+         one_of(
+           "dirty_read",
+           "dirty_match_object",
+           "dirty_select",
+           "dirty_index_read",
+           "dirty_index_match_object",
+           "dirty_write",
+           "dirty_delete",
+           "dirty_delete_object",
+           "write",
+           "delete",
+           "delete_object",
+           "dirty_update_counter"
+         )
+
+  # The kind of timeout a gen_statem sets.
+  type statem_timeout_kind :: one_of("generic", "state_timeout", "event_timeout")
+
+  # The child type a module's `child_spec/1` states, or `dynamic` where it cannot be read.
+  type child_spec_kind :: one_of("worker", "supervisor", "dynamic")
+
+  # How a spawned process is tied to the one that spawns it.
+  type spawn_variant :: one_of("spawn", "spawn_link", "spawn_monitor", "start", "spawn_opt")
+
+  # How far a spawn's arguments say what the process runs.
+  type spawn_source :: one_of("closure", "fun", "param", "mfa", "dynamic")
+
+  # Where a value a security check follows comes from inside its function.
+  type value_origin_kind :: one_of("param", "call", "literal", "local")
+
+  # The sort of term a value is projected out of.
+  type value_field_kind :: one_of("map", "tuple")
+
+  # What a template compiler's argument is known by, or `unknown`.
+  type arg_identity_kind :: one_of("param", "literal", "unknown")
+
+  # How an uploaded file's name reaches a path: joined onto a directory, or as the name alone.
+  type upload_shape :: one_of("joined", "filename")
+
+  # Where bytes that are decoded come from.
+  type decoded_origin_kind :: one_of("file", "artifact", "build")
+
   # A function, defined in the program or only called by it: its module as
   # `inspect/1` spells it (`Demo`, `:lists`), its name and its arity.
   type func_id :: mfa(mod: module_name, name: symbol, arity: number)

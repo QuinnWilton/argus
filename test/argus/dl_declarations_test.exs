@@ -98,7 +98,12 @@ defmodule Argus.DlDeclarationsTest do
 
       assert [".type func_id <: uint64"] in unions and [".type source <: uint64"] in unions
 
-      schema_types = types.(Schema.datalog_types()) ++ unions
+      # A closed type is written as the subtype of `symbol` it is: the
+      # text has no word for its members.
+      closed = for %{name: name} <- Schema.closed(), do: [".type #{name} <: symbol"]
+      assert [".type term_kind <: symbol"] in closed
+
+      schema_types = types.(Schema.datalog_types()) ++ closed ++ unions
 
       assert [_ | _] = types.(Schema.datalog_types())
       assert Enum.filter(types.(Schema.datalog_types()), &(hd(&1) =~ "uint64")) == []
@@ -150,6 +155,10 @@ defmodule Argus.DlDeclarationsTest do
               :func_id ->
                 assert MapSet.member?(unions, :func_id)
                 [Atom.to_string(name), "func_id"]
+
+              {:one_of, type} ->
+                assert Enum.any?(Schema.closed(), &(&1.name == type))
+                [Atom.to_string(name), Atom.to_string(type)]
 
               kind ->
                 refute MapSet.member?(unions, kind)

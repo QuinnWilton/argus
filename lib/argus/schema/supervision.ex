@@ -68,7 +68,7 @@ defmodule Argus.Schema.Supervision do
           {:supervisor, :module_name, "supervisor module"},
           {:position, :number,
            "child start order — matches the paired supervisor_child.position"},
-          {:form, :symbol, "'explicit' | 'shorthand'"}
+          {:form, {:one_of, :child_form}, "'explicit' | 'shorthand'"}
         ],
         doc: """
         Whether a child type is explicit or an extractor default. Maps and OTP tuples \
@@ -129,7 +129,7 @@ defmodule Argus.Schema.Supervision do
         layer: 2,
         fields: [
           {:mod, :module_name, "module"},
-          {:type, :symbol, "type its child_spec/1 states (worker/supervisor)"}
+          {:type, {:one_of, :child_spec_kind}, "type its child_spec/1 states (worker/supervisor)"}
         ],
         doc: """
         A module's `child_spec/1` type for shorthand starts: the stated type or `worker` \
@@ -286,7 +286,7 @@ defmodule Argus.Schema.Supervision do
         fields: [
           {:endpoint, :module_name, "the Phoenix endpoint module"},
           {:path, :symbol, "the socket's mount path"},
-          {:transport, :symbol, "'websocket' | 'longpoll'"}
+          {:transport, {:one_of, :socket_transport_kind}, "'websocket' | 'longpoll'"}
         ],
         doc: """
         An enabled socket transport from an endpoint's compiled `__sockets__/0`. Records \

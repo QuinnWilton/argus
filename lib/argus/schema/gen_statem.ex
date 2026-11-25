@@ -13,7 +13,7 @@ defmodule Argus.Schema.GenStatem do
         layer: 2,
         fields: [
           {:mod, :module_name, "module name"},
-          {:callback_mode, :symbol, "state_functions or handle_event_function"}
+          {:callback_mode, {:one_of, :callback_mode}, "state_functions or handle_event_function"}
         ],
         doc: "Module implementing gen_statem behaviour."
       },
@@ -123,7 +123,8 @@ defmodule Argus.Schema.GenStatem do
         fields: [
           {:mod, :module_name, "module name"},
           {:state, :symbol, "state setting the timeout"},
-          {:type, :symbol, "timeout type (state_timeout, event_timeout, generic)"},
+          {:type, {:one_of, :statem_timeout_kind},
+           "timeout type (state_timeout, event_timeout, generic)"},
           {:value, :symbol, "timeout value"}
         ],
         doc: "Timeout set in a gen_statem state."
@@ -180,7 +181,7 @@ defmodule Argus.Schema.GenStatem do
         fields: [
           {:mod, :module_name, "module name"},
           {:func, :func_id, "the state function or handle_event/4"},
-          {:shape, :symbol, "'any' | 'tuple'"}
+          {:shape, {:one_of, :open_shape}, "'any' | 'tuple'"}
         ],
         doc: """
         A non-catch-all clause accepting gen_statem event content by shape without \

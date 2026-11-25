@@ -14,7 +14,7 @@ defmodule Argus.Schema.Monitors do
         fields: [
           {:id, :instr_id, "the monitor call site"},
           {:func, :func_id, "the monitoring function"},
-          {:option, :symbol, "'tag' | 'alias' | 'unknown'"},
+          {:option, {:one_of, :monitor_option_kind}, "'tag' | 'alias' | 'unknown'"},
           {:value, :symbol,
            "the tag as `inspect/1` spells it; how the alias ends: 'reply_demonitor', " <>
              "'demonitor' or 'explicit_unalias'; '' for unknown"}
@@ -63,11 +63,12 @@ defmodule Argus.Schema.Monitors do
         fields: [
           {:id, :instr_id, "the monitor call site"},
           {:func, :func_id, "the monitoring function"},
-          {:kind, :symbol, "'field' | 'table' | 'returned'"},
+          {:kind, {:one_of, :monitor_kept_kind}, "'field' | 'table' | 'returned'"},
           {:where, :symbol,
            "the field's key, the table write's site, or for returned the element " <>
              "of the returned tuple that holds it ({i}), '' for anywhere"},
-          {:holds, :symbol, "'ref' when made of the ref, 'pid' when made whole of the pid alone"}
+          {:holds, {:one_of, :monitor_holds},
+           "'ref' when made of the ref, 'pid' when made whole of the pid alone"}
         ],
         doc: """
         Where a monitor reference or monitored pid is stored: a returned state `field`, \
@@ -94,7 +95,7 @@ defmodule Argus.Schema.Monitors do
         fields: [
           {:call, :instr_id, "the call whose answer is the reference"},
           {:func, :func_id, "the function holding the call"},
-          {:how, :symbol, "'bound' | 'used'"}
+          {:how, {:one_of, :marker_how}, "'bound' | 'used'"}
         ],
         doc: """
         The compiler's receive marker for the reference a call answers \
@@ -137,7 +138,7 @@ defmodule Argus.Schema.Monitors do
         fields: [
           {:id, :instr_id, "the receive's loop_rec"},
           {:func, :func_id, "the function"},
-          {:signal, :symbol, "'down' | 'exit'"}
+          {:signal, {:one_of, :receive_signal_kind}, "'down' | 'exit'"}
         ],
         doc: """
         A receive clause accepting every exit reason for a pinned monitor reference \
@@ -181,7 +182,7 @@ defmodule Argus.Schema.Monitors do
         fields: [
           {:id, :instr_id, "the call site"},
           {:func, :func_id, "the cancelling function"},
-          {:flush, :symbol, "'flush' | 'no_flush'"}
+          {:flush, {:one_of, :demonitor_flush}, "'flush' | 'no_flush'"}
         ],
         doc: """
         A demonitor call and whether `[:flush]` is present. Flushing removes an already \

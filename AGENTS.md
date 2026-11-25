@@ -129,7 +129,13 @@ output merely to make a failure disappear.
   see which derived columns follow (`--write` declares them) and which now
   mix two kinds; `:func_id` is the value `mfa(mod, name, arity)`, which an
   extractor writes and a reader is given as the function's ID
-  (`"Mod:name/arity"`) and a fact file holds as the value's id.
+  (`"Mod:name/arity"`) and a fact file holds as the value's id. A column
+  whose words an extractor chooses among literals of its own, whatever the
+  analyzed code says, is `{:one_of, type}` of a closed type
+  (`Argus.Schema.Types.closed/0`): a row with any other word is refused
+  where it is handed, and a rule that compares the column with a word the
+  type does not list does not compile. A word added to an extractor is
+  added to its type in the same change.
 - `lib/argus/rules/`: the Datalog rules, as Elixir modules (`Herbrand.Rules`);
   `docs/design/rule-style.md` describes the language. An atom names its fields
   (`spawn_call(caller: f, kind: "spawn_link")`), and may be read by position

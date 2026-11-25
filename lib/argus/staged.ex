@@ -70,6 +70,15 @@ defmodule Argus.Staged do
                    into: MapSet.new(),
                    do: name
 
+  # The closed types the rule modules declare, by name: a column of one
+  # holds one of the type's words, as text.
+  @closed_types for module <- Argus.Rules.compiled!(),
+                    %Herbrand.IR.TypeDecl{name: name, members: members} <-
+                      module.__herbrand__(:ir).statements,
+                    is_list(members),
+                    into: MapSet.new(),
+                    do: name
+
   # Each published relation's columns as the staged modules declare
   # them: a field's name, and its type as `Argus.Schema` names one. A
   # relation is declared once among the modules under
@@ -88,9 +97,11 @@ defmodule Argus.Staged do
                        :func_id
 
                      {:named, named} ->
-                       if MapSet.member?(@value_types, named),
-                         do: {:value, String.to_atom(named)},
-                         else: String.to_atom(named)
+                       cond do
+                         MapSet.member?(@value_types, named) -> {:value, String.to_atom(named)}
+                         MapSet.member?(@closed_types, named) -> {:one_of, String.to_atom(named)}
+                         true -> String.to_atom(named)
+                       end
 
                      # The rules' `number`, as the schema names it.
                      :int32 ->

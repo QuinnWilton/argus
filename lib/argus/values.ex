@@ -257,9 +257,14 @@ defmodule Argus.Values do
 
       iex> Argus.Values.type_of(:instr_id)
       nil
+
+      iex> Argus.Values.type_of({:one_of, :try_kind})
+      nil
   """
   @spec type_of(field_type()) :: atom() | nil
   def type_of({:value, type}) when is_atom(type), do: type
+  # A closed type's column holds the word itself.
+  def type_of({:one_of, type}) when is_atom(type), do: nil
   def type_of(:func_id), do: @function
   def type_of(kind) when is_atom(kind), do: nil
 
@@ -815,15 +820,24 @@ defmodule Argus.Values do
   column is as it was. Rows are in the order they were given; a given
   relation's are sorted.
 
+  A column of a closed type (`Argus.Schema.closed_columns/0`) is held to
+  the words its type lists: every producer's rows pass through here
+  once, before anything is stored, so a word an extractor writes that
+  the schema does not list goes no further.
+
   Raises `ArgumentError` for a term that is no value of its column's
-  type, and for a row whose width is not its relation's.
+  type, for a word that is no member of its column's closed type, and
+  for a row whose width is not its relation's.
   """
   @spec encode(%{atom() => [list()]}, declared(), ids()) :: %{atom() => [[String.t()]]}
   def encode(facts, declared, ids \\ @default_ids) when is_map(facts) do
     %{types: types, columns: columns} = declared
+    closed = Argus.Schema.closed_columns()
 
     {encoded, state} =
       Enum.map_reduce(facts, %{memo: %{}, rows: %{}}, fn {relation, rows}, state ->
+        with %{^relation => held} <- closed, do: Enum.each(rows, &members!(relation, &1, held))
+
         case Map.get(columns, relation) do
           nil ->
             {{relation, rows}, state}
@@ -844,6 +858,22 @@ defmodule Argus.Values do
       rows = rows |> Map.keys() |> Enum.sort() |> Enum.map(&text/1)
       # Newest first, as a producer's rows are (`Argus.Pipeline.Writer.encode/2`).
       Map.update(facts, name, Enum.reverse(rows), &(Enum.reverse(rows) ++ &1))
+    end)
+  end
+
+  # A row's columns of a closed type each hold a word the type lists.
+  defp members!(relation, row, held) do
+    Enum.each(held, fn {at, column, type, members} ->
+      word = Enum.at(row, at)
+
+      if word not in members do
+        raise ArgumentError,
+              "#{inspect(word)} is no member of the closed type #{type}, which the column " <>
+                "#{column} of the relation #{relation} holds (it is one of " <>
+                "#{Enum.map_join(members, ", ", &inspect/1)}). The row is " <>
+                "#{inspect(row, limit: :infinity)}. The extractor that wrote it and the type " <>
+                "disagree: list the word in `Argus.Schema.Types.closed/0`, or write one it lists"
+      end
     end)
   end
 

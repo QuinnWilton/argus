@@ -28,6 +28,7 @@ defmodule Argus.Schema do
   """
 
   alias Argus.Schema.Reads
+  alias Argus.Schema.Types
 
   @typedoc """
   The semantic kind of a relation field.
@@ -59,6 +60,12 @@ defmodule Argus.Schema do
     id with the rows of its constructors beside it, and
     `Argus.Facts.decode/2` reads the value back. To the rules the
     column is of the type by its name.
+  - `{:one_of, type}` — one of the words the closed type named lists
+    (`closed/0`), and no other text: an extractor that hands a row
+    another word in the column is at fault, and the row is refused
+    where it is handed (`Argus.Values.encode/3`). To the rules the
+    column is of the closed type by its name, so a rule that compares
+    it with a word the type does not list does not compile.
   """
   @type field_type ::
           :symbol
@@ -69,6 +76,7 @@ defmodule Argus.Schema do
           | :label
           | :module_name
           | {:value, atom()}
+          | {:one_of, atom()}
   @type field :: {atom(), field_type(), String.t()}
 
   @type relation :: %{
@@ -182,6 +190,44 @@ defmodule Argus.Schema do
           "Argus.Schema.Types does not declare"
   end
 
+  # The closed types a column may be declared with (`t:field_type/0`'s
+  # `{:one_of, type}`), and where the relations hold one: each such
+  # column by its place in the row.
+  @closed Argus.Schema.Types.closed()
+
+  for %{name: name, members: members} <- @closed do
+    if members == [] or members != Enum.uniq(members) or not Enum.all?(members, &is_binary/1) do
+      raise CompileError,
+        description:
+          "the closed type #{name} lists #{inspect(members)}: its members are different " <>
+            "strings, and at least one"
+    end
+
+    if Enum.any?(@types, &(&1.name == name)) do
+      raise CompileError, description: "#{name} is declared a closed type and a union type"
+    end
+  end
+
+  @closed_columns @all_relations
+                  |> Enum.flat_map(fn %{name: relation, fields: fields} ->
+                    held =
+                      for {{field, {:one_of, type}, _doc}, at} <- Enum.with_index(fields) do
+                        case Enum.find(@closed, &(&1.name == type)) do
+                          %{members: members} ->
+                            {at, field, type, members}
+
+                          nil ->
+                            raise CompileError,
+                              description:
+                                "the column #{field} of #{relation} is of the closed type " <>
+                                  "#{type}, which Argus.Schema.Types does not declare"
+                        end
+                      end
+
+                    if held == [], do: [], else: [{relation, held}]
+                  end)
+                  |> Map.new()
+
   # Every accessor records the entry it returns (`Argus.Schema.Reads`):
   # a producer's rows are keyed on the entries it read, not on this
   # module's code, and an accessor that returned schema data without
@@ -256,6 +302,27 @@ defmodule Argus.Schema do
   """
   @spec valued() :: %{atom() => [{atom(), field_type()}]}
   def valued, do: Reads.record("valued", @valued)
+
+  @typedoc "A closed type: its name, the words it lists and what it is for."
+  @type closed :: %{name: atom(), members: [String.t(), ...], doc: String.t()}
+
+  @doc """
+  The closed types a fact relation's column may be declared with
+  (`{:one_of, type}` in `t:field_type/0`), in the order
+  `Argus.Schema.Types` lists them.
+  """
+  @spec closed() :: [closed()]
+  def closed, do: Reads.record("closed", @closed)
+
+  @doc """
+  The columns of a closed type, by relation: each as its place in the
+  row (from 0), its name, its type and the words the type lists. What
+  `Argus.Values.encode/3` holds a producer's rows to.
+  """
+  @spec closed_columns() :: %{
+          atom() => [{non_neg_integer(), atom(), atom(), [String.t(), ...]}]
+        }
+  def closed_columns, do: Reads.record("closed_columns", @closed_columns)
 
   @doc """
   Renders a layer's declarations as FlowLog text.
@@ -422,6 +489,8 @@ defmodule Argus.Schema do
   # A value's type by its name: FlowLog's text spells no union, and the
   # generated rule module declares the type (`mix argus.gen.rules`).
   defp datalog_type({:value, type}), do: type
+  # A closed type's likewise: the text has no word for its members.
+  defp datalog_type({:one_of, type}), do: type
 
   @doc """
   Returns all relation names.
@@ -456,7 +525,8 @@ defmodule Argus.Schema do
       ["columns", name] -> by_name(read, name, &columns/1)
       ["datalog_decls", layer] -> reread_decls(read, layer)
       ["relations", module] -> reread_concern(read, module)
-      ["types", "Elixir.Argus.Schema.Types"] -> Argus.Schema.Types.types()
+      ["types", "Elixir.Argus.Schema.Types"] -> Types.types()
+      ["closed", "Elixir.Argus.Schema.Types"] -> Types.closed()
       _ -> {:unknown_read, read}
     end
   end
@@ -476,6 +546,14 @@ defmodule Argus.Schema do
       "datalog_types" -> datalog_types()
       "types_file" -> types_file()
       "sealed" -> sealed()
+      _ -> reread_closed(read, whole)
+    end
+  end
+
+  defp reread_closed(read, whole) do
+    case whole do
+      "closed" -> closed()
+      "closed_columns" -> closed_columns()
       _ -> {:unknown_read, read}
     end
   end

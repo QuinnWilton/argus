@@ -220,7 +220,7 @@ defmodule Argus.Schema.Bytecode do
         layer: 1,
         fields: [
           {:id, :instr_id, "a call, receive or branch instruction"},
-          {:kind, :symbol, "call | receive | branch"},
+          {:kind, {:one_of, :site_kind}, "call | receive | branch"},
           {:block, :instr_id, "the first instruction of its basic block"},
           {:idx, :number, "its index in the function, which orders it within the block"}
         ],
@@ -280,11 +280,11 @@ defmodule Argus.Schema.Bytecode do
            "module of the function the new process runs, or \"dynamic\""},
           {:func, :symbol, "that function's name, or \"dynamic\""},
           {:arity, :number, "that function's arity, or -1"},
-          {:variant, :symbol,
+          {:variant, {:one_of, :spawn_variant},
            "how the process is tied to the caller: spawn, spawn_link, spawn_monitor, start (proc_lib's unlinked start, which waits for the process's init_ack), or spawn_opt (options not literal)"},
           {:api, :symbol,
            "the spawning function, Mod.fun/n (:erlang.spawn/1, :proc_lib.start_link/3)"},
-          {:source, :symbol,
+          {:source, {:one_of, :spawn_source},
            "how far the arguments resolve: closure, fun (a literal &Mod.f/n), param, mfa or dynamic"},
           {:param, :number,
            "the caller's parameter holding the fun when source is param, else -1"},
@@ -353,7 +353,7 @@ defmodule Argus.Schema.Bytecode do
         fields: [
           {:id, :instr_id, "instruction ID"},
           {:caller, :func_id, "containing function ID"},
-          {:kind, :symbol, "\"try\" or \"catch\" (the older syntax)"},
+          {:kind, {:one_of, :try_kind}, "\"try\" or \"catch\" (the older syntax)"},
           {:handler, :label, "handler label"}
         ],
         doc: "Start of a try block."
@@ -364,7 +364,8 @@ defmodule Argus.Schema.Bytecode do
         fields: [
           {:id, :instr_id, "instruction ID"},
           {:caller, :func_id, "containing function ID"},
-          {:kind, :symbol, "call_fun (a fun value) or apply (a computed MFA)"}
+          {:kind, {:one_of, :dynamic_call_kind},
+           "call_fun (a fun value) or apply (a computed MFA)"}
         ],
         doc: """
         A call through a fun value or computed module/function whose target is not \

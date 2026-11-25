@@ -179,6 +179,97 @@ defmodule Argus.ValuesTest do
     end
   end
 
+  describe "a column of a closed type" do
+    # A relation with a closed column, a row of it whose closed columns
+    # hold members, and one of those columns to write a word into.
+    defp closed_row do
+      gen all(
+            {relation, held} <- member_of(Enum.sort(Argus.Schema.closed_columns())),
+            {:ok, columns} = Argus.Schema.columns(relation),
+            words <-
+              fixed_list(
+                Enum.map(held, fn {_at, _column, _type, members} -> member_of(members) end)
+              ),
+            others <- list_of(string(:alphanumeric, max_length: 6), length: length(columns)),
+            {at, column, type, members} <- member_of(held)
+          ) do
+        row =
+          held
+          |> Enum.zip(words)
+          |> Enum.reduce(others, fn {{at, _column, _type, _members}, word}, row ->
+            List.replace_at(row, at, word)
+          end)
+
+        %{relation: relation, row: row, at: at, column: column, type: type, members: members}
+      end
+    end
+
+    # A word that is none of `members`: near one of them, or any text.
+    defp stranger(members) do
+      near =
+        gen all(member <- member_of(members), how <- member_of([:upcase, :suffix, :prefix, :cut])) do
+          case how do
+            :upcase -> String.upcase(member)
+            :suffix -> member <> "s"
+            :prefix -> ":" <> member
+            :cut -> String.slice(member, 0..-2//1)
+          end
+        end
+
+      filter(one_of([near, string(:printable, max_length: 8)]), &(&1 not in members))
+    end
+
+    # No relation here has a column of a value's type to this run.
+    @no_values %{types: %{}, columns: %{}}
+
+    property "holds a member, and refuses any other word with the relation, the column and the word" do
+      check all(
+              %{relation: relation, row: row} = made <- closed_row(),
+              word <- stranger(made.members)
+            ) do
+        facts = %{relation => [row, row]}
+        assert Values.encode(facts, @no_values) == facts
+
+        wrong = List.replace_at(row, made.at, word)
+
+        error =
+          assert_raise ArgumentError, fn ->
+            Values.encode(%{relation => [row, wrong]}, @no_values)
+          end
+
+        message = Exception.message(error)
+        assert message =~ "#{inspect(word)} is no member of the closed type #{made.type}"
+        assert message =~ "the column #{made.column} of the relation #{relation}"
+        assert message =~ inspect(wrong, limit: :infinity)
+        for member <- made.members, do: assert(message =~ inspect(member))
+      end
+    end
+
+    test "is declared for every closed type, and the rules hold the same members" do
+      closed = Argus.Schema.closed()
+      assert closed != []
+
+      used =
+        for {_relation, held} <- Argus.Schema.closed_columns(),
+            {_at, _column, type, members} <- held,
+            uniq: true,
+            do: {type, members}
+
+      assert Enum.sort(used) ==
+               Enum.sort(for %{name: name, members: members} <- closed, do: {name, members})
+
+      declared =
+        for %Herbrand.IR.TypeDecl{name: name, members: members} when is_list(members) <-
+              Herbrand.Link.link!(Argus.Rules.Types).statements,
+            into: %{},
+            do: {name, members}
+
+      for %{name: name, members: members} <- closed do
+        assert Map.fetch(declared, Atom.to_string(name)) == {:ok, members}
+      end
+    end
+  end
+
   test "a module is handed as the text an extractor writes, and read back as it" do
     types = Map.new(Argus.Schema.types(), &{&1.name, &1})
     declared = %{types: types, columns: %{asks: [site: :symbol, server: {:value, :module}]}}

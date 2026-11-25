@@ -19,7 +19,7 @@ defmodule Argus.Schema.Arguments do
         fields: [
           {:id, :instr_id, "instruction ID of the call"},
           {:pos, :number, "0-based argument position"},
-          {:kind, :symbol, "what the term is: " <> @kinds},
+          {:kind, {:one_of, :term_kind}, "what the term is: " <> @kinds},
           {:value, :symbol,
            "an atom's, a number's or a binary's spelling; for every other kind the term's name in term_element, term_size, term_tail and term_fun"}
         ],
@@ -167,7 +167,7 @@ defmodule Argus.Schema.Arguments do
         fields: [
           {:term, :symbol, "a tuple's or a list's name"},
           {:index, :number, "0-based position of the element"},
-          {:kind, :symbol, "what the element is, as arg_term's kind"},
+          {:kind, {:one_of, :term_kind}, "what the element is, as arg_term's kind"},
           {:value, :symbol, "the element, as arg_term's value"}
         ],
         doc: """
@@ -193,7 +193,7 @@ defmodule Argus.Schema.Arguments do
         layer: 2,
         fields: [
           {:term, :symbol, "an improper list's name"},
-          {:kind, :symbol, "what the tail is, as arg_term's kind"},
+          {:kind, {:one_of, :term_kind}, "what the tail is, as arg_term's kind"},
           {:value, :symbol, "the tail, as arg_term's value"}
         ],
         doc: "What an improper list ends in, in place of the empty list."

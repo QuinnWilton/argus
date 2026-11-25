@@ -48,7 +48,7 @@ defmodule Argus.Schema.CodeInjection do
           {:id, :instr_id, "call instruction"},
           {:func, :func_id, "calling function"},
           {:pos, :number, "argument position"},
-          {:kind, :symbol, "param, literal, or unknown"},
+          {:kind, {:one_of, :arg_identity_kind}, "param, literal, or unknown"},
           {:value, :symbol, "parameter index or Terms.spell literal"}
         ],
         doc: "Exact argument identity on every reaching path; a derived value is unknown here."

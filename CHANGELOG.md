@@ -5,6 +5,24 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **Fact columns that hold one of a few words say which.** A column
+  whose values an extractor chooses among literals of its own code
+  (`arg_term.kind`, `catch_class.class`, `call_result.fate`,
+  `callback_tag.callback`, `spawn_call.variant` and others) is declared
+  `{:one_of, type}` of a closed type (`Argus.Schema.closed/0`,
+  `Argus.Schema.Types.closed/0`), and to the rules is of `type name ::
+  one_of(...)` (`Argus.Rules.Types`). A rule that compares such a column
+  with a word its type does not list no longer compiles (`H0505`), and
+  the derived columns the words reach are declared with the type. An
+  extractor that hands a row another word fails where the row is handed
+  (`Argus.Values.encode/3`), naming the relation, the column and the
+  word. A package's rule that joins such a column against a column of
+  another closed type of its own is refused (`H0501`): compare with the
+  words, or declare the column with argus's type. Rows are text as
+  before, and no finding moves. `creating_operation.api` and
+  `name_release.api` share one type, `name_api`; the rules' own
+  `server_handler` is the schema's.
+
 - `unreachable_state` takes a state with no way in for a possible
   first state, where `init/1` computes the first, also in a machine
   whose transitions all go through a helper handed its target: such a

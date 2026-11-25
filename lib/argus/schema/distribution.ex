@@ -25,7 +25,7 @@ defmodule Argus.Schema.Distribution do
         fields: [
           {:id, :instr_id, "instruction ID of the call"},
           {:pos, :number, "0-based position of the node-list argument"},
-          {:nodes, :symbol, "local | cluster | unknown"}
+          {:nodes, {:one_of, :node_list}, "local | cluster | unknown"}
         ],
         doc: """
         Which nodes a `:global` call's node-list argument names: `local` for a list \

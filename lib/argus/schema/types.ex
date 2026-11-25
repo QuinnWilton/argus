@@ -13,10 +13,12 @@ defmodule Argus.Schema.Types do
   column and the points-to stage follows.
   """
 
+  alias Argus.Schema.Reads
+
   @doc "The types, in the order `Argus.Schema.types/0` lists them."
   @spec types() :: [Argus.Values.type()]
   def types do
-    Argus.Schema.Reads.record("types #{__MODULE__}", [
+    Reads.record("types #{__MODULE__}", [
       %{
         name: :func_id,
         doc: """
@@ -246,6 +248,454 @@ defmodule Argus.Schema.Types do
           %{name: :own_code, fields: []},
           %{name: :dynamic_callee, fields: []}
         ]
+      }
+    ])
+  end
+
+  @doc """
+  The closed types, in the order `Argus.Schema.closed/0` lists them: a
+  column declared `{:one_of, type}` holds one of the type's words and
+  no other.
+
+  A type is closed where the extractor that writes its column chooses
+  the word among literals of argus's own code, whatever the analyzed
+  program says. A word read off the program (an atom it spells, a name,
+  a number) makes a column open, and such a column stays a `:symbol`
+  however few words the code at hand happens to give it. A word added
+  to an extractor is added here in the same change: a row that holds a
+  word its type does not list is refused where it is handed
+  (`Argus.Values.encode/3`), with the relation, the column and the word.
+  """
+  @spec closed() :: [Argus.Schema.closed()]
+  def closed do
+    Reads.record("closed #{__MODULE__}", [
+      %{
+        name: :term_kind,
+        doc: """
+        What a term a call is handed is: a literal by its sort, a term the function builds by its
+        shape, an element of a call's result, or `unknown` for a part no path agrees on.
+        """,
+        members: [
+          "atom",
+          "int",
+          "bigint",
+          "float",
+          "binary",
+          "list",
+          "improper",
+          "tuple",
+          "map",
+          "fun",
+          "call_field",
+          "other",
+          "unknown"
+        ]
+      },
+      %{
+        name: :try_kind,
+        doc: """
+        How a protected region is written: `try`, or Erlang's older `catch Expr`.
+        """,
+        members: ["try", "catch"]
+      },
+      %{
+        name: :site_kind,
+        doc: """
+        What stands at a site a block is known by: a call, a receive or a branch.
+        """,
+        members: ["call", "receive", "branch"]
+      },
+      %{
+        name: :catch_class,
+        doc: """
+        The class of exception a handler takes, or `*` for every class.
+        """,
+        members: ["error", "exit", "throw", "*"]
+      },
+      %{
+        name: :dynamic_call_kind,
+        doc: """
+        How a call names no callee: through a fun value, or through a computed module and function.
+        """,
+        members: ["call_fun", "apply"]
+      },
+      %{
+        name: :server_handler,
+        doc: """
+        A GenServer callback that takes a message.
+        """,
+        members: ["handle_call", "handle_cast", "handle_info"]
+      },
+      %{
+        name: :open_shape,
+        doc: """
+        What a clause that takes messages it does not name takes: any term, or any tuple.
+        """,
+        members: ["any", "tuple"]
+      },
+      %{
+        name: :ets_op_kind,
+        doc: """
+        What an ETS call does to its table, or `unknown` for a call that is neither.
+        """,
+        members: ["read", "write", "delete", "unknown"]
+      },
+      %{
+        name: :mnesia_op_kind,
+        doc: """
+        What a Mnesia call does to its table.
+        """,
+        members: ["read", "write"]
+      },
+      %{
+        name: :dictionary_op,
+        doc: """
+        A process dictionary call.
+        """,
+        members: ["put", "get", "erase"]
+      },
+      %{
+        name: :store_op,
+        doc: """
+        A call of a shared store: one that reads, or one that writes.
+        """,
+        members: ["get", "put"]
+      },
+      %{
+        name: :pubsub_op,
+        doc: """
+        A PubSub call: one that subscribes, or one that takes the subscription back.
+        """,
+        members: ["subscribe", "unsubscribe"]
+      },
+      %{
+        name: :receive_signal_kind,
+        doc: """
+        The signal a receive clause takes: a monitor's `:DOWN`, or a link's `:EXIT`.
+        """,
+        members: ["down", "exit"]
+      },
+      %{
+        name: :demonitor_flush,
+        doc: """
+        Whether a demonitor also takes a `:DOWN` already delivered out of the mailbox.
+        """,
+        members: ["flush", "no_flush"]
+      },
+      %{
+        name: :monitor_kept_kind,
+        doc: """
+        Where a monitor's reference is kept: a field of the state, a table, or the function's answer.
+        """,
+        members: ["field", "table", "returned"]
+      },
+      %{
+        name: :monitor_holds,
+        doc: """
+        What is kept of a monitor: its reference, or the pid alone.
+        """,
+        members: ["ref", "pid"]
+      },
+      %{
+        name: :marker_how,
+        doc: """
+        What a receive does with the marker it takes: binds it, or uses one bound before.
+        """,
+        members: ["bound", "used"]
+      },
+      %{
+        name: :monitor_option_kind,
+        doc: """
+        An option a monitor is made with, or `unknown` for options the code does not show.
+        """,
+        members: ["unknown", "tag", "alias"]
+      },
+      %{
+        name: :tls_setting,
+        doc: """
+        What a TLS connection's options say of peer verification, or `absent` where they say nothing.
+        """,
+        members: ["none", "peer", "absent"]
+      },
+      %{
+        name: :options_form,
+        doc: """
+        How a call's options are written: a literal list, or a value the code computes.
+        """,
+        members: ["literal", "dynamic"]
+      },
+      %{
+        name: :timer_target,
+        doc: """
+        Whom a timer's message goes to: the process that arms it, or another.
+        """,
+        members: ["self", "other"]
+      },
+      %{
+        name: :timer_message,
+        doc: """
+        What a timer sends: a bare literal, a parameter, or a term the code computes.
+        """,
+        members: ["bare", "param", "dynamic"]
+      },
+      %{
+        name: :timer_ref_flow,
+        doc: """
+        What becomes of a timer's reference.
+        """,
+        members: ["returned", "stored", "discarded", "dynamic"]
+      },
+      %{
+        name: :result_test,
+        doc: """
+        How a call's result is tested.
+        """,
+        members: ["case", "boolean", "returned"]
+      },
+      %{
+        name: :rpc_handling,
+        doc: """
+        How an rpc call's result is handled.
+        """,
+        members: ["badrpc", "boolean", "case", "matched", "returned", "other"]
+      },
+      %{
+        name: :result_fate,
+        doc: """
+        What becomes of a call's result.
+        """,
+        members: ["returned", "ignored", "used", "dynamic"]
+      },
+      %{
+        name: :raise_way,
+        doc: """
+        The class a failing call raises, or `*` for either.
+        """,
+        members: ["exit", "error", "*"]
+      },
+      %{
+        name: :lookup_api,
+        doc: """
+        How a name is looked up.
+        """,
+        members: ["whereis", "registry_lookup", "via_whereis", "registered"]
+      },
+      %{
+        name: :lookup_checked,
+        doc: """
+        Whether a name lookup's result is tested against nil before it is used.
+        """,
+        members: ["checked", "unchecked"]
+      },
+      %{
+        name: :nil_fails,
+        doc: """
+        How a use of a lookup's result fails where the result is nil.
+        """,
+        members: ["error", "exit", "none", "any"]
+      },
+      %{
+        name: :name_api,
+        doc: """
+        A call that makes a name stand for a process, or takes the name back.
+        """,
+        members: [
+          "register",
+          "start_link",
+          "start",
+          "start_via",
+          "registry_register",
+          "start_child",
+          "unregister"
+        ]
+      },
+      %{
+        name: :spec_shape,
+        doc: """
+        What a function's spec says of its answer.
+        """,
+        members: ["can_fail", "total", "constant", "no_return", "returns_pid"]
+      },
+      %{
+        name: :spec_origin,
+        doc: """
+        Where a spec was read: the analyzed beam, or the code path.
+        """,
+        members: ["analyzed", "installed"]
+      },
+      %{
+        name: :node_list,
+        doc: """
+        What a node list argument names, or `unknown` where the code does not show it.
+        """,
+        members: ["local", "cluster", "unknown"]
+      },
+      %{
+        name: :start_kind,
+        doc: """
+        The kind of start a process comes of.
+        """,
+        members: ["spawn", "server", "agent"]
+      },
+      %{
+        name: :handed_via,
+        doc: """
+        The way a value reaches a callee's parameter.
+        """,
+        members: ["call", "init", "spawn", "child", "closure", "resolver", "element"]
+      },
+      %{
+        name: :allocation_shape,
+        doc: """
+        The shape of a term a function builds.
+        """,
+        members: ["map", "tuple", "list"]
+      },
+      %{
+        name: :fun_answers,
+        doc: """
+        Whether a call that runs a fun on each element keeps what the fun answers.
+        """,
+        members: ["kept", "dropped"]
+      },
+      %{
+        name: :quote_context,
+        doc: """
+        Where a quoted call stands: in a function the quote defines, or at the top of the code a macro returns.
+        """,
+        members: ["expansion", "function"]
+      },
+      %{
+        name: :tooling_basis,
+        doc: """
+        Why a module is tooling and no part of the running system.
+        """,
+        members: ["mix", "test_support", "build"]
+      },
+      %{
+        name: :callback_mode,
+        doc: """
+        A gen_statem's callback mode, or `unknown` where the code does not show it.
+        """,
+        members: ["state_functions", "handle_event_function", "unknown"]
+      },
+      %{
+        name: :child_form,
+        doc: """
+        How a child is listed: a spec written out, or a module's shorthand.
+        """,
+        members: ["explicit", "shorthand"]
+      },
+      %{
+        name: :socket_transport_kind,
+        doc: """
+        A Phoenix socket's transport.
+        """,
+        members: ["websocket", "longpoll"]
+      },
+      %{
+        name: :result_use_kind,
+        doc: """
+        What a function does with a checked call's result.
+        """,
+        members: ["value", "forward", "test", "raise"]
+      },
+      %{
+        name: :result_source,
+        doc: """
+        What a shared store's result is known by: the site, or the call.
+        """,
+        members: ["site", "call"]
+      },
+      %{
+        name: :imprecision_reason,
+        doc: """
+        Why a row holds a placeholder for something the code does not show.
+        """,
+        members: ["dynamic", "unresolvable", "skipped", "missing"]
+      },
+      %{
+        name: :mnesia_op,
+        doc: """
+        A Mnesia call that reads or writes a table, by its function's name.
+        """,
+        members: [
+          "dirty_read",
+          "dirty_match_object",
+          "dirty_select",
+          "dirty_index_read",
+          "dirty_index_match_object",
+          "dirty_write",
+          "dirty_delete",
+          "dirty_delete_object",
+          "write",
+          "delete",
+          "delete_object",
+          "dirty_update_counter"
+        ]
+      },
+      %{
+        name: :statem_timeout_kind,
+        doc: """
+        The kind of timeout a gen_statem sets.
+        """,
+        members: ["generic", "state_timeout", "event_timeout"]
+      },
+      %{
+        name: :child_spec_kind,
+        doc: """
+        The child type a module's `child_spec/1` states, or `dynamic` where it cannot be read.
+        """,
+        members: ["worker", "supervisor", "dynamic"]
+      },
+      %{
+        name: :spawn_variant,
+        doc: """
+        How a spawned process is tied to the one that spawns it.
+        """,
+        members: ["spawn", "spawn_link", "spawn_monitor", "start", "spawn_opt"]
+      },
+      %{
+        name: :spawn_source,
+        doc: """
+        How far a spawn's arguments say what the process runs.
+        """,
+        members: ["closure", "fun", "param", "mfa", "dynamic"]
+      },
+      %{
+        name: :value_origin_kind,
+        doc: """
+        Where a value a security check follows comes from inside its function.
+        """,
+        members: ["param", "call", "literal", "local"]
+      },
+      %{
+        name: :value_field_kind,
+        doc: """
+        The sort of term a value is projected out of.
+        """,
+        members: ["map", "tuple"]
+      },
+      %{
+        name: :arg_identity_kind,
+        doc: """
+        What a template compiler's argument is known by, or `unknown`.
+        """,
+        members: ["param", "literal", "unknown"]
+      },
+      %{
+        name: :upload_shape,
+        doc: """
+        How an uploaded file's name reaches a path: joined onto a directory, or as the name alone.
+        """,
+        members: ["joined", "filename"]
+      },
+      %{
+        name: :decoded_origin_kind,
+        doc: """
+        Where bytes that are decoded come from.
+        """,
+        members: ["file", "artifact", "build"]
       }
     ])
   end

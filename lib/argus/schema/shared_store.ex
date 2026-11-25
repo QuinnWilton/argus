@@ -11,7 +11,7 @@ defmodule Argus.Schema.SharedStore do
         fields: [
           {:site, :instr_id, "the ConCache call"},
           {:func, :func_id, "the containing function"},
-          {:operation, :symbol, "get | put"},
+          {:operation, {:one_of, :store_op}, "get | put"},
           {:store, {:value, :ident},
            "what names the store, `mapped` where a pure unary helper is applied to it"},
           {:key, {:value, :ident},
@@ -55,7 +55,7 @@ defmodule Argus.Schema.SharedStore do
         fields: [
           {:site, :instr_id, "a call protected by the equality branch"},
           {:func, :func_id, "the containing function"},
-          {:kind, :symbol, "site | call"},
+          {:kind, {:one_of, :result_source}, "site | call"},
           {:source, :instr_id, "the exact tested call site's ID"},
           {:value, :symbol, "the literal result required on every path to this call"}
         ],
@@ -66,7 +66,7 @@ defmodule Argus.Schema.SharedStore do
         layer: 2,
         fields: [
           {:func, :func_id, "the returning function"},
-          {:kind, :symbol, "site | call"},
+          {:kind, {:one_of, :result_source}, "site | call"},
           {:source, :instr_id, "the exact call site whose unchanged result is returned"}
         ],
         doc:
@@ -77,7 +77,7 @@ defmodule Argus.Schema.SharedStore do
         layer: 2,
         fields: [
           {:func, :func_id, "the containing function"},
-          {:kind, :symbol, "site | call"},
+          {:kind, {:one_of, :result_source}, "site | call"},
           {:source, :instr_id, "the exact tested call site's ID"},
           {:tested, :symbol, "the required literal call result"},
           {:returned, :symbol, "the literal atom returned on this branch"}

@@ -130,9 +130,6 @@ defmodule Argus.Rules.Clientlib.Callbacks do
 
   relation unlisted_server(mod: module_name)
 
-  # The handlers whose presence makes a module of an unlisted behaviour a server.
-  type server_handler :: one_of("handle_call", "handle_cast", "handle_info")
-
   @doc "The handlers whose presence makes a module of an unlisted behaviour a server."
   relation server_handler_name(name: server_handler), private: true
 

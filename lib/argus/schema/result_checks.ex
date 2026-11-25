@@ -23,7 +23,7 @@ defmodule Argus.Schema.ResultChecks do
           {:func, :func_id, "owning function ID"},
           {:use, :instr_id, "consuming instruction ID"},
           {:path, :symbol, "self, tuple:N, map:key, or slash-separated nested fields"},
-          {:kind, :symbol, "value, forward, test, or raise"}
+          {:kind, {:one_of, :result_use_kind}, "value, forward, test, or raise"}
         ],
         doc: """
         An exact call result or field is read by a non-copy, non-projection \

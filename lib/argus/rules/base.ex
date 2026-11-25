@@ -60,7 +60,7 @@ defmodule Argus.Rules.Base do
   A call through a fun value or computed module/function whose target is not statically known. Unresolved calls limit reachability analysis and prevent claims that require knowing every callee, such as proving a function pure. A call that runs a function it is handed (`:timer.tc/2`) is a `dispatch_call`, which stage 0 derives.
 
   """
-  input dynamic_call(id: instr_id, caller: func_id, kind: symbol)
+  input dynamic_call(id: instr_id, caller: func_id, kind: dynamic_call_kind)
 
   @doc """
   An extraction failure for a module. A failed extractor or derived-facts stage loses only its own rows. Failed disassembly, failed bytecode emission, or a per-module timeout leaves only this error row. Analysis continues with the available facts.
@@ -147,7 +147,7 @@ defmodule Argus.Rules.Base do
   The basic block containing a named call, receive, or branch; blocks are identified by their first instruction. Used with `block_flow` by `clientlib/order.dl` to order calls and receives. BIFs, dynamic calls, and sends have no rows. Branch rows are for in-process passes; a receive's `loop_rec` has both kinds. Instruction IDs change on body edits.
 
   """
-  input site_block(id: instr_id, kind: symbol, block: instr_id, idx: number)
+  input site_block(id: instr_id, kind: site_kind, block: instr_id, idx: number)
 
   @doc """
   A process spawn and its entry function, resolved by `Argus.Pipeline.Emit.Spawns` from a closure, literal external fun, or module/function/argument list. Captured variables count toward closure arity. A forwarded fun is `param`; unresolved names are `dynamic` and unknown arity is -1. Known module or function names are retained even if the other is unknown. `variant` comes from literal options. `Argus.Extractors.TermFlow` uses the spawn site as the process identity.
@@ -159,9 +159,9 @@ defmodule Argus.Rules.Base do
           mod: module,
           func: symbol,
           arity: number,
-          variant: symbol,
+          variant: spawn_variant,
           api: symbol,
-          source: symbol,
+          source: spawn_source,
           param: number,
           args: number
         )
@@ -170,7 +170,7 @@ defmodule Argus.Rules.Base do
   input tail_call(id: instr_id)
 
   @doc "Start of a try block."
-  input try_start(id: instr_id, caller: func_id, kind: symbol, handler: label)
+  input try_start(id: instr_id, caller: func_id, kind: try_kind, handler: label)
 
   @doc """
   A tuple constructed with a literal atom as its first element, with the destination register. Complements `literal_value` for messages such as `{:get, key}`. The register identifies the operand; `def_use` alone does not.

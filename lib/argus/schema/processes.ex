@@ -18,7 +18,7 @@ defmodule Argus.Schema.Processes do
           {:func, :func_id, "function containing the start"},
           {:process, {:value, :object},
            "the process, a `started` object: to host code the text \"<kind> <id>\""},
-          {:kind, :symbol, "spawn, server or agent"},
+          {:kind, {:one_of, :start_kind}, "spawn, server or agent"},
           {:runs, {:value, :runs},
            "the spawned function, the server's callback module, or dynamic"}
         ],
@@ -51,7 +51,8 @@ defmodule Argus.Schema.Processes do
           {:caller, :func_id, "function making the call"},
           {:callee, :func_id, "function whose parameter receives the value"},
           {:arg_pos, :symbol, "0-based parameter position, as a symbol"},
-          {:via, :symbol, "call, init, spawn, child, closure, resolver or element"},
+          {:via, {:one_of, :handed_via},
+           "call, init, spawn, child, closure, resolver or element"},
           {:source, {:value, :source}, "where the value comes from"}
         ],
         doc: """
@@ -167,7 +168,7 @@ defmodule Argus.Schema.Processes do
           {:func, :func_id, "function building the term"},
           {:term, {:value, :object},
            "the term, an object: to host code the instruction ID that built it, with a path for a part of a call's result"},
-          {:shape, :symbol, "map, tuple or list"},
+          {:shape, {:one_of, :allocation_shape}, "map, tuple or list"},
           {:tag, :symbol, "a tuple's literal atom first element, else empty"},
           {:arity, :symbol, "a tuple's size, else 0"}
         ],
@@ -304,7 +305,7 @@ defmodule Argus.Schema.Processes do
         fields: [
           {:id, :instr_id, "instruction ID of the call"},
           {:func, :func_id, "function containing it"},
-          {:operation, :symbol, "put, get or erase"},
+          {:operation, {:one_of, :dictionary_op}, "put, get or erase"},
           {:key, :symbol, "the literal key, or dynamic"}
         ],
         doc: """
@@ -333,7 +334,7 @@ defmodule Argus.Schema.Processes do
           {:id, :instr_id, "instruction ID of the library call"},
           {:caller, :func_id, "function making the call"},
           {:fun, :func_id, "the program's function the call runs: a closure or a capture"},
-          {:answers, :symbol,
+          {:answers, {:one_of, :fun_answers},
            "kept: the call's answer holds what fun answers; dropped: the call drops it"}
         ],
         doc: """

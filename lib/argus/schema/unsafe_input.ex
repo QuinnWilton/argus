@@ -14,7 +14,7 @@ defmodule Argus.Schema.UnsafeInput do
         fields: [
           {:id, :instr_id, "instruction ID of the binary_to_term call"},
           {:func, :func_id, "containing function ID"},
-          {:origin, :symbol,
+          {:origin, {:one_of, :decoded_origin_kind},
            "artifact: a BEAM file's chunks or object code; build: a file under the " <>
              "project's build directories; file: a file at a path literals spell"},
           {:path, :symbol,

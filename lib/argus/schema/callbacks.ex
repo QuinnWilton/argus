@@ -13,7 +13,8 @@ defmodule Argus.Schema.Callbacks do
         layer: 2,
         fields: [
           {:func, :func_id, "the callback"},
-          {:callback, :symbol, "'handle_call' | 'handle_cast' | 'handle_info'"},
+          {:callback, {:one_of, :server_handler},
+           "'handle_call' | 'handle_cast' | 'handle_info'"},
           {:tag, :symbol, "an atom the callback discriminates on"}
         ],
         doc: """
@@ -27,7 +28,8 @@ defmodule Argus.Schema.Callbacks do
         layer: 2,
         fields: [
           {:func, :func_id, "the callback"},
-          {:callback, :symbol, "'handle_call' | 'handle_cast' | 'handle_info'"},
+          {:callback, {:one_of, :server_handler},
+           "'handle_call' | 'handle_cast' | 'handle_info'"},
           {:tag, :symbol, "an atom a clause head compares the message, or its tag, with"},
           {:arity, :number,
            "0 when the message is the atom, the tuple's size when it is its tag, -1 when that size is not known"}
@@ -43,7 +45,8 @@ defmodule Argus.Schema.Callbacks do
         layer: 2,
         fields: [
           {:func, :func_id, "the callback"},
-          {:callback, :symbol, "'handle_call' | 'handle_cast' | 'handle_info'"},
+          {:callback, {:one_of, :server_handler},
+           "'handle_call' | 'handle_cast' | 'handle_info'"},
           {:type, :symbol, "'process' | 'port' | 'any': the monitor type the clause takes"}
         ],
         doc: """
@@ -58,7 +61,7 @@ defmodule Argus.Schema.Callbacks do
         layer: 2,
         fields: [
           {:func, :func_id, "the callback"},
-          {:callback, :symbol, "'handle_call' | 'handle_cast' | 'handle_info'"}
+          {:callback, {:one_of, :server_handler}, "'handle_call' | 'handle_cast' | 'handle_info'"}
         ],
         doc: """
         A callback clause handling trapped `:EXIT` messages for every exit reason. \
@@ -71,7 +74,7 @@ defmodule Argus.Schema.Callbacks do
         layer: 2,
         fields: [
           {:func, :func_id, "the callback"},
-          {:callback, :symbol, "'handle_call' | 'handle_cast' | 'handle_info'"}
+          {:callback, {:one_of, :server_handler}, "'handle_call' | 'handle_cast' | 'handle_info'"}
         ],
         doc: """
         A catch-all that only logs or ignores the message. All uses of the message or \
@@ -84,8 +87,9 @@ defmodule Argus.Schema.Callbacks do
         layer: 2,
         fields: [
           {:func, :func_id, "the callback"},
-          {:callback, :symbol, "'handle_call' | 'handle_cast' | 'handle_info'"},
-          {:shape, :symbol, "'any' | 'tuple'"},
+          {:callback, {:one_of, :server_handler},
+           "'handle_call' | 'handle_cast' | 'handle_info'"},
+          {:shape, {:one_of, :open_shape}, "'any' | 'tuple'"},
           {:arity, :number, "a tuple's arity where the head tests it, else -1"}
         ],
         doc: """
@@ -100,7 +104,7 @@ defmodule Argus.Schema.Callbacks do
         layer: 2,
         fields: [
           {:func, :func_id, "the callback"},
-          {:callback, :symbol, "'handle_call' | 'handle_cast' | 'handle_info'"}
+          {:callback, {:one_of, :server_handler}, "'handle_call' | 'handle_cast' | 'handle_info'"}
         ],
         doc: """
         An unguarded catch-all, established by the absence of branches to the function's \

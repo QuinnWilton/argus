@@ -138,11 +138,17 @@ defmodule Argus.Graph.Identity.SchemaPerturbationTest do
     Code.put_compiler_option(:ignore_module_conflict, true)
 
     if Types.types() != types do
+      # The closed types are as they were: nothing here changes one.
+      closed = Types.closed()
+
       Code.compile_quoted(
         quote do
           defmodule Argus.Schema.Types do
             def types,
               do: Reads.record("types #{__MODULE__}", unquote(Macro.escape(types)))
+
+            def closed,
+              do: Reads.record("closed #{__MODULE__}", unquote(Macro.escape(closed)))
           end
         end
       )
@@ -296,6 +302,16 @@ defmodule Argus.Graph.Identity.SchemaPerturbationTest do
         ["valued"] ->
           %{cover | columns: Enum.into(Map.keys(Argus.Schema.valued()), cover.columns)}
 
+        # The relations with a column of a closed type, each such column
+        # by its place in the row: their columns are held, and no other
+        # relation gains such a column.
+        ["closed_columns"] ->
+          %{cover | columns: Enum.into(Map.keys(Argus.Schema.closed_columns()), cover.columns)}
+
+        # The closed types themselves, which nothing here changes.
+        ["closed" | _module] ->
+          cover
+
         ["all"] ->
           whole(%{cover | membership: true}, Argus.Schema.all())
 
@@ -379,6 +395,7 @@ defmodule Argus.Graph.Identity.SchemaPerturbationTest do
   defp retype(:module_name), do: :number
   # The relation holds no value then, and is none of the valued ones.
   defp retype({:value, _type}), do: :symbol
+  defp retype({:one_of, _type}), do: :symbol
 
   # Reversed, the last relation no read names removed, and a relation
   # added — unless a read holds the set of relations still.

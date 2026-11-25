@@ -26,7 +26,7 @@ defmodule Argus.Schema.SecurityValues do
         fields: [
           {:value, :symbol, "exact value identity"},
           {:func, :func_id, "owning function ID"},
-          {:kind, :symbol, "param, call, literal, or local"},
+          {:kind, {:one_of, :value_origin_kind}, "param, call, literal, or local"},
           {:source, :symbol,
            "parameter index, call site, spelled literal, or write site/register"}
         ],
@@ -42,7 +42,7 @@ defmodule Argus.Schema.SecurityValues do
         fields: [
           {:value, :symbol, "projected value identity"},
           {:parent, :symbol, "identity of the containing value"},
-          {:kind, :symbol, "map or tuple"},
+          {:kind, {:one_of, :value_field_kind}, "map or tuple"},
           {:key, :symbol, "Terms.spell/1 map key or zero-based tuple index"}
         ],
         doc: """

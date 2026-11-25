@@ -12,7 +12,7 @@ defmodule Argus.Schema.PathTraversal do
           {:func, :func_id, "owning function"},
           {:api, :symbol, "filesystem API"},
           {:source, :symbol, "specific upload callback filename field"},
-          {:shape, :symbol, "joined or filename"}
+          {:shape, {:one_of, :upload_shape}, "joined or filename"}
         ],
         doc: """
         A filesystem path contains client_name from parameter one of a known \

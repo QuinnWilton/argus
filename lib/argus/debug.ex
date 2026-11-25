@@ -453,6 +453,10 @@ defmodule Argus.Debug do
               "doc" => doc
             }
 
+          # A closed type's column holds the word itself.
+          {name, {:one_of, type}, doc} ->
+            %{"name" => Atom.to_string(name), "type" => Atom.to_string(type), "doc" => doc}
+
           {name, type, doc} ->
             %{"name" => Atom.to_string(name), "type" => Atom.to_string(type), "doc" => doc}
         end)

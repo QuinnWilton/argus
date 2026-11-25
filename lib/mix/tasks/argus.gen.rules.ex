@@ -62,6 +62,7 @@ defmodule Mix.Tasks.Argus.Gen.Rules do
       module: Keyword.fetch!(@targets, layer),
       types: Keyword.fetch!(@targets, :types),
       declare: if(layer == :types, do: Schema.types(), else: []),
+      closed: if(layer == :types, do: Schema.closed(), else: []),
       sealed: if(layer == :types, do: Schema.sealed(), else: [])
     )
   end
@@ -79,6 +80,9 @@ defmodule Mix.Tasks.Argus.Gen.Rules do
       union, so a column of one is written in the text by the type's
       name alone, and the type is declared here, in the rules' own
       words: `type where :: at(site: instr_id) | nowhere()`;
+    * `:closed` — closed types (`t:Argus.Schema.closed/0`) the module
+      declares before the unions, for the same reason: `type try_kind
+      :: one_of("try", "catch")`;
     * `:sealed` — the subtypes of the text that are sealed, each with
       the relations that make its values (`Argus.Schema.sealed/0`).
       FlowLog's text has no word for that either, so the printed
@@ -96,9 +100,9 @@ defmodule Mix.Tasks.Argus.Gen.Rules do
     source = Printer.print_string(text, module: module, file: file, include: include).source
     source = Enum.reduce(Keyword.get(opts, :sealed, []), source, &seal/2)
 
-    case Keyword.get(opts, :declare, []) do
-      [] -> source
-      declared -> declare(source, declared)
+    case {Keyword.get(opts, :closed, []), Keyword.get(opts, :declare, [])} do
+      {[], []} -> source
+      {closed, declared} -> declare(source, closed, declared)
     end
   end
 
@@ -119,8 +123,9 @@ defmodule Mix.Tasks.Argus.Gen.Rules do
     end
   end
 
-  # The union types, written before the module's `end`.
-  defp declare(source, types) do
+  # The closed types and then the union types, written before the
+  # module's `end`.
+  defp declare(source, closed, types) do
     body =
       case source |> String.split("\n") |> Enum.split(-2) do
         {body, ["end", ""]} ->
@@ -133,13 +138,23 @@ defmodule Mix.Tasks.Argus.Gen.Rules do
           )
       end
 
-    declarations =
-      Enum.flat_map(types, fn %{name: name, constructors: constructors} = type ->
-        doc = type |> Map.get(:doc, "") |> String.trim()
-        comment = if doc == "", do: [], else: Enum.map(String.split(doc, "\n"), &("# " <> &1))
-        spelled = Enum.map_join(constructors, " | ", &constructor/1)
-        [""] ++ comment ++ ["type #{name} :: #{spelled}#{limit(type)}"]
+    commented = fn type ->
+      doc = type |> Map.get(:doc, "") |> String.trim()
+      if doc == "", do: [], else: Enum.map(String.split(doc, "\n"), &("# " <> &1))
+    end
+
+    closed =
+      Enum.flat_map(closed, fn %{name: name, members: members} = type ->
+        spelled = Enum.map_join(members, ", ", &inspect/1)
+        [""] ++ commented.(type) ++ ["type #{name} :: one_of(#{spelled})"]
       end)
+
+    declarations =
+      closed ++
+        Enum.flat_map(types, fn %{name: name, constructors: constructors} = type ->
+          spelled = Enum.map_join(constructors, " | ", &constructor/1)
+          [""] ++ commented.(type) ++ ["type #{name} :: #{spelled}#{limit(type)}"]
+        end)
 
     # Twice: a union with an option after it (`bound:`) is laid out from
     # one line as `mix format` does not leave it, and from that as it does.
