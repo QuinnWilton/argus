@@ -529,6 +529,12 @@ defmodule Argus.Rules.Analyses.Coupling do
   rule child_named(sup, name), do: supervisor_child(supervisor: sup, child_mod: name)
   rule child_named(sup, name), do: supervisor_child_name(supervisor: sup, name: name)
 
+  # A child's own start names it, where the spec says no name.
+  rule child_named(sup, name) do
+    supervisor_child(supervisor: sup, child_mod: child)
+    named_process(child, name)
+  end
+
   @doc """
   A handler calls the pid init cached for `name`: its target is the state field init
   filled with the lookup's answer, directly or handed to the helper whose call it is.
@@ -592,6 +598,12 @@ defmodule Argus.Rules.Analyses.Coupling do
 
   rule calls_unknown_pid(func), do: sync_call(func, {:dynamic_module})
   rule calls_unknown_pid(func), do: async_cast(func, {:dynamic_module})
+
+  # The handler hands the pid to a helper of its module, which calls it.
+  rule calls_unknown_pid(func) do
+    local_call(caller: func, target: helper)
+    sync_call(helper, {:dynamic_module}) or async_cast(helper, {:dynamic_module})
+  end
 
   # A supervisor with no site of its own is not reported.
   rule sibling_dependency(

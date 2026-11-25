@@ -13,6 +13,11 @@ which a change appeared; older names and APIs may have changed since then.
   count a module that is a `DynamicSupervisor` as the supervisor it is:
   a parent's `%{id: ..., start: {Pool, :start_link, [[]]}}` for a `use
   DynamicSupervisor` module was not reported.
+- `sibling_dependency` (`cached_pid`) knows a sibling by the name its
+  own start registers, where the name is an atom of its own and not
+  the module's (`GenServer.start_link(__MODULE__, arg, name: :bus)`),
+  and follows the kept pid of a library's process into a helper of the
+  handler's module that calls it.
 - **A store that has lost what a kept manifest names is solved again in
   the run that finds it so.** With a manifest kept and two modules or
   more, a store that was removed, or collected past the period it keeps
