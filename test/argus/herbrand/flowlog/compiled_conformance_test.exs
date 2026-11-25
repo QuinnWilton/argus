@@ -68,7 +68,8 @@ defmodule Herbrand.FlowLog.CompiledConformanceTest do
   use Herbrand.Conformance,
     engine: :flowlog_compiled,
     features: @features,
-    solve: &__MODULE__.solve/3
+    solve: &__MODULE__.solve/3,
+    pins: Herbrand.Test.FlowLogPins.compiled()
 
   @doc false
   def solve(_program, inputs, %{programs: programs, case: kase}) do

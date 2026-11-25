@@ -40,26 +40,8 @@ defmodule Herbrand.Conformance.Cases do
   .input s
   """
 
-  # A case. `flowlog: {answer, why}` pins FlowLog's generic engine to an
-  # answer that is not the semantics', and `planner: why` both of
-  # FlowLog's engines to a refusal, for a program their shared planner
-  # fails on. `marks:` is what the program says beyond its text.
+  # A case. `marks:` is what the program says beyond its text.
   defp c(name, rules, features, program, inputs, expect, opts \\ []) do
-    pins =
-      case {Keyword.get(opts, :flowlog), Keyword.get(opts, :planner)} do
-        {nil, nil} ->
-          %{}
-
-        {{answer, why}, nil} ->
-          %{flowlog_generic: %{answer: answer, why: why}}
-
-        {nil, why} ->
-          %{
-            flowlog_generic: %{answer: :refuses, why: why},
-            flowlog_compiled: %{answer: :refuses, why: why}
-          }
-      end
-
     %Case{
       name: name,
       rules: rules,
@@ -67,7 +49,6 @@ defmodule Herbrand.Conformance.Cases do
       program: program,
       inputs: inputs,
       expect: expect,
-      pins: pins,
       marks: Keyword.get(opts, :marks, [])
     }
   end
@@ -667,10 +648,7 @@ defmodule Herbrand.Conformance.Cases do
           ever(x) :- w(x, _).
           """,
         %{"w" => [["a", 3]]},
-        {:ok, %{"never" => [], "ever" => [["a"]]}},
-        planner:
-          "FlowLog's constant folding reads a truth value's text as Rust's `bool` and stops " <>
-            "with an internal error (\"invalid boolean constant: True\") on a comparison of two"
+        {:ok, %{"never" => [], "ever" => [["a"]]}}
       ),
       c(
         "numbers order by value",
@@ -1648,11 +1626,7 @@ defmodule Herbrand.Conformance.Cases do
           depth(y, d + 1) :- depth(x, d), edge(x, y), d < 5.
           """,
         %{"edge" => [["a", "b"], ["b", "a"]]},
-        {:rejected, "H0703"},
-        flowlog:
-          {:diverges,
-           "FlowLog does not hold a program to monotone lattice reads, and no round of " <>
-             "this one equals the one before it"}
+        {:rejected, "H0703"}
       ),
       c(
         "a lattice value copied into a plain column is refused in its own recursion",
@@ -1672,15 +1646,7 @@ defmodule Herbrand.Conformance.Cases do
           seen(x, d) :- dist(x, d).
           """,
         %{"edge" => [["a", "b"], ["b", "c"], ["c", "d"]], "start" => [["a", 0], ["d", 10]]},
-        {:rejected, "H0703"},
-        flowlog:
-          {{:ok,
-            %{
-              "dist" => [["a", 0], ["b", 1], ["c", 2], ["d", 3]],
-              "seen" => [["a", 0], ["b", 1], ["c", 2], ["d", 3]]
-            }},
-           "FlowLog does not hold a program to monotone lattice reads, and its rounds " <>
-             "settle on this one"}
+        {:rejected, "H0703"}
       ),
       c(
         "a test that stays true as a lattice value improves may gate its own recursion",
@@ -1723,11 +1689,7 @@ defmodule Herbrand.Conformance.Cases do
           seen(x, y, d) :- hops(x, y, d).
           """,
         %{"edge" => [["a", "b"]]},
-        {:rejected, "H0703"},
-        flowlog:
-          {:diverges,
-           "FlowLog does not hold a program to monotone lattice reads, and no round of " <>
-             "this one equals the one before it"}
+        {:rejected, "H0703"}
       ),
       c(
         "a later stratum reads a lattice relation's final rows alone",

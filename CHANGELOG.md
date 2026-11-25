@@ -109,6 +109,10 @@ which a change appeared; older names and APIs may have changed since then.
   - `Herbrand.Values.souffle/1,4` is `Herbrand.Souffle.print/1,4`: the
     one thing of Soufflé's in the library is in a module of its own.
     Herbrand targets FlowLog and says so (`Herbrand`, "Which engines").
+  - An engine's known defects are its test's to say: `use
+    Herbrand.Conformance, ..., pins: %{case_name => pin}`. The suite's
+    cases carry no engine's pin, and FlowLog's four are with FlowLog's
+    conformance tests.
   - A component takes type parameters. `type node` in a component is a
     type its instances give, `instance walk = Reach[node: func_id]`, and
     `type node, default: symbol` one an instance may leave out. It

@@ -16,7 +16,9 @@ defmodule Herbrand.Conformance.Case do
     * `inputs` — every input's rows, typed, by the relation's name;
     * `expect` — what the semantics say (`t:expect/0`);
     * `pins` — by engine, an answer the engine is known to give today
-      that is not the semantics' (`t:pin/0`).
+      that is not the semantics' (`t:pin/0`). A case of the suite has
+      none: an engine's test puts its own on the case it judges
+      (`Herbrand.Conformance`, "A known defect is data").
 
   Documented, not promised, as `Herbrand.Conformance` is.
   """

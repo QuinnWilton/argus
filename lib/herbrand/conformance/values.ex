@@ -1245,15 +1245,14 @@ defmodule Herbrand.Conformance.Values do
     output area
   end
 
-  defp c(name, rules, features, module, inputs, expect, pins \\ %{}) do
+  defp c(name, rules, features, module, inputs, expect) do
     %Case{
       name: name,
       rules: rules,
       features: [:values | features],
       program: module,
       inputs: inputs,
-      expect: expect,
-      pins: pins
+      expect: expect
     }
   end
 

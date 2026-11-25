@@ -29,11 +29,20 @@ defmodule Herbrand.Conformance do
   ## A known defect is data
 
   An engine that is known to answer a case wrongly is not excused from
-  it. The case carries a pin for that engine
-  (`t:Herbrand.Conformance.Case.pin/0`): the answer it gives today, and
-  why. `judge/3` holds the engine to the pin, and fails when the engine
+  it. Its test file says so, with a pin
+  (`t:Herbrand.Conformance.Case.pin/0`) for the case by its name: the
+  answer the engine gives today, and why.
+
+      use Herbrand.Conformance,
+        engine: :my_engine,
+        solve: &MyEngine.Test.solve/3,
+        pins: %{"numbers order by value" => %{answer: :refuses, why: "..."}}
+
+  `judge/3` holds the engine to the pin, and fails when the engine
   answers anything else, the right answer included: fixing the engine
-  forces the pin's removal.
+  forces the pin's removal. A pin that names no case the engine runs
+  fails a test of its own. The cases here carry no engine's pin: a
+  defect is the engine's to record.
 
   ## A program with no meaning
 
@@ -334,18 +343,36 @@ defmodule Herbrand.Conformance do
       looked up by;
     * `:solve` — a function of the program, its inputs and the test's
       context (with the case under `:case`) to the engine's answer;
-    * `:features` — the features the engine holds (default `:all`).
+    * `:features` — the features the engine holds (default `:all`);
+    * `:pins` — the answers the engine is known to give today that are
+      not the semantics', by the case's name (default none). `solve` is
+      given the case with its pin on it (`pins`, under the engine's
+      name).
   """
   defmacro __using__(opts) do
     engine = Keyword.fetch!(opts, :engine)
     solve = Keyword.fetch!(opts, :solve)
     features = Keyword.get(opts, :features, :all)
+    pins = Keyword.get(opts, :pins, quote(do: %{}))
 
-    quote bind_quoted: [engine: engine, features: features], unquote: true do
+    quote bind_quoted: [engine: engine, features: features, pins: pins], unquote: true do
+      @herbrand_conformance_pins pins
+
+      test "conformance: every pin is of a case the engine runs" do
+        run = for %{name: name} <- Herbrand.Conformance.cases(unquote(features)), do: name
+        assert Map.keys(@herbrand_conformance_pins) -- run == []
+      end
+
       for %{name: name} <- Herbrand.Conformance.cases(features) do
         @tag conformance: name
         test "conformance: " <> name, context do
           kase = Herbrand.Conformance.fetch!(context.conformance)
+
+          kase =
+            case Map.fetch(@herbrand_conformance_pins, kase.name) do
+              {:ok, pin} -> %{kase | pins: %{unquote(engine) => pin}}
+              :error -> kase
+            end
 
           solve = fn program, inputs, kase ->
             unquote(solve).(program, inputs, Map.put(context, :case, kase))
