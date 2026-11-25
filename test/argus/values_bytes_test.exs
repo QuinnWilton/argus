@@ -70,6 +70,8 @@ defmodule Argus.ValuesBytesTest do
       File.write!(Path.join(dir, "#{relation}.facts"), Argus.Tsv.encode(rows))
     end
 
+    :ok = Argus.Facts.Format.mark(dir)
+
     assert {:ok, %{"both" => both}} = Argus.FlowLog.solve(Rebuilt, {:facts, dir})
     assert Enum.sort(both) == Enum.sort(Enum.map(values, &[&1]))
   end

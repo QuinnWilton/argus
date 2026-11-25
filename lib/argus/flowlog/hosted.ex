@@ -386,7 +386,18 @@ defmodule Argus.FlowLog.Hosted do
     end
   end
 
-  defp solve_facts(_prepared, {:facts, dir}, _scratch) when is_binary(dir), do: {:ok, dir}
+  # A directory's ids are the program's only when it was written as
+  # this version writes one (`Argus.Facts.Format`): asked of a program
+  # that reads a value from its inputs.
+  defp solve_facts(prepared, {:facts, dir}, _scratch) when is_binary(dir) do
+    with %Herbrand.Values.Boundary{} = boundary <- prepared.boundary,
+         true <- FlowLog.Values.reads?(plan(boundary)),
+         {:error, _} = error <- Argus.Facts.Format.check(dir) do
+      error
+    else
+      _read -> {:ok, dir}
+    end
+  end
 
   defp solve_facts(prepared, rows, scratch) when is_map(rows) do
     with {:ok, files} <- Herbrand.FlowLog.inputs(prepared, rows) do

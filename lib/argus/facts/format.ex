@@ -1,0 +1,91 @@
+defmodule Argus.Facts.Format do
+  @moduledoc """
+  The format a facts directory says it is written in.
+
+  A fact file holds a union value (a function, a list) as its id
+  (`Argus.Values`, "Ids and given rows"), and a program computes the id
+  of each value it builds the same way. A directory written when an id
+  was computed otherwise holds numbers that are no id any program at
+  this version computes: every join of a value the facts hold with one a
+  rule builds is empty, and the solve answers fewer rows and no error.
+  So a directory says how it was written, in a file beside its
+  relations (`file/0`), and a program that reads a value from its
+  inputs is solved over one that says this version's format and no
+  other (`check/1`, `Argus.FlowLog.Values.reads?/1`).
+
+  Whatever writes a facts directory marks it (`mark/1`):
+  `Argus.Pipeline.run/3`, `Argus.Pipeline.write_facts/2` and the
+  directories `Argus.Run` fills from the graph. A directory made by
+  hand, with ids from `Argus.Values.encode/2`, is marked by its maker.
+  """
+
+  # 2: an id is the first 128 bits of the value's hash. A directory with
+  # no marker was written before there was one, when an id was 64 bits.
+  @format 2
+
+  @file_name "facts.format"
+
+  @typedoc "What a directory says of its format: the number, none, or text that is no number."
+  @type found :: pos_integer() | :none | :unreadable
+
+  @doc "The format this version writes and reads."
+  @spec format() :: pos_integer()
+  def format, do: @format
+
+  @doc "The name of the file in a facts directory that holds its format."
+  @spec file() :: String.t()
+  def file, do: @file_name
+
+  @doc "Marks `dir` as written in this version's format."
+  @spec mark(Path.t()) :: :ok | {:error, {:write_failed, Path.t(), File.posix()}}
+  def mark(dir) do
+    path = Path.join(dir, @file_name)
+
+    case File.write(path, "#{@format}\n") do
+      :ok -> :ok
+      {:error, reason} -> {:error, {:write_failed, path, reason}}
+    end
+  end
+
+  @doc """
+  Whether `dir` says this version's format: `:ok`, or `{:error,
+  {:facts_format, dir, found}}` with what it says instead
+  (`t:found/0`).
+  """
+  @spec check(Path.t()) :: :ok | {:error, {:facts_format, Path.t(), found()}}
+  def check(dir) do
+    case read(dir) do
+      @format -> :ok
+      found -> {:error, {:facts_format, dir, found}}
+    end
+  end
+
+  @doc "What `dir` says of its format."
+  @spec read(Path.t()) :: found()
+  def read(dir) do
+    with {:ok, content} <- File.read(Path.join(dir, @file_name)),
+         {format, ""} when format > 0 <- Integer.parse(String.trim(content)) do
+      format
+    else
+      {:error, :enoent} -> :none
+      _other -> :unreadable
+    end
+  end
+
+  @doc "A refusal of `check/1` as a sentence that says what to do."
+  @spec describe({:facts_format, Path.t(), found()}) :: String.t()
+  def describe({:facts_format, dir, found}) do
+    says =
+      case found do
+        :none -> "does not say which format its facts are written in"
+        :unreadable -> "holds a `#{@file_name}` that names no format"
+        format -> "says its facts are written in format #{format}"
+      end
+
+    "the facts directory #{dir} #{says}, and this version of argus reads format " <>
+      "#{@format}, in which a value's id is 128 bits: the ids in its files are not the ids " <>
+      "the program computes, so no row that holds a value would join. Extract the facts " <>
+      "again (`mix argus.flowlog facts`, `Argus.Pipeline.run/3`); a directory written by " <>
+      "hand in this format says so with `Argus.Facts.Format.mark/1`"
+  end
+end

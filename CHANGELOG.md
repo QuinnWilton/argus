@@ -5,6 +5,25 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A facts directory says the format its ids are written in, and one
+  written another way is refused.** A fact file holds a function or
+  any other union value as its id, and a directory written before ids
+  were 128 bits holds numbers no program at this version computes: a
+  solve over it joined nothing on a value and answered fewer rows
+  without a word. Whatever writes a facts directory now writes
+  `facts.format` beside the relations (`Argus.Pipeline.run/3`,
+  `write_facts/2`, `mix argus.flowlog facts`, the directories of
+  `Argus.Run` and of a debug bundle), and a program that reads a value
+  from its inputs is solved only over a directory that says this
+  version's format: `{:error, {:facts_format, dir, found}}` otherwise,
+  from `Argus.FlowLog.run/3`, `solve/3` over `{:facts, dir}`, the bench
+  and `mix argus.debug`, with a description that says to extract the
+  facts again. A directory written by hand with ids from
+  `Argus.Values.encode/2` is marked with `Argus.Facts.Format.mark/1`.
+  A sidecar written by another version is
+  `{:unreadable_values, path, {:format, found}}`, where it was
+  `:malformed`, and its description says to write the program again.
+
 - **A module added beside a program builds no analysis's findings
   again.** Since functions and instructions became values and opaque
   IDs, a session that kept the graph (an editor on `Argus.Graph`, a

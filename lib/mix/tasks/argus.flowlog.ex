@@ -304,7 +304,8 @@ defmodule Mix.Tasks.Argus.Flowlog do
           File.rm_rf!(out)
           File.mkdir_p!(Path.dirname(out))
           File.cp_r!(dir, out)
-          info("argus: wrote #{length(File.ls!(out))} relations' facts into #{out}")
+          relations = Enum.count(File.ls!(out), &(Path.extname(&1) == ".facts"))
+          info("argus: wrote #{relations} relations' facts into #{out}")
         after
           File.rm_rf(Path.dirname(dir))
         end
@@ -315,7 +316,8 @@ defmodule Mix.Tasks.Argus.Flowlog do
   end
 
   # The directory is replaced whole, so it must be one this command may
-  # remove: absent, empty, or holding fact files and nothing else, as an
+  # remove: absent, empty, or holding fact files (and the file that says
+  # their format) and nothing else, as an
   # earlier run left it. `facts .` or `facts ~/notes` is refused before
   # anything is extracted.
   @doc false
@@ -326,7 +328,10 @@ defmodule Mix.Tasks.Argus.Flowlog do
         :ok
 
       {:ok, names} ->
-        case Enum.reject(names, &(Path.extname(&1) == ".facts")) do
+        case Enum.reject(
+               names,
+               &(Path.extname(&1) == ".facts" or &1 == Argus.Facts.Format.file())
+             ) do
           [] ->
             :ok
 

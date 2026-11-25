@@ -161,11 +161,21 @@ defmodule Argus.FlowLog.ValuesTest do
       |> Map.delete(:reads)
       |> Map.merge(%{salt: 0, bits: 64, collision: "herbrand__collision", checked: []})
 
-    for other <- [old, %{plan | format: Values.format() + 1}] do
+    later = Values.format() + 1
+
+    for {other, said} <- [{old, :none}, {%{plan | format: later}, later}] do
       packed = other |> :erlang.term_to_binary([:deterministic]) |> Base.encode64()
       File.write!(Values.sidecar(path), packed)
-      assert {:error, {:unreadable_values, _path, :malformed}} = Values.read(path)
+
+      assert {:error, {:unreadable_values, _path, {:format, ^said}} = refusal} =
+               Values.read(path)
+
+      # The refusal says what to do: the program is written again.
+      assert Argus.FlowLog.describe_error(refusal) =~ "Write the program again"
     end
+
+    File.write!(Values.sidecar(path), "no plan")
+    assert {:error, {:unreadable_values, _path, :malformed}} = Values.read(path)
   end
 
   test "a list past its bound refuses", %{plan: plan} do
@@ -226,6 +236,11 @@ defmodule Argus.FlowLog.ValuesTest do
       %{plan: Hosted.plan(prepared.boundary)}
     end
 
+    # The directory is one written by hand, as this version writes ids.
+    setup %{tmp_dir: dir} do
+      Argus.Facts.Format.mark(dir)
+    end
+
     test "a type's given values are its own files, and no file of a type named past it",
          %{plan: plan, tmp_dir: dir} do
       assert Values.uncounted(plan) == %{"mark" => 2}
@@ -257,7 +272,7 @@ defmodule Argus.FlowLog.ValuesTest do
 
     test "a program that counts its own values, or holds none of a limited type, asks nothing",
          %{plan: plan, tmp_dir: dir} do
-      assert Values.check_dir(%{plan | uncounted: %{}, held: %{}}, Path.join(dir, "none")) == :ok
+      assert Values.check_dir(%{plan | uncounted: %{}, held: %{}}, dir) == :ok
     end
   end
 

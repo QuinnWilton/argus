@@ -1075,7 +1075,10 @@ defmodule Argus.Pipeline do
               Enum.flat_map(extractors, & &1.relations()) ++ Enum.map(given, & &1.name)
           )
 
-        touch_missing(output_dir, MapSet.new(names), relations)
+        # The directory says how its ids are written, for whatever
+        # solves over it (`Argus.Facts.Format`).
+        with :ok <- touch_missing(output_dir, MapSet.new(names), relations),
+             do: Argus.Facts.Format.mark(output_dir)
 
       {:error, reason} ->
         {:error, {:write_failed, output_dir, reason}}

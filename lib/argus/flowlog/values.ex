@@ -148,7 +148,10 @@ defmodule Argus.FlowLog.Values do
   @doc """
   The plan of the program at `rules_path`, read from its sidecar:
   `:none` for a program without one, `{:error, {:unreadable_values,
-  path, reason}}` for a sidecar that is not one.
+  path, reason}}` for a sidecar that is not one: `{:format, found}` for
+  a plan written by another version (its format, or `:none` for one
+  from before a plan said its format), whose ids are computed another
+  way.
   """
   @spec read(Path.t()) :: {:ok, plan()} | :none | {:error, term()}
   def read(rules_path) do
@@ -178,7 +181,16 @@ defmodule Argus.FlowLog.Values do
          when is_list(reads) <- term(bytes) do
       {:ok, plan}
     else
-      _ -> {:error, {:unreadable_values, path, :malformed}}
+      # A plan of another version: one that says another format, or one
+      # written before a plan said any.
+      {:ok, %{format: other}} when other != @format ->
+        {:error, {:unreadable_values, path, {:format, other}}}
+
+      {:ok, %{outputs: _, types: _} = plan} when not is_map_key(plan, :format) ->
+        {:error, {:unreadable_values, path, {:format, :none}}}
+
+      _ ->
+        {:error, {:unreadable_values, path, :malformed}}
     end
   end
 
@@ -209,6 +221,16 @@ defmodule Argus.FlowLog.Values do
   @spec holds?(plan()) :: boolean()
   def holds?(%{types: types, given: given, reads: reads, bound: bound}),
     do: types != %{} or given != %{} or reads != [] or bound != nil
+
+  @doc """
+  Whether a plan's program reads a value from its inputs: an input of
+  it has a column of a union or list type, or is a constructor's given
+  rows. Such a program reads ids it did not compute, and they are its
+  own only in facts written as it computes them
+  (`Argus.Facts.Format`).
+  """
+  @spec reads?(plan()) :: boolean()
+  def reads?(%{given: given, reads: reads}), do: given != %{} or reads != []
 
   @doc """
   The types whose given values the plan's program leaves to whoever
@@ -306,26 +328,38 @@ defmodule Argus.FlowLog.Values do
   end
 
   @doc """
-  Holds a facts directory's given values to their types' limits, for a
-  program that leaves them to be counted (`t:plan/0`'s `uncounted`):
-  each given relation of each such type (`type__constructor__given.facts`,
-  as the plan names them) is read, and the different rows of them, each
-  a value, are `{:error, {:value_limit, type, rows, limit}}` where they
+  Holds a facts directory to what a program that holds values asks of
+  it, before a solve over it.
+
+  The directory says this version's format (`Argus.Facts.Format`),
+  where the program reads a value from it (`reads?/1`): one that says
+  another, or none, holds ids computed another way than the program
+  computes them, and is `{:error, {:facts_format, dir, found}}`. A
+  program that builds values and is given none reads no id, and any
+  directory of its inputs' text will do.
+
+  Its given values are within their types' limits, for a program that
+  leaves them to be counted (`t:plan/0`'s `uncounted`): each given
+  relation of each such type (`type__constructor__given.facts`, as the
+  plan names them) is read, and the different rows of them, each a
+  value, are `{:error, {:value_limit, type, rows, limit}}` where they
   number more than the type's limit, the answer a solve that counted
   would give (`stopped/2`).
 
   `Argus.FlowLog.run/3` asks before every solve of such a program, so a
-  directory made by hand is counted as one argus wrote is, and one that
+  directory made by hand is held as one argus wrote is, and one that
   a stage's values were handed on into (`hand_on/3`) is counted with
   them. Nothing is kept of the answer: the directory is its files, and
   the count is a sort of the given rows.
   """
   @spec check_dir(plan(), Path.t()) ::
           :ok
+          | {:error, {:facts_format, Path.t(), Argus.Facts.Format.found()}}
           | {:error, {:value_limit, String.t(), non_neg_integer(), non_neg_integer()}}
           | {:error, {:unreadable_given, Path.t(), File.posix()}}
   def check_dir(%{uncounted: uncounted} = plan, facts_dir) do
-    with {:ok, given} <- given_contents(plan, Map.keys(uncounted), facts_dir) do
+    with :ok <- format(plan, facts_dir),
+         {:ok, given} <- given_contents(plan, Map.keys(uncounted), facts_dir) do
       uncounted
       |> Enum.sort()
       |> Enum.find_value(:ok, fn {type, limit} ->
@@ -334,6 +368,9 @@ defmodule Argus.FlowLog.Values do
       end)
     end
   end
+
+  defp format(plan, facts_dir),
+    do: if(reads?(plan), do: Argus.Facts.Format.check(facts_dir), else: :ok)
 
   # The text of each given relation of each type, by type: the files the
   # plan names (`t:plan/0`'s `held`), so a type whose name another's

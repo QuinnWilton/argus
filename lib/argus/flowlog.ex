@@ -292,10 +292,22 @@ defmodule Argus.FlowLog do
 
   def describe_error({:unreadable, path}), do: "the program's file #{path} cannot be read"
 
+  def describe_error({:unreadable_values, path, {:format, found}}) do
+    says = if found == :none, do: "says no format", else: "is of format #{inspect(found)}"
+
+    "the sidecar #{path} of the program #{says}, and this version of argus reads format " <>
+      "#{Values.format()}: it was written by another version, whose ids are not this " <>
+      "one's. Write the program again (`Argus.FlowLog.write/3`; argus's own programs are " <>
+      "written when argus is compiled)"
+  end
+
   def describe_error({:unreadable_values, path, reason}),
     do:
       "the sidecar #{path} of the program cannot be read (#{posix(reason)}): write the " <>
         "program again (`Argus.FlowLog.write/3`)"
+
+  def describe_error({:facts_format, _dir, _found} = refusal),
+    do: Argus.Facts.Format.describe(refusal)
 
   def describe_error({:unreadable_given, path, reason}),
     do: "the given values in #{path} cannot be read: " <> posix(reason)
@@ -673,12 +685,13 @@ defmodule Argus.FlowLog do
   def run(facts_dir, rules_path, opts \\ []) do
     opts = if opts[:profile], do: Keyword.put(opts, :engine, :generic), else: opts
 
-    # The sidecar is read once: what counts the directory's given values
-    # before the solve reads the solve back after it, by the same plan.
+    # The sidecar is read once: what holds the directory to the
+    # program's values before the solve reads the solve back after it,
+    # by the same plan.
     with {:ok, built} <- engine(rules_path, opts),
          {:ok, inputs} <- facts_inputs(facts_dir, built.manifest),
          {:ok, plan} <- plan(rules_path),
-         :ok <- given_counted(facts_dir, plan) do
+         :ok <- facts_held(facts_dir, plan) do
       out = scratch_dir()
       bytes = inputs |> Map.values() |> Enum.map(&input_size/1) |> Enum.sum()
       opts = Keyword.put(opts, :workers, workers(Keyword.get(opts, :workers, :auto), bytes))
@@ -717,12 +730,12 @@ defmodule Argus.FlowLog do
     end
   end
 
-  # A program that leaves the given values of a type to be counted is
-  # solved over a directory whose given values are within the type's
-  # limit: counted here, before each solve
+  # A program that holds values is solved over a directory written in
+  # this version's format, whose given values are within their types'
+  # limits: asked here, before each solve
   # (`Argus.FlowLog.Values.check_dir/2`).
-  defp given_counted(_facts_dir, nil), do: :ok
-  defp given_counted(facts_dir, plan), do: Values.check_dir(plan, facts_dir)
+  defp facts_held(_facts_dir, nil), do: :ok
+  defp facts_held(facts_dir, plan), do: Values.check_dir(plan, facts_dir)
 
   # An engine names the relation it stopped at, which in a program with
   # a sidecar may be one that counts a type's values.

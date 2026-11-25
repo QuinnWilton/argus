@@ -100,6 +100,7 @@ defmodule Argus.Test.Facts do
       File.write!(path, Argus.Tsv.encode(rows))
     end
 
+    :ok = Argus.Facts.Format.mark(dir)
     dir
   end
 

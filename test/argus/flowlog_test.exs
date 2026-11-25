@@ -86,6 +86,7 @@ defmodule Argus.FlowLogTest do
   # toolchain; the first build compiles it.
   @moduletag timeout: 900_000
 
+  alias Argus.Facts.Format
   alias Argus.FlowLog
   alias Argus.FlowLog.Engine
   alias Argus.FlowLog.Solve
@@ -151,6 +152,7 @@ defmodule Argus.FlowLogTest do
       File.write!(Path.join(dir, "#{name}.facts"), Argus.Tsv.encode(rows))
     end
 
+    :ok = Format.mark(dir)
     dir
   end
 
@@ -438,6 +440,7 @@ defmodule Argus.FlowLogTest do
           for {file, rows} <- files,
               do: File.write!(Path.join(facts, file), Argus.Tsv.encode(rows))
 
+          :ok = Format.mark(facts)
           {:ok, path} = FlowLog.write(program, Path.join(facts, "program.dl"))
           FlowLog.run(facts, path, engine: :generic)
         end

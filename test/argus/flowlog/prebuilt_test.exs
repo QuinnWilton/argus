@@ -103,6 +103,7 @@ defmodule Argus.FlowLog.PrebuiltTest do
     File.mkdir_p!(dir)
     {:ok, files} = FlowLog.input_files(program)
     for file <- files, do: File.write!(Path.join(dir, file), "")
+    :ok = Argus.Facts.Format.mark(dir)
     dir
   end
 

@@ -619,6 +619,7 @@ defmodule Argus.Run do
                Graph.Relations.files(db, @program, Enum.reverse(relations), producers),
              :ok <- link_all(db, files, dir),
              :ok <- empty_files(empty, dir),
+             :ok <- Argus.Facts.Format.mark(dir),
              :ok <- stage(db, :stage0, dir),
              :ok <- stage(db, :arguments, dir),
              :ok <- points_to(db, analyses, dir, opts) do

@@ -95,7 +95,7 @@ defmodule Argus.FlowLog.Bench do
 
     with {:ok, built} <- FlowLog.engine(program, Keyword.take(opts, [:engine, :progress])),
          {:ok, plan} <- plan(program),
-         :ok <- given_counted(plan, facts_dir) do
+         :ok <- facts_held(plan, facts_dir) do
       opts = Keyword.put(opts, :values, {plan, Renaming.new!(Keyword.get(opts, :renaming, %{}))})
 
       inputs =
@@ -120,11 +120,12 @@ defmodule Argus.FlowLog.Bench do
     end
   end
 
-  # A program that leaves its given values to be counted is measured
-  # only over a directory that holds them within their types' limits,
-  # as `Argus.FlowLog.run/3` solves it only over one.
-  defp given_counted(nil, _facts_dir), do: :ok
-  defp given_counted(plan, facts_dir), do: Values.check_dir(plan, facts_dir)
+  # A program that holds values is measured only over a directory
+  # written in this version's format that holds its given values within
+  # their types' limits, as `Argus.FlowLog.run/3` solves it only over
+  # one.
+  defp facts_held(nil, _facts_dir), do: :ok
+  defp facts_held(plan, facts_dir), do: Values.check_dir(plan, facts_dir)
 
   # What reads the program's solve back, or nil for a program that holds
   # no value.
