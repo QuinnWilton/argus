@@ -50,7 +50,7 @@ defmodule Argus.Rules.Clientlib.Tooling do
   step-down needs every way in to be tooling's. It carries the basis of the named
   module it is reached from.
   """
-  relation tooling_helper(mod: module_name, basis: symbol), private: true
+  relation tooling_helper(mod: module_name, basis: tooling_basis), private: true
 
   rule tooling_helper(m, basis) do
     tooling_reached(m, basis)
@@ -59,7 +59,7 @@ defmodule Argus.Rules.Clientlib.Tooling do
   end
 
   @doc "A module a module the structure names calls, directly or through other modules."
-  relation tooling_reached(mod: module_name, basis: symbol), private: true
+  relation tooling_reached(mod: module_name, basis: tooling_basis), private: true
 
   rule tooling_reached(m, basis) do
     tooling_module(from, basis)

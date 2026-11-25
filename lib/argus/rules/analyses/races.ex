@@ -110,7 +110,7 @@ defmodule Argus.Rules.Analyses.Races do
     name_release(id: a, func: f, key: k)
   end
 
-  relation name_act(act: instr_id, func: func_id, api: symbol), inline: true
+  relation name_act(act: instr_id, func: func_id, api: name_api), inline: true
 
   rule name_act(a, f, api), do: creating_operation(id: a, func: f, api: api)
   rule name_act(a, f, api), do: name_release(id: a, func: f, api: api)
@@ -313,8 +313,8 @@ defmodule Argus.Rules.Analyses.Races do
   relation registry_race(
              mod: module_name,
              func: func_id,
-             lookup_api: symbol,
-             create_api: symbol,
+             lookup_api: lookup_api,
+             create_api: name_api,
              key: ident,
              check: instr_id,
              act: instr_id
@@ -3385,7 +3385,7 @@ defmodule Argus.Rules.Analyses.Races do
   Dirty writes are candidate acts. Transactional writes and dirty_update_counter may
   compete or restore table contents, but are not candidate acts.
   """
-  relation dirty_write_operation(operation: symbol)
+  relation dirty_write_operation(operation: mnesia_op)
 
   facts dirty_write_operation: [{"dirty_write"}, {"dirty_delete"}, {"dirty_delete_object"}]
 
@@ -3581,7 +3581,7 @@ defmodule Argus.Rules.Analyses.Races do
   end
 
   @doc "Which dirty operation a Mnesia call is."
-  relation dirty_operation(site: instr_id, operation: symbol)
+  relation dirty_operation(site: instr_id, operation: mnesia_op)
 
   rule dirty_operation(site, op), do: mnesia_operation(id: site, operation: op)
 
@@ -4027,7 +4027,7 @@ defmodule Argus.Rules.Analyses.Races do
              key: symbol,
              read: instr_id,
              write: instr_id,
-             operation: symbol,
+             operation: mnesia_op,
              kind: symbol
            )
 

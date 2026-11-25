@@ -206,8 +206,13 @@ defmodule Argus.Rules.Staged.Arguments do
   `imprecision`'s rows for the relations the arguments stage derives, with its
   columns. The coverage analysis reads both.
   """
-  relation call_imprecision(category: symbol, func: func_id, relation: symbol, reason: symbol),
-    shared: true
+  relation call_imprecision(
+             category: symbol,
+             func: func_id,
+             relation: symbol,
+             reason: imprecision_reason
+           ),
+           shared: true
 
   # What each call hands its callee, by caller and callee
   # (`Argus.Rules.Clientlib.CallArguments`): read off the argument facts.

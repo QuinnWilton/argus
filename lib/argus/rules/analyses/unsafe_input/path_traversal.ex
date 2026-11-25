@@ -12,7 +12,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput.PathTraversal do
              func: func_id,
              api: symbol,
              source: symbol,
-             shape: symbol
+             shape: upload_shape
            )
 
   output upload_filename_path_traversal

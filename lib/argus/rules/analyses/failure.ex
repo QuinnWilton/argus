@@ -1001,7 +1001,7 @@ defmodule Argus.Rules.Analyses.Failure do
   The raise each way a use fails: "error" a badarg, "exit" the :noproc
   exit, "any" either.
   """
-  relation nil_use_raise(fails: symbol, raise: symbol)
+  relation nil_use_raise(fails: nil_fails, raise: symbol)
 
   facts nil_use_raise: [{"error", "badarg"}, {"exit", "exit"}, {"any", "badarg"}, {"any", "exit"}]
 
@@ -1286,7 +1286,7 @@ defmodule Argus.Rules.Analyses.Failure do
              site: instr_id,
              func: func_id,
              callee: func_id,
-             fate: symbol,
+             fate: result_fate,
              guard: symbol,
              target: symbol
            ),
@@ -1306,7 +1306,7 @@ defmodule Argus.Rules.Analyses.Failure do
              site: instr_id,
              func: func_id,
              callee: func_id,
-             fate: symbol,
+             fate: result_fate,
              target: symbol
            )
 
@@ -1558,7 +1558,7 @@ defmodule Argus.Rules.Analyses.Failure do
   Compute the complement with `ForwardUnguardedSet`: functions reachable without such a
   guard.
   """
-  relation guarded_by_callers(func: func_id, class: symbol)
+  relation guarded_by_callers(func: func_id, class: raise_way)
 
   rule guarded_by_callers(f, class) do
     called_internally(f)
@@ -1580,7 +1580,7 @@ defmodule Argus.Rules.Analyses.Failure do
   rule called_internally(g), do: closure_def(closure_func: g)
 
   @doc "The classes the program's sites raise: what the walk asks about."
-  relation raised_class(class: symbol), inline: true
+  relation raised_class(class: raise_way), inline: true
 
   rule raised_class(class), do: call_result(raises: class)
 

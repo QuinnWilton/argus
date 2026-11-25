@@ -99,7 +99,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
   """
   relation shared_absence_value(
              func: func_id,
-             kind: symbol,
+             kind: result_source,
              source: instr_id,
              read: instr_id,
              value: symbol
@@ -211,7 +211,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
 
   relation shared_checked_row(
              func: func_id,
-             kind: symbol,
+             kind: result_source,
              source: instr_id,
              read: instr_id,
              store: ident,

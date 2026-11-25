@@ -58,8 +58,13 @@ defmodule Argus.Rules.Clientlib.HubObjects do
              process: object
            )
 
-  relation field_insensitive_term_shape(term: object, kind: symbol, tag: symbol, arity: symbol),
-    private: true
+  relation field_insensitive_term_shape(
+             term: object,
+             kind: allocation_shape,
+             tag: symbol,
+             arity: symbol
+           ),
+           private: true
 
   rule field_insensitive_term_shape(term: o, kind: kind, tag: tag, arity: ar) do
     stage_mode("selective")

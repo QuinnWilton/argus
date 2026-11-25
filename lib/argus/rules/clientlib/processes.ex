@@ -578,7 +578,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   end
 
   @doc "A term's kind: a map, a tuple or a list."
-  relation term_kind(term: object, kind: symbol), private: true, inline: true
+  relation term_kind(term: object, kind: allocation_shape), private: true, inline: true
 
   rule term_kind(o, kind), do: term_shape(term: o, kind: kind)
 
@@ -792,7 +792,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   shape a rule gives a term it names (a map's pair, whose tag `@pair` fits
   no tagged match, which reads it by its key; a kept start's `{:ok, pid}`).
   """
-  relation term_shape(term: object, kind: symbol, tag: symbol, arity: symbol)
+  relation term_shape(term: object, kind: allocation_shape, tag: symbol, arity: symbol)
 
   rule term_shape(term: o, kind: kind, tag: tag, arity: n) do
     term_allocation(term: o, shape: kind, tag: tag, arity: n)

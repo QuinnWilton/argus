@@ -17,7 +17,13 @@ defmodule Argus.Rules.Analyses.Coverage do
   # Pass events through without aggregation so consumers can group by category, function,
   # or relation.
 
-  relation imprecision_event(category: symbol, func: func_id, relation: symbol, reason: symbol)
+  relation imprecision_event(
+             category: symbol,
+             func: func_id,
+             relation: symbol,
+             reason: imprecision_reason
+           )
+
   output imprecision_event
 
   rule imprecision_event(category: c, func: f, relation: r, reason: why) do

@@ -1899,7 +1899,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   Opaque dynamic-call kinds emitted for fun calls and apply. A call that runs what
   it is handed (`dispatch_call`) is not one: it is its classified call.
   """
-  relation unseen_call(kind: symbol)
+  relation unseen_call(kind: dynamic_call_kind)
 
   facts unseen_call: [{"call_fun"}, {"apply"}]
 

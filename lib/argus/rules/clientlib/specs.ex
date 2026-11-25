@@ -8,7 +8,7 @@ defmodule Argus.Rules.Clientlib.Specs do
 
   use Herbrand.Rules
 
-  relation callee_returns(func: func_id, shape: symbol)
+  relation callee_returns(func: func_id, shape: spec_shape)
 
   rule callee_returns(f, shape), do: spec_return(f, shape, "analyzed")
 

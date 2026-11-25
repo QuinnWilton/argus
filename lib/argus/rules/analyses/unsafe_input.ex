@@ -1135,7 +1135,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
              id: instr_id,
              func: func_id,
              api: symbol,
-             origin: symbol,
+             origin: decoded_origin_kind,
              safety: symbol
            )
 
@@ -1465,7 +1465,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   (`function`), or at the top of the code a macro returns (`expansion`). A call whose
   arity is unknown names every arity.
   """
-  relation quoted_call_to(func: func_id, context: symbol)
+  relation quoted_call_to(func: func_id, context: quote_context)
 
   rule quoted_call_to(f, context) do
     quoted_call(mod: m, name: n, arity: a, context: context)
@@ -2050,7 +2050,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   Require evidence that a dependency's transport is enabled. Phoenix socket options are
   visible in compiled __sockets__/0 literals; runtime configuration may remain unknown.
   """
-  relation transport_supervisor(supervisor: symbol, transport: symbol)
+  relation transport_supervisor(supervisor: symbol, transport: socket_transport_kind)
 
   fact transport_supervisor("Phoenix.Transports.LongPoll.Supervisor", "longpoll")
 

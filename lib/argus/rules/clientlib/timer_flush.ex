@@ -16,7 +16,7 @@ defmodule Argus.Rules.Clientlib.TimerFlush do
 
   use Herbrand.Rules
 
-  relation armed_literal(site: instr_id, func: func_id, target: symbol, message: symbol)
+  relation armed_literal(site: instr_id, func: func_id, target: timer_target, message: symbol)
 
   rule armed_literal(site: id, func: a, target: t, message: lit) do
     timer_arm(id: id, func: a, target: t, message: "bare", literal: lit)

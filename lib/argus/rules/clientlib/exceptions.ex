@@ -82,7 +82,7 @@ defmodule Argus.Rules.Clientlib.Exceptions do
   Supported raise categories: badarg (ArgumentError), erpc transport errors, or any
   reason of error, exit, or throw. Map each to its exception class for handler checks.
   """
-  relation raise_class(raise: symbol, class: symbol), private: true
+  relation raise_class(raise: symbol, class: catch_class), private: true
 
   facts raise_class: [
           {"badarg", "error"},

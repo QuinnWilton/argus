@@ -1502,7 +1502,12 @@ defmodule Argus.Rules.Analyses.Mailbox do
   field or table, not record key. `holds` distinguishes references needed for
   demonitoring from pid-only records; unrelated updated fields do not count.
   """
-  relation monitor_record_holding(site: instr_id, mod: module_name, record: symbol, holds: symbol)
+  relation monitor_record_holding(
+             site: instr_id,
+             mod: module_name,
+             record: symbol,
+             holds: monitor_holds
+           )
 
   rule monitor_record_holding(site: s, mod: m, record: k, holds: held) do
     monitor_kept(id: s, func: f, kind: "field", where: k, holds: held)
@@ -1536,7 +1541,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   element. Follow helpers returning that result; otherwise preserve unknown element
   location.
   """
-  relation kept_through(site: instr_id, func: func_id, piece: symbol, holds: symbol)
+  relation kept_through(site: instr_id, func: func_id, piece: symbol, holds: monitor_holds)
 
   rule kept_through(site: s, func: f, piece: p, holds: held) do
     monitor_kept(id: s, func: f, kind: "returned", where: p, holds: held)
@@ -1995,11 +2000,11 @@ defmodule Argus.Rules.Analyses.Mailbox do
     callback_open(func: h, callback: callback, shape: "tuple", arity: -1)
   end
 
-  relation kind_callback(kind: symbol, callback: symbol)
+  relation kind_callback(kind: symbol, callback: server_handler)
 
   facts kind_callback: [{"call", "handle_call"}, {"cast", "handle_cast"}]
 
-  relation handler(mod: module_name, callback: symbol, func: func_id)
+  relation handler(mod: module_name, callback: server_handler, func: func_id)
 
   rule handler(mod, "handle_call", func), do: handle_call_function(mod, func)
   rule handler(mod, "handle_cast", func), do: handle_cast_function(mod, func)
