@@ -110,7 +110,7 @@ defmodule Argus.Test.Scenarios.Mailbox do
   def expectation(%{class: :down_unflushed, callback: callback}) do
     %{
       analysis: :mailbox,
-      kind: "unhandled_info/sent",
+      kind: "unhandled_info/sent/crash",
       family: "unhandled_info",
       function: {callback, Scenarios.callback_arity(callback)}
     }
@@ -119,7 +119,7 @@ defmodule Argus.Test.Scenarios.Mailbox do
   def expectation(%{class: :receive_beside}) do
     %{
       analysis: :mailbox,
-      kind: "unhandled_info/sent",
+      kind: "unhandled_info/sent/crash",
       family: "unhandled_info",
       function: {:init, 1}
     }
@@ -128,7 +128,7 @@ defmodule Argus.Test.Scenarios.Mailbox do
   def expectation(%{class: :task_reports_back}) do
     %{
       analysis: :mailbox,
-      kind: "unhandled_info/sent",
+      kind: "unhandled_info/sent/crash",
       family: "unhandled_info",
       function: {:report, 2}
     }
@@ -156,7 +156,7 @@ defmodule Argus.Test.Scenarios.Mailbox do
   def expectation(%{class: :socket_active}) do
     %{
       analysis: :mailbox,
-      kind: "unhandled_info/socket",
+      kind: "unhandled_info/socket/crash",
       family: "unhandled_info",
       function: {:handle_info, 2}
     }

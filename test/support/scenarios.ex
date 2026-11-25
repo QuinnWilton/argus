@@ -518,7 +518,7 @@ defmodule Argus.Test.Scenarios do
   def expectation(%{class: :unhandled_message, callback: callback, where: where}) do
     %{
       analysis: :mailbox,
-      kind: "unhandled_info/",
+      kind: "unhandled_info/sent/crash",
       family: "unhandled_info",
       function:
         case where do
