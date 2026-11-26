@@ -293,6 +293,15 @@ defmodule Herbrand.Faults do
         new: ""
       },
       %{
+        name: "aggregates-shared-variable-one-named",
+        what:
+          "a variable two aggregates share is said to be bound only inside one of " <>
+            "them, as though the rule named it somewhere outside both",
+        file: "lib/herbrand/check/safety.ex",
+        old: "        |> Enum.reduce(acc, &Map.put_new(&2, &1, {:aggregate, op, path}))\n",
+        new: "        |> Enum.reduce(acc, &Map.put_new(&2, &1, true))\n"
+      },
+      %{
         name: "private-relation-read",
         what:
           "a statement of one module names a relation that another keeps private, and " <>

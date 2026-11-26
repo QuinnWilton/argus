@@ -200,7 +200,10 @@ defmodule Herbrand.Rules do
   that is counted. Every other variable the body names is one of the
   things counted: two matches are two only where they give those
   variables different values, and `_` is no variable. So `count(edge(f,
-  _))` is 0 or 1, and `count(edge(f, t))` counts the edges.
+  _))` is 0 or 1, and `count(edge(f, t))` counts the edges. A variable
+  two aggregates of one rule both name is shared with the rule too, and
+  an atom outside them binds it (`H0607`): aggregates that each range
+  over their own name it apart.
 
   `min(a, b)` and `max(a, b)` of two values or more are no aggregates:
   they are the least and the greatest of the values given.
@@ -2510,7 +2513,9 @@ defmodule Herbrand.Rules do
   end
 
   defp lone(name),
-    do: "the variable `#{name}` is used once in this rule; write `_`, or leave the field out"
+    do:
+      "the variable `#{name}` is used once in this rule; write `_`, or `_#{name}` to keep " <>
+        "the word, or leave the field out"
 
   # A variable that a rule names once, in a head, reads nothing, unless
   # it is a key of a demanded relation: the relation's guard names it

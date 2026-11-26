@@ -237,8 +237,13 @@ defmodule Herbrand.Check.Safety do
       {_same, ^index}, acc ->
         acc
 
-      {{:aggregate, var, _, _, _, _} = other, _}, acc ->
-        acc |> put(mentioned(other)) |> put([var])
+      # What only another aggregate names is remembered with it: a
+      # fault of such a variable says both.
+      {{:aggregate, var, op, _, _, path} = other, _}, acc ->
+        other
+        |> mentioned()
+        |> Enum.reduce(acc, &Map.put_new(&2, &1, {:aggregate, op, path}))
+        |> put([var])
 
       {other, _}, acc ->
         put(acc, mentioned(other))
@@ -298,15 +303,7 @@ defmodule Herbrand.Check.Safety do
     Enum.find_value(inside, fn var ->
       cond do
         is_map_key(outside, var) and not is_map_key(enclosing, var) ->
-          %{
-            code: :aggregate_group_inside,
-            message: "`#{var}` chooses what `#{op}` is taken over, and is bound only inside it",
-            at: {path, spell(var)},
-            notes: [
-              "a variable named inside and outside an aggregate is one variable: " <>
-                "a positive atom outside must bind it"
-            ]
-          }
+          group_inside(var, op, path, Map.fetch!(outside, var))
 
         not is_map_key(outside, var) and not is_map_key(own, var) ->
           %{
@@ -319,6 +316,42 @@ defmodule Herbrand.Check.Safety do
           nil
       end
     end)
+  end
+
+  # A variable two aggregates both name, and nothing else: each is the
+  # other's "outside", and a reader of the one message looks for an
+  # atom outside that the rule never had.
+  defp group_inside(var, op, path, {:aggregate, other, elsewhere}) do
+    article = if other == op, do: "another", else: "a"
+
+    %{
+      code: :aggregate_group_inside,
+      message:
+        "`#{var}` is named inside this `#{op}` and inside " <>
+          "#{article} `#{other}` of the " <>
+          "rule, so it is one variable of the rule, and nothing outside them binds it",
+      at: {path, spell(var)},
+      labels: [{{elsewhere, spell(var)}, "the same `#{var}`"}],
+      notes: [
+        "a variable two aggregates of a rule both name is shared with the rule, as one " <>
+          "named inside and outside an aggregate is: it picks each aggregate's group"
+      ],
+      help:
+        "name the variable apart in each aggregate where each ranges over its own, " <>
+          "or bind it with a positive atom outside both"
+    }
+  end
+
+  defp group_inside(var, op, path, _named_by_the_rule) do
+    %{
+      code: :aggregate_group_inside,
+      message: "`#{var}` chooses what `#{op}` is taken over, and is bound only inside it",
+      at: {path, spell(var)},
+      notes: [
+        "a variable named inside and outside an aggregate is one variable: " <>
+          "a positive atom outside must bind it"
+      ]
+    }
   end
 
   defp spell(var), do: if(Normal.made?(var), do: "_", else: var)

@@ -238,7 +238,7 @@ defmodule Herbrand.Diagnostic.Codes do
         "name another variable inside the aggregate"},
        {"H0607", :aggregate_group_inside, :error,
         "a variable that picks an aggregate's group is bound only inside the aggregate",
-        "A variable the body shares with the rest of the rule picks the group, and the rule has to say which groups there are.",
+        "A variable the body shares with the rest of the rule picks the group, and the rule has to say which groups there are. A variable two aggregates of the rule both name is shared so, and the fault names the two.",
         "bind the variable with a positive atom outside the aggregate"},
        {"H0608", :aggregate_unbound, :error,
         "an aggregate's body reads a variable no atom there binds",
