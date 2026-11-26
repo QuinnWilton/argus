@@ -31,7 +31,8 @@ defmodule Argus.Test.Mutation do
           line: pos_integer(),
           op: op(),
           head: String.t(),
-          literal: String.t() | nil
+          literal: String.t() | nil,
+          priors?: boolean()
         }
 
   @doc "The rule module a built-in analysis's program is linked from."
@@ -87,7 +88,8 @@ defmodule Argus.Test.Mutation do
         line: Keyword.get(meta, :line, 0),
         op: op,
         head: heads |> List.wrap() |> Enum.map_join(", ", &Macro.to_string/1),
-        literal: literal && Macro.to_string(literal)
+        literal: literal && Macro.to_string(literal),
+        priors?: Enum.any?(lines, &(Macro.to_string(&1) =~ "prior_"))
       }
     end
   end

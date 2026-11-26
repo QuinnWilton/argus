@@ -31,6 +31,9 @@ defmodule Argus.Mutation.RuleMutationTest do
       is text no program here needs: delete it, or write the scenario
       that needs it. (A test of an intermediate relation's rows may
       still hold it: the report is of findings.)
+    * **priors**: no finding moves, and the rule's body reads a
+      relation of the priors, which the run solves without: the rule
+      derives nothing here either way, so the run cannot say.
     * **stillborn**: the checker or the engine refuses the changed
       program, which is no mutant.
 
@@ -128,7 +131,7 @@ defmodule Argus.Mutation.RuleMutationTest do
             {:ok, copy, made} ->
               verdict = verdict(observe.(copy), base, slice)
               Mutation.purge(made)
-              verdict
+              without_priors(verdict, mutant)
           end
 
         {mutant, verdict}
@@ -194,6 +197,14 @@ defmodule Argus.Mutation.RuleMutationTest do
     |> MapSet.new(fn {knobs, property, _text} -> {knobs, property} end)
   end
 
+  # The run solves with the priors off, so a rule whose body reads one
+  # derives nothing in it, mutated or not: its survival says nothing of
+  # the tests.
+  defp without_priors({:survives, moved, changed}, %{priors?: true}),
+    do: {:priors, moved, changed}
+
+  defp without_priors(verdict, _mutant), do: verdict
+
   # What a mutant is, by what it was observed to report beside what
   # the rules as written do.
   defp verdict({:error, reason}, _base, _slice),
@@ -219,17 +230,34 @@ defmodule Argus.Mutation.RuleMutationTest do
   end
 
   # Every fixture module the suite compiles into its build: the
-  # programs the example tests are about.
+  # programs the example tests are about. A fixture is a module whose
+  # source is a file under `test/fixtures`, whatever it is named and
+  # whichever language it is written in: the soundness fixtures are
+  # named as the reviews that wrote them were (`S2c.`, `Probe.`,
+  # `Rows.`), several are Erlang, and a derived `Inspect`
+  # implementation is the protocol's module, not the fixture's.
   defp fixture_beams do
-    prefixes =
+    root = Path.expand("../fixtures", __DIR__) <> "/"
+    kinds = root <> "kinds/"
+
+    under =
       case System.get_env("ARGUS_MUTATE_FIXTURES", "all") do
-        "all" -> ["Elixir.Argus.Test.Fixtures.", "Elixir.Argus.Test.Soundness.", "Elixir.Excl."]
-        "kinds" -> ["Elixir.Argus.Test.Fixtures.Kinds.", "Elixir.Mix.ArgusFixtures.Kinds."]
+        "all" -> root
+        "kinds" -> kinds
       end
 
     for beam <- Path.wildcard(Path.join(Mix.Project.compile_path(), "*.beam")),
-        String.starts_with?(Path.basename(beam), prefixes),
+        source = source_of(beam),
+        String.starts_with?(source, under),
         do: beam
+  end
+
+  # The file a beam was compiled from, as the compiler recorded it.
+  defp source_of(beam) do
+    case :beam_lib.chunks(String.to_charlist(beam), [:compile_info]) do
+      {:ok, {_module, [compile_info: info]}} -> info |> Keyword.get(:source, ~c"") |> to_string()
+      _error -> ""
+    end
   end
 
   defp tsv(report) do
@@ -255,7 +283,7 @@ defmodule Argus.Mutation.RuleMutationTest do
     tally = Enum.frequencies_by(report, fn {_mutant, verdict} -> elem(verdict, 0) end)
     count = &Map.get(tally, &1, 0)
     killed = count.(:killed) + count.(:killed_other)
-    live = killed + count.(:fixtures) + count.(:detail) + count.(:survives)
+    live = killed + count.(:fixtures) + count.(:detail) + count.(:survives) + count.(:priors)
 
     head =
       "# Rule mutation coverage: #{analysis}\n\n" <>
@@ -263,7 +291,8 @@ defmodule Argus.Mutation.RuleMutationTest do
         "Of those run: #{killed} killed by a scenario (#{count.(:killed_other)} of them not " <>
         "by the first seed's slice), #{count.(:fixtures)} seen " <>
         "only in which fixture modules are reported, #{count.(:detail)} only in what a " <>
-        "finding of theirs says, #{count.(:survives)} survive.\n"
+        "finding of theirs says, #{count.(:priors)} of a rule that reads the priors, " <>
+        "which the run solves without, #{count.(:survives)} survive.\n"
 
     if Keyword.get(opts, :brief, false) do
       head
