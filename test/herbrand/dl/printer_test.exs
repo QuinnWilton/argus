@@ -477,10 +477,11 @@ defmodule Herbrand.Dl.PrinterTest do
                "rule out(end__, end_) do\n    edge(end__, end_)\n    one(nil_)\n    not one(nil_)"
     end
 
-    test "what the surface does not spell is refused by name" do
+    test "what the printer does not write is refused by name, and not laid on the language" do
       for {body, message} <- [
-            {"n = 4 / 2", "no spelling for this BinOp"},
-            {"n = 1.5", "no spelling for this Float"}
+            {"n = 4 / 2",
+             "the printer does not write this BinOp yet, which a rule module spells"},
+            {"n = 1.5", "the printer does not write this Float yet, which a rule module spells"}
           ] do
         error =
           assert_raise Printer.Error, fn ->

@@ -1305,7 +1305,7 @@ defmodule Herbrand.Diagnostic.Codes.Examples do
       right: ~S"""
       type id :: subtype(symbol)
       """,
-      says: "`id` limits its values, and is neither a union nor a list type"
+      says: "`id` bounds its values, and is neither a union nor a list type"
     },
     bound_value: %{
       whole?: false,
@@ -1315,7 +1315,7 @@ defmodule Herbrand.Diagnostic.Codes.Examples do
       right: ~S"""
       type names :: list(symbol), bound: 10
       """,
-      says: "the type `names` limits its values to 0"
+      says: "the type `names` bounds its values at 0"
     },
     reserved_name: %{
       whole?: false,

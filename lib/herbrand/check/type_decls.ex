@@ -439,7 +439,7 @@ defmodule Herbrand.Check.TypeDecls do
           [
             %{
               code: :bound_type,
-              message: "`#{name}` limits its values, and is neither a union nor a list type",
+              message: "`#{name}` bounds its values, and is neither a union nor a list type",
               at: {[], name},
               notes: [
                 "`bound:` counts the values a solve builds of a union or a list type, where " <>
@@ -453,9 +453,9 @@ defmodule Herbrand.Check.TypeDecls do
           [
             %{
               code: :bound_value,
-              message: "the type `#{name}` limits its values to #{limit}",
+              message: "the type `#{name}` bounds its values at #{limit}",
               at: {[], name},
-              notes: ["a type with a limit has at least one value in a solve"],
+              notes: ["a type with a bound has at least one value in a solve"],
               help: "give `bound:` a number of values from 1"
             }
           ]

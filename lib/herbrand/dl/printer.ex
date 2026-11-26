@@ -1187,7 +1187,14 @@ defmodule Herbrand.Dl.Printer do
 
   defp expr(%struct{}, _floor, ctx, line) do
     what = struct |> Module.split() |> List.last()
-    fail(ctx.file, line, "the surface has no spelling for this #{what} yet")
+    # A rule module spells each of these: it is this printer that does
+    # not write them yet.
+    fail(
+      ctx.file,
+      line,
+      "the printer does not write this #{what} yet, which a rule module spells: write " <>
+        "the statement by hand (`Herbrand.Rules`, \"Expressions\")"
+    )
   end
 
   defp over(body, ctx, line),
