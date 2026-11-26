@@ -31,7 +31,7 @@ end
 |---|---|---|
 | What is wrong with the program | `Argus.run_analyses/2` | Findings: severity, prose, a kind, and where. |
 | The rows one analysis or one rule module derives | `Argus.analyze/3` | Rows by output relation, values decoded. |
-| What argus read off the bytecode | `Argus.Pipeline.extract/2`, or a relation through the graph | Facts. |
+| What argus read off the bytecode | `Argus.facts/3` for one relation, `Argus.Pipeline.extract/2` for all of them | Facts. |
 
 ## Findings
 
@@ -118,33 +118,33 @@ true
 
 ## Facts, through the graph
 
-A frontend that keeps a session over the query graph (`Argus.Graph`) reads a
-relation of a program there, and what it reads is kept up to date as the
-program's modules change. There are two readers, and nearly every caller
-wants the first.
-
-- `Argus.Graph.Relations.rows/3` answers a relation's facts with every
-  value read: a function is its ID, any other union value a tuple. No column
-  holds an id.
-- `Argus.Graph.Relations.raw_rows/3` answers them as the fact file holds
-  them, ids and all. It is for code that hands the facts on unread (to a
-  facts directory, to another program's inputs) and for tests of the ids.
+`Argus.facts/3` answers one fact relation of some modules through the query
+graph (`Argus.Graph`), with every value read: a function is its ID, any other
+union value a tuple, and no column holds an id.
 
 ```elixir
-iex> session = Argus.Graph.open(store: Roux.Blob.temporary())
-iex> db = session.db
-iex> _moved = Argus.Graph.set_environment(db, stamps: false)
-iex> :ok = Argus.Graph.set_priors(db, :lobby, :off)
-iex> _keys = Argus.Graph.set_program(db, :lobby, [to_string(:code.which(Lobby.Board))])
-iex> rows = Argus.Graph.Relations.rows(db, :lobby, :function_def)
-iex> "Lobby.Board:stamp/1" in for([func | _rest] <- rows, do: func)
+iex> {:ok, facts} = Argus.facts([Lobby.Board], :function_def, store: Roux.Blob.temporary())
+iex> "Lobby.Board:stamp/1" in for([func | _rest] <- facts, do: func)
 true
-iex> raw = Argus.Graph.Relations.raw_rows(db, :lobby, :function_def)
-iex> Enum.all?(raw, fn [id | _rest] -> id =~ ~r/^\d+$/ end)
-true
-iex> Roux.Session.close(session)
-:ok
 ```
+
+A fact is its columns in the order the schema declares them
+(`Argus.Schema.columns/1`). What the graph reads it keeps in its store, so a
+module that has not changed since the call before is not extracted again:
+`store:` names a store of the caller's own (a `Roux.Blob`, or the root of
+one; a temporary store lasts one call), and the default is the store every
+run shares. A name that is no fact relation raises, and so does a relation a
+stage derives (`call_edge`): those rows are a program's to read
+(`Argus.analyze/3`).
+
+A frontend that already holds a database of the graph (a session it keeps
+open, as an editor integration does) reads the same rows from it:
+
+- `Argus.Graph.Relations.rows/3` is what `Argus.facts/3` answers, for a
+  program of that database.
+- `Argus.Graph.Relations.raw_rows/3` answers the facts as the fact file holds
+  them, ids and all. It is for code that hands the facts on unread (to a
+  facts directory, to another program's inputs) and for tests of the ids.
 
 ## Labels
 

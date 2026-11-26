@@ -88,6 +88,38 @@ defmodule Argus do
   defdelegate locate(modules, findings, opts \\ []), to: Argus.Run
 
   @doc """
+  One fact relation of the given modules, through the query graph: what
+  argus read off their bytecode for it, each fact a list of its columns
+  in the order the schema declares them (`Argus.Schema.columns/1`).
+
+      {:ok, facts} = Argus.facts([MyApp.Cache], :function_def)
+      for [func, _module, name, arity | _rest] <- facts, do: {func, name, arity}
+
+  Every value is read: a function is its ID (`"Mod:name/arity"`), any
+  other union value a tuple that opens with its constructor's name
+  (`t:Argus.Values.value/0`), and every other column the text the fact
+  holds. No column holds an id, so nothing is decoded after.
+
+  The modules are atoms or `.beam` paths, as `analyze/3` takes them.
+  The facts are read through the graph's store, so a module that has
+  not changed since a call before is not extracted again: a caller that
+  keeps to a store of its own names it with `:store`, and one that
+  keeps a session's state between calls with `:manifest` (`Argus.Run`).
+  `:extractors` names a package's extractors, whose relations are read
+  the same way.
+
+  A relation is a fact relation of the schema (`Argus.Schema.names/0`)
+  or of an extractor named: any other name raises `ArgumentError`, and
+  so does a relation a stage derives, which is no fact. Several
+  relations at once, as a map by name, are `Argus.Pipeline.extract/2`'s
+  to answer; a database a frontend already holds is read with
+  `Argus.Graph.Relations.rows/3`.
+  """
+  @spec facts([atom() | String.t()], atom(), keyword()) ::
+          {:ok, [[String.t() | Argus.Values.value()]]} | {:error, term()}
+  defdelegate facts(modules, relation, opts \\ []), to: Argus.Run
+
+  @doc """
   Runs analyses and returns structured findings.
 
   Extracts facts from the given modules (atoms or `.beam` paths) once,

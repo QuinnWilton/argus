@@ -177,8 +177,9 @@ anchor =
 the text they took; `at_where/1` and `at_end/1` anchor a `where` and a
 `span_end`.
 
-`Argus.Graph.Relations.rows/3` answers rows the same way, for facts and
-stage relations too. The facts' own text, ids and all, is the new
+`Argus.Graph.Relations.rows/3` answers a program's facts the same way,
+and the new `Argus.facts/3` answers them in one call, with no session to
+assemble. The facts' own text, ids and all, is the new
 `Argus.Graph.Relations.raw_rows/3`.
 
 #### Fact files, raw fact maps and `Argus.Facts.decode/2`
@@ -540,6 +541,9 @@ there was no entry.
 - **`Argus.Transcript`**: a module's functions in a form that does not
   depend on where each stands in the module, which is what extraction
   reads.
+- **`Argus.facts/3`** reads one fact relation of some modules through
+  the query graph, values read: `Argus.facts([MyApp.Cache],
+  :function_def)`.
 - **`Argus.Facts.project/3`** and **`Argus.Graph.Relations.raw_rows/3`**
   ("Upgrading").
 - New fact relations: `instr_at(id, func, index)`, where each call

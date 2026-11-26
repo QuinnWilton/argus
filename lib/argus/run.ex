@@ -261,6 +261,45 @@ defmodule Argus.Run do
     end)
   end
 
+  @doc """
+  `Argus.facts/3` over the graph: one fact relation of the modules, as
+  rows with every value read (`Argus.Graph.Relations.rows/3`).
+  """
+  @spec facts([atom() | String.t()], atom(), keyword()) ::
+          {:ok, [[String.t() | Argus.Values.value()]]} | {:error, term()}
+  def facts(modules, relation, opts) when is_atom(relation) and is_list(opts) do
+    {extractors, opts} = own_extractors(opts)
+    check_options!(opts)
+    fact_relation!(relation, extractors)
+
+    in_session(modules, [], extractors, opts, fn db ->
+      {:ok, Graph.Relations.rows(db, @program, relation)}
+    end)
+  end
+
+  # A relation the modules' extraction gives rows: the schema's, or one
+  # an extractor of the caller's declares. Any other name would be
+  # answered from inside a query, as a fault of the graph's.
+  defp fact_relation!(relation, extractors) do
+    own = for extractor <- extractors, name <- extractor.relations(), do: name
+
+    cond do
+      relation in own or match?({:ok, _entry}, Argus.Schema.fetch(relation)) ->
+        :ok
+
+      Argus.Staged.columns(Atom.to_string(relation)) != :error ->
+        raise ArgumentError,
+              "`#{relation}` is a relation a stage derives, and no fact: its rows are read " <>
+                "by a program (`Argus.analyze/3` with a rule module that outputs what it " <>
+                "reads of it)"
+
+      true ->
+        raise ArgumentError,
+              "`#{relation}` is no fact relation: `Argus.Schema.names/0` lists argus's, " <>
+                "and `extractors:` brings a package's"
+    end
+  end
+
   # The extractors of a caller's own (`extractors:`): modules that
   # implement `Argus.Extractor` and are none of argus's, which run for
   # every analysis whatever is asked.
