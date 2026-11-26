@@ -1524,12 +1524,7 @@ defmodule Herbrand.Diagnostic.Codes.Examples do
   }
 
   @typedoc "A program at fault, the program put right, and the message of the first."
-  @type t :: %{
-          whole?: boolean(),
-          wrong: String.t(),
-          right: String.t() | nil,
-          says: String.t()
-        }
+  @type t :: Herbrand.Diagnostic.Codes.example()
 
   @doc false
   @spec prelude() :: String.t()

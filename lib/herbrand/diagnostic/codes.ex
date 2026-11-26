@@ -564,6 +564,18 @@ defmodule Herbrand.Diagnostic.Codes do
   #{listing}
   """
 
+  @typedoc """
+  A program at fault, the program put right, and the message of the
+  first: what `explain/1` shows for a code. `whole?` says the programs
+  are whole modules, where each is otherwise a module's body.
+  """
+  @type example :: %{
+          whole?: boolean(),
+          wrong: String.t(),
+          right: String.t() | nil,
+          says: String.t()
+        }
+
   @typedoc "One row of the table."
   @type entry :: %{
           code: String.t(),
@@ -573,7 +585,7 @@ defmodule Herbrand.Diagnostic.Codes do
           title: String.t(),
           explanation: String.t(),
           fix: String.t(),
-          example: Herbrand.Diagnostic.Codes.Examples.t() | nil
+          example: example() | nil
         }
 
   @doc "Every diagnostic, in the order of their codes."

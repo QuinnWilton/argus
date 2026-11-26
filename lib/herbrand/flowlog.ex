@@ -28,7 +28,6 @@ defmodule Herbrand.FlowLog.Prepared do
   alias Herbrand.Lowered
   alias Herbrand.Program.Manifest
   alias Herbrand.Values.Boundary
-  alias Herbrand.Values.Closed
 
   @enforce_keys [:text, :manifest, :program, :lowered, :inputs, :outputs, :boundary, :closed]
   defstruct [:text, :manifest, :program, :lowered, :inputs, :outputs, :boundary, :closed]
@@ -41,7 +40,7 @@ defmodule Herbrand.FlowLog.Prepared do
           inputs: [String.t()],
           outputs: [String.t()],
           boundary: Boundary.t() | nil,
-          closed: Closed.t()
+          closed: Herbrand.Values.closed()
         }
 end
 

@@ -136,7 +136,8 @@ defmodule Herbrand do
     * `Herbrand.Rules` and its statement macros, and what a rule module
       answers (`__herbrand__/1`);
     * `Herbrand.Program`, `Herbrand.Program.Manifest`;
-    * `Herbrand.Link`, `Herbrand.Link.Linked`, `Herbrand.Link.Error`;
+    * `Herbrand.Link`, `Herbrand.Link.Linked`, `Herbrand.Link.Origins`,
+      `Herbrand.Link.Error`;
     * `Herbrand.Check.diagnostics/2` and `Herbrand.Check.errors?/1`,
       `Herbrand.Check.elaborate/2` (what `check/2` here calls, for a
       program built as data), `Herbrand.Elaborated`, the diagnostic
@@ -155,8 +156,8 @@ defmodule Herbrand do
     * `Herbrand.Vocabulary`, the language's words as data: its
       statements and their options, its types, operators and built-in
       functions;
-    * `Herbrand.Pass` (`lower/2`, `flat_name/1`), `Herbrand.Lowered` and
-      `Herbrand.Values`;
+    * `Herbrand.Pass` (`lower/2`, `flat_name/1`), `Herbrand.Lowered`,
+      `Herbrand.Values` and `Herbrand.Values.Schema`;
     * `Herbrand.FlowLog.Emit`, FlowLog's text of a lowered program;
     * `Herbrand.Dl.Parser` and `Herbrand.Dl.Printer`, FlowLog's text
       read as a program and a program written as rule modules;

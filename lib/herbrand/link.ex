@@ -53,16 +53,22 @@ defmodule Herbrand.Link.Error do
 end
 
 defmodule Herbrand.Link.Origins do
-  @moduledoc false
+  @moduledoc """
+  Where each statement of a linked program was written: the side table
+  that keeps `Herbrand.IR` free of positions, and what a linked, an
+  elaborated and a lowered program each carry as `origins`
+  (`Herbrand.Link.Linked`, `Herbrand.Elaborated`, `Herbrand.Lowered`).
 
-  # Where each statement of a linked program was written: the side table
-  # that keeps `Herbrand.IR` free of positions.
-  #
-  # A linked program's top-level statement `[index]` came from one
-  # statement of one rule module. A node below it (a component's member, a
-  # rule's head or body literal) is at the same path below that statement,
-  # so the module's own span table answers for it. The table here holds
-  # plain data, copied from the modules as the program was linked.
+  A linked program's top-level statement `[index]` came from one
+  statement of one rule module. A node below it (a component's member, a
+  rule's head or body literal) is at the same path below that statement,
+  so the module's own span table answers for it. The table here holds
+  plain data, copied from the modules as the program was linked.
+
+  `place/2` is how it is read. Its fields are the table's own layout: a
+  caller that wants the module a statement was written in asks
+  `place/2`, or `Herbrand.Lint.written_in/2` for a lint.
+  """
 
   alias Herbrand.IR
 

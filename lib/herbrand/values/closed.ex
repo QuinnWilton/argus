@@ -21,16 +21,8 @@ defmodule Herbrand.Values.Closed do
   alias Herbrand.IR
   alias Herbrand.Values.Schema
 
-  @typedoc """
-  The columns of a program's inputs that may hold a value of a closed
-  type, by the relation's key: the relation as declared, and each such
-  column's place, name and type. An input with no such column is left
-  out, and so costs a solve nothing for each row.
-  """
-  @type t :: %{
-          schema: Schema.t(),
-          inputs: %{String.t() => {String.t(), [{non_neg_integer(), String.t(), IR.type()}]}}
-        }
+  @typedoc "The inputs' columns that may hold a value of a closed type (`t:Herbrand.Values.closed/0`)."
+  @type t :: Herbrand.Values.closed()
 
   @typedoc """
   A string given where a closed type is held that is no member of it:

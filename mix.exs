@@ -170,23 +170,8 @@ defmodule Argus.MixProject do
       skip_code_autolink_to: &hidden?/1,
       # Old changelog entries name functions later removed or made
       # private; they render as plain code, which is right for a
-      # changelog. The modules hold a handle a caller passes on (a
-      # schema, a table of origins, a memo's context) of a type whose
-      # module is internal.
-      skip_undefined_reference_warnings_on: [
-        "CHANGELOG.md",
-        "Argus.Extractor",
-        "Argus.Specs",
-        "Herbrand.Diagnostic.Codes",
-        "Herbrand.Elaborated",
-        "Herbrand.FlowLog.Prepared",
-        "Herbrand.Link.Linked",
-        "Herbrand.Lowered",
-        "Herbrand.Souffle",
-        "Herbrand.Values",
-        "Herbrand.Values.Boundary",
-        "Herbrand.Values.Type"
-      ]
+      # changelog.
+      skip_undefined_reference_warnings_on: ["CHANGELOG.md"]
     ]
   end
 

@@ -23,6 +23,7 @@ defmodule Herbrand.TiersTest do
     Herbrand.Link,
     Herbrand.Link.Error,
     Herbrand.Link.Linked,
+    Herbrand.Link.Origins,
     Herbrand.Lint,
     Herbrand.Program,
     Herbrand.Program.Error,
@@ -49,6 +50,7 @@ defmodule Herbrand.TiersTest do
     Herbrand.Souffle,
     Herbrand.Values,
     Herbrand.Values.Boundary,
+    Herbrand.Values.Schema,
     Herbrand.Values.Type,
     Herbrand.Vocabulary,
     Mix.Tasks.Herbrand.Nominal
