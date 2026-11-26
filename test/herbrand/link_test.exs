@@ -341,7 +341,8 @@ defmodule Herbrand.LinkTest do
                "relation `size` is declared twice: in Herbrand.LinkTest.Library " <>
                  "(lib/library.ex:5) and in Herbrand.LinkTest.Collides (lib/collides.ex:5)"
 
-      assert error.message =~ "rename one, or include less of the other's module"
+      assert error.message =~ "rename the one in a module of your own"
+      assert error.message =~ "declare it `private: true`"
     end
 
     test "a circular include" do

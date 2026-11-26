@@ -155,7 +155,9 @@ output merely to make a failure disappear.
   `include` names a module and reads nothing of it. A relation only its own
   module names is declared `private: true`, and no other module's statement
   links against it (`H0110`): take the word off when a second module, a
-  test's own program among them, comes to read it.
+  test's own program among them, comes to read it. A program names a
+  private relation with its module (`argus_rules_x__name` in the FlowLog
+  text), so its name is free for whoever includes the module.
 - `Argus.Rules` lists each program's entry module; `Argus.Programs` declares
   the programs, and the `:herbrand` compiler links and checks them on every
   compile, reporting a fault at the rule's line, and runs argus's lints over

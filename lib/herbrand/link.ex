@@ -187,9 +187,18 @@ defmodule Herbrand.Link do
     4. every shared relation (`shared: true`) the program does not
        derive becomes an input of it.
 
-  A relation declared `private: true` is named only by statements of
-  the module that declares it: one that another module's rule, fact,
-  directive or binding names does not link. Nothing is renamed for it.
+  A relation declared `private: true` is its module's: in the linked
+  program it is named with its module (`private_name/2`), as an
+  instance's relation is named with its instance, and every statement
+  of the module that names it names it so. A module that includes
+  another can therefore declare a relation of any name the other keeps
+  private, and a statement of another module that names the private
+  relation does not link (`H0110`).
+
+  Inside a component of the module a bare name is the private relation
+  unless the component, or one it inherits, declares a member of that
+  name: the module's own text decides, and not which instance the
+  component is later made in.
 
   The result holds no include and no named argument, so
   `Herbrand.FlowLog.Emit` can write it.
@@ -265,7 +274,7 @@ defmodule Herbrand.Link do
   @spec trace!(module()) :: Linked.t()
   def trace!(entry) when is_atom(entry) do
     {entries, done} = splice(entry, [], %{})
-    entries = instantiated(entries)
+    {entries, private} = entries |> instantiated() |> qualified()
     statements = Enum.map(entries, &elem(&1, 0))
     origins = entries |> Enum.map(&elem(&1, 1)) |> List.to_tuple()
 
@@ -277,7 +286,14 @@ defmodule Herbrand.Link do
           reraise Error, unresolved(error, entry, entries), __STACKTRACE__
       end
 
-    ctx = %{declarations: declarations, origins: origins, statements: statements}
+    ctx = %{
+      declarations: declarations,
+      origins: origins,
+      statements: statements,
+      private: private
+    }
+
+    foreign!(references, ctx)
 
     lowered =
       statements
@@ -359,7 +375,9 @@ defmodule Herbrand.Link do
 
         detail =
           "relation `#{name}` is declared twice: #{places}. A program has one relation " <>
-            "of a name: rename one, or include less of the other's module"
+            "of a name its modules offer: rename the one in a module of your own, or, " <>
+            "where only its own module names it, declare it `private: true`, which makes " <>
+            "the name the module's own"
 
         [
           kind: :unresolved,
@@ -537,13 +555,181 @@ defmodule Herbrand.Link do
   end
 
   # ---------------------------------------------------------------------------
-  # Private relations: named in their own module alone
+  # Private relations: named with their module
   # ---------------------------------------------------------------------------
 
+  @doc """
+  The name a relation `module` declares `private: true` has in a linked
+  program: the module's name in snake case, a dot, and the relation's
+  (`my_app_rules_reach.frontier`). It is the name a solve's answer and
+  an engine's files have for it; a rule names the relation as its
+  module declares it.
+
+      iex> Herbrand.Link.private_name(MyApp.Rules.Reach, "frontier")
+      "my_app_rules_reach.frontier"
+  """
+  @spec private_name(module(), String.t()) :: String.t()
+  def private_name(module, name) when is_atom(module) and is_binary(name) do
+    scope =
+      module
+      |> Atom.to_string()
+      |> String.replace_prefix("Elixir.", "")
+      |> Macro.underscore()
+      |> String.replace(~r/[^a-z0-9_]/, "_")
+
+    scope <> "." <> name
+  end
+
+  # The entries with each private relation, and each mention of it in
+  # its own module, under the name it has in the program; and what was
+  # renamed, by module: each private relation's key with its name.
+  defp qualified(entries) do
+    private =
+      for {%IR.Relation{private: true, name: name}, {module, _id}} <- entries, reduce: %{} do
+        private ->
+          Map.update(
+            private,
+            module,
+            %{key(name) => private_name(module, name)},
+            &Map.put(&1, key(name), private_name(module, name))
+          )
+      end
+
+    if private == %{} do
+      {entries, private}
+    else
+      components =
+        for {%IR.Component{name: name} = component, _origin} <- entries,
+            into: %{},
+            do: {name, component}
+
+      entries =
+        for {statement, {module, _id} = origin} <- entries do
+          case private do
+            %{^module => own} -> {own(statement, own, components), origin}
+            _none -> {statement, origin}
+          end
+        end
+
+      {entries, private}
+    end
+  end
+
+  # A statement of a module with its mentions of the module's private
+  # relations renamed: a bare name that is one of them.
+  defp own(%IR.Relation{name: name, demand: demand} = relation, own, _components) do
+    relation = %{relation | demand: demand && {renamed(elem(demand, 0), own), elem(demand, 1)}}
+    if relation.private, do: %{relation | name: renamed(name, own)}, else: relation
+  end
+
+  defp own(%IR.Component{body: body} = component, own, components) do
+    # A member the component declares, or inherits, is the component's
+    # under its bare name: the module's relation of that name is not
+    # what the component's statements mean by it.
+    own = Map.drop(own, members(component, components, []))
+
+    body =
+      Enum.map(body, fn
+        # A member's demand names a member.
+        %IR.Relation{} = member -> member
+        %IR.Component{} = nested -> nested
+        statement -> own(statement, own, components)
+      end)
+
+    %{component | body: body}
+  end
+
+  defp own(%IR.Init{bindings: bindings} = init, own, _components) do
+    bindings = for {member, relation} <- bindings, do: {member, renamed(relation, own)}
+    %{init | bindings: bindings}
+  end
+
+  defp own(%IR.TypeDecl{made_by: [_ | _] = makers} = decl, own, _components),
+    do: %{decl | made_by: Enum.map(makers, &renamed(&1, own))}
+
+  defp own(%struct{} = statement, own, _components)
+       when struct in [IR.Rule, IR.Fact, IR.Input, IR.Output, IR.Limit],
+       do: Program.rename(statement, &renamed(&1, own))
+
+  defp own(statement, _own, _components), do: statement
+
+  # A dotted name is an instance's relation, and is never a module's own.
+  defp renamed(name, own) do
+    if String.contains?(name, "."), do: name, else: Map.get(own, key(name), name)
+  end
+
+  # The keys of the relations a component declares or inherits. An
+  # unknown or circular parent is the resolver's to report.
+  defp members(%IR.Component{name: name, parent: parent, body: body}, components, seen) do
+    declared = for %IR.Relation{name: member} <- body, do: key(member)
+
+    inherited =
+      case components do
+        %{^parent => %IR.Component{} = above} when parent != nil ->
+          if parent in seen, do: [], else: members(above, components, [name | seen])
+
+        _none ->
+          []
+      end
+
+    declared ++ inherited
+  end
+
   # Raises for the first statement, in the program's order, that names a
-  # private relation of another module than its own. A reference is
-  # read as it resolves, so a component's own relation of a private
-  # relation's name is the component's, and no fault.
+  # relation no declaration it can see declares and that another module
+  # keeps private: the name is taken, by a module that does not share it.
+  defp foreign!(
+         references,
+         %{declarations: declarations, origins: origins, private: private} = ctx
+       ) do
+    if private != %{} do
+      module = fn index -> origins |> elem(index) |> elem(0) end
+
+      foreign =
+        for {[index | _] = id, spelled, _resolved} <- references,
+            match?(%{^id => %{^spelled => :undeclared}}, declarations),
+            {owner, own} <- Enum.sort(private),
+            owner != module.(index),
+            named = own[key(spelled)],
+            do: {id, spelled, owner, named}
+
+      case Enum.sort(foreign) do
+        [] ->
+          :ok
+
+        [{[index | members], spelled, owner, named} | _] ->
+          declared = Enum.find_index(ctx.statements, &match?(%IR.Relation{name: ^named}, &1))
+          private_fault!(spelled, {index, members}, {owner, declared}, module.(index), ctx)
+      end
+    end
+  end
+
+  @spec private_fault!(
+          String.t(),
+          {non_neg_integer(), list()},
+          {module(), non_neg_integer()},
+          module(),
+          map()
+        ) :: no_return()
+  defp private_fault!(spelled, {index, members}, {owner, declared}, namer, ctx) do
+    {^owner, [local]} = elem(ctx.origins, declared)
+    line = owner.__herbrand__(:spans)[[local]]
+
+    fail(
+      :private_relation,
+      spelled,
+      {[index | plain(members)], []},
+      ctx,
+      "`#{spelled}` is private to #{inspect(owner)} (#{file(owner)}:#{line}), and " <>
+        "#{inspect(namer)} names it: a relation declared `private: true` is " <>
+        "named in its own module alone"
+    )
+  end
+
+  # Raises for the first statement, in the program's order, that names a
+  # private relation of another module than its own by the name it has
+  # in the program, which no rule module's text has reason to spell. A
+  # reference is read as it resolves.
   defp private!(references, %{statements: statements, origins: origins} = ctx) do
     owners =
       for {%IR.Relation{private: true, name: name}, index} <- Enum.with_index(statements),
@@ -564,18 +750,9 @@ defmodule Herbrand.Link do
           :ok
 
         [{[index | members], spelled, declared} | _] ->
-          {owner, [local]} = elem(origins, declared)
-          line = owner.__herbrand__(:spans)[[local]]
-
-          fail(
-            :private_relation,
-            spelled,
-            {[index | plain(members)], []},
-            ctx,
-            "`#{spelled}` is private to #{inspect(owner)} (#{file(owner)}:#{line}), and " <>
-              "#{inspect(module.(index))} names it: a relation declared `private: true` is " <>
-              "named in its own module alone"
-          )
+          {owner, [_local]} = elem(origins, declared)
+          spelled = Herbrand.Name.local(spelled)
+          private_fault!(spelled, {index, members}, {owner, declared}, module.(index), ctx)
       end
     end
   end
@@ -856,7 +1033,7 @@ defmodule Herbrand.Link do
 
       _undeclared ->
         fail(
-          {:unknown_relation, relation, declared_names(ctx.statements)},
+          {:unknown_relation, relation, declared_names(ctx, id)},
           relation,
           at,
           ctx,
@@ -890,6 +1067,18 @@ defmodule Herbrand.Link do
   defp error(kind, relation, {[index | members], path}, ctx, detail) do
     {module, [local]} = elem(ctx.origins, index)
     place = place(module, [local | members], path)
+
+    # A module's own private relation is shown as its text names it.
+    {relation, detail} =
+      case Enum.find(Map.get(ctx.private, module, %{}), fn {_key, named} -> named == relation end) do
+        {_key, named} ->
+          shown = Herbrand.Name.local(named)
+          {shown, String.replace(detail, "`#{named}`", "`#{shown}`")}
+
+        nil ->
+          {relation, detail}
+      end
+
     message = "#{place[:file]}:#{place[:line]}: #{detail} (in #{inspect(module)})"
 
     struct!(
@@ -898,13 +1087,29 @@ defmodule Herbrand.Link do
     )
   end
 
-  # Every relation a program declares, as declared: at the top level, and
-  # by a component for its instances.
-  defp declared_names(statements) do
-    Enum.flat_map(statements, fn
-      %IR.Relation{name: name} -> [name]
-      %IR.Component{body: body} -> for %IR.Relation{name: name} <- body, do: name
-      _other -> []
+  # Every relation the statement at `id` could have meant, as its module
+  # would name it: those declared at the top level and by a component
+  # for its instances, a private one of its own module under the name
+  # the module gives it, and no private one of another module.
+  defp declared_names(%{statements: statements, origins: origins}, [index | _]) do
+    {module, _local} = elem(origins, index)
+
+    statements
+    |> Enum.with_index()
+    |> Enum.flat_map(fn
+      {%IR.Relation{private: true, name: name}, at} ->
+        if match?({^module, _local}, elem(origins, at)),
+          do: [Herbrand.Name.local(name)],
+          else: []
+
+      {%IR.Relation{name: name}, _at} ->
+        [name]
+
+      {%IR.Component{body: body}, _at} ->
+        for %IR.Relation{name: name} <- body, do: name
+
+      {_other, _at} ->
+        []
     end)
   end
 

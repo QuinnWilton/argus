@@ -214,8 +214,9 @@ defmodule Herbrand.IR do
     the demand relation's atom in its body, over the head's values in
     those columns (`Herbrand.Pass.Demand`); FlowLog's text has no word
     for it. `private` says the relation is its module's alone: where
-    rule modules are linked, a statement of another module that names
-    it is refused (`Herbrand.Link`); FlowLog's text has no word for it.
+    rule modules are linked it is named with its module, and a
+    statement of another module that names it is refused
+    (`Herbrand.Link`); FlowLog's text has no word for it.
     """
     @enforce_keys [:name, :fields]
     defstruct [

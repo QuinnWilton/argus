@@ -5,6 +5,23 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A private relation's name is its module's own.** `relation
+  name(...), private: true` refused a reader in another module and still
+  took the name in every program that included the module, so a package
+  could not declare a relation named like one argus keeps private
+  (`H0301`). In a linked program a private relation is now named with
+  its module (`Herbrand.Link.private_name/2`,
+  `argus_rules_clientlib_calls.site_clause`; with two underscores in the
+  FlowLog text), and a module that includes it may declare a relation
+  of the name, private or not. Nothing a rule writes changes. What does:
+  the lowered text of every program that holds a private relation (in
+  names only; every engine compiled for one is built again, and every
+  solve runs once), the name such a relation has in a solve's answer
+  and in its output file where its own module outputs it, and in `mix
+  argus.debug`, which still takes the bare name. `H0301`'s help says
+  which declaration to change, and the project check of a name two
+  modules declare (`H1401`) leaves private relations out.
+
 - **`mix herbrand.nominal` reports the project's own columns, and two
   faults of its inference are mended.** A project whose programs
   include a dependency's rule modules was shown that dependency's

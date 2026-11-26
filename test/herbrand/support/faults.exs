@@ -258,11 +258,40 @@ defmodule Herbrand.Faults do
       %{
         name: "private-relation-read",
         what:
-          "a statement of one module names a relation that is private to another, and " <>
-            "the modules link",
+          "a statement of one module names a relation that another keeps private, and " <>
+            "is not told so: the name is said to be no relation at all",
         file: "lib/herbrand/link.ex",
-        old: "            module.(declared) != module.(index),\n",
-        new: "            module.(declared) != module.(index) and false,\n"
+        old: "            owner != module.(index),\n",
+        new: "            owner != module.(index) and false,\n"
+      },
+      %{
+        name: "private-name-unqualified",
+        what:
+          "a private relation is linked under the name its module wrote, so a module " <>
+            "that includes it cannot declare a relation of that name",
+        file: "lib/herbrand/link.ex",
+        old: "            %{^module => own} -> {own(statement, own, components), origin}\n",
+        new:
+          "            %{^module => own} when own == %{} ->\n" <>
+            "              {own(statement, own, components), origin}\n"
+      },
+      %{
+        name: "private-member-renamed",
+        what:
+          "a component's own member of a private relation's name is read as the " <>
+            "module's relation in the component's rules",
+        file: "lib/herbrand/link.ex",
+        old: "    own = Map.drop(own, members(component, components, []))\n",
+        new: ""
+      },
+      %{
+        name: "private-name-unresolved-in-component",
+        what:
+          "a component's rule that names its module's private relation finds no " <>
+            "relation of the name the linker gave it",
+        file: "lib/herbrand/program/flat.ex",
+        old: "          MapSet.member?(scope.dotted, key(name)) ->\n            name\n\n",
+        new: ""
       },
       %{
         name: "apart-field-untyped",

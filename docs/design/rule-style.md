@@ -85,10 +85,13 @@ working of its own. A relation that only its own module names says so,
 `relation name(...), private: true`, and a rule, fact, directive or binding of
 any other module that names it is an error where the program is linked
 (`H0110`). So a private relation is renamed, retyped or deleted by reading one
-module. Nothing is renamed for it: it is in every program that includes the
-module, under its own name. Declare a new helper private, and take the word
-off when a second module comes to read it. A test's own program is a module
-like any other, so a relation a test reads is not private.
+module. Its name is the module's too: a program names it with its module
+(`argus_rules_clientlib_calls.site_clause`, `argus_rules_clientlib_calls__site_clause`
+in the FlowLog text and in `mix argus.debug`, which also takes the bare name),
+so a package that includes the module may declare a relation of the same name.
+Declare a new helper private, and take the word off when a second module comes
+to read it. A test's own program is a module like any other, so a relation a
+test reads is not private.
 
 A relation a rule reads that nothing in its program derives, and that is not
 an input, is an error too (`H0312`): it would hold no row in any solve. If

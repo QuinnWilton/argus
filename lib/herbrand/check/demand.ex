@@ -415,7 +415,10 @@ defmodule Herbrand.Check.Demand do
     said = said(columns)
 
     cond do
-      String.contains?(spelled, ".") ->
+      # A dotted name is another scope's, unless it is this relation's
+      # own scope written out: a module's private relation and the
+      # relation of its keys are both named with the module.
+      String.contains?(spelled, ".") and scope(spelled) != scope(relation.name) ->
         fault = %{
           code: :demand_relation,
           message: "`#{relation.name}` demands `#{spelled}`, a relation of another scope",
@@ -736,6 +739,9 @@ defmodule Herbrand.Check.Demand do
   defp count(n, what), do: "#{n} #{what}s"
 
   defp last(name), do: name |> String.split(".") |> List.last()
+
+  # What a dotted name is named with: all of it but its last part.
+  defp scope(name), do: name |> String.split(".") |> Enum.drop(-1)
 
   # The relation of the keys asked of a relation that is not demanded:
   # what is left where a `demand:` was dropped, or was never written.

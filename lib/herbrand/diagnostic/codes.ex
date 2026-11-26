@@ -41,8 +41,8 @@ defmodule Herbrand.Diagnostic.Codes do
         "give the relations the atom may resolve to the same columns, or name another relation in one of the scopes"},
        {"H0110", :private_relation, :error,
         "a statement names a relation that is private to another module",
-        "A relation declared `private: true` is its module's own working: only that module's rules, facts, directives and bindings name it, so it can change by reading that module alone.",
-        "read a relation the module offers; or, in the module that declares it, drop `private: true`"}
+        "A relation declared `private: true` is its module's own working: only that module's rules, facts, directives and bindings name it, so it can change by reading that module alone. Its name is its module's too, so the statement's module may declare a relation of the name for itself. The relation of a private demanded relation's keys is private with it.",
+        "read a relation the module offers (to ask for a private demanded relation, ask through one); declare the relation in this module if it is meant to be this module's; or, in the module that declares it, drop `private: true`"}
      ]},
     {"Components and instances", "What does not hold together once instances are made.",
      [
@@ -91,7 +91,7 @@ defmodule Herbrand.Diagnostic.Codes do
      [
        {"H0301", :duplicate_relation, :error, "a relation is declared twice",
         "A program has one relation of a name, and names match without regard to case.",
-        "rename one, or include less of the other's module"},
+        "rename the one in a module of your own; or, where only its own module names it, declare it `private: true`, which makes the name the module's own"},
        {"H0302", :duplicate_type, :error, "a type is declared twice",
         "A type is known by its name.", "rename one of the two types"},
        {"H0303", :unknown_type, :error,

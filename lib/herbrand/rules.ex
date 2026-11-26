@@ -237,12 +237,31 @@ defmodule Herbrand.Rules do
   A rule, a fact, a directive or an instance's binding of another
   module that names a private relation does not link (`H0110`), and the
   error is at the name. So the relation can be renamed, retyped or
-  taken out by reading its own module and no other. It is in every
-  program that includes the module, under its own name, as any relation
-  is: privacy refuses a reader and renames nothing, so a program has
-  one relation of a name still. A private relation is declared at the
-  top level, and is neither `library: true` nor `shared: true`, which
-  each say who else reads it.
+  taken out by reading its own module and no other.
+
+  The name is the module's own too. In a linked program a private
+  relation is named with its module (`Herbrand.Link.private_name/2`:
+  `my_app_rules_calls.own_call`, as an instance's relation is named
+  with its instance), so a module that includes this one may declare a
+  relation `own_call` of its own, private or not, and a module that
+  adds a private relation takes no name from whoever includes it. The
+  module's statements write `own_call`; inside one of its components
+  the name is the private relation unless the component, or one it
+  inherits, declares a member `own_call`. The longer name is what an
+  engine's text and files have, what a solve's answer names the
+  relation by where the module outputs it, and what a diagnostic of the
+  linked program may say.
+
+  A demanded relation that is private keeps the relation of its keys
+  private with it: only its own module asks for it, and another module
+  asks through a relation this one offers. A private relation is
+  declared at the top level, and is neither `library: true` nor
+  `shared: true`, which each say who else reads it.
+
+  Privacy is a property of rule modules, held where they are linked. A
+  program built or extended as data (a probe that adds an output for
+  every relation of a linked program, say) names any relation the
+  program has, by the name it has there: that door is meant.
 
   ## A library module
 
@@ -465,9 +484,22 @@ defmodule Herbrand.Rules do
   analysis asks by a rule of it; a recursion asks for what it reads
   next by a rule that reads it; an instance of a component is asked
   through its own (`rule walk.reaches_asked(n), do: entry(n)`, or a
-  binding); and two relations asked by the same keys say so by a rule
-  (`rule literal_entry_asked(f), do: site_request_asked(f)`). Nothing
-  is asked for that no rule asks for.
+  binding). Nothing is asked for that no rule asks for.
+
+  Several relations asked for by one question (an axes' sizes and its
+  names, say) each have a relation of keys, and one of them is the
+  question's: the others take its keys by a rule,
+
+      rule names_spelled_asked(axes), do: sizes_spelled_asked(axes)
+
+  The copy runs one way. Whoever asks `sizes_spelled_asked` asks for
+  both; whoever asks `names_spelled_asked` asks for the names alone,
+  and no check says so, since each relation is asked for by something.
+  So the module that declares them says which relation's keys are the
+  question (in the `@doc` of the relations, and by offering that one to
+  other modules and keeping the rest private, which makes asking the
+  wrong one `H0110`), and an asker asks that one. One relation of keys
+  that several relations name is not built.
 
   A rule that reads a demanded relation at a key nothing asked for
   reads no row, so `not site_request(f, _, _)` holds there, and a count

@@ -336,8 +336,10 @@ defmodule Herbrand.Program do
   nothing else sees them give one name two meanings, or two shapes: a
   reader would have to know which file a rule is in to know what its
   atoms say, and a module that later includes both would not link. A
-  component's members are its instances' and are not counted; names are
-  compared as relations are referred to, whatever their case.
+  component's members are its instances' and are not counted, and
+  neither is a relation its module keeps private, whose name no other
+  module shares; names are compared as relations are referred to,
+  whatever their case.
   """
   @spec declared_twice([module()]) :: [Diagnostic.t()]
   def declared_twice(modules) when is_list(modules) do
@@ -345,7 +347,10 @@ defmodule Herbrand.Program do
       for module <- Enum.sort(Enum.uniq(modules)),
           Herbrand.Rules.rules?(module),
           spans = module.__herbrand__(:spans),
-          {%IR.Relation{name: name}, index} <-
+          # A private relation's name is its module's own: two modules
+          # may each keep one of a name, and a program that links both
+          # holds two relations.
+          {%IR.Relation{name: name, private: false}, index} <-
             Enum.with_index(module.__herbrand__(:ir).statements) do
         {Herbrand.Name.key(name),
          %Diagnostic.Span{

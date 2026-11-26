@@ -282,6 +282,41 @@ reporting: the project's configuration names its analyses and `mix
 argus` reports them. What is left to a package's task is its own
 command line.
 
+## Writing a package's rules against argus's
+
+A package's rule modules include argus's (`Argus.Rules.Clientlib.Imports`,
+`Reach`) and are linked and checked with them. What that asks of a
+package's author, beside what `Herbrand.Rules` says of any rule module:
+
+- **Format.** `import_deps: [:argus_beam]` in the package's
+  `.formatter.exs` brings the statement macros.
+- **Check.** `Herbrand.check/2` checks a rule module or a program
+  module; `Herbrand.Check.diagnostics/2` answers the list alone. The
+  `:herbrand` compiler runs it on every build and answers the
+  package's own diagnostics (`of:` its application). `mix
+  herbrand.nominal` reports the package's own columns.
+- **argus's private relations.** A relation argus's modules keep
+  private cannot be named (`H0110`), and its name is free: a package
+  may declare a relation of that name. A package's relation named as
+  one argus *offers* is declared twice (`H0301`): rename the package's.
+- **argus's closed columns.** A fact column of a few words is of a
+  closed type (`Argus.Schema.Types.closed/0`): a rule that compares it
+  with a word the type does not list does not compile (`H0505`), and
+  one that joins it with a closed type of the package's own is refused
+  (`H0501`) until the two are said to be one type.
+- **Demands.** `demand: [:column]` declares the relation of the keys,
+  with the key columns' types: an asker that holds the key as the
+  parent type casts (`H0503` says how). A count of a demanded relation
+  at a key the rule brings says the key is asked for inside the count
+  (`H1007`). A demanded relation that is private is asked for by its
+  own module alone.
+- **Facts on disk.** A facts directory says the format its ids are
+  written in (`Argus.Facts.Format`); one written by another version
+  is refused, and is extracted again.
+
+The changelog's "Herbrand's surface, before it is first released" lists
+every spelling that changed before the first release.
+
 ## Not done
 
 - **A set name of a package's own** (`:nx` for four analyses, to write

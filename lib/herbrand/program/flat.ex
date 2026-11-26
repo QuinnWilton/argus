@@ -14,7 +14,8 @@ defmodule Herbrand.Program.Flat do
   #     declares one (shadowing a global of that name), else a relation of an
   #     enclosing instance, else a global; a dotted name starts at an
   #     instance made in the component, else at an enclosing or top-level
-  #     instance;
+  #     instance, else is a top-level relation of that whole name (a
+  #     module's private relation, `Herbrand.Link`);
   #   * a child component's statements follow its parent's.
   #
   # `Herbrand.Program` answers each of these by its own name, and says
@@ -347,6 +348,16 @@ defmodule Herbrand.Program.Flat do
           {component.name, {component, index}}
         end,
       top: [],
+      # The top-level relations named with a dot: a module's private
+      # relation is named with its module (`Herbrand.Link`), and is no
+      # instance's.
+      dotted:
+        for(
+          %IR.Relation{name: name} <- statements,
+          String.contains?(name, "."),
+          into: MapSet.new(),
+          do: key(name)
+        ),
       instantiated: [],
       refs: [],
       statements: [],
@@ -552,7 +563,8 @@ defmodule Herbrand.Program.Flat do
       types: for(%IR.TypeDecl{name: name} <- body, into: MapSet.new(), do: name),
       instances: for(%IR.Init{name: name} <- body, into: %{}, do: {key(name), name}),
       enclosing_instances: enclosing_instances,
-      enclosing_relations: enclosing_relations
+      enclosing_relations: enclosing_relations,
+      dotted: state.dotted
     }
 
     inner_instances =
@@ -843,6 +855,9 @@ defmodule Herbrand.Program.Flat do
 
           prefix = scope.enclosing_instances[key(head)] ->
             "#{prefix}.#{rest}"
+
+          MapSet.member?(scope.dotted, key(name)) ->
+            name
 
           true ->
             raise Error,
