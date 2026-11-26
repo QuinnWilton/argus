@@ -361,6 +361,40 @@ defmodule Herbrand.LinkPrivateTest do
             assert String.contains?(name, "."), shown
           end
 
+          # A name of the program is read back as its module wrote it: a
+          # private relation's with the module that keeps it, and every
+          # other name, an instance's relations among them, as it is.
+          linked = Link.trace!(entry)
+          checked = Herbrand.Elaborated.unchecked(linked)
+
+          for {%{relations: relations}, at} <- Enum.with_index(modules),
+              %{name: written, private?: private?} <- relations,
+              module = Enum.at(made, at),
+              from <- [linked, checked] do
+            if private? do
+              name = Link.private_name(module, written)
+              assert Link.private_relation(from, name) == {module, written}, shown
+              assert Link.written_name(from, name) == written, shown
+            else
+              assert Link.private_relation(from, written) == nil, shown
+              assert Link.written_name(from, written) == written, shown
+            end
+          end
+
+          for %IR.Relation{name: name, private: private?} <-
+                checked.program.statements ++
+                  program.statements,
+              from <- [linked, checked] do
+            case Link.private_relation(from, name) do
+              {module, written} ->
+                assert Link.private_name(module, written) == name, shown
+
+              nil ->
+                refute private?, shown
+                assert Link.written_name(from, name) == name, shown
+            end
+          end
+
         {{:error, %Link.Error{kind: :unresolved, cause: :duplicate_relation} = error}, twice, _} ->
           # Two modules declare the name for all to read: no private
           # relation is ever what is declared twice.

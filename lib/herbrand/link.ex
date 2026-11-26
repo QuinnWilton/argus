@@ -569,15 +569,71 @@ defmodule Herbrand.Link do
       "my_app_rules_reach.frontier"
   """
   @spec private_name(module(), String.t()) :: String.t()
-  def private_name(module, name) when is_atom(module) and is_binary(name) do
-    scope =
-      module
-      |> Atom.to_string()
-      |> String.replace_prefix("Elixir.", "")
-      |> Macro.underscore()
-      |> String.replace(~r/[^a-z0-9_]/, "_")
+  def private_name(module, name) when is_atom(module) and is_binary(name),
+    do: private_scope(module) <> "." <> name
 
-    scope <> "." <> name
+  defp private_scope(module) do
+    module
+    |> Atom.to_string()
+    |> String.replace_prefix("Elixir.", "")
+    |> Macro.underscore()
+    |> String.replace(~r/[^a-z0-9_]/, "_")
+  end
+
+  @doc """
+  The rule module that keeps the relation `name` of a program private,
+  with the name the module declares it by, or `nil` for a name that is
+  no private relation's: `private_name/2` read back.
+
+  `name` is a relation's name as the program has it: as a solve's
+  answer, an engine's files and a diagnostic of the linked program
+  name it. The program is one linked from rule modules, or checked
+  from one (`Herbrand.Link.Linked`, `Herbrand.Elaborated`): the module
+  is found among the modules the program was linked from, so a program
+  built as data, which has none, keeps no relation private.
+
+      {:ok, linked} = Herbrand.Link.trace(MyApp.Rules.Reach)
+      Herbrand.Link.private_relation(linked, "my_app_rules_reach.frontier")
+      #=> {MyApp.Rules.Reach, "frontier"}
+      Herbrand.Link.private_relation(linked, "reaches")
+      #=> nil
+  """
+  @spec private_relation(Linked.t() | Herbrand.Elaborated.t(), String.t()) ::
+          {module(), String.t()} | nil
+  def private_relation(%struct{modules: modules}, name)
+      when struct in [Linked, Herbrand.Elaborated] and is_binary(name) do
+    # A private relation is declared at the top level, so its own name
+    # holds no dot: everything before the last one is its module's.
+    case :binary.matches(name, ".") do
+      [] ->
+        nil
+
+      dots ->
+        {at, 1} = List.last(dots)
+        scope = binary_part(name, 0, at)
+        module = Enum.find(Map.keys(modules), &(private_scope(&1) == scope))
+        if module, do: {module, binary_part(name, at + 1, byte_size(name) - at - 1)}
+    end
+  end
+
+  @doc """
+  A relation of a program by the name its rule module wrote: a private
+  relation's without its module (`frontier` for
+  `my_app_rules_reach.frontier`), and any other name as it is, an
+  instance's relation among them (`walk.reaches`).
+
+  What a reader of a solve's answer, or of a linked program's
+  relations, shows an author and compares with the rules' own text.
+  Two modules may each keep a relation of one name, so the name alone
+  does not say which is meant: `private_relation/2` answers the module
+  with it.
+  """
+  @spec written_name(Linked.t() | Herbrand.Elaborated.t(), String.t()) :: String.t()
+  def written_name(program, name) when is_binary(name) do
+    case private_relation(program, name) do
+      {_module, written} -> written
+      nil -> name
+    end
   end
 
   # The entries with each private relation, and each mention of it in

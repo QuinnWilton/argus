@@ -250,7 +250,11 @@ defmodule Herbrand.Rules do
   inherits, declares a member `own_call`. The longer name is what an
   engine's text and files have, what a solve's answer names the
   relation by where the module outputs it, and what a diagnostic of the
-  linked program may say.
+  linked program may say. Code that reads a program's relations back
+  for an author asks for the name the module wrote
+  (`Herbrand.Link.written_name/2`, and
+  `Herbrand.Link.private_relation/2` for the module with it) and does
+  not take the longer name apart itself.
 
   A demanded relation that is private keeps the relation of its keys
   private with it: only its own module asks for it, and another module

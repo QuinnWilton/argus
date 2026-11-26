@@ -275,6 +275,15 @@ defmodule Herbrand.Faults do
         new: "      :own -> diagnostics\n"
       },
       %{
+        name: "written-name-of-any-dotted-name",
+        what:
+          "every name with a dot is read back as a private relation of some module: an " <>
+            "instance's relation is shown an author without its instance",
+        file: "lib/herbrand/link.ex",
+        old: "        module = Enum.find(Map.keys(modules), &(private_scope(&1) == scope))\n",
+        new: "        module = modules |> Map.keys() |> List.first()\n"
+      },
+      %{
         name: "private-relation-read",
         what:
           "a statement of one module names a relation that another keeps private, and " <>

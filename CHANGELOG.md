@@ -510,6 +510,10 @@ there was no entry.
     module's tables and declarations for host code, and
     `Herbrand.Program.given/2`, which writes rows into a program as
     facts;
+  - `Herbrand.Link.private_name/2`, the name a private relation has in
+    a linked program, and `Herbrand.Link.written_name/2` and
+    `private_relation/2`, which read a program's name back as its
+    module wrote it;
   - `Argus.FlowLog.solve/3`, which runs a Herbrand program on FlowLog
     in one call over rows or a facts directory, and
     `Argus.FlowLog.write/3`, which writes its text where you name it.

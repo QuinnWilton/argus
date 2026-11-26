@@ -71,7 +71,7 @@ A formatter leaves the statements without parentheses when the project's
 |---|---|
 | `library: true` | Vocabulary for programs outside the project (tests, a user's program): the project's check does not warn that no output depends on it (`H0311`), and `mix herbrand.nominal --write` leaves its declared types alone. |
 | `shared: true` | One program derives it and others read what that one wrote. In a program with a rule or a fact of it, it is derived; in any other it is an input. Top level only. |
-| `private: true` | Only its own module's statements name it; another module's is `H0110`. In a linked program it is named with its module (`Herbrand.Link.private_name/2`), so an including module may reuse the name. Top level only, and neither `library:` nor `shared:`. |
+| `private: true` | Only its own module's statements name it; another module's is `H0110`. In a linked program it is named with its module (`Herbrand.Link.private_name/2`), so an including module may reuse the name; `Herbrand.Link.written_name/2` reads such a name back as the module wrote it, and `Herbrand.Link.private_relation/2` with the module. Top level only, and neither `library:` nor `shared:`. |
 | `inline: true` | A name for a condition: its rules are written into the rules that read it, and it is never computed ([Inline relations](#inline-relations)). |
 | `demand: [:column, ...]` | It is derived only for the keys asked of it, and declares the relation `name_asked` of those keys ([Demand](#demand)). |
 | `prefer: [by: [:column, ...]]` | Among the rows that agree on those columns, the relation keeps those of the earliest tier that derives any ([Preference](#preference)). |
