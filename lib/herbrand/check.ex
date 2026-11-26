@@ -354,12 +354,13 @@ defmodule Herbrand.Check do
     {entries, rule_faults} = rules(flat.rules, env, broken, inline, ctx)
     {facts, fact_faults} = facts(flat.facts, env, broken, ctx)
     facts = Map.drop(facts, Map.keys(inline.gone))
-    {entries, facts, fold_faults} = fold(entries, facts, ctx)
+    {entries, dropped, facts, fold_faults} = fold(entries, facts, ctx)
 
     live = live(entries, facts, io)
 
     state = %{
       entries: entries,
+      dropped: dropped,
       facts: facts,
       io: io,
       live: live,
@@ -1117,30 +1118,33 @@ defmodule Herbrand.Check do
 
   # Rules with their constants evaluated: one that a false comparison
   # makes impossible is gone, and one with nothing left to test is a fact.
+  # The rules that are gone are handed back apart: a rule that derives
+  # nothing is still held to give each of its variables a value
+  # (`safety/2`).
   defp fold(entries, facts, ctx) do
-    {entries, {facts, faults}} =
-      Enum.flat_map_reduce(entries, {facts, []}, fn
+    {entries, {dropped, facts, faults}} =
+      Enum.flat_map_reduce(entries, {[], facts, []}, fn
         {_index, %{ok?: false}} = entry, acc ->
           {[entry], acc}
 
-        {index, %{rule: rule, origin: origin} = entry}, {facts, faults} ->
+        {index, %{rule: rule, origin: origin} = entry}, {dropped, facts, faults} ->
           case Normal.fold(rule) do
             {:keep, rule} ->
-              {[{index, %{entry | rule: rule}}], {facts, faults}}
+              {[{index, %{entry | rule: rule}}], {dropped, facts, faults}}
 
             :drop ->
-              {[], {facts, faults}}
+              {[], {[{index, entry} | dropped], facts, faults}}
 
             :fact ->
-              {[], {Map.put(facts, rule.relation, true), faults}}
+              {[], {dropped, Map.put(facts, rule.relation, true), faults}}
 
             :no_rows ->
               fault = Safety.no_rows(rule.head)
-              {[], {facts, [Report.diagnostic(:error, fault, origin, ctx) | faults]}}
+              {[], {dropped, facts, [Report.diagnostic(:error, fault, origin, ctx) | faults]}}
           end
       end)
 
-    {entries, facts, Enum.reverse(faults)}
+    {entries, Enum.reverse(dropped), facts, Enum.reverse(faults)}
   end
 
   # What FlowLog keeps: the outputs something feeds, the rules that
@@ -1181,16 +1185,49 @@ defmodule Herbrand.Check do
   @dead_note "no output depends on this rule, so FlowLog does not check it and never runs it"
 
   defp safety(state, ctx) do
-    for {index, %{rule: rule, origin: origin, ok?: true}} <- state.entries,
-        fault = Safety.check(rule) do
-      fault = alone(fault, rule, state)
-
-      if is_map_key(state.live.rules, index) do
-        Report.diagnostic(:error, fault, origin, ctx)
-      else
-        fault = Map.update(fault, :notes, [@dead_note], &(&1 ++ [@dead_note]))
-        Report.diagnostic(:warning, fault, origin, ctx)
+    kept =
+      for {index, %{rule: rule, origin: origin, ok?: true}} <- state.entries,
+          fault = Safety.check(rule) do
+        unsafe(fault, rule, origin, is_map_key(state.live.rules, index), state, ctx)
       end
+
+    kept ++ impossible(state, ctx)
+  end
+
+  # A rule a false comparison of constants makes impossible derives
+  # nothing, and FlowLog drops it unchecked. It is a rule all the same:
+  # a variable of its head or of a test that no literal binds has no
+  # value whatever the comparison says, and the rule is at fault as it
+  # would be with the comparison taken out, under a code of its own
+  # (`H0614`), since FlowLog accepts it. Held of a rule whose relation
+  # an output depends on, as for any other rule.
+  defp impossible(state, ctx) do
+    # What an output depends on is asked with the impossible rules in
+    # their places: one may be all that reads another's relation.
+    live =
+      if state.dropped == [],
+        do: state.live,
+        else: live(state.entries ++ state.dropped, state.facts, state.io)
+
+    for {index, %{rule: rule, origin: origin}} <- state.dropped,
+        %{code: code} = fault <- [Safety.check(rule)],
+        code in [:unbound_head, :unbound_read, :wildcard_value] do
+      live? = is_map_key(live.rules, index)
+      note = "a comparison of constants in this rule never holds, so an engine drops the rule"
+      fault = %{fault | code: :impossible_unbound}
+      fault = Map.update(fault, :notes, [note], &(&1 ++ [note]))
+      unsafe(fault, rule, origin, live?, state, ctx)
+    end
+  end
+
+  defp unsafe(fault, rule, origin, live?, state, ctx) do
+    fault = alone(fault, rule, state)
+
+    if live? do
+      Report.diagnostic(:error, fault, origin, ctx)
+    else
+      fault = Map.update(fault, :notes, [@dead_note], &(&1 ++ [@dead_note]))
+      Report.diagnostic(:warning, fault, origin, ctx)
     end
   end
 

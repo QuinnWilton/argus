@@ -109,6 +109,20 @@ defmodule Herbrand.Test.Regressions do
     output out
   end
 
+  defmodule ImpossibleUnbound do
+    @moduledoc false
+    use Herbrand.Rules
+
+    input pair(a: number, b: number)
+
+    relation out(a: number, b: number)
+
+    # The second alternative binds no `y`, and no row matches either.
+    rule out(x, y), do: (pair(x, y) or pair(x, _)) and 1 < 1
+    rule out(x, y), do: pair(x, y)
+    output out
+  end
+
   @doc "The regressions' names."
   @spec names() :: [atom(), ...]
   def names,
@@ -118,7 +132,8 @@ defmodule Herbrand.Test.Regressions do
       :inline_range_negated,
       :record_compared,
       :inline_column_unnamed,
-      :field_apart_settled
+      :field_apart_settled,
+      :impossible_unbound
     ]
 
   @doc """
@@ -142,7 +157,11 @@ defmodule Herbrand.Test.Regressions do
       where an equality gives the value a term: the list read out of it
       to be compared says no type of its own, and the lowering refused
       the program for it. Found by the values' properties on the floor
-      toolchain, at one seed.
+      toolchain, at one seed;
+    * `:impossible_unbound` — a rule a comparison of constants makes
+      impossible, with a head variable no literal binds: the checker
+      dropped the rule unread, as FlowLog does, and the reference
+      engine refused it. The checker now refuses it (`H0614`).
   """
   @spec program(atom()) :: {Herbrand.IR.Program.t(), Herbrand.Reference.rows()}
   def program(:value_left_unlowered),
@@ -161,6 +180,9 @@ defmodule Herbrand.Test.Regressions do
     {Herbrand.Link.link!(FieldApartSettled),
      %{"given" => [[{:unit}, []], [{:leaf, 1}, [{:unit}]]]}}
   end
+
+  def program(:impossible_unbound),
+    do: {Herbrand.Link.link!(ImpossibleUnbound), %{"pair" => [[1, 2], [2, 3]]}}
 
   def program(:record_compared),
     do: {Herbrand.Link.link!(RecordCompared), %{"edge" => [["b", "c"]]}}

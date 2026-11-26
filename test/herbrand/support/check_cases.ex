@@ -631,7 +631,7 @@ defmodule Herbrand.Test.CheckCases do
      ~S"""
      out(x, y) :- x = 1 + 2, y = 2.
      """},
-    {"const false kills unbound", ~w[], ~w[H0613],
+    {"const false kills unbound", ~w[H0614], ~w[H0613],
      ~S"""
      out(x, z) :- e(x, _), 1 = 2.
      """},
@@ -639,7 +639,7 @@ defmodule Herbrand.Test.CheckCases do
      ~S"""
      out(x, y) :- e(x, y), 1 = 1.
      """},
-    {"const string ne", ~w[], ~w[H0613],
+    {"const string ne", ~w[H0614], ~w[H0613],
      ~S"""
      out(x, z) :- e(x, _), "a" = "b".
      """},

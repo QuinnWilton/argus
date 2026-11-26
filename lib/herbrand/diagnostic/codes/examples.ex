@@ -690,6 +690,16 @@ defmodule Herbrand.Diagnostic.Codes.Examples do
       """,
       says: "the head's variable `n` is bound by no literal of the body"
     },
+    impossible_unbound: %{
+      whole?: false,
+      wrong: ~S"""
+      rule out(n), do: (edge(n, _) or edge(_, _)) and 1 > 2
+      """,
+      right: ~S"""
+      rule out(n), do: (edge(n, _) or edge(_, n)) and 1 > 2
+      """,
+      says: "the head's variable `n` is bound by no literal of the body"
+    },
     unbound_read: %{
       whole?: false,
       wrong: ~S"""

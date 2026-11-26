@@ -332,6 +332,15 @@ defmodule Herbrand.Faults do
         file: "lib/herbrand/reference.ex",
         old: "          if id?, do: {:id, value}, else: value\n",
         new: "          if id? and false, do: {:id, value}, else: value\n"
+      },
+      %{
+        name: "impossible-rule-unchecked",
+        what:
+          "a rule a comparison of constants makes impossible is dropped unread, as " <>
+            "FlowLog drops it: a variable of its head that no literal binds is accepted",
+        file: "lib/herbrand/check.ex",
+        old: "        code in [:unbound_head, :unbound_read, :wildcard_value] do\n",
+        new: "        code in [] do\n"
       }
     ]
   end

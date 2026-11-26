@@ -42,8 +42,9 @@ defmodule Herbrand.Test.Oracle do
 
   # The errors that are Herbrand's own: FlowLog accepts a lattice value
   # read in its recursion in a way that is not monotone, and may then
-  # not terminate.
-  @own ~w[H0703]
+  # not terminate; and it drops unread a rule a comparison of constants
+  # makes impossible, whatever the rule leaves unbound.
+  @own ~w[H0703 H0614]
 
   @doc """
   Whether `Herbrand.Check` finds an error FlowLog would: `:accept`, or

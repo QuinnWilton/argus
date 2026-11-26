@@ -5,6 +5,12 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A rule a comparison of constants makes impossible is still held to
+  bind its variables (`H0614`).** `out(x, y) :- e(x, _), 1 = 2.` was
+  accepted, since FlowLog drops such a rule unread, and the reference
+  engine refused it. The checker now refuses it, under a code of its
+  own.
+
 - **A program refused for an error `of:` leaves out says so (`H1403`).**
   `Herbrand.check(program, of: app)` and `Herbrand.Check.diagnostics/2`
   answered the diagnostics at one application's rule modules, and for a

@@ -607,6 +607,36 @@ defmodule Herbrand.InvariantsPropertyTest do
       end
     end
 
+    property "a mutant refused as unsafe is refused still with every rule made impossible" do
+      table = Invariants.codes()
+      never = %IR.Compare{op: :lt, left: %IR.Int{value: 1}, right: %IR.Int{value: 1}}
+
+      check all(
+              generated <- Invariants.programs(),
+              pick <- integer(0..10_000),
+              max_runs: runs(300),
+              max_shrinking_steps: 12
+            ) do
+        with {:ok, what, mutant} <- Mutate.mutate(generated.program, :rename_variable, pick),
+             {:refused, codes} <- Invariants.refusal(mutant, table),
+             true <- Enum.any?(codes, &(&1 in ["H0601", "H0602"])) do
+          # A comparison of constants that never holds takes no variable's
+          # value away and gives none: what was unbound is unbound.
+          impossible = %{
+            mutant
+            | statements:
+                Enum.map(mutant.statements, fn
+                  %IR.Rule{body: body} = rule -> %{rule | body: body ++ [never]}
+                  statement -> statement
+                end)
+          }
+
+          assert match?({:refused, _codes}, Invariants.refusal(impossible, table)),
+                 Invariants.show(%{generated | program: impossible}, what).()
+        end
+      end
+    end
+
     # The least program of each fault the property found, held to it
     # by name whatever the generators come to make.
     for name <- Regressions.names() do
