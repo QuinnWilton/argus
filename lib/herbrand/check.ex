@@ -110,7 +110,9 @@ defmodule Herbrand.Check do
       diagnostic that has no place. A program that includes a library's
       rule modules is checked whole, and what the check finds in the
       library is the library's to fix: a relation of it that this
-      program does not read (`H0311`), say. Default: every diagnostic.
+      program does not read (`H0311`), say. An error there still refuses
+      the program, and is said in one diagnostic where no error is
+      among those asked for (`H1403`). Default: every diagnostic.
   """
   @type option ::
           {:interface, boolean()}
@@ -129,8 +131,8 @@ defmodule Herbrand.Check do
   refused here, with a code, and nowhere later.
 
   An error at a rule module `:of` leaves out refuses the program too:
-  the diagnostics answered are then those asked for, which may hold no
-  error.
+  the diagnostics answered are then those asked for and, where none of
+  them is an error, one more that says where the errors are (`H1403`).
 
   `Herbrand.check/2` is this for a caller, and takes a rule module or a
   program module too. It was `check/2` here, which once answered the
@@ -213,19 +215,45 @@ defmodule Herbrand.Check do
   end
 
   # The diagnostics at the rule modules asked for (`:of`), and those at
-  # no module.
+  # no module. Where every error is at a module left out, the answer
+  # would hold none for a program that is refused: one diagnostic says
+  # so, with the modules the errors are at.
   defp of(diagnostics, nil), do: diagnostics
 
   defp of(diagnostics, own?) when is_function(own?, 1) do
-    Enum.filter(diagnostics, fn
-      %Diagnostic{span: %Span{module: module}} when module != nil -> own?.(module)
-      _placeless -> true
-    end)
+    {asked, elsewhere} =
+      Enum.split_with(diagnostics, fn
+        %Diagnostic{span: %Span{module: module}} when module != nil -> own?.(module)
+        _placeless -> true
+      end)
+
+    errors = Enum.filter(elsewhere, &Diagnostic.error?/1)
+    if errors == [] or errors?(asked), do: asked, else: asked ++ [elsewhere(errors)]
   end
 
   defp of(diagnostics, applications) when is_atom(applications) or is_list(applications) do
     applications = List.wrap(applications)
     of(diagnostics, &(Application.get_application(&1) in applications))
+  end
+
+  defp elsewhere(errors) do
+    modules = errors |> Enum.map(& &1.span.module) |> Enum.uniq() |> Enum.sort()
+    codes = errors |> Enum.map(& &1.code) |> Enum.uniq() |> Enum.sort()
+
+    %Diagnostic{
+      severity: :error,
+      code: Codes.code(:errors_elsewhere),
+      message:
+        "the program has #{if length(errors) == 1, do: "an error", else: "errors"} at rule modules whose " <>
+          "diagnostics were not asked for: #{Enum.map_join(modules, ", ", &inspect/1)}",
+      notes: [
+        "#{Enum.join(codes, ", ")}: a program is checked whole, and an error at any rule " <>
+          "module it includes refuses it"
+      ],
+      help:
+        "check the program without `of:` to read them, or check those modules' own " <>
+          "project: the errors are theirs to mend"
+    }
   end
 
   @doc """

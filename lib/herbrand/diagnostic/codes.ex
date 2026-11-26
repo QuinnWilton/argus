@@ -489,7 +489,11 @@ defmodule Herbrand.Diagnostic.Codes do
         "declare it once, in a module both include, or rename one"},
        {"H1402", :lint_unloadable, :error, "a program names a lint that checks nothing",
         "A lint is a module that can be loaded and defines one of `Herbrand.Lint`'s callbacks.",
-        "name the lint's module in full, and compile it before the program is checked"}
+        "name the lint's module in full, and compile it before the program is checked"},
+       {"H1403", :errors_elsewhere, :error,
+        "a program has errors, all of them at rule modules whose diagnostics were not asked for",
+        "A program is checked whole, with the rule modules of a dependency it includes, and `of:` answers the diagnostics of some applications alone. An error at any module refuses the program: one that the answer would otherwise leave out is said here, once, with the modules to check for the rest.",
+        "check the program without `of:`, or check the named modules' own project: the error is theirs to mend"}
      ]}
   ]
 

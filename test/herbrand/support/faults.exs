@@ -256,6 +256,16 @@ defmodule Herbrand.Faults do
         new: ""
       },
       %{
+        name: "errors-elsewhere-unsaid",
+        what:
+          "a program refused for an error at a rule module `of:` leaves out answers no " <>
+            "error at all: `{:error, []}`, with nothing to read",
+        file: "lib/herbrand/check.ex",
+        old:
+          "    if errors == [] or errors?(asked), do: asked, else: asked ++ [elsewhere(errors)]\n",
+        new: "    if errors == [] or true, do: asked, else: asked ++ [elsewhere(errors)]\n"
+      },
+      %{
         name: "private-relation-read",
         what:
           "a statement of one module names a relation that another keeps private, and " <>

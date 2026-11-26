@@ -5,6 +5,13 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A program refused for an error `of:` leaves out says so (`H1403`).**
+  `Herbrand.check(program, of: app)` and `Herbrand.Check.diagnostics/2`
+  answered the diagnostics at one application's rule modules, and for a
+  program whose only errors were at a dependency's modules that was
+  `{:error, []}`, or no error at all. The answer now ends with one
+  diagnostic that names the modules the errors are at.
+
 - **A private relation's name is its module's own.** `relation
   name(...), private: true` refused a reader in another module and still
   took the name in every program that included the module, so a package

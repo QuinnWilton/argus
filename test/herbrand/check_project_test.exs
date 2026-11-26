@@ -5,6 +5,7 @@ defmodule Herbrand.CheckProjectTest do
   """
 
   use ExUnit.Case, async: true
+  use ExUnitProperties
 
   alias Herbrand.Check
   alias Herbrand.Link
@@ -152,6 +153,61 @@ defmodule Herbrand.CheckProjectTest do
       # own rule modules are `:argus_beam`'s.
       assert Check.diagnostics(linked, of: :no_such_application) == []
       assert Check.diagnostics(linked, of: [:no_such_application]) == []
+    end
+
+    defmodule Faulty do
+      use Herbrand.Rules
+
+      input held(node: symbol, n: number)
+      relation named(node: symbol)
+      # A number where the column holds text.
+      rule named(n), do: held(_, n)
+    end
+
+    defmodule Sound do
+      use Herbrand.Rules
+      include Herbrand.CheckProjectTest.Faulty
+
+      relation out(node: symbol)
+      output out
+      rule out(n), do: named(n)
+    end
+
+    property "answers an error wherever the program has one, whichever modules are asked for" do
+      linked = Link.trace!(Sound)
+      whole = Check.diagnostics(linked)
+      assert Check.errors?(whole)
+      refute Enum.any?(whole, &(&1.code == "H1403"))
+
+      check all(asked <- map(list_of(member_of([Sound, Faulty, Lib])), &Enum.uniq/1)) do
+        of = &(&1 in asked)
+        answered = Check.diagnostics(linked, of: of)
+
+        # The program is refused, and the answer says so.
+        assert Check.errors?(answered)
+        assert {:error, ^answered} = Check.elaborate(linked, of: of)
+
+        if Faulty in asked do
+          # The errors themselves, and nothing said in their place.
+          refute Enum.any?(answered, &(&1.code == "H1403"))
+        else
+          # One diagnostic for the errors left out, naming where they are.
+          assert [%{code: "H1403", span: nil} = elsewhere] =
+                   Enum.filter(answered, &Check.errors?([&1]))
+
+          assert elsewhere.message =~ inspect(Faulty)
+          assert elsewhere.help =~ "without `of:`"
+        end
+      end
+    end
+
+    test "says nothing of modules left out where they hold no error" do
+      linked = Link.trace!(Sources)
+      refute Check.errors?(Check.diagnostics(linked))
+      assert Check.diagnostics(linked, of: :no_such_application) == []
+
+      assert {:ok, %Herbrand.Elaborated{warnings: []}} =
+               Check.elaborate(linked, of: &(&1 == Nobody))
     end
 
     test "keeps a diagnostic that has no place" do

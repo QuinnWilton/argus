@@ -1509,6 +1509,7 @@ defmodule Herbrand.Diagnostic.Codes.Examples do
     engine_name: @macros,
     engine_keyword: @long,
     project_duplicate_relation: @modules,
+    errors_elsewhere: @modules,
     lint_unloadable: @modules
   }
 
