@@ -1,0 +1,411 @@
+# Writing a package's rules against argus
+
+For the author of a package outside argus that brings analyses of its own:
+rules about one library's API, a team's conventions, a domain argus does not
+know. The rule language is [the reference](../herbrand/reference.md); how a
+package's analyses run inside argus, and why it is built so, is
+[a package's analyses](../design/package-analyses.md). This guide is what an
+outside author has to know that argus's own authors learn by reading the
+tree: whose names are whose, which types refuse what, who owns a demand, and
+how to test.
+
+Every example here runs (`test/docs/guides_test.exs`).
+
+## What a package holds
+
+- **Rule modules** (`Herbrand.Rules`) that `include` the modules of argus's
+  library they read. `Argus.Rules.Clientlib.Imports` brings the facts, the
+  stages' relations and the shared concepts.
+- **An analysis module** for each concern (`Argus.Analysis`): its name, its
+  rule module (`c:Argus.Analysis.rules/0`), its report relations, and the
+  prose of its findings.
+- **A package module** (`Argus.Package`) that names the analyses and takes
+  the user's options, so a user names one module.
+- Optionally **extractors** of its own (`Argus.Extractor`), for facts argus
+  does not write.
+
+The user's project names the package where it names its analyses, and the
+package checks its own programs on every compile with the `:herbrand`
+compiler. Both are options of a Mix project:
+
+```elixir
+[
+  compilers: Mix.compilers() ++ [:herbrand],
+  argus: [analyses: [:default, {Chrono, allowed: [:audit]}]]
+]
+```
+
+The statement macros are written without parentheses. A package's
+`.formatter.exs` takes them from argus, which exports them:
+
+```elixir
+[import_deps: [:argus_beam], inputs: ["{mix,.formatter}.exs", "{lib,test}/**/*.{ex,exs}"]]
+```
+
+## A package, start to finish
+
+The program under analysis:
+
+```elixir
+defmodule Till.Drawer do
+  def open(user), do: {user, :erlang.system_time(:second)}
+  def audit(drawer), do: {drawer, :os.system_time(:second)}
+end
+```
+
+The rules. `allowed` is an input of the package's own, filled from its
+user's options; `clock_call` is a table only this module reads, so it is
+private.
+
+```elixir
+defmodule Chrono.Rules.WallClock do
+  @moduledoc "Reads of the wall clock outside the functions allowed to make them."
+
+  use Herbrand.Rules
+
+  include Argus.Rules.Clientlib.Imports
+
+  @doc "The name of a function its project allows to read the wall clock."
+  input allowed(name: symbol)
+
+  @doc "A function that reads the wall clock."
+  relation clock_call(mod: module_name, func: symbol), private: true
+
+  facts clock_call: [{":erlang", "system_time"}, {":os", "system_time"}]
+
+  @doc "A read of the wall clock in a function not allowed one."
+  relation wall_clock_read(func: func_id, site: instr_id, clock: symbol)
+  output wall_clock_read
+
+  rule wall_clock_read(f, s, c) do
+    remote_call(id: s, caller: f, mod: m, func: c)
+    clock_call(m, c)
+    function_def(func: f, name: name)
+    not allowed(name)
+  end
+end
+```
+
+The analysis says what a row of the report relation is as a finding, and
+which kind it is:
+
+```elixir
+defmodule Chrono.Analyses.WallClock do
+  @moduledoc "Reads of the wall clock, as findings."
+
+  @behaviour Argus.Analysis
+
+  alias Argus.Findings
+
+  @impl true
+  def name, do: :wall_clock
+
+  @impl true
+  def description, do: "reads of the wall clock outside the functions allowed them"
+
+  @impl true
+  def rules, do: Chrono.Rules.WallClock
+
+  @impl true
+  def extractors, do: []
+
+  @impl true
+  def inputs, do: %{allowed: []}
+
+  @impl true
+  def output_relations do
+    [
+      %{
+        name: :wall_clock_read,
+        fields: [
+          {:func, :func_id, "the function"},
+          {:site, :instr_id, "the call"},
+          {:clock, :symbol, "the clock function called"}
+        ],
+        doc: "A read of the wall clock."
+      }
+    ]
+  end
+
+  @impl true
+  def finding(:wall_clock_read, [func, _site, clock]) do
+    Findings.new(:warning, "Wall clock read", "#{func} calls #{clock}.",
+      at: Findings.at_func(func),
+      help: ["read a monotonic clock, or allow the function"]
+    )
+  end
+
+  @impl true
+  def kind(:wall_clock_read, [_func, _site, clock]), do: clock
+  def kind(_relation, _row), do: nil
+end
+```
+
+The package names its analyses and turns its user's options into rows of its
+rules' inputs. It raises `ArgumentError` for an option it does not take,
+which a configuration reports at the entry.
+
+```elixir
+defmodule Chrono do
+  @moduledoc "The package: its analyses, and its user's options."
+
+  @behaviour Argus.Package
+
+  @impl true
+  def analyses(_options), do: [Chrono.Analyses.WallClock]
+
+  @impl true
+  def inputs(options) do
+    options = Keyword.validate!(options, allowed: [])
+    %{allowed: for(name <- options[:allowed], do: [Atom.to_string(name)])}
+  end
+end
+```
+
+It runs, reports and is selected as argus's own analyses are:
+
+```elixir
+iex> {:ok, result} = Argus.run_analyses([Till.Drawer], analyses: [{Chrono, allowed: [:audit]}])
+iex> for finding <- result.findings, do: {finding.analysis, finding.kind, finding.mfa}
+[{:wall_clock, "wall_clock_read/system_time", {Till.Drawer, :open, 1}}]
+```
+
+## Names: argus's, yours, and private ones
+
+Names resolve over the whole linked program, not module by module. A
+package's program holds every relation of every module it includes, so:
+
+- **A public relation's name is taken.** Declaring a relation that a module
+  you include also declares is `H0301`, with both places. Argus's public
+  relations are its interface, and a release that adds one can collide with
+  a name of yours: prefix a package's relations where that matters.
+- **A private relation cannot be read, and its name is free.** A relation
+  declared `private: true` is its module's own working. A statement of
+  another module that names it does not link (`H0110`). In the linked
+  program it is named with its module, so your module may declare a relation
+  of the same name, and a release of argus that adds a private relation can
+  never collide with yours.
+- **Mark your own helpers private.** Then the same holds for whoever
+  includes your modules, and a helper is renamed by reading one module.
+
+```elixir
+defmodule Chrono.Rules.Shifts do
+  use Herbrand.Rules
+
+  input shift(starts: number)
+
+  relation scratch(starts: number), private: true
+  rule scratch(t), do: shift(t)
+
+  @doc "A shift that starts after ten."
+  relation late(starts: number)
+
+  rule late(t) do
+    scratch(t)
+    t > 10
+  end
+end
+
+defmodule Chrono.Rules.Roster do
+  use Herbrand.Rules
+
+  include Chrono.Rules.Shifts
+
+  # `scratch` here is this module's relation: the name is free.
+  relation scratch(starts: number)
+  output scratch
+  rule scratch(t), do: late(t)
+end
+
+defmodule Chrono.Rules.Peek do
+  use Herbrand.Rules
+
+  include Chrono.Rules.Shifts
+
+  relation seen(starts: number)
+  output seen
+
+  # Another module's private relation.
+  rule seen(t), do: scratch(t)
+end
+```
+
+```elixir
+iex> Herbrand.solve(Chrono.Rules.Roster, %{shift: [[5], [20]]})
+{:ok, %{"scratch" => [[20]]}}
+iex> {:error, [diagnostic]} = Herbrand.check(Chrono.Rules.Peek)
+iex> diagnostic.code
+"H0110"
+```
+
+Privacy is a property of rule modules, held where they are linked. A probe
+that adds an output for every relation of a linked program, built as data,
+names any relation the program has: that door is meant, and is how a test
+reads a private relation's rows.
+
+## Types that refuse
+
+Argus's relations are typed so that a wrong join does not compile. Three
+things an author meets:
+
+**Nominal types never meet.** A function is a `func_id`, an instruction an
+`instr_id`, a label a `label`. A variable used at two of them is an error
+that names both columns. Host code holds a function as its ID
+(`"Mod:name/arity"`); a rule holds the value `{:mfa, mod, name, arity}` and
+matches it for a part.
+
+**A module's name is sealed.** `module_name` values come from facts and from
+`module_named(text, name)` (`Argus.Rules.Clientlib.Functions`), and from
+nowhere else: `as(text, module_name)` and a name built with `<>` are
+`H0507`. A rule that holds text which names a module reads `module_named`.
+A package's fact may state one, as `clock_call` does above.
+
+**A closed column holds the words its type lists.** Where an extractor
+chooses a column's words among literals of its own, the column's type is
+closed (`Argus.Schema.Types.closed/0`), and a rule that compares it with any
+other word does not compile: a misspelling is an error, not a rule that
+never fires.
+
+```elixir
+defmodule Chrono.Rules.Misspelt do
+  use Herbrand.Rules
+
+  include Argus.Rules.Clientlib.Imports
+
+  relation tagged(site: instr_id)
+  output tagged
+
+  # The type's words are "tag", "alias" and "unknown".
+  rule tagged(s), do: monitor_option(id: s, option: "tga")
+end
+```
+
+```elixir
+iex> own = &(&1 == Chrono.Rules.Misspelt)
+iex> {:error, [diagnostic]} = Herbrand.check(Chrono.Rules.Misspelt, of: own)
+iex> diagnostic.code
+"H0505"
+```
+
+A closed type takes no cast and no computed value (`H0508`), and two closed
+types never join (`H0501`): a column of your own that is compared with one of
+argus's is declared with argus's type, not with a closed type of the same
+words. A closed type on an input of your own is held where rows are given:
+a row with any other word is refused, with the relation, the column and the
+word.
+
+**Casts.** `as(value, type)` reads a value as another type of the same
+representation. It is right where one value is meant as both types, and it
+is the only way a parent's value enters a subtype's column. Sealed and
+closed types take none.
+
+## Demands, and who owns them
+
+A relation declared `demand: [:key]` is derived only for the keys asked of
+it, and declares the relation of those keys, `name_asked`. That relation
+belongs to the demanded relation; nothing else declares it.
+
+- **To read a demanded relation, ask for it.** Write a rule of `name_asked`
+  that derives the keys you will read. A demanded relation that is read and
+  that nothing asks for is `H1001`.
+- **`name_asked` has the key columns' types.** An asker that holds a key as
+  the parent type casts it; one that holds a sealed or closed key reads it
+  from a column of the type.
+- **A private demanded relation cannot be asked from outside.** Its
+  `name_asked` is private with it. Ask through a relation its module offers.
+- **Negating or counting a demanded relation needs the key asked for.** At
+  a key nothing asked for it holds nothing, so `not r(k, _)` holds there and
+  a count is 0. Say the key is asked for beside the negation (`r_asked(k)`),
+  and for a count inside it (`count(r(k, v) and r_asked(k))`). The checker
+  warns where a rule does not (`H1007`).
+- **Several relations behind one question each have their own keys.** The
+  module that declares them says which relation's keys are the question, and
+  copies them to the others (`rule b_asked(k), do: a_asked(k)`). Ask the one
+  it names: asking another gets only that relation, and no check says so.
+  One relation of keys shared by several relations is not built.
+
+```elixir
+defmodule Chrono.Rules.Zones do
+  use Herbrand.Rules
+
+  type zone :: subtype(symbol)
+
+  input offset(zone: zone, minutes: number)
+  input mentioned(text: symbol)
+
+  @doc "A zone's offset, derived for the zones asked for."
+  relation local(zone: zone, minutes: number), demand: [:zone]
+  output local
+
+  rule local(z, m), do: offset(z, m)
+
+  # `local_asked.zone` is a `zone`, and `t` a `symbol`: the asker casts.
+  rule local_asked(as(t, zone)), do: mentioned(t)
+end
+```
+
+```elixir
+iex> inputs = %{offset: [["utc", 0], ["cet", 60]], mentioned: [["cet"]]}
+iex> Herbrand.solve(Chrono.Rules.Zones, inputs)
+{:ok, %{"local" => [["cet", 60]]}}
+```
+
+## Testing a package
+
+**Check on every compile.** Declare each program (`use Herbrand.Program,
+entry: ...`) and list the `:herbrand` compiler: a fault is a compiler
+diagnostic at the rule's line, and only the diagnostics at your own modules
+are reported, so a warning in argus's rules never fails your build.
+
+```elixir
+defmodule Chrono.Programs.WallClock do
+  use Herbrand.Program, entry: Chrono.Rules.WallClock
+end
+```
+
+```elixir
+iex> match?({:ok, _elaborated}, Herbrand.check(Chrono.Programs.WallClock))
+true
+```
+
+In a test, `Herbrand.check(program, of: :my_app)` answers one application's
+diagnostics (`of:` also takes a function of a rule module, as above). Without
+it a program that includes argus's library answers argus's warnings too: the
+relations of the library that your program's outputs do not depend on
+(`H0311`). Where the only errors are in a dependency's modules it answers
+one diagnostic, `H1403`, that says where they are.
+
+**Rules that read no fact of argus's are solved without an engine.**
+`Herbrand.solve/3` runs a program on the reference engine over rows a test
+writes, as the examples above do. It is slow and exact, and needs neither
+FlowLog nor a BEAM file.
+
+**Rules that read argus's facts are solved over fixture modules.**
+`Argus.analyze(modules, {:rules, Module}, store: dir)` answers a rule
+module's rows, and `Argus.run_analyses(modules, analyses: [MyPkg], store:
+dir)` the findings. `store:` keeps everything the run writes under a
+directory of the test's own. These need a FlowLog engine: the first run
+builds argus's toolchain with Rust, or fetches a released bundle. Assert on
+a finding's `kind` and where it is, and leave its prose free to change.
+
+**Every row is some analysis's.** Analyses that share a report relation each
+skip the others' rows (`finding/2` answers `:skip`), and a row every one of
+them skips is reported by none. `Argus.Package.unclaimed/3` solves the
+package's programs and answers such rows:
+
+```elixir
+iex> Argus.Package.unclaimed(Chrono, [Till.Drawer])
+{:ok, []}
+```
+
+**Types of your derived columns.** `mix herbrand.nominal` reports which of
+your derived columns one nominal type reaches (`--write` declares them). It
+reports your own columns, and leaves argus's to argus.
+
+## Upgrading
+
+A release of argus that changes a relation's columns, closes a column or
+adds a public relation can break a package's build, and says so in the
+"Upgrading" section of its changelog. The first compile against a new
+release names one fault at a time, each with what to write instead;
+`Herbrand.explain/1` prints any code.

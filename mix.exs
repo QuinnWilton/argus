@@ -135,7 +135,8 @@ defmodule Argus.MixProject do
       files:
         ~w(lib native/flowlog/tool/Cargo.toml native/flowlog/tool/Cargo.lock native/flowlog/tool/src
            native/flowlog/engine/Cargo.toml native/flowlog/engine/Cargo.lock native/flowlog/engine/src/main.rs
-           native/flowlog/engine/src/host.rs docs/bug-classes.md docs/analyses docs/design examples/contributor
+           native/flowlog/engine/src/host.rs docs/bug-classes.md docs/glossary.md docs/analyses docs/design docs/guides
+           docs/herbrand examples/contributor
            mix.exs README.md CONTRIBUTING.md LICENSE CHANGELOG.md .formatter.exs) ++
           Enum.filter(["priv/flowlog/prebuilt.json"], &File.exists?/1)
     ]
@@ -147,10 +148,22 @@ defmodule Argus.MixProject do
       source_ref: "v#{@version}",
       source_url: @source_url,
       extras:
-        ["README.md", "CONTRIBUTING.md", "docs/bug-classes.md", "CHANGELOG.md"] ++
-          Enum.map(Path.wildcard("docs/{analyses,design}/*.md"), fn path ->
+        [
+          "README.md",
+          "CONTRIBUTING.md",
+          "docs/bug-classes.md",
+          "docs/glossary.md",
+          "CHANGELOG.md"
+        ] ++
+          Enum.map(Path.wildcard("docs/{guides,herbrand,analyses,design}/*.md"), fn path ->
             {path, filename: String.replace(Path.rootname(path), "/", "-")}
           end),
+      groups_for_extras: [
+        "Start here": ~r{^docs/guides/},
+        "The rule language": ~r{^docs/herbrand/},
+        Analyses: ~r{^docs/(analyses/|bug-classes)},
+        Design: ~r{^docs/(design/|glossary)}
+      ],
       assets: %{"images" => "images"},
       # Old entries name functions later removed or made private; they
       # render as plain code, which is right for a changelog.
