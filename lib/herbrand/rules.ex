@@ -311,9 +311,9 @@ defmodule Herbrand.Rules do
 
       relation nearest(root: symbol, func: symbol, depth: min(number), via: witness(symbol))
 
-      rule nearest(r, r, 0, r), do: root(r)
+      rule nearest(root: r, func: r, depth: 0, via: r), do: root(r)
 
-      rule nearest(r, h, d + 1, g) do
+      rule nearest(root: r, func: h, depth: d + 1, via: g) do
         nearest(root: r, func: g, depth: d)
         call_edge(g, h)
       end
@@ -573,9 +573,9 @@ defmodule Herbrand.Rules do
   component reads and does not derive (`Herbrand.Check`, `H0205` to
   `H0207`).
 
-  A binding costs nothing where the program's instances are made for
-  the engine (`Herbrand.Pass`): a member that a binding alone fills is
-  not kept, and the instance reads the relation itself.
+  A binding costs nothing where the program is lowered for an engine
+  (`Herbrand.Pass`): a member that a binding alone fills is not kept,
+  and the instance reads the relation itself.
 
   ## What is checked here
 
@@ -1152,7 +1152,8 @@ defmodule Herbrand.Rules do
     end
   end
 
-  # What `mode:` on a relation meant is said by declaring the input.
+  # `mode:` is no option of a relation: one read from outside the program
+  # is declared an input, and the refusal says so.
   defp input_hint(opts) do
     if Keyword.keyword?(opts) and Keyword.has_key?(opts, :mode),
       do: "; a relation read from outside the program is declared `input name(field: type, ...)`",

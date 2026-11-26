@@ -52,10 +52,10 @@ defmodule Herbrand.Pass.Inline do
   #
   #     relation unresolved(name: symbol), inline: true
   #     rule unresolved(n), do: n = "dynamic"
-  #     rule unresolved(n), do: match("via:.*", n)
+  #     rule unresolved(n), do: matches?(n, "via:.*")
   #
   # the literal `not unresolved(m)` is written as `m != "dynamic"` and
-  # `not match("via:.*", m)`. A rule of several tests fails in as many
+  # `not matches?(m, "via:.*")`. A rule of several tests fails in as many
   # ways, and the reader is a rule for each choice of one way a rule.
   # A comparison's negation is the opposite comparison, which is exact
   # for every type where both sides have a value: floats order totally

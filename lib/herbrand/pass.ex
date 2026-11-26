@@ -76,7 +76,8 @@ defmodule Herbrand.Pass do
   (`Herbrand.Lowered`).
 
   A pass is given a program `Herbrand.Check` accepts, and the program it
-  gives back is one too. One it cannot lower raises `Herbrand.Pass.Error`. The checker reads the program as written, so
+  gives back is one too. One it cannot lower raises
+  `Herbrand.Pass.Error`. The checker reads the program as written, so
   what it reports is at the construct the author wrote, never at a rule
   a pass made.
 

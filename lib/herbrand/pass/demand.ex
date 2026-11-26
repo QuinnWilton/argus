@@ -4,17 +4,17 @@ defmodule Herbrand.Pass.Demand do
   # Writes each demanded relation's guard into the rules that derive it.
   #
   # `relation site_request(func: func_id, site: instr_id), demand:
-  # site_demand(func)` says the relation is derived only for the keys
-  # `site_demand` holds. It means every rule of the relation read with
-  # the demand relation's atom in its body, over the head's values in
-  # the named columns (`docs/herbrand/semantics.md`, "Demand"):
+  # [:func]` says the relation is derived only for the keys the relation
+  # of its keys, `site_request_asked`, holds. It means every rule of the
+  # relation read with that relation's atom in its body, over the head's
+  # values in the named columns (`docs/herbrand/semantics.md`, "Demand"):
   #
   #     rule site_request(f, s), do: call_site(f, s)
   #
   # is the rule
   #
   #     rule site_request(f, s) do
-  #       site_demand(f)
+  #       site_request_asked(f)
   #       call_site(f, s)
   #     end
   #

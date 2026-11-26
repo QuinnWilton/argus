@@ -118,7 +118,7 @@ defmodule Herbrand do
 
   What another engine needs is here all the same, as two things that
   do not name FlowLog. `Herbrand.Pass.lower/2` lowers for whatever
-  holds the features it is given, so an engine that holds lattices,
+  holds the features it is given, so an engine that holds preferences,
   say, is given them. And `Herbrand.Conformance` is the contract: an
   engine's own test file runs every case its features cover with one
   line, and a case the engine is known to get wrong carries a pin for

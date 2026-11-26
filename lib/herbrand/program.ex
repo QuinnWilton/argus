@@ -37,8 +37,8 @@ defmodule Herbrand.Program do
 
   What is asked of a whole program is answered here by name: the
   program with its components instantiated and every relation reference
-  bound to a declaration (`instantiate/2`, `declarations/1`,
-  `resolutions/1`), its manifest (`manifest/1`,
+  bound to a declaration (`instantiate/1`, `declarations/1`,
+  `resolution/1`), its manifest (`manifest/1`,
   `Herbrand.Program.Manifest`), and the program with rows given to its
   inputs (`given/2`).
 

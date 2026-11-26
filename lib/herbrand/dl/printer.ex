@@ -84,12 +84,13 @@ defmodule Herbrand.Dl.Printer do
 
   A name that is not an Elixir identifier in its place, a disjunction
   whose first alternative is itself a lone disjunction (Elixir reads
-  `(a or b) or c` as `a or b or c`), and the parts of FlowLog's grammar
-  the surface has no spelling for yet (floats, aggregates other
-  than a count of one atom, arithmetic beyond `+ - *`, directive
-  parameters other than an output's file), and a type that lists members
-  and is no subtype. Each raises `Herbrand.Dl.Printer.Error`. A variable named by a word Elixir reserves
-  is renamed with a trailing `_` and reported.
+  `(a or b) or c` as `a or b or c`), the parts of FlowLog's grammar
+  this printer does not write (floats, aggregates other than a count
+  and a `sum`, `min` or `max` over a body, arithmetic beyond `+ - *`
+  and the bit operations, directive parameters other than an output's
+  file), and a type that lists members and is no subtype. Each raises
+  `Herbrand.Dl.Printer.Error`. A variable named by a word Elixir
+  reserves is renamed with a trailing `_` and reported.
 
   ## Stability
 

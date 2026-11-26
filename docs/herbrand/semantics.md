@@ -11,10 +11,11 @@ holds the two lists to each other. The cases run against the reference engine
 here, and against FlowLog where a host has one: argus, the analyzer Herbrand
 was written for, runs every case on the FlowLog revision it pins.
 
-Five features are not FlowLog's own: inline relations, ranges, witness
-columns, preference, and union values and lists. FlowLog runs a program that
-uses one after a lowering pass (`Herbrand.Pass`) has rewritten it, and the
-cases hold the rewritten program to the same answers.
+Some features are not FlowLog's own: demand, an instance's bindings and
+names, inline relations, ranges, witness columns, preference, union values
+and lists, and closed and sealed types (`t:Herbrand.Pass.feature/0`). FlowLog
+runs a program that uses one after a lowering pass (`Herbrand.Pass`) has
+rewritten it, and the cases hold the rewritten program to the same answers.
 
 A rule here is normative. Where FlowLog does something else today, the rule
 carries a line that starts **FlowLog today**, and the section "Where FlowLog

@@ -176,12 +176,12 @@ defmodule Herbrand.Reference do
 
   ## Bounds
 
-  A list type may bound its length and a union or list type may limit
-  its values. The values a solve builds are those that stand, at any
+  A list type may bound its length (`max:`) and a union or list type
+  the number of its values (`bound:`). The values a solve builds are those that stand, at any
   depth, in a row a rule derives, a fact states or an input gives, of a
   relation the solve computes. They are held here by type as rows are
-  found, and a list longer than its type's bound, or one value more
-  than a type's limit, stops the solve: `{:bound, type}`, with no
+  found, and a list longer than its type's `max:`, or one value more
+  than a type's `bound:`, stops the solve: `{:bound, type}`, with no
   output. A recursion that would build values for ever stops there too.
   """
 
@@ -194,7 +194,7 @@ defmodule Herbrand.Reference do
   alias Herbrand.Values.Closed
   alias Herbrand.Values.Schema
 
-  # The values built so far, by type, for the types that limit theirs:
+  # The values built so far, by type, for the types that bound theirs:
   # held in the database under a key no relation has.
   @built :"herbrand built values"
 

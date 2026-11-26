@@ -18,9 +18,10 @@ defmodule Herbrand.Nominal do
   A column is a field of a declaration, by the declaration's file,
   line and name: a component's relation is one column set however many
   instances are made of it, and the relation of a demanded relation's
-  keys, which is declared where that relation is, is another relation. A relation one program writes to a file and another
-  reads as an input of the file's name is one relation, so its two
-  declarations get one answer.
+  keys, which is declared where that relation is, is another relation.
+  A relation one program writes to a file and another reads as an input
+  of the file's name is one relation, so its two declarations get one
+  answer.
 
   A column is *given* when its type is not this tool's to choose: it is
   declared with a subtype already, it belongs to a relation that is an
@@ -46,10 +47,10 @@ defmodule Herbrand.Nominal do
   FlowLog accepts with no cast added: a column into which a rule or a
   fact writes a string that a closed type does not list is not typed
   with that type, and one into which any string is written is not typed
-  with a sealed type, whose values only its makers make. A column nothing reaches (a table
-  of constants) takes the one subtype it is joined against, if there is
-  exactly one. Typing one column settles others, so this runs to a
-  fixpoint.
+  with a sealed type, whose values only its makers make. A column
+  nothing reaches (a table of constants) takes the one subtype it is
+  joined against, if there is exactly one. Typing one column settles
+  others, so this runs to a fixpoint.
 
   ## What is left, and reported
 

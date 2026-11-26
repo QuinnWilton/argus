@@ -39,7 +39,7 @@ defmodule Herbrand.Values.Boundary do
       the type: an engine that stops at one names the relation, and the
       stop is the type's (`Herbrand.Lowered.stop/2`);
     * `uncounted` — each type with a `bound:` that an input's values
-      may be of and the program builds no value of, with the limit:
+      may be of and the program builds no value of, with the bound:
       every value of it the solve holds is a given one, the solve counts
       none, and whoever gives the rows answers for their number
       (`Herbrand.Values.encode/2` does);
@@ -781,7 +781,7 @@ defmodule Herbrand.Values do
   end
 
   # The given values of each type the solve does not count, held to the
-  # type's limit: a row of a constructor is a value, and two
+  # type's bound: a row of a constructor is a value, and two
   # constructors of one type share none.
   defp within(rows, uncounted) do
     uncounted

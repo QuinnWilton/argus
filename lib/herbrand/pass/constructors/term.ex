@@ -303,7 +303,7 @@ defmodule Herbrand.Pass.Constructors.Term do
   def constant?(%struct{}), do: struct in [IR.Int, IR.Str, IR.Bool]
 
   # What a constructor's ids say of it in their low bits
-  # (`Herbrand.Values.identify/3`), or `nil` for its type's only one.
+  # (`Herbrand.Values.identify/2`), or `nil` for its type's only one.
   defp tag(constructor, state) do
     case Schema.tag(state.ctx.schema, constructor) do
       nil -> nil

@@ -16,14 +16,15 @@ defmodule Herbrand.Check.Project do
   @doc """
   What each program's check found, read as one project's: `checked`
   holds, for each program, the rule modules it was linked from and its
-  diagnostics (`check/2`), and each program's diagnostics come back
-  without the `H0311` warnings that are true of that program alone.
+  diagnostics (`Herbrand.Check.diagnostics/2`), and each program's
+  diagnostics come back without the `H0311` warnings that are true of
+  that program alone.
 
   A module several programs include is a library to each: a program
   that reads half of its relations leaves the other half unreached, and
-  `check/2`, which sees one program, warns of each. Here a relation is
-  unreached only when every program that was linked from its module
-  says so. One that some program reads is that program's, and is
+  `Herbrand.Check.diagnostics/2`, which sees one program, warns of
+  each. Here a relation is unreached only when every program that was
+  linked from its module says so. One that some program reads is that program's, and is
   reported in none.
 
   A relation a program reads that nothing in it derives (`H0312`) is

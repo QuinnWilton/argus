@@ -3,7 +3,7 @@ defmodule Herbrand.Check do
   Checks a whole program: what an engine would refuse, found before an
   engine is asked, and said where the rule was written.
 
-  `check/2` is a pure function of a linked program
+  `elaborate/2` is a pure function of a linked program
   (`Herbrand.Link.Linked`): it starts no process and reads no file. It
   instantiates the program's components and checks the flat program, so
   a component's rule is checked once for each instance it is made in,
@@ -135,9 +135,7 @@ defmodule Herbrand.Check do
   them is an error, one more that says where the errors are (`H1403`).
 
   `Herbrand.check/2` is this for a caller, and takes a rule module or a
-  program module too. It was `check/2` here, which once answered the
-  list `diagnostics/2` answers: the name went with that answer, so that
-  a caller written for the list fails by name where it is compiled.
+  program module too.
   """
   @spec elaborate(Linked.t() | IR.Program.t(), [option()]) ::
           {:ok, Elaborated.t()} | {:error, [Diagnostic.t()]}
@@ -259,12 +257,12 @@ defmodule Herbrand.Check do
   @doc """
   What each program's check found, read as one project's: `checked`
   holds, for each program, the rule modules it was linked from and its
-  diagnostics (`check/2`), and each program's diagnostics come back
+  diagnostics (`diagnostics/2`), and each program's diagnostics come back
   without the `H0311` warnings that are true of that program alone.
 
   A module several programs include is a library to each: a program
   that reads half of its relations leaves the other half unreached, and
-  `check/2`, which sees one program, warns of each. Here a relation is
+  `diagnostics/2`, which sees one program, warns of each. Here a relation is
   unreached only when every program that was linked from its module
   says so. One that some program reads is that program's, and is
   reported in none.

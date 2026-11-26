@@ -27,10 +27,10 @@ defmodule Herbrand.Pass.Witness do
   #
   #     relation near(root: symbol, func: symbol, depth: min(number), via: witness(symbol))
   #
-  #     rule near(r, r, 0, r), do: root(r)
+  #     rule near(root: r, func: r, depth: 0, via: r), do: root(r)
   #
-  #     rule near(r, h, d + 1, g) do
-  #       near(r, g, d, _)
+  #     rule near(root: r, func: h, depth: d + 1, via: g) do
+  #       near(root: r, func: g, depth: d)
   #       edge(g, h)
   #     end
   #

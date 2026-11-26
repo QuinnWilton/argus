@@ -62,9 +62,10 @@ defmodule Herbrand.Check.Types do
   # fills any column of its representation, so a misspelt one would be a
   # rule that never fires: the second pass holds every string written
   # where a closed type (or a subtype of one) is held to the members
-  # (`H0505`). A variable is held to the type as to any subtype: one that
-  # is a plain `symbol` reaches a column of the type only through `as`,
-  # which is where an author says the value is a member.
+  # (`H0505`). A variable is held to the type as to any subtype, and more
+  # strictly: one that is a plain `symbol` reaches a column of the type
+  # by no cast and no computation (`H0508`), only from a column of the
+  # type or as a member written out.
   #
   # ## Union values and lists
   #

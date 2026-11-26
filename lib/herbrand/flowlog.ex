@@ -6,8 +6,8 @@ defmodule Herbrand.FlowLog.Prepared do
     * `manifest` — what a solve of that text reads and writes: each input
       and output with its file and its columns' types, and the limits
       (`Herbrand.Program.Manifest`);
-    * `program` — the program as written and elaborated
-      (`Herbrand.Elaborated`);
+    * `program` — the program as written, as the checker elaborated it
+      (`Herbrand.Elaborated`'s `program`);
     * `lowered` — the program the text spells, with what reads a solve
       of it back (`Herbrand.Lowered`, from `Herbrand.Pass.lower/2`);
     * `inputs`, `outputs` — every input and every output the written

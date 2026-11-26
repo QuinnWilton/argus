@@ -6,29 +6,30 @@ defmodule Herbrand.Check.Demand do
   # A demanded relation's rules are read with the demand relation's atom
   # in their bodies (`Herbrand.Pass.Demand`), and the checker reads them
   # so: types, safety and stratification are the guarded rule's. Here is
-  # what is said of the declaration and of the rules before that:
+  # what is said of the declaration and of the rules before that, each
+  # by its name in `Herbrand.Diagnostic.Codes`:
   #
-  #   * `H1001` — the demand relation is not one of the scope the
-  #     relation is declared in;
-  #   * `H1002` — the key is not the demand relation's: a key column the
-  #     relation does not have, more or fewer of them than the demand
-  #     relation has columns, or a column whose values are of another
-  #     kind than the demand relation's (two nominal types of one kind
-  #     are the guarded rule's to refuse, as in any rule);
-  #   * `H1005` — a relation that cannot be demanded, or cannot be a
-  #     demand relation: an input, whose rows no guard holds back; a key
-  #     column that is a lattice's or a witness; a demand relation with
-  #     such a column or with a preference; a relation that demands
-  #     itself; and a demanded member that an instance gives a relation;
-  #   * `H1007` — a rule that cannot be read with its guard: one of
-  #     several heads that take different guards, and a component's
-  #     rule of a demanded relation the component does not declare;
-  #   * `H1009`, a warning — a rule that writes its relation's guard
-  #     itself, beside other literals: the demand relation's atom over
-  #     the head's own key values, a term the head takes apart among
-  #     them. A rule whose whole body is the guard is how a rule with
-  #     variables says "every key asked for", since a rule has a body,
-  #     and is no fault.
+  #   * `:demand_unasked` — a demanded relation is read, and no rule
+  #     derives the relation of its keys;
+  #   * `:demand_key` — the key is not columns of the relation that hold
+  #     plain values: a column the relation does not have, or one that
+  #     is a lattice's or a witness;
+  #   * `:demanded_input` — an input, whose rows no guard holds back;
+  #   * `:demanded_member_bound` — a demanded member that an instance
+  #     gives a relation;
+  #   * `:demand_heads` — a rule that cannot be read with its guard: one
+  #     of several heads that take different guards;
+  #   * `:demand_negated`, a warning — a rule that negates or counts a
+  #     demanded relation at a key it brings, and does not say the key
+  #     is asked for;
+  #   * `:guard_written`, a warning — a rule that writes its relation's
+  #     guard itself, beside other literals: the atom of the relation of
+  #     the keys over the head's own key values, a term the head takes
+  #     apart among them. A rule whose whole body is the guard is how a
+  #     rule with variables says "every key asked for", since a rule has
+  #     a body, and is no fault;
+  #   * `:demand_relation` — a program built as data that names, as the
+  #     relation of a demand's keys, one that cannot be it.
   #
   # A fact of a demanded relation is no fault: it is the rule whose body
   # is the guard, and holds where its key is asked for. An inline demand
