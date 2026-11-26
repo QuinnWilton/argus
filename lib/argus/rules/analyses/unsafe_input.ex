@@ -1746,13 +1746,8 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
     reported_decode_in(g)
   end
 
-  # A signature-gated decode is reported by secret_gated_decode, whose risk text covers
-  # the compressed form; the separate compressed-ETF finding is left out, as it is for
-  # an ungated reported decode.
-  rule unsafe_decode_reported(id) do
-    secret_gated_decode(id: id, safety: safety)
-    safety != "atoms_only"
-  end
+  # A signature-gated decode (secret_gated_decode) is a sink, and every sink that
+  # decodes is reported by one of the two rules above: no rule of its own says so.
 
   # Nearby exported callers provide evidence of public reachability. An exported sink
   # function already serves as its own anchor.
