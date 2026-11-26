@@ -265,6 +265,9 @@ defmodule Argus.Test.Scenarios do
       stop: :stop_forms,
       # The stop in the callback, or in a helper handed the pid.
       helper: [:inline, :helper],
+      # The process watched: one a caller hands in, or one the server
+      # starts itself and so knows, where the stop's is still any.
+      watched: [:handed, :started],
       # The repair: the monitor released by the callback before the
       # stop, by the function that forgets the process, or by a helper
       # called beside the one that stops.
@@ -1099,14 +1102,29 @@ defmodule Argus.Test.Scenarios do
       "  def handle_cast({:drop, ref}, watched) do\n" <>
         pre(k) <> before_stop <> "    #{stop}\n    {:noreply, #{forget}}\n  end\n"
 
+    watch =
+      case k.watched do
+        :handed ->
+          """
+            def handle_call({:watch, pid}, _from, watched) do
+              {:reply, :ok, Map.put(watched, Process.monitor(pid), pid)}
+            end
+          """
+
+        :started ->
+          """
+            def handle_call({:watch, arg}, _from, watched) do
+              {:ok, pid} = Agent.start(fn -> arg end)
+              {:reply, :ok, Map.put(watched, Process.monitor(pid), pid)}
+            end
+          """
+      end
+
     """
       use GenServer
       def init(_arg), do: {:ok, %{}}
 
-      def handle_call({:watch, pid}, _from, watched) do
-        {:reply, :ok, Map.put(watched, Process.monitor(pid), pid)}
-      end
-
+    #{watch}
     #{cast_clauses(k, own_cast)}
       def handle_info({:DOWN, ref, :process, _pid, reason}, watched) do
         {:noreply, watched |> Map.delete(ref) |> Map.put(:crashed, reason)}
