@@ -296,7 +296,7 @@ defmodule Argus.Schema.Processes do
         ],
         doc: """
         An ETS operation's table source, resolved to possible allocations by \
-        `clientlib/tables.dl`.
+        `Argus.Rules.Clientlib.Tables`.
         """
       },
       %{
@@ -324,7 +324,7 @@ defmodule Argus.Schema.Processes do
         ],
         doc: """
         A source stored under `key` in the running process's dictionary. Reads of the \
-        same `dict` source in that process may resolve to it (`clientlib/processes.dl`).
+        same `dict` source in that process may resolve to it (`Argus.Rules.Clientlib.Processes`).
         """
       },
       %{

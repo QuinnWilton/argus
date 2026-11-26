@@ -558,7 +558,7 @@ defmodule Argus.Schema.ErrorHandling do
         Every non-raising return forwards a listed call's result, its immediate payload, \
         or that payload rewrapped. Any unrelated return or deeper extraction removes all \
         rows for the function. This is the must-return counterpart of `returns_call`; \
-        `clientlib/answers.dl` chains it through wrappers (`Argus.Extractor.Answers`).
+        `Argus.Rules.Clientlib.Answers` chains it through wrappers (`Argus.Extractor.Answers`).
         """
       },
       %{

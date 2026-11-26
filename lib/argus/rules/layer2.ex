@@ -32,7 +32,7 @@ defmodule Argus.Rules.Layer2 do
         )
 
   @doc """
-  Every non-raising return forwards a listed call's result, its immediate payload, or that payload rewrapped. Any unrelated return or deeper extraction removes all rows for the function. This is the must-return counterpart of `returns_call`; `clientlib/answers.dl` chains it through wrappers (`Argus.Extractor.Answers`).
+  Every non-raising return forwards a listed call's result, its immediate payload, or that payload rewrapped. Any unrelated return or deeper extraction removes all rows for the function. This is the must-return counterpart of `returns_call`; `Argus.Rules.Clientlib.Answers` chains it through wrappers (`Argus.Extractor.Answers`).
 
   """
   input answers_call(func: func_id, site: instr_id, depth: number)
@@ -426,7 +426,7 @@ defmodule Argus.Rules.Layer2 do
   input connected_guarded(id: instr_id, func: func_id)
 
   @doc """
-  A return scheduling `handle_continue/2` from init, a handler, or a returned helper result. `tag` is the continuation atom or tuple head. One row per enclosing first-argument clause tag, used by `clientlib/runs.dl` to identify continuations that run once.
+  A return scheduling `handle_continue/2` from init, a handler, or a returned helper result. `tag` is the continuation atom or tuple head. One row per enclosing first-argument clause tag, used by `Argus.Rules.Clientlib.Runs` to identify continuations that run once.
 
   """
   input continue_return(id: instr_id, func: func_id, clause: symbol, tag: symbol)
@@ -475,13 +475,13 @@ defmodule Argus.Rules.Layer2 do
   input dictionary_operation(id: instr_id, func: func_id, operation: dictionary_op, key: symbol)
 
   @doc """
-  A source stored under `key` in the running process's dictionary. Reads of the same `dict` source in that process may resolve to it (`clientlib/processes.dl`).
+  A source stored under `key` in the running process's dictionary. Reads of the same `dict` source in that process may resolve to it (`Argus.Rules.Clientlib.Processes`).
 
   """
   input dictionary_put(id: instr_id, func: func_id, key: symbol, source: source)
 
   @doc """
-  An exported function the Docs chunk hides from the module's users: `@doc false`, `@impl true` without a `@doc`, or any function of a `@moduledoc false` module (`Argus.Extractors.Docs`). `unsafe_input.dl` does not count it as a way in for a caller's data. A beam without a Docs chunk hides nothing.
+  An exported function the Docs chunk hides from the module's users: `@doc false`, `@impl true` without a `@doc`, or any function of a `@moduledoc false` module (`Argus.Extractors.Docs`). `Argus.Rules.Analyses.UnsafeInput` does not count it as a way in for a caller's data. A beam without a Docs chunk hides nothing.
 
   """
   input doc_hidden(func: func_id)
@@ -493,7 +493,7 @@ defmodule Argus.Rules.Layer2 do
   input dynamic_child(supervisor: module, child_mod: module_name, caller_func: func_id)
 
   @doc """
-  The restart policy stated by a dynamic child's explicit spec or `Supervisor.child_spec/2` override. Known maps without `:restart` use `permanent`. Shorthand forms have no row here; `dynamic_restart` in `clientlib/supervision.dl` also resolves their module-defined policy.
+  The restart policy stated by a dynamic child's explicit spec or `Supervisor.child_spec/2` override. Known maps without `:restart` use `permanent`. Shorthand forms have no row here; `dynamic_restart` in `Argus.Rules.Clientlib.Supervision` also resolves their module-defined policy.
 
   """
   input dynamic_child_restart(
@@ -708,7 +708,7 @@ defmodule Argus.Rules.Layer2 do
   input ignored_error_result(id: instr_id, func: func_id, callee: symbol)
 
   @doc """
-  A declared behaviour in `inspect/1` format. Rules use `behaves_as` in `behaviours.dl`, which also incorporates `started_as`.
+  A declared behaviour in `inspect/1` format. Rules use `behaves_as` in `Argus.Rules.Clientlib.Behaviours`, which also incorporates `started_as`.
 
   """
   input implements_behaviour(mod: module_name, behaviour: module_name)
@@ -811,7 +811,7 @@ defmodule Argus.Rules.Layer2 do
   input mnesia_written_when_found(read: instr_id, write: instr_id)
 
   @doc """
-  Every possible call result supplying the monitored pid, at payload `depth` (`Argus.Extractor.Answers`). Rows are all-or-nothing across paths. `clientlib/answers.dl` determines whether the calls start processes. Deeper nested pids, such as `{:error, {:already_started, pid}}`, leave the site without rows.
+  Every possible call result supplying the monitored pid, at payload `depth` (`Argus.Extractor.Answers`). Rows are all-or-nothing across paths. `Argus.Rules.Clientlib.Answers` determines whether the calls start processes. Deeper nested pids, such as `{:error, {:already_started, pid}}`, leave the site without rows.
 
   """
   input monitor_answer(id: instr_id, func: func_id, call: instr_id, depth: number)
@@ -950,7 +950,7 @@ defmodule Argus.Rules.Layer2 do
   input pubsub_call(id: instr_id, func: func_id, operation: pubsub_op, via: symbol)
 
   @doc """
-  A remote call in a quote's literal or a macro's rebuilt return value (`Argus.Extractors.Quoted`). It runs where the quote expands, not where the beams call: `unsafe_input.dl` keeps a hidden helper a generated function calls as a way in, and does not count a `__name__` hook only expansions call as one.
+  A remote call in a quote's literal or a macro's rebuilt return value (`Argus.Extractors.Quoted`). It runs where the quote expands, not where the beams call: `Argus.Rules.Analyses.UnsafeInput` keeps a hidden helper a generated function calls as a way in, and does not count a `__name__` hook only expansions call as one.
 
   """
   input quoted_call(
@@ -1337,7 +1337,7 @@ defmodule Argus.Rules.Layer2 do
   input socket_transport(endpoint: module_name, path: symbol, transport: socket_transport_kind)
 
   @doc """
-  Normalized return claims from `@spec` (`Argus.Specs`): `can_fail`, `total`, `constant`, `no_return`, or `returns_pid`. Failure values include `{:error, _}`, `:error`, `nil`, `false`, `:undefined`, and `{:EXIT, _}`. A function may have several shapes; no row means unknown. Specs come from analyzed BEAMs or the code path, with `clientlib/specs.dl` preferring analyzed definitions. Rules use these unverified claims only to confirm or suppress findings.
+  Normalized return claims from `@spec` (`Argus.Specs`): `can_fail`, `total`, `constant`, `no_return`, or `returns_pid`. Failure values include `{:error, _}`, `:error`, `nil`, `false`, `:undefined`, and `{:EXIT, _}`. A function may have several shapes; no row means unknown. Specs come from analyzed BEAMs or the code path, with `Argus.Rules.Clientlib.Specs` preferring analyzed definitions. Rules use these unverified claims only to confirm or suppress findings.
 
   """
   input spec_return(func: func_id, shape: spec_shape, origin: spec_origin)
@@ -1460,7 +1460,7 @@ defmodule Argus.Rules.Layer2 do
   input statem_initial(mod: module_name, state: symbol)
 
   @doc """
-  A constructed or literal `{:next_event, type, content}` action, whether returned or not. These events run before mailbox messages and are the source of `:internal` events. `{:call, from}` uses type `:call`; unresolved type or content uses `*`. Recorded per clause, using event type/content tags in event functions, for `clientlib/runs.dl`.
+  A constructed or literal `{:next_event, type, content}` action, whether returned or not. These events run before mailbox messages and are the source of `:internal` events. `{:call, from}` uses type `:call`; unresolved type or content uses `*`. Recorded per clause, using event type/content tags in event functions, for `Argus.Rules.Clientlib.Runs`.
 
   """
   input statem_insert(id: instr_id, func: func_id, clause: symbol, type: symbol, content: symbol)
@@ -1538,7 +1538,7 @@ defmodule Argus.Rules.Layer2 do
   input table_allocation(id: instr_id, func: func_id, table: object)
 
   @doc """
-  An ETS operation's table source, resolved to possible allocations by `clientlib/tables.dl`.
+  An ETS operation's table source, resolved to possible allocations by `Argus.Rules.Clientlib.Tables`.
 
   """
   input table_use(id: instr_id, func: func_id, source: source)
@@ -1668,7 +1668,7 @@ defmodule Argus.Rules.Layer2 do
   input tls_verification(id: instr_id, func: func_id, setting: tls_setting)
 
   @doc """
-  A module identified as developer tooling or test support by its name or compile path (`Argus.Extractors.Tooling`). `clientlib/tooling.dl` lowers finding severity there; the tooling prior classifies unresolved modules.
+  A module identified as developer tooling or test support by its name or compile path (`Argus.Extractors.Tooling`). `Argus.Rules.Clientlib.Tooling` lowers finding severity there; the tooling prior classifies unresolved modules.
 
   """
   input tooling_module(mod: module_name, basis: tooling_basis)

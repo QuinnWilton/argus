@@ -52,7 +52,7 @@ defmodule Argus.Schema.Monitors do
         doc: """
         Every possible call result supplying the monitored pid, at payload `depth` \
         (`Argus.Extractor.Answers`). Rows are all-or-nothing across paths. \
-        `clientlib/answers.dl` determines whether the calls start processes. Deeper \
+        `Argus.Rules.Clientlib.Answers` determines whether the calls start processes. Deeper \
         nested pids, such as `{:error, {:already_started, pid}}`, leave the site without \
         rows.
         """

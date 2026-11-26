@@ -252,7 +252,7 @@ defmodule Argus.Schema.Callbacks do
         doc: """
         A return scheduling `handle_continue/2` from init, a handler, or a returned \
         helper result. `tag` is the continuation atom or tuple head. One row per \
-        enclosing first-argument clause tag, used by `clientlib/runs.dl` to identify \
+        enclosing first-argument clause tag, used by `Argus.Rules.Clientlib.Runs` to identify \
         continuations that run once.
         """
       },

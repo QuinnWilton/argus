@@ -105,7 +105,7 @@ defmodule Argus.Analyses.Coupling do
            "restart_isolation: the step of the child's once phase that makes the request or leads to it; " <>
              "otherwise the witness function ID"},
           {:basis, :symbol,
-           "resolved | inferred | doubted — how the dependency (restart_isolation: the keeping) was established, see coupling.dl"},
+           "resolved | inferred | doubted — how the dependency (restart_isolation: the keeping) was established, see Argus.Rules.Analyses.Coupling"},
           {:permille, :number,
            "for a doubted row, the prior's probability that the sibling talks to a process"}
         ],

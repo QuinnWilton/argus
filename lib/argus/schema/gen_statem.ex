@@ -48,7 +48,7 @@ defmodule Argus.Schema.GenStatem do
         or not. These events run before mailbox messages and are the source of \
         `:internal` events. `{:call, from}` uses type `:call`; unresolved type or \
         content uses `*`. Recorded per clause, using event type/content tags in event \
-        functions, for `clientlib/runs.dl`.
+        functions, for `Argus.Rules.Clientlib.Runs`.
         """
       },
       %{

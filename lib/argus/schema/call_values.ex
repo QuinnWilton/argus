@@ -322,7 +322,7 @@ defmodule Argus.Schema.CallValues do
         `constant`, `no_return`, or `returns_pid`. Failure values include `{:error, _}`, \
         `:error`, `nil`, `false`, `:undefined`, and `{:EXIT, _}`. A function may have \
         several shapes; no row means unknown. Specs come from analyzed BEAMs or the code \
-        path, with `clientlib/specs.dl` preferring analyzed definitions. Rules use these \
+        path, with `Argus.Rules.Clientlib.Specs` preferring analyzed definitions. Rules use these \
         unverified claims only to confirm or suppress findings.
         """
       },
@@ -364,7 +364,7 @@ defmodule Argus.Schema.CallValues do
         ],
         doc: """
         A module identified as developer tooling or test support by its name or compile \
-        path (`Argus.Extractors.Tooling`). `clientlib/tooling.dl` lowers finding \
+        path (`Argus.Extractors.Tooling`). `Argus.Rules.Clientlib.Tooling` lowers finding \
         severity there; the tooling prior classifies unresolved modules.
         """
       },
@@ -375,7 +375,7 @@ defmodule Argus.Schema.CallValues do
         doc: """
         An exported function the Docs chunk hides from the module's users: `@doc false`, \
         `@impl true` without a `@doc`, or any function of a `@moduledoc false` module \
-        (`Argus.Extractors.Docs`). `unsafe_input.dl` does not count it as a way in for a \
+        (`Argus.Extractors.Docs`). `Argus.Rules.Analyses.UnsafeInput` does not count it as a way in for a \
         caller's data. A beam without a Docs chunk hides nothing.
         """
       },
@@ -394,7 +394,7 @@ defmodule Argus.Schema.CallValues do
         doc: """
         A remote call in a quote's literal or a macro's rebuilt return value \
         (`Argus.Extractors.Quoted`). It runs where the quote expands, not where the beams \
-        call: `unsafe_input.dl` keeps a hidden helper a generated function calls as a way \
+        call: `Argus.Rules.Analyses.UnsafeInput` keeps a hidden helper a generated function calls as a way \
         in, and does not count a `__name__` hook only expansions call as one.
         """
       },

@@ -60,7 +60,7 @@ defmodule Argus.Findings.Tooling do
         {:permille, :number, "1000 for a structural basis; the prior's probability for `prior`"}
       ],
       doc:
-        "A module only developers' tools or tests run (clientlib/tooling.dl): a finding " <>
+        "A module only developers' tools or tests run (Argus.Rules.Clientlib.Tooling): a finding " <>
           "anchored in it steps down one level.",
       retier: :tooling
     }

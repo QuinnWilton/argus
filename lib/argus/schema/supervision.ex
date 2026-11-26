@@ -207,7 +207,7 @@ defmodule Argus.Schema.Supervision do
         The restart policy stated by a dynamic child's explicit spec or \
         `Supervisor.child_spec/2` override. Known maps without `:restart` use \
         `permanent`. Shorthand forms have no row here; `dynamic_restart` in \
-        `clientlib/supervision.dl` also resolves their module-defined policy.
+        `Argus.Rules.Clientlib.Supervision` also resolves their module-defined policy.
         """
       },
       %{

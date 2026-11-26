@@ -26,7 +26,7 @@ defmodule Argus.Schema.Otp do
         ],
         doc: """
         A declared behaviour in `inspect/1` format. Rules use `behaves_as` in \
-        `behaviours.dl`, which also incorporates `started_as`.
+        `Argus.Rules.Clientlib.Behaviours`, which also incorporates `started_as`.
         """
       },
       %{

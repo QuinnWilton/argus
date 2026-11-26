@@ -144,7 +144,7 @@ defmodule Argus.Rules.Base do
   input send_message(id: instr_id, caller: func_id)
 
   @doc """
-  The basic block containing a named call, receive, or branch; blocks are identified by their first instruction. Used with `block_flow` by `clientlib/order.dl` to order calls and receives. BIFs, dynamic calls, and sends have no rows. Branch rows are for in-process passes; a receive's `loop_rec` has both kinds. Instruction IDs change on body edits.
+  The basic block containing a named call, receive, or branch; blocks are identified by their first instruction. Used with `block_flow` by `Argus.Rules.Clientlib.Order` to order calls and receives. BIFs, dynamic calls, and sends have no rows. Branch rows are for in-process passes; a receive's `loop_rec` has both kinds. Instruction IDs change on body edits.
 
   """
   input site_block(id: instr_id, kind: site_kind, block: instr_id, idx: number)

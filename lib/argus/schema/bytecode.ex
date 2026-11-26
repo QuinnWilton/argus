@@ -227,7 +227,7 @@ defmodule Argus.Schema.Bytecode do
         doc: """
         The basic block containing a named call, receive, or branch; blocks are \
         identified by their first instruction. Used with `block_flow` by \
-        `clientlib/order.dl` to order calls and receives. BIFs, dynamic calls, and sends \
+        `Argus.Rules.Clientlib.Order` to order calls and receives. BIFs, dynamic calls, and sends \
         have no rows. Branch rows are for in-process passes; a receive's `loop_rec` has \
         both kinds. Instruction IDs change on body edits.
         """
