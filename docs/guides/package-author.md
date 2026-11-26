@@ -281,8 +281,7 @@ end
 ```
 
 ```elixir
-iex> own = &(&1 == Chrono.Rules.Misspelt)
-iex> {:error, [diagnostic]} = Herbrand.check(Chrono.Rules.Misspelt, of: own)
+iex> {:error, [diagnostic]} = Herbrand.check(Chrono.Rules.Misspelt)
 iex> diagnostic.code
 "H0505"
 ```
@@ -368,12 +367,13 @@ iex> match?({:ok, _elaborated}, Herbrand.check(Chrono.Programs.WallClock))
 true
 ```
 
-In a test, `Herbrand.check(program, of: :my_app)` answers one application's
-diagnostics (`of:` also takes a function of a rule module, as above). Without
-it a program that includes argus's library answers argus's warnings too: the
-relations of the library that your program's outputs do not depend on
-(`H0311`). Where the only errors are in a dependency's modules it answers
-one diagnostic, `H1403`, that says where they are.
+`Herbrand.check/2` answers your own diagnostics: those at the rule modules
+of your program's application, and none at argus's. A program that includes
+argus's library is checked whole, and the relations of the library that its
+outputs do not depend on (`H0311`) are argus's to hear of; `of: :all` answers
+them too, and `of:` takes an application, a list of them or a function of a
+rule module. Where the only errors are in a dependency's modules the check
+answers one diagnostic, `H1403`, that says where they are.
 
 **Rules that read no fact of argus's are solved without an engine.**
 `Herbrand.solve/3` runs a program on the reference engine over rows a test

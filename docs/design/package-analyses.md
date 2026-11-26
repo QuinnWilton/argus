@@ -291,9 +291,10 @@ package's author, beside what `Herbrand.Rules` says of any rule module:
 - **Format.** `import_deps: [:argus_beam]` in the package's
   `.formatter.exs` brings the statement macros.
 - **Check.** `Herbrand.check/2` checks a rule module or a program
-  module; `Herbrand.Check.diagnostics/2` answers the list alone. The
-  `:herbrand` compiler runs it on every build and answers the
-  package's own diagnostics (`of:` its application). `mix
+  module; `Herbrand.Check.diagnostics/2` answers the list alone. Both
+  answer the package's own diagnostics and none at argus's modules
+  (`of: :all` for those too), and so does the `:herbrand` compiler,
+  which runs the check on every build. `mix
   herbrand.nominal` reports the package's own columns.
 - **argus's private relations.** A relation argus's modules keep
   private cannot be named (`H0110`), and its name is free: a package

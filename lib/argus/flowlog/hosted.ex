@@ -375,9 +375,10 @@ defmodule Argus.FlowLog.Hosted do
   # A program is checked once, here, for itself: what an engine needs of
   # its inputs and outputs is the engine's to say. A caller that has
   # checked it hands over what the checker answered, and it is not
-  # checked again.
+  # checked again. Only its errors are answered, so every module's are
+  # asked for: an error of a library it includes is said as itself.
   defp prepared(program) do
-    case Herbrand.Check.elaborate(program, interface: false) do
+    case Herbrand.Check.elaborate(program, interface: false, of: :all) do
       {:ok, elaborated} ->
         Herbrand.FlowLog.prepare(elaborated)
 

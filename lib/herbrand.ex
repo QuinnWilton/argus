@@ -200,8 +200,10 @@ defmodule Herbrand do
 
   The options (`t:Herbrand.Check.option/0`):
   `interface: false` for a program no engine is to host, `complete:
-  true` for one whose every relation is derived or given, `:of` for the
-  diagnostics of some applications alone. A program module is checked
+  true` for one whose every relation is derived or given, and `:of`
+  for whose diagnostics to answer: the program's own by default (those
+  at the rule modules of its entry's application, and at no library's
+  it includes), `of: :all` for every module's. A program module is checked
   with what it declares, where the options do not say otherwise. Its
   lints are the project's check, `Herbrand.Program.check/1`.
 

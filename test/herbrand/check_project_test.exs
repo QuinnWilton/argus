@@ -155,6 +155,52 @@ defmodule Herbrand.CheckProjectTest do
       assert Check.diagnostics(linked, of: [:no_such_application]) == []
     end
 
+    # An application is whoever lists a module: `Lib` is made a
+    # dependency's for one test, and the rest stay no application's.
+    defp as_dependency(application, modules, fun) do
+      :ok =
+        :application.load(
+          {:application, application,
+           [description: ~c"a test's", vsn: ~c"0", modules: modules, applications: []]}
+        )
+
+      try do
+        fun.()
+      after
+        :ok = :application.unload(application)
+      end
+    end
+
+    test "by default answers the entry's own modules: its application's, or no application's" do
+      linked = Link.trace!(Sources)
+      everywhere = [{Lib, "loops"}, {Lib, "sinks"}, {Sources, "aside"}]
+
+      # No module here is an application's, so all of them are the entry's own.
+      assert Check.diagnostics(linked) == Check.diagnostics(linked, of: :own)
+      assert unreached_at(Check.diagnostics(linked)) == everywhere
+
+      as_dependency(:herbrand_check_project_lib, [Lib], fn ->
+        assert unreached_at(Check.diagnostics(linked)) == [{Sources, "aside"}]
+        assert unreached_at(Check.diagnostics(linked, of: :all)) == everywhere
+
+        assert unreached_at(Check.diagnostics(linked, of: :herbrand_check_project_lib)) ==
+                 [{Lib, "loops"}, {Lib, "sinks"}]
+
+        assert {:ok, %Herbrand.Elaborated{warnings: warnings}} = Herbrand.check(Sources)
+        assert unreached_at(warnings) == [{Sources, "aside"}]
+
+        # The library checked for itself owns what it declares.
+        assert unreached_at(Check.diagnostics(Link.trace!(Lib), interface: false)) ==
+                 [{Lib, "loops"}, {Lib, "sinks"}, {Lib, "sources"}]
+      end)
+    end
+
+    test "refuses what names no one's modules" do
+      assert_raise ArgumentError, ~r/`of:` takes `:own`, `:all`/, fn ->
+        Check.diagnostics(Link.trace!(Sources), of: ["my_app"])
+      end
+    end
+
     defmodule Faulty do
       use Herbrand.Rules
 
@@ -171,6 +217,38 @@ defmodule Herbrand.CheckProjectTest do
       relation out(node: symbol)
       output out
       rule out(n), do: named(n)
+    end
+
+    test "an error of a dependency refuses the program in one diagnostic, by default" do
+      linked = Link.trace!(Sound)
+
+      as_dependency(:herbrand_check_project_faulty, [Faulty], fn ->
+        assert {:error, [%{code: "H1403"} = elsewhere]} = Herbrand.check(Sound)
+        assert elsewhere.message =~ inspect(Faulty)
+        assert Check.diagnostics(linked, of: :all) |> Enum.any?(&(&1.code != "H1403"))
+        refute Check.diagnostics(linked, of: :all) |> Enum.any?(&(&1.code == "H1403"))
+      end)
+    end
+
+    property "by default answers what `of:` the entry's application's modules does" do
+      modules = [Sources, Sound, Faulty, Lib]
+
+      check all(
+              entry <- member_of([Sources, Sound]),
+              dependency <- map(list_of(member_of(modules)), &Enum.uniq/1)
+            ) do
+        linked = Link.trace!(entry)
+        own? = &(&1 in dependency == entry in dependency)
+
+        as_dependency(:herbrand_check_project_some, dependency, fn ->
+          assert Check.diagnostics(linked) == Check.diagnostics(linked, of: own?)
+          assert Check.diagnostics(linked, of: :own) == Check.diagnostics(linked, of: own?)
+          assert Check.elaborate(linked) == Check.elaborate(linked, of: own?)
+        end)
+
+        # Whoever the modules are, `:all` is every module's.
+        assert Check.diagnostics(linked, of: :all) == Check.diagnostics(linked, of: &is_atom/1)
+      end
     end
 
     property "answers an error wherever the program has one, whichever modules are asked for" do
@@ -196,7 +274,7 @@ defmodule Herbrand.CheckProjectTest do
                    Enum.filter(answered, &Check.errors?([&1]))
 
           assert elsewhere.message =~ inspect(Faulty)
-          assert elsewhere.help =~ "without `of:`"
+          assert elsewhere.help =~ "with `of: :all`"
         end
       end
     end

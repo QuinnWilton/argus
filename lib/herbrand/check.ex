@@ -103,21 +103,27 @@ defmodule Herbrand.Check do
     * `:complete` — whether every relation the program reads must be
       derived in it or given to it (`H0312`; default `false`, since
       FlowLog accepts a program that is not).
-    * `:of` — whose diagnostics to answer: an application, a list of
-      them, or a function of a rule module. Only the diagnostics at a
-      rule module of those applications (`Application.get_application/1`),
-      or one the function answers true for, come back, with every
-      diagnostic that has no place. A program that includes a library's
-      rule modules is checked whole, and what the check finds in the
-      library is the library's to fix: a relation of it that this
-      program does not read (`H0311`), say. An error there still refuses
-      the program, and is said in one diagnostic where no error is
-      among those asked for (`H1403`). Default: every diagnostic.
+    * `:of` — whose diagnostics to answer. A program that includes a
+      library's rule modules is checked whole, and what the check finds
+      in the library is the library's to fix: a relation of it that
+      this program does not read (`H0311`), say. So the default,
+      `:own`, answers the diagnostics at the rule modules of the entry
+      module's own application (`Application.get_application/1`): for
+      an entry that is no application's (a test's, a script's, a
+      project's while it compiles), the modules that are none's.
+      `:all` answers every diagnostic. An application, a list of them,
+      or a function of a rule module answers the diagnostics at those
+      applications' modules, or at the modules the function answers
+      true for. Every diagnostic that has no place comes back whichever
+      is asked, and so does every diagnostic of a program with no entry
+      module (one built as data). An error at a module left out still
+      refuses the program, and is said in one diagnostic where no error
+      is among those asked for (`H1403`).
   """
   @type option ::
           {:interface, boolean()}
           | {:complete, boolean()}
-          | {:of, atom() | [atom()] | (module() -> boolean())}
+          | {:of, :own | :all | atom() | [atom()] | (module() -> boolean())}
 
   @doc """
   A linked program checked: the program elaborated
@@ -145,10 +151,10 @@ defmodule Herbrand.Check do
   def elaborate(%Linked{} = linked, opts) do
     case checked(linked, opts) do
       {%Elaborated{} = elaborated, diagnostics} ->
-        {:ok, %{elaborated | warnings: of(diagnostics, Keyword.get(opts, :of))}}
+        {:ok, %{elaborated | warnings: of(diagnostics, linked, opts)}}
 
       {nil, diagnostics} ->
-        {:error, of(diagnostics, Keyword.get(opts, :of))}
+        {:error, of(diagnostics, linked, opts)}
     end
   end
 
@@ -168,7 +174,7 @@ defmodule Herbrand.Check do
 
   def diagnostics(%Linked{} = linked, opts) do
     {_elaborated, diagnostics} = checked(linked, opts)
-    of(diagnostics, Keyword.get(opts, :of))
+    of(diagnostics, linked, opts)
   end
 
   # The program elaborated, where nothing found is an error, and every
@@ -216,9 +222,38 @@ defmodule Herbrand.Check do
   # no module. Where every error is at a module left out, the answer
   # would hold none for a program that is refused: one diagnostic says
   # so, with the modules the errors are at.
-  defp of(diagnostics, nil), do: diagnostics
+  defp of(diagnostics, %Linked{entry: entry}, opts) do
+    case Keyword.get(opts, :of, :own) do
+      :all -> diagnostics
+      # A program with no entry module has no module of its own to tell
+      # from a library's.
+      :own when entry == nil -> diagnostics
+      :own -> at(diagnostics, own(entry))
+      own? when is_function(own?, 1) -> at(diagnostics, own?)
+      applications -> at(diagnostics, among(List.wrap(applications)))
+    end
+  end
 
-  defp of(diagnostics, own?) when is_function(own?, 1) do
+  # The entry's own modules: its application's, and for an entry of no
+  # application the modules of none. A project's modules are no
+  # application's while it compiles and in its tests' own files, and a
+  # dependency's always are.
+  defp own(entry) do
+    application = Application.get_application(entry)
+    &(Application.get_application(&1) == application)
+  end
+
+  defp among(applications) do
+    if not Enum.all?(applications, &is_atom/1) do
+      raise ArgumentError,
+            "`of:` takes `:own`, `:all`, an application, a list of applications or a " <>
+              "function of a rule module, not `#{inspect(applications)}`"
+    end
+
+    &(Application.get_application(&1) in applications)
+  end
+
+  defp at(diagnostics, own?) do
     {asked, elsewhere} =
       Enum.split_with(diagnostics, fn
         %Diagnostic{span: %Span{module: module}} when module != nil -> own?.(module)
@@ -227,11 +262,6 @@ defmodule Herbrand.Check do
 
     errors = Enum.filter(elsewhere, &Diagnostic.error?/1)
     if errors == [] or errors?(asked), do: asked, else: asked ++ [elsewhere(errors)]
-  end
-
-  defp of(diagnostics, applications) when is_atom(applications) or is_list(applications) do
-    applications = List.wrap(applications)
-    of(diagnostics, &(Application.get_application(&1) in applications))
   end
 
   defp elsewhere(errors) do
@@ -249,7 +279,7 @@ defmodule Herbrand.Check do
           "module it includes refuses it"
       ],
       help:
-        "check the program without `of:` to read them, or check those modules' own " <>
+        "check the program with `of: :all` to read them, or check those modules' own " <>
           "project: the errors are theirs to mend"
     }
   end

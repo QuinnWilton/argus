@@ -266,6 +266,15 @@ defmodule Herbrand.Faults do
         new: "    if errors == [] or true, do: asked, else: asked ++ [elsewhere(errors)]\n"
       },
       %{
+        name: "own-default-answers-every-module",
+        what:
+          "a check that is not told whose diagnostics to answer answers every module's: " <>
+            "a program that includes a library hears of the library's unread relations",
+        file: "lib/herbrand/check.ex",
+        old: "      :own -> at(diagnostics, own(entry))\n",
+        new: "      :own -> diagnostics\n"
+      },
+      %{
         name: "private-relation-read",
         what:
           "a statement of one module names a relation that another keeps private, and " <>

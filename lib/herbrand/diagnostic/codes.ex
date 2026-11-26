@@ -496,8 +496,8 @@ defmodule Herbrand.Diagnostic.Codes do
         "name the lint's module in full, and compile it before the program is checked"},
        {"H1403", :errors_elsewhere, :error,
         "a program has errors, all of them at rule modules whose diagnostics were not asked for",
-        "A program is checked whole, with the rule modules of a dependency it includes, and `of:` answers the diagnostics of some applications alone. An error at any module refuses the program: one that the answer would otherwise leave out is said here, once, with the modules to check for the rest.",
-        "check the program without `of:`, or check the named modules' own project: the error is theirs to mend"}
+        "A program is checked whole, with the rule modules of a dependency it includes, and the diagnostics answered are those at its own application's modules unless `of:` asks for others. An error at any module refuses the program: one that the answer would otherwise leave out is said here, once, with the modules to check for the rest.",
+        "check the program with `of: :all`, or check the named modules' own project: the error is theirs to mend"}
      ]}
   ]
 

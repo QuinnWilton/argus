@@ -40,7 +40,7 @@ defmodule Argus.Docs.GuidesTest do
 
     for module <- modules do
       errors =
-        case Herbrand.check(module, of: &(&1 == module)) do
+        case Herbrand.check(module) do
           {:ok, _elaborated} -> []
           {:error, diagnostics} -> Enum.filter(diagnostics, &Herbrand.Diagnostic.error?/1)
         end

@@ -225,7 +225,8 @@ defmodule Herbrand.Program do
     %{interface: interface, complete: complete} = declared!(module)
 
     with {:ok, linked} <- link(module),
-         {:ok, elaborated} <- Check.elaborate(linked, interface: interface, complete: complete),
+         {:ok, elaborated} <-
+           Check.elaborate(linked, interface: interface, complete: complete, of: :all),
          do: {:ok, Herbrand.Pass.lower(elaborated, engine)}
   end
 
@@ -242,7 +243,9 @@ defmodule Herbrand.Program do
     missing_lints(module, lints) ++
       case link(module) do
         {:ok, linked} ->
-          found = Check.diagnostics(linked, interface: interface, complete: complete)
+          # Every module's: the build that reads these says whose each is
+          # (`Herbrand.Check.project/1`, the `:herbrand` compiler).
+          found = Check.diagnostics(linked, interface: interface, complete: complete, of: :all)
 
           if Check.errors?(found) do
             found
