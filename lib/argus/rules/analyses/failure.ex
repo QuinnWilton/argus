@@ -20,7 +20,7 @@ defmodule Argus.Rules.Analyses.Failure do
   include Argus.Rules.Clientlib.Escape
 
   # A finding in code only developers' tools or tests run steps down a
-  # level (clientlib/tooling.dl, Argus.Findings.Tooling).
+  # level (Argus.Rules.Clientlib.Tooling, Argus.Findings.Tooling).
   output tooling
 
   @doc """
@@ -119,7 +119,7 @@ defmodule Argus.Rules.Analyses.Failure do
 
   @doc """
   The BIF at `probe`, in `prober`, acts on a process of this node only,
-  and raises badarg on another node's pid (process_probe_var, remote_pids.dl).
+  and raises badarg on another node's pid (process_probe_var, `Argus.Rules.Clientlib.RemotePids`).
   """
   relation probes_local_process(probe: instr_id, prober: func_id), inline: true
 
@@ -1101,7 +1101,7 @@ defmodule Argus.Rules.Analyses.Failure do
 
   @doc """
   A spawn whose process something monitors or links to afterwards
-  (signals.dl): its crash is observed.
+  (`Argus.Rules.Clientlib.Signals`): its crash is observed.
   """
   relation watched_spawn(spawn: instr_id)
 
@@ -1434,7 +1434,7 @@ defmodule Argus.Rules.Analyses.Failure do
 
   @doc """
   `mod`'s process always holds `table`: every path through its init/1
-  makes it and nothing deletes it (ets.dl's may_hold_table asks some
+  makes it and nothing deletes it (`Argus.Rules.Analyses.Ets`'s may_hold_table asks some
   path, the reporting direction).
   """
   relation always_holds_table(table: symbol, mod: module_name)

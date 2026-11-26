@@ -2,7 +2,7 @@ defmodule Argus.Rules.Clientlib.TlsTables do
   @moduledoc """
   The calls that take TLS options and the calls that build an option
   list, as facts: what the host's walk of a TLS configuration reads
-  (`Argus.Extractors.TLS`, `Argus.Extractors.TLS.Options`).
+  (`Argus.Extractors.Tls`, `Argus.Extractors.Tls.Options`).
 
   Each walk reads its table when argus is compiled, and a fact a
   package adds does not reach it.
@@ -77,9 +77,9 @@ defmodule Argus.Rules.Clientlib.TlsTables do
 
   @doc """
   A call of `option_merge_api` that the walk of where an option's
-  value passes (`Argus.Extractors.TLS`) does not follow, though the
+  value passes (`Argus.Extractors.Tls`) does not follow, though the
   walk that reads an option list's contents
-  (`Argus.Extractors.TLS.Options`) reads through it: its list did not
+  (`Argus.Extractors.Tls.Options`) reads through it: its list did not
   hold the call, with nothing to say why.
   """
   relation option_merge_unfollowed(mod: symbol, name: symbol, arity: number)

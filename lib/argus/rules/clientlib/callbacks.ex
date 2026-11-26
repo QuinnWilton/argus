@@ -1,7 +1,7 @@
 defmodule Argus.Rules.Clientlib.Callbacks do
   @moduledoc """
   OTP callback classification: initialization, handlers, termination and state setters.
-  Requires imports.dl and behaviours.dl.
+  Requires `Argus.Rules.Clientlib.Imports` and `Argus.Rules.Clientlib.Behaviours`.
   """
 
   use Herbrand.Rules
@@ -261,8 +261,8 @@ defmodule Argus.Rules.Clientlib.Callbacks do
 
   `runs_again_callback` identifies repeatable request/message callbacks.
   `start_callback` identifies init, Channel join, and LiveView mount. handle_continue
-  belongs to neither list: runs.dl classifies each clause by whether startup or
-  repeatable handlers schedule it.
+  belongs to neither list: `Argus.Rules.Clientlib.Runs` classifies each clause by whether startup
+  or repeatable handlers schedule it.
   """
   relation runs_again_callback(name: symbol, arity: number)
 

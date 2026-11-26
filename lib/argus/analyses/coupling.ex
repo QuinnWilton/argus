@@ -12,7 +12,7 @@ defmodule Argus.Analyses.Coupling do
     stale. `reason` is `restart_isolation` (two branches of a
     `one_for_one` supervisor, the caller's once code registering
     something the sibling keeps: `detail` says how it keeps it,
-    clientlib/restart_state.dl and docs/analyses/coupling.md#restart-isolation),
+    `Argus.Rules.Clientlib.RestartState` and docs/analyses/coupling.md#restart-isolation),
     `restart_policy` (a permanent child depends on a transient or
     temporary sibling that may never come back; `detail` is that policy)
     or `cached_pid` (`init/1` looks the sibling up by name under
@@ -58,13 +58,13 @@ defmodule Argus.Analyses.Coupling do
       Argus.Extractors.CallVerdicts,
       Argus.Extractors.Reply,
       # A call whose target is a pid resolves through points-to
-      # (clientlib/processes.dl, in the points-to stage): where the pid was
+      # (Argus.Rules.Clientlib.Processes, in the points-to stage): where the pid was
       # started, and names.
       Argus.Extractors.TermFlow,
-      # A gen_statem's state functions and data (clientlib/process_statem.dl,
-      # and processes.dl in the points-to stage).
+      # A gen_statem's state functions and data (Argus.Rules.Clientlib.ProcessStatem,
+      # and Argus.Rules.Clientlib.Processes in the points-to stage).
       Argus.Extractors.GenStatem,
-      # What a sibling's handler keeps of a request (clientlib/restart_state.dl):
+      # What a sibling's handler keeps of a request (Argus.Rules.Clientlib.RestartState):
       # the clause it enters (clause_call), its ETS writes, the state it
       # returns (returned_update, returns_call) and the calls the effect
       # model knows or does not (impure_call, unknown_call).
@@ -73,12 +73,12 @@ defmodule Argus.Analyses.Coupling do
       Argus.Extractors.ErrorHandling,
       # Which code a library's macro wrote (library_written): an export no
       # program code calls is code that runs again unless a library wrote
-      # it (clientlib/runs.dl, what once code's clauses are told against).
+      # it (Argus.Rules.Clientlib.Runs, what once code's clauses are told against).
       Argus.Extractors.Generated,
       # Where a handler runs only while a field of its state says it has
       # not yet, and what the returns set the field to (state_gate,
       # gate_closed, state_return): a site that runs once by the state
-      # (clientlib/runs.dl, gated_once_site).
+      # (Argus.Rules.Clientlib.Runs, gated_once_site).
       Argus.Extractors.StateGate,
       Argus.Extractors.Tooling
     ]
@@ -327,8 +327,8 @@ defmodule Argus.Analyses.Coupling do
     )
   end
 
-  # How the keeper keeps what a sibling registers (coupling.dl's
-  # restart_isolation `detail`, clientlib/restart_state.dl's `how`).
+  # How the keeper keeps what a sibling registers (Argus.Rules.Analyses.Coupling's
+  # restart_isolation `detail`, Argus.Rules.Clientlib.RestartState's `how`).
   defp kept("table", callee), do: "#{callee} keeps it as an ETS row"
   defp kept("monitor", callee), do: "#{callee} keeps a monitor or link for it"
   defp kept("state", callee), do: "#{callee} keeps it in its state"

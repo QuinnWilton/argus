@@ -82,18 +82,18 @@ defmodule Argus.Analyses.Blocking do
       # no later than the monitored process (receive_down).
       Argus.Extractors.Monitor,
       # A call whose target is a pid resolves through points-to
-      # (clientlib/processes.dl, in the points-to stage): where the pid was
+      # (Argus.Rules.Clientlib.Processes, in the points-to stage): where the pid was
       # started, and names.
       Argus.Extractors.TermFlow,
       Argus.Extractors.ProcessRegistry,
       # A GenServer a child spec names is a server process too.
       Argus.Extractors.Supervision,
-      # A gen_statem's state functions and data (clientlib/process_statem.dl,
-      # and processes.dl in the points-to stage).
+      # A gen_statem's state functions and data (Argus.Rules.Clientlib.ProcessStatem,
+      # and Argus.Rules.Clientlib.Processes in the points-to stage).
       Argus.Extractors.GenStatem,
       # Socket calls and how long they wait (unbounded_wait's "socket").
       # A handle_call/3 that returns {:noreply, _} answers later
-      # (callback_return, clientlib/replies.dl): no immediate answer.
+      # (callback_return, Argus.Rules.Clientlib.Replies): no immediate answer.
       Argus.Extractors.Reply,
       Argus.Extractors.Tooling
     ]

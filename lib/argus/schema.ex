@@ -18,7 +18,7 @@ defmodule Argus.Schema do
 
   The schema is data, read only through the functions of this module
   and of its concern modules, each of which records the entry it
-  returns (`Argus.Schema.Reads`): a producer's rows are kept keyed on
+  returns (`Argus.Schema.Reads`): a producer's facts are kept keyed on
   the entries it read, not on this module's code (`Argus.Graph.Reads`),
   so an edit to a relation no producer reads re-extracts nothing. A new
   accessor records what it returns, as the others do —
@@ -45,7 +45,7 @@ defmodule Argus.Schema do
   - `:instr_id` — an instruction ID (`"Mod:func/arity#idx"`), decoded to
     `Argus.InstrId.t()`.
   - `:func_id` — a function: its ID (`"Mod:func/arity"`) where a
-    producer hands a row and where a reader is given one. To the rules
+    producer hands a fact and where a reader is given one. To the rules
     it is the value `mfa(mod, name, arity)` of the type `func_id`, so a
     fact file holds the value's id, with the rows of
     `func_id__mfa__given` beside it (`Argus.Values`, "A function").
@@ -61,9 +61,9 @@ defmodule Argus.Schema do
     `Argus.Facts.decode/2` reads the value back. To the rules the
     column is of the type by its name.
   - `{:one_of, type}` — one of the words the closed type named lists
-    (`closed/0`), and no other text: an extractor that hands a row
-    another word in the column is at fault, and the row is refused
-    where it is handed (`Argus.Values.encode/3`). To the rules the
+    (`closed/0`), and no other text: an extractor that hands a fact
+    another word in the column is at fault, and the fact is refused
+    where it is handed (`Argus.Values.encode/2`). To the rules the
     column is of the closed type by its name, so a rule that compares
     it with a word the type does not list does not compile.
   """
@@ -229,9 +229,9 @@ defmodule Argus.Schema do
                   |> Map.new()
 
   # Every accessor records the entry it returns (`Argus.Schema.Reads`):
-  # a producer's rows are keyed on the entries it read, not on this
+  # a producer's facts are keyed on the entries it read, not on this
   # module's code, and an accessor that returned schema data without
-  # recording it would leave stale rows in place after an edit to that
+  # recording it would leave stale facts in place after an edit to that
   # entry. `Argus.Graph.Identity.SchemaReadsTest` calls every export here
   # and in the concern modules, and fails unless each records a read
   # naming exactly what it returned; `reread/1` answers each read again.
@@ -278,7 +278,7 @@ defmodule Argus.Schema do
 
   @doc """
   A relation's columns: each field's name and kind, in order, without
-  the prose. What a reader of rows needs (`Argus.Facts.decode/1`), and
+  the prose. What a reader of facts needs (`Argus.Facts.decode/1`), and
   all it depends on: an edit to a relation's documentation moves no
   key that reads only its columns.
   """
@@ -297,8 +297,8 @@ defmodule Argus.Schema do
   @doc """
   The relations with a column of a union type or of a function, each
   with its columns (`columns/1`'s, a function's as a column of the type
-  `func_id`, `{:value, :func_id}`): the relations whose rows a producer
-  hands values in (`Argus.Values.encode/3`).
+  `func_id`, `{:value, :func_id}`): the relations whose facts a producer
+  hands values in (`Argus.Values.encode/2`).
   """
   @spec valued() :: %{atom() => [{atom(), field_type()}]}
   def valued, do: Reads.record("valued", @valued)
@@ -317,7 +317,7 @@ defmodule Argus.Schema do
   @doc """
   The columns of a closed type, by relation: each as its place in the
   row (from 0), its name, its type and the words the type lists. What
-  `Argus.Values.encode/3` holds a producer's rows to.
+  `Argus.Values.encode/2` holds a producer's facts to.
   """
   @spec closed_columns() :: %{
           atom() => [{non_neg_integer(), atom(), atom(), [String.t(), ...]}]

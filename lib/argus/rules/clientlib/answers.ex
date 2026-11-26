@@ -7,7 +7,8 @@ defmodule Argus.Rules.Clientlib.Answers do
   Seed `answer_demand(site, func)`. Read `call_origin(site, origin, depth)` and
   `call_opaque(site)`; depth is 0 or 1, including any payload extraction by the
   consumer. Nested already_started pids are excluded.
-  Requires imports.dl for `call_instr` and the Layer-2 `answers_call` relation.
+  Requires `Argus.Rules.Clientlib.Imports` for `call_instr` and the Layer-2 `answers_call`
+  relation.
   """
 
   use Herbrand.Rules

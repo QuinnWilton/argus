@@ -1,8 +1,8 @@
 defmodule Argus.Rules.Clientlib.Supervision do
   @moduledoc """
   Supervision helpers: child subtrees, start and boot order, restart policies,
-  child-start reachability and linked lifetimes. Included by otp.dl; requires
-  imports.dl.
+  child-start reachability and linked lifetimes. Included by `Argus.Rules.Clientlib.Otp`; requires
+  `Argus.Rules.Clientlib.Imports`.
   """
 
   use Herbrand.Rules

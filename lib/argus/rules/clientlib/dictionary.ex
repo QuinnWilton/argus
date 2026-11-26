@@ -9,7 +9,8 @@ defmodule Argus.Rules.Clientlib.Dictionary do
   Both use may-analysis: a put on one path can suppress a finding. They do not see
   caller-provided dictionary state, closure/apply puts, or computed keys. Only the
   default arm is excluded; other ways of naming the table remain.
-  Requires imports.dl, otp.dl, order.dl, and tables.dl.
+  Requires `Argus.Rules.Clientlib.Imports`, `Argus.Rules.Clientlib.Otp`,
+  `Argus.Rules.Clientlib.Order`, and `Argus.Rules.Clientlib.Tables`.
   """
 
   use Herbrand.Rules

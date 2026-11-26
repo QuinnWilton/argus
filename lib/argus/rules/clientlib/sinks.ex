@@ -3,7 +3,7 @@ defmodule Argus.Rules.Clientlib.Sinks do
   Deserialization classes still considered unsafe. [:safe] prevents some new runtime
   objects but does not guarantee safe use of the decoded term; loaded-module funs may
   still be invoked. It lowers severity without clearing the finding. Only validated
-  term-walking decoders clear it. Requires imports.dl.
+  term-walking decoders clear it. Requires `Argus.Rules.Clientlib.Imports`.
   """
 
   use Herbrand.Rules

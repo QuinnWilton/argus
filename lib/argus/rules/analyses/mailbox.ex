@@ -24,7 +24,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   include Argus.Rules.Clientlib.SocketActivation
 
   # A finding in code only developers' tools or tests run steps down a
-  # level (clientlib/tooling.dl, Argus.Findings.Tooling).
+  # level (Argus.Rules.Clientlib.Tooling, Argus.Findings.Tooling).
   output tooling
 
   # Outputs
@@ -334,7 +334,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   @doc """
   The timer armed at `arm` carries the literal `message` (armed_literal,
-  clientlib/timer_flush.dl).
+  `Argus.Rules.Clientlib.TimerFlush`).
   """
   relation carries_message(arm: instr_id, message: symbol), inline: true
 
@@ -807,7 +807,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   reply. The handle is followed wherever it goes — out of the closure a comprehension
   or an Enum callback starts it in, through lists and other terms, through calls and
   returns, into a server's state — and a task whose handle goes where value flow
-  cannot follow (task_escapes, clientlib/task_handles.dl), such as an answer to a
+  cannot follow (task_escapes, `Argus.Rules.Clientlib.TaskHandles`), such as an answer to a
   caller outside the program, is not reported. Partial handlers can crash; logging
   catch-alls discard the result.
   """
@@ -825,7 +825,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   @doc """
   The call at `start` in `func` starts a task linked to the calling
-  process (task_start_api "linked", clientlib/runs_elsewhere.dl).
+  process (task_start_api "linked", `Argus.Rules.Clientlib.RunsElsewhere`).
   """
   relation starts_linked_task(func: func_id, start: instr_id)
 
@@ -1479,7 +1479,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   end
 
   # A call in a clause that runs once is no way from code that runs again
-  # (once_site, runs.dl).
+  # (once_site, Argus.Rules.Clientlib.Runs).
   rule unasked.guarded(c), do: once_site(site: c)
 
   relation taken_without_asking_state(monitor: symbol)
@@ -2100,7 +2100,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   # ══ A reply that can never be sent ══════════════════════════════════
   #
   # A handle_call/3 that defers its reply (`defers_reply`,
-  # clientlib/replies.dl) has promised the caller one.
+  # Argus.Rules.Clientlib.Replies) has promised the caller one.
 
   # callback_drops_from identifies a {:noreply, _} return reachable without reading from.
   # That execution has discarded the reply address and cannot reply later.
@@ -2247,7 +2247,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   @doc """
   The send at `send` sends a literal `message` that points-to
-  (sends.dl) follows to the process started at `spawn`, running `runs`.
+  (`Argus.Rules.Clientlib.Sends`) follows to the process started at `spawn`, running `runs`.
   """
   relation sends_to_spawned(send: instr_id, spawn: instr_id, runs: runs, message: symbol)
 
@@ -2329,7 +2329,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   @doc """
   The process runs code whose receives are not the program's to read
-  (hides_receives, clientlib/receive.dl).
+  (hides_receives, `Argus.Rules.Clientlib.Receive`).
   """
   relation receives_out_of_sight(runs: runs)
 
@@ -2886,7 +2886,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   @doc """
   The program collects the task the async_nolink at `id` starts — wherever the
   await, yield, shutdown or ignore is, so long as it is handed this task — or its
-  handle goes where value flow cannot follow (clientlib/task_handles.dl): its reply
+  handle goes where value flow cannot follow (`Argus.Rules.Clientlib.TaskHandles`): its reply
   and :DOWN are not known to reach handle_info/2.
   """
   relation nolink_settled(id: instr_id)
@@ -2940,8 +2940,8 @@ defmodule Argus.Rules.Analyses.Mailbox do
   #
   # A server trapping exits receives :EXIT from links, linked starts, and ports created
   # on its stack. A handler must accept every reason or a compatible open tuple shape.
-  # This rule checks handlers accepting some exits; shutdown.dl reports handlers with no
-  # :EXIT clause. Link sites come from clientlib/receive.dl.
+  # This rule checks handlers accepting some exits; Argus.Rules.Analyses.Shutdown reports handlers
+  # with no :EXIT clause. Link sites come from Argus.Rules.Clientlib.Receive.
 
   rule info_message(server: {:mod, m}, func: f, site: id, message: "{:EXIT, …}", source: "exit") do
     link_site(id, f)
@@ -4035,7 +4035,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   @doc """
   The callback runs on the static render as well as the connected one
-  (static_render_callback, clientlib/live_view.dl).
+  (static_render_callback, `Argus.Rules.Clientlib.LiveView`).
   """
   relation runs_on_static_render(entry: func_id), inline: true
 
@@ -4108,7 +4108,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
 
   @doc """
   A callback that runs again and again, whenever its request or message
-  comes (again_root, runs.dl).
+  comes (again_root, `Argus.Rules.Clientlib.Runs`).
   """
   relation callback_runs_again(entry: func_id), inline: true
 

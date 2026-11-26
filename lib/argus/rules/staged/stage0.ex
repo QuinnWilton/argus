@@ -24,8 +24,8 @@ defmodule Argus.Rules.Staged.Stage0 do
   quadratic in the worst case, and materializing it would trade a cheap
   fixpoint for an expensive write-then-read on every solve. No
   shipped analysis takes the closure either: each walks call_edge from
-  the functions it cares about, bounded (clientlib/reach.dl), and
-  `call_reachable` in clientlib/imports.dl is left to clients, which
+  the functions it cares about, bounded (`Argus.Rules.Clientlib.Reach`), and
+  `call_reachable` in `Argus.Rules.Clientlib.Imports` is left to clients, which
   FlowLog prunes from any program that does not read it.
   """
   relation call_edge(caller: func_id, callee: func_id), shared: true

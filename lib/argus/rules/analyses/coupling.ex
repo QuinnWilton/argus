@@ -16,7 +16,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   include Argus.Rules.Clientlib.Answers
 
   # A finding in code only developers' tools or tests run steps down a
-  # level (clientlib/tooling.dl, Argus.Findings.Tooling).
+  # level (Argus.Rules.Clientlib.Tooling, Argus.Findings.Tooling).
   output tooling
 
   # ══ A registration a sibling's restart loses ═══════════════════════
@@ -707,7 +707,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   child is registered under a name, and a restarted owner adopts the one
   its last incarnation started instead of starting a second. The function
   making the start or its caller compares the error (start_error_compared,
-  anywhere in the function, as races.dl's start_error_handled reads it).
+  anywhere in the function, as `Argus.Rules.Analyses.Races`'s start_error_handled reads it).
   An anonymous child (a task, a worker without a name) is never
   already started, so its start is not one of these.
   """

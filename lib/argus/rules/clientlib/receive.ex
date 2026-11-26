@@ -2,7 +2,7 @@ defmodule Argus.Rules.Clientlib.Receive do
   @moduledoc """
   Receive-shape helpers. receive_start.blocking distinguishes receives without an after
   clause, which may wait forever for a message. Keep that encoding here so callers can
-  query the relevant shape. Requires imports.dl.
+  query the relevant shape. Requires `Argus.Rules.Clientlib.Imports`.
   """
 
   use Herbrand.Rules

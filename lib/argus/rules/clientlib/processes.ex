@@ -8,11 +8,13 @@ defmodule Argus.Rules.Clientlib.Processes do
   dictionary. Parameters merge possible callers, except unchanged returned parameters
   are resolved from each call's own argument. Only terms containing a process or table
   object are followed.
-  Run once in points_to.dl and expose results through staged_processes.dl. Sends and
-  signals have separate consumer views. In selective mode, hub_objects.dl resolves hub
-  objects field-insensitively; full mode excludes none.
-  Requires imports, behaviours, callbacks, process_statem, and runs_elsewhere, with
-  hub_objects.dl included alongside it.
+  Run once in `Argus.Rules.PointsTo` and expose results through
+  `Argus.Rules.Clientlib.StagedProcesses`. Sends and signals have separate consumer views. In
+  selective mode, `Argus.Rules.Clientlib.HubObjects` resolves hub objects field-insensitively;
+  full mode excludes none. Requires `Argus.Rules.Clientlib.Imports`,
+  `Argus.Rules.Clientlib.Behaviours`, `Argus.Rules.Clientlib.Callbacks`,
+  `Argus.Rules.Clientlib.ProcessStatem` and `Argus.Rules.Clientlib.RunsElsewhere`, with
+  `Argus.Rules.Clientlib.HubObjects` included alongside it.
   """
 
   use Herbrand.Rules
@@ -308,7 +310,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   end
 
   # A kept `{:ok, pid}` is a term only while it holds its instance: one the
-  # selective stage resolves field-insensitively (hub_objects.dl) is left to
+  # selective stage resolves field-insensitively (Argus.Rules.Clientlib.HubObjects) is left to
   # that pass, as the field below is.
   rule var_points_to(func: f, source: {:result, c}, object: r) do
     kept_fresh(c, f, x)
@@ -348,8 +350,8 @@ defmodule Argus.Rules.Clientlib.Processes do
   end
 
   # ETS tables are allocated objects named "table <site>". They are neither processes nor
-  # field-bearing terms. tables.dl uses these identities to track tables allocated by
-  # :ets.new/2.
+  # field-bearing terms. Argus.Rules.Clientlib.Tables uses these identities to track tables
+  # allocated by :ets.new/2.
   rule var_points_to(func: f, source: {:table, t}, object: t) do
     table_allocation(func: f, table: t)
     not hub_object(t)
@@ -946,10 +948,9 @@ defmodule Argus.Rules.Clientlib.Processes do
   # Process-dictionary points-to
   #
   # A literal-key read may see puts from functions sharing a same-process caller or
-  # callbacks of one module. Order and erases are ignored here; dictionary.dl handles
-  # ordering. Shared code can merge different processes' values.
-  # External puts, computed keys, applies, and separate APIs used sequentially by an
-  # unseen caller are not connected.
+  # callbacks of one module. Order and erases are ignored here; Argus.Rules.Clientlib.Dictionary
+  # handles ordering. Shared code can merge different processes' values. External puts, computed
+  # keys, applies, and separate APIs used sequentially by an unseen caller are not connected.
 
   @doc """
   A helper returning a dictionary key is resolved at each call in the caller's process,
@@ -1318,7 +1319,7 @@ defmodule Argus.Rules.Clientlib.Processes do
 
   @doc """
   Resolve destinations of call/cast/send messages and call replies. The selective stage
-  may use field-insensitive targets for hub objects; see hub_objects.dl.
+  may use field-insensitive targets for hub objects; see `Argus.Rules.Clientlib.HubObjects`.
   """
   relation message_target(id: instr_id, func: func_id, api_kind: symbol, process: object)
 

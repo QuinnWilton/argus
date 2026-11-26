@@ -47,7 +47,7 @@ defmodule Argus.Rules.Stage0 do
   The library calls findings point at: a synchronous call, a child
   started under a supervisor, a tree started, a socket waited on; the
   call that hands a function's fun to a child, and a task started and
-  awaited (runs_elsewhere, in runs_elsewhere.dl).
+  awaited (runs_elsewhere, in `Argus.Rules.Clientlib.RunsElsewhere`).
   """
   relation anchor_api(mod: module_name, func: symbol)
 

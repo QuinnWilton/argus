@@ -136,7 +136,8 @@ defmodule Argus.Rules.Clientlib.Behaviours do
 
   @doc """
   A gen_statem: its state functions and its data are the process
-  points-to's and the mailbox rules' (process_statem.dl, process_kind.dl).
+  points-to's and the mailbox rules' (`Argus.Rules.Clientlib.ProcessStatem`,
+  `Argus.Rules.Clientlib.ProcessKind`).
   """
   relation statem_process(mod: symbol)
 

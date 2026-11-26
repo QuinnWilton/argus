@@ -235,7 +235,7 @@ defmodule Argus.Extractors.ErrorHandling.Boundary do
   #
   # The log call is a logger API — the logging modules of the effect
   # model (`Argus.EffectModel`: `:logger`, `:error_logger`, `Logger`,
-  # the side paths calls.dl's side_api names too), at the functions that
+  # the side paths Argus.Rules.Clientlib.Calls' side_api names too), at the functions that
   # emit a line — or an apply of `log` shaped as the logger's own
   # `log(Level, ...)`, its first argument a log level: the
   # configurable-logger dispatch. An apply of `log` on anything else

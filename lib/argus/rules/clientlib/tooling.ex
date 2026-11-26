@@ -4,8 +4,8 @@ defmodule Argus.Rules.Clientlib.Tooling do
   structural mix/test_support evidence at 1000 permille or a prior at confidence at
   least 0.9. Uncertain classifications retain normal severity.
   Product reach overrides names and paths. Unresolved dynamic calls can miss that reach
-  and leave a module classified as tooling. Consumers declare `.output tooling`; these
-  rows adjust findings rather than create them. Requires imports.dl.
+  and leave a module classified as tooling. Consumers declare `output tooling`; these
+  rows adjust findings rather than create them. Requires `Argus.Rules.Clientlib.Imports`.
   """
 
   use Herbrand.Rules

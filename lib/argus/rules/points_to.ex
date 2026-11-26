@@ -3,10 +3,10 @@ defmodule Argus.Rules.PointsTo do
   The points-to stage — which objects (processes, tables and the terms
   holding them) a variable can hold, derived once.
 
-  Points-to (clientlib/processes.dl) is a whole-program fixpoint
+  Points-to (`Argus.Rules.Clientlib.Processes`) is a whole-program fixpoint
   over TermFlow's per-function summaries, and on a large program most of
   what a solve costs, the same rows for every analysis that asks. Like
-  stage 0 (stage0.dl), this derives them once, and the analyses read the
+  stage 0 (`Argus.Rules.Stage0`), this derives them once, and the analyses read the
   result as facts (`Argus.Rules.Staged.PointsTo` declares them for both).
 
   It runs after stage 0, whose call graph it reads, into the same facts
@@ -20,12 +20,12 @@ defmodule Argus.Rules.PointsTo do
 
   This is the stage as it runs by default, the full one: every object
   resolved field-sensitively, within a budget (below). A program whose
-  full fixpoint outgrows it runs points_to_selective.dl instead
+  full fixpoint outgrows it runs `Argus.Rules.PointsToSelective` instead
   (Argus.Analysis.Extraction.derive_points_to/2): this program with
   stage_mode("selective"), which resolves the hub objects a
-  field-insensitive pass finds with that pass (clientlib/hub_objects.dl)
+  field-insensitive pass finds with that pass (`Argus.Rules.Clientlib.HubObjects`)
   and every other one as here; and one that outgrows even that runs
-  points_to_field_insensitive.dl, which resolves every object with it.
+  `Argus.Rules.PointsToFieldInsensitive`, which resolves every object with it.
   All three write the same relations, and points_to_mode says which one
   wrote them.
   """
@@ -69,10 +69,10 @@ defmodule Argus.Rules.PointsTo do
   # it is a function of the program and its facts, not of how fast the
   # engine ran. points_to_overflow names the relations that reached it, and
   # the caller runs the selective stage in their place. The selective
-  # stage is held to the same budget (it includes this file), and the
+  # stage is held to the same budget (it includes this module), and the
   # field-insensitive stage, run when the selective one outgrows it, too,
   # though it leaves these two relations nearly empty: its own pass
-  # (clientlib/hub_objects.dl's field_insensitive_points_to, 2.8 million
+  # (Argus.Rules.Clientlib.HubObjects's field_insensitive_points_to, 2.8 million
   # rows on Ash's selective stage) has no budget, and a program that
   # outgrows it runs to the solve's timeout. Either way such a program has
   # no points-to, and the analyses that read it degrade.
@@ -131,7 +131,7 @@ defmodule Argus.Rules.PointsTo do
   # process_call and process_signal: the stage resolves every use of a pid
   # in one relation (pid_target) and publishes it in two, the calls, casts
   # and sends apart from the exit signals, monitors and links, which only
-  # signals.dl reads.
+  # Argus.Rules.Clientlib.Signals reads.
   rule process_call(func: f, anchor: a, site: id, api_kind: kind, process: p) do
     pid_target(func: f, anchor: a, site: id, kind: kind, process: p)
     process_call_var(id: id, api_kind: kind)

@@ -6,7 +6,7 @@ defmodule Argus.Extractors.VerificationGate do
   A decode behind such a gate is not wide open: the bytes that reach it carried a
   signature or MAC the function checked against a server-held secret, so only a
   party with that secret can supply bytes that pass. This is weaker than an
-  authenticated-payload API (analyses/unsafe_input/verification.dl), whose key management and
+  authenticated-payload API (`Argus.Rules.Analyses.UnsafeInput.Verification`), whose key management and
   constant-time comparison the library guarantees; a hand-rolled gate leaves the
   secret's strength, the comparison, and whether the gate covers these exact bytes
   unproven. The finding is therefore re-ranked below an ungated decode, never

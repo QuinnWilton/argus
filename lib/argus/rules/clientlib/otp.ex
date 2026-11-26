@@ -1,11 +1,11 @@
 defmodule Argus.Rules.Clientlib.Otp do
   @moduledoc """
-  Shared OTP vocabulary. Include after imports.dl.
+  Shared OTP vocabulary. Requires `Argus.Rules.Clientlib.Imports`.
   Provides canonical behaviours and callbacks, staged process targets, execution
-  boundaries, call dependencies, supervision order, and init-phase reach. sends.dl and
-  signals.dl add their target views separately.
-  Include behaviours.dl alone when only the behaviour table is needed; do not include
-  it again alongside otp.dl.
+  boundaries, call dependencies, supervision order, and init-phase reach.
+  `Argus.Rules.Clientlib.Sends` and `Argus.Rules.Clientlib.Signals` add their target views
+  separately. Include `Argus.Rules.Clientlib.Behaviours` alone when only the behaviour table is
+  needed.
   """
 
   use Herbrand.Rules

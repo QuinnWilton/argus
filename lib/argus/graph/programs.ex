@@ -3,11 +3,11 @@ defmodule Argus.Graph.Programs do
   The Datalog programs the graph solves, as a solve reads them.
 
   A program is the call graph's (`:stage0`), the arguments stage's
-  (`:arguments`), the points-to stage's three
+  (`:arguments`), the points-to stage's
   (`:points_to`; `:points_to_selective`, which it runs in place of the
   full one when that outgrows its budget; and
   `:points_to_field_insensitive`, in place of the selective one), the
-  values stage's two (`:values`, and `:values_unknown` in its place past
+  values stage's (`:values`, and `:values_unknown` in its place past
   its budget), a built-in analysis's (its name), or a program of a
   caller's own (`{:custom, path}`).
 

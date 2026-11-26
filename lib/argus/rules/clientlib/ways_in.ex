@@ -7,7 +7,7 @@ defmodule Argus.Rules.Clientlib.WaysIn do
   `library_face` restricts APIs to modules with no clients elsewhere in the analyzed
   program. Unused exports of internally used modules are treated as inactive.
   Known limit: a library may both use a module internally and expose otherwise unused
-  functions to its users. Requires imports.dl.
+  functions to its users. Requires `Argus.Rules.Clientlib.Imports`.
   """
 
   use Herbrand.Rules

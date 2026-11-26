@@ -1,8 +1,8 @@
 defmodule Argus.Rules.Clientlib.Entries do
   @moduledoc """
   Dependencies of init, request handlers, and continuations. Keep separate relations
-  per entry so FlowLog can prune unused phases and their input facts. Requires otp.dl,
-  especially callbacks, calls, and init_phase.
+  per entry so FlowLog can prune unused phases and their input facts. Requires
+  `Argus.Rules.Clientlib.Otp`, especially callbacks, calls, and init_phase.
   """
 
   use Herbrand.Rules

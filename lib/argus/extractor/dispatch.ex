@@ -6,8 +6,8 @@ defmodule Argus.Extractor.Dispatch do
   own `func_info` label, so the tests whose failure edge points there are
   clause selection, and a function with no such edge accepts every
   argument. The atoms those tests compare a register against are the
-  values the function discriminates on. Four extractors kept private
-  copies of these readings; this is the one.
+  values the function discriminates on. The extractors that
+  need these readings share them here.
   """
 
   alias Argus.Instr

@@ -209,7 +209,7 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
 
   @doc """
   The loop runs code whose receives are not the program's to read
-  (hides_receives, clientlib/receive.dl).
+  (hides_receives, `Argus.Rules.Clientlib.Receive`).
   """
   relation trap_loop_hides_receives(trap: func_id), private: true
 

@@ -33,12 +33,12 @@ defmodule Argus.Analyses.Failure do
     of two holders of a name on two nodes (`resolver`, `:error`). It
     raises badarg there. A test of `node(pid)` that decides every path to
     the BIF, or a try around it (or around the call into its helper) that
-    takes the ArgumentError, clears it (`clientlib/remote_pids.dl`).
+    takes the ArgumentError, clears it (`Argus.Rules.Clientlib.RemotePids`).
   - `rpc_undefined(func, anchor, site, callee, why)` — an rpc to a
     function of one of the program's modules that the module does not
     export (`why` `missing` or `private`): its literal module, name and
     argument list, or those a caller hands a wrapper around the rpc
-    (`clientlib/rpc_targets.dl`). Every call raises undef on the remote
+    (`Argus.Rules.Clientlib.RpcTargets`). Every call raises undef on the remote
     node (`:error`).
   - `resource_dropped(func, site, api, drop)` — a file, socket or port
     the call at `site` opens and some path that returns loses at `drop`,
@@ -96,11 +96,11 @@ defmodule Argus.Analyses.Failure do
       Argus.Extractors.Specs,
       Argus.Extractors.Generated,
       # Which process an exit signal or a monitor reaches, and whether a
-      # supervisor owns it (clientlib/processes.dl, signals.dl).
+      # supervisor owns it (Argus.Rules.Clientlib.Processes, Argus.Rules.Clientlib.Signals).
       Argus.Extractors.TermFlow,
       Argus.Extractors.Supervision,
-      # A gen_statem's state functions and data (clientlib/process_statem.dl,
-      # and processes.dl in the points-to stage).
+      # A gen_statem's state functions and data (Argus.Rules.Clientlib.ProcessStatem,
+      # and Argus.Rules.Clientlib.Processes in the points-to stage).
       Argus.Extractors.GenStatem,
       # Which named table a process owns and which rows it seeds: an ETS
       # call its arguments say cannot fail takes no part in a belief.

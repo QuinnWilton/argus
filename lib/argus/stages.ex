@@ -14,7 +14,7 @@ defmodule Argus.Stages do
   type's name.
 
   The values stage (`Argus.Rules.Values`) is held to a budget the same
-  way, and runs `values_unknown.dl` past it: a program that knows no
+  way, and runs `Argus.Rules.ValuesUnknown` past it: a program that knows no
   value, so no consumer takes a truncated set for a complete one
   (`values/4`).
 

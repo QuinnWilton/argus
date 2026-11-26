@@ -50,7 +50,7 @@ defmodule Argus.Analyses.Ets do
   def extractors,
     do: [
       Argus.Extractors.ETS,
-      # The points-to stage the table identity reads (clientlib/tables.dl's
+      # The points-to stage the table identity reads (Argus.Rules.Clientlib.Tables's
       # var_table) follows registered processes too (named_process).
       Argus.Extractors.ProcessRegistry,
       Argus.Extractors.OTP,

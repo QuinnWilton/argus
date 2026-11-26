@@ -5,7 +5,7 @@ defmodule Argus.Analyses.Races do
   it in the window (Christakis and Sagonas, PADL 2010). The read and the
   write may sit in different functions: they meet where the read's result
   is born or returned to, through helpers, arguments and loops
-  (`clientlib/check_then_act.dl`), and `func` is where they meet.
+  (`Argus.Rules.Clientlib.CheckThenAct`), and `func` is where they meet.
 
   - `registry_race(mod, func, lookup_api, create_api, key, check, act)` — a lookup of a process name decides a start,
     registration or unregistration of the same name, the losing outcome
@@ -97,7 +97,7 @@ defmodule Argus.Analyses.Races do
     broad delete: the same function's other deletes (`also_deletes`) and
     the inserts of rows other processes make for themselves (`rival`).
 
-  A table is what `clientlib/tables.dl` says an operation may touch:
+  A table is what `Argus.Rules.Clientlib.Tables` says an operation may touch:
   `named` and its name, `new` and the `:ets.new/2` site that made it
   (followed as points-to follows a pid), or, where neither is
   known, `field` and the module and map path it is read under. A site
@@ -154,9 +154,9 @@ defmodule Argus.Analyses.Races do
       Argus.Extractors.Arguments,
       Argus.Extractors.CallVerdicts,
       # The processes a spawn, a task or an agent starts: entries of their
-      # own for RunsConcurrently (clientlib/concurrency.dl).
+      # own for RunsConcurrently (Argus.Rules.Clientlib.Concurrency).
       Argus.Extractors.TermFlow,
-      # A loader's handoff (clientlib/concurrency.dl, handed_off): the
+      # A loader's handoff (Argus.Rules.Clientlib.Concurrency, handed_off): the
       # clause of a handler a site is in (clause_call), and the field of
       # its state a site waits on and what the returns set it to
       # (state_excluded, state_return).
@@ -780,7 +780,7 @@ defmodule Argus.Analyses.Races do
   defp ets_table_prose({:in_param, n}), do: {"param #{n}", "The table is public and"}
 
   # One of the tables a site makes per element, kept under a field
-  # (races.dl's `race_table`).
+  # (Argus.Rules.Analyses.Races's `race_table`).
   defp ets_table_prose({:under_field, field}),
     do: {"the table kept under #{field}", "The table is public and"}
 

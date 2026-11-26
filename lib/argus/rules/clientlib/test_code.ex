@@ -5,7 +5,7 @@ defmodule Argus.Rules.Clientlib.TestCode do
   alone does not make code test-only.
   Prefer production sites when alternatives exist; never suppress findings with this
   relation because public library APIs may be called only by visible test helpers.
-  Requires imports.dl and tooling.dl.
+  Requires `Argus.Rules.Clientlib.Imports` and `Argus.Rules.Clientlib.Tooling`.
   """
 
   use Herbrand.Rules

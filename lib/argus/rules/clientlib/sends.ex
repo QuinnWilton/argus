@@ -1,7 +1,7 @@
 defmodule Argus.Rules.Clientlib.Sends do
   @moduledoc """
-  Send destinations from staged points-to results. Include imports.dl and otp.dl, which
-  provides staged_processes.dl, first.
+  Send destinations from staged points-to results. Requires `Argus.Rules.Clientlib.Imports` and
+  `Argus.Rules.Clientlib.Otp`, which provides `Argus.Rules.Clientlib.StagedProcesses`.
   """
 
   use Herbrand.Rules

@@ -19,7 +19,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   include Argus.Rules.Clientlib.Tooling
 
   # A finding in code only developers' tools or tests run steps down a
-  # level (clientlib/tooling.dl, Argus.Findings.Tooling).
+  # level (Argus.Rules.Clientlib.Tooling, Argus.Findings.Tooling).
   output tooling
 
   # The part of a process's life its code runs in.
@@ -113,7 +113,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   # guarded dispatchers by their literal arguments.
 
   # The requests a handle_call/3's calls make, per call site and clause
-  # (clientlib/calls.dl's site_request, site_clause).
+  # (Argus.Rules.Clientlib.Calls's site_request, site_clause).
   rule site_request_asked(h), do: handle_call_function(func: h)
 
   @doc """
@@ -369,7 +369,7 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   @doc """
   The handler waits on another module's server, on its own stack or in
-  a task it awaits (handler_dependency's "call" kind, clientlib/entries.dl).
+  a task it awaits (handler_dependency's "call" kind, `Argus.Rules.Clientlib.Entries`).
   """
   relation waits_on_server(handler: func_id, to: module), inline: true
 
@@ -844,7 +844,7 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   @doc """
   A handle_continue/2 that init/1 continues to waits on another module's
-  server at `w` (continue_dependency, clientlib/entries.dl).
+  server at `w` (continue_dependency, `Argus.Rules.Clientlib.Entries`).
   """
   relation continues_into_wait_on(mod: module_name, to: module, w: func_id), inline: true
 
@@ -1008,7 +1008,7 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   @doc """
   A function of `caller_mod` that waits on `server` itself: it makes the
-  call, or calls the server's client API (sync_dependency, clientlib/calls.dl).
+  call, or calls the server's client API (sync_dependency, `Argus.Rules.Clientlib.Calls`).
   Its own callers wait through it and are not counted again: callers that
   all go through one facade count once, as the facade's module.
   """
@@ -1518,7 +1518,7 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   @doc """
   A receive pinned to a linked process or port's EXIT while trapping exits. The linked
-  peer's exit ends the wait; see exit_pinned and clientlib/trapping.dl.
+  peer's exit ends the wait; see exit_pinned and `Argus.Rules.Clientlib.Trapping`.
   """
   relation trapped_exit_ends(id: instr_id, func: func_id)
 
@@ -1532,7 +1532,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   @doc """
   A blocking receive that runs only where cancel_timer/1 said the timer
   had already fired, and takes its message, is no hang (flush_receive,
-  clientlib/timer_flush.dl).
+  `Argus.Rules.Clientlib.TimerFlush`).
   """
   relation takes_fired_timer_message(receive: instr_id)
 
@@ -2059,7 +2059,7 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   @doc """
   A handle_call, handle_cast, handle_info or handle_continue of a
-  server (handler_function, clientlib/callbacks.dl).
+  server (handler_function, `Argus.Rules.Clientlib.Callbacks`).
   """
   relation handles_messages(func: func_id), inline: true
 
@@ -2199,7 +2199,7 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   @doc """
   The try at `try` in `func` guards a synchronous call to a peer
-  (peer_call, clientlib/calls.dl): GenServer.call, :gen_server.call,
+  (peer_call, `Argus.Rules.Clientlib.Calls`): GenServer.call, :gen_server.call,
   :gen_statem.call.
   """
   relation calls_peer_in_try(try: instr_id, func: func_id, callee: func_id)

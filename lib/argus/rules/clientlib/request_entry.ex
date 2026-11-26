@@ -1,8 +1,9 @@
 defmodule Argus.Rules.Clientlib.RequestEntry do
   @moduledoc """
   External data entry points. unsafe_input tracks their data to unsafe operations and
-  unbounded process creation; concurrency.dl treats reachable functions as possible
-  concurrent work. Include imports.dl and behaviours.dl first.
+  unbounded process creation; `Argus.Rules.Clientlib.Concurrency` treats reachable functions as
+  possible concurrent work. Requires `Argus.Rules.Clientlib.Imports` and
+  `Argus.Rules.Clientlib.Behaviours`.
   """
 
   use Herbrand.Rules
@@ -86,7 +87,8 @@ defmodule Argus.Rules.Clientlib.RequestEntry do
 
   # A process that opens a raw TCP/UDP/SSL socket in an active mode receives the peer's
   # bytes in its handle_info/2. That entry reads socket_active, so it lives in
-  # request_socket.dl, included only by analyses that register the argument extractors.
+  # Argus.Rules.Clientlib.RequestSocket, included only by analyses that register the argument
+  # extractors.
 
   # Treat background-job arguments as potentially untrusted: user-facing code may enqueue
   # them through storage.

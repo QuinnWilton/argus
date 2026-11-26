@@ -8,7 +8,7 @@ defmodule Argus.Findings.Tooling do
   would anywhere. A deadlock in a Mix task hangs a developer's command,
   a race in a seed script loses a row of fake data, a crash in a test
   client fails a test: the defect is real and worth a look, and it costs
-  no running system. Every analysis includes `clientlib/tooling.dl` and
+  no running system. Every analysis includes `Argus.Rules.Clientlib.Tooling` and
   outputs its `tooling` rows beside its findings (`relation/0` declares
   them, `retier: :tooling`); `Argus.Findings.Build` steps each finding
   anchored in such a module down one level (`retier/2`) and says why.
@@ -25,7 +25,7 @@ defmodule Argus.Findings.Tooling do
     a module under `Mix.`, or compiled from a `test/support/` directory or
     a `test/` directory within a `lib/`), or a helper only such modules
     reach on calls, with no export the program leaves for callers it
-    does not see (`tooling_helper` in `clientlib/tooling.dl`), which takes
+    does not see (`tooling_helper` in `Argus.Rules.Clientlib.Tooling`), which takes
     the basis of the module it is reached from. The finding keeps its
     provenance; its help says what the module is.
   - `prior` is the tooling prior's (`Argus.Priors.Questions.Tooling`, at
@@ -91,7 +91,7 @@ defmodule Argus.Findings.Tooling do
   @spec index([[String.t()]]) :: %{String.t() => {String.t(), 0..1000}}
   def index(rows) do
     # A module both structure and the prior name is the structure's:
-    # tooling.dl asks the prior only where the structure is silent, and a
+    # Argus.Rules.Clientlib.Tooling asks the prior only where the structure is silent, and a
     # structural basis sorts first here in any case.
     rows
     |> Enum.sort_by(fn [_mod, basis, _p] -> basis == "prior" end)

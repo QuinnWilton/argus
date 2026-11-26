@@ -10,7 +10,7 @@ defmodule Argus.Rules.Analyses.Exposure do
   include Argus.Rules.Clientlib.Tooling
 
   # A finding in code only developers' tools or tests run steps down a
-  # level (clientlib/tooling.dl, Argus.Findings.Tooling).
+  # level (Argus.Rules.Clientlib.Tooling, Argus.Findings.Tooling).
   output tooling
 
   # Secrets printed by Inspect

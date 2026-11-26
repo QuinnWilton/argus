@@ -2,13 +2,13 @@ defmodule Argus.Rules.Clientlib.Calls do
   @moduledoc """
   Process call and cast dependencies.
   Requires imports, behaviours, callbacks, staged_processes, and runs_elsewhere
-  (included by otp.dl).
+  (included by `Argus.Rules.Clientlib.Otp`).
   Provides client API classification; direct and transitive
   sync/async dependencies; request tags and call sites; timeout-qualified dependencies;
   and module-level dependencies with witnesses. Seed `site_request_asked` for clause-sensitive
   `site_request` results.
-  resolved_calls.dl adds self-directed dependencies for consumers accepting value-flow
-  inputs.
+  `Argus.Rules.Clientlib.ResolvedCalls` adds self-directed dependencies for consumers accepting
+  value-flow inputs.
   """
 
   use Herbrand.Rules
@@ -280,7 +280,7 @@ defmodule Argus.Rules.Clientlib.Calls do
 
   Attribute an unresolved call when exactly one eligible server handles its tag.
   `callback_tag` over-approximates handlers, so extra matches create ambiguity and
-  suppress attribution. Same-module cases are handled by resolved_calls.dl.
+  suppress attribution. Same-module cases are handled by `Argus.Rules.Clientlib.ResolvedCalls`.
   """
   relation tag_handler(mod: module_name, kind: symbol, tag: symbol)
 
@@ -471,8 +471,8 @@ defmodule Argus.Rules.Clientlib.Calls do
 
   @doc """
   A direct wait with its request tag and site. Use an empty site for site-less wrapper
-  edges. Dynamic/via targets require resolution; resolved_calls.dl adds self-directed
-  cases.
+  edges. Dynamic/via targets require resolution; `Argus.Rules.Clientlib.ResolvedCalls` adds
+  self-directed cases.
   """
   relation sync_request_at(func: func_id, site: where, mod: module, tag: symbol)
 
@@ -1035,7 +1035,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   A module's sync or async process dependency, resolved or inferred from the target
   module's unresolved client API. `witness` identifies the caller function. Used for
   restart-policy coupling; stored relationships lost on restart are tracked separately
-  in restart_state.dl.
+  in `Argus.Rules.Clientlib.RestartState`.
   """
   relation stateful_module_dependency(from_mod: module_name, to_mod: module, witness: func_id)
 

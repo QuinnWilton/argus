@@ -6,7 +6,7 @@ defmodule Argus.Rules.Clientlib.GlobalReach do
   Traverse backward through same-process and awaited-task edges, excluding
   logging/telemetry and post-ack work. Literal first arguments narrow dispatcher
   clauses; other arguments use full function reach.
-  Requires imports.dl and otp.dl.
+  Requires `Argus.Rules.Clientlib.Imports` and `Argus.Rules.Clientlib.Otp`.
   """
 
   use Herbrand.Rules
@@ -15,7 +15,7 @@ defmodule Argus.Rules.Clientlib.GlobalReach do
 
   @doc """
   A :global call on init/1's stack holds up supervisor startup. This complements RPC
-  tracking in init_phase.dl.
+  tracking in `Argus.Rules.Clientlib.InitPhase`.
   """
   relation global_call_during_init(init: func_id, site: instr_id)
 

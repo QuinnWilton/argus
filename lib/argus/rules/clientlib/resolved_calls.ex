@@ -3,7 +3,7 @@ defmodule Argus.Rules.Clientlib.ResolvedCalls do
   Infer unresolved same-module server targets from client-wrapper message tags. A
   wrapper sending a tag handled by its own module is attributed there; proxies sending
   only another server's tags are not. This supplements literal sync_call targets.
-  Requires imports.dl and staged call_tag facts.
+  Requires `Argus.Rules.Clientlib.Imports` and staged call_tag facts.
   """
 
   use Herbrand.Rules

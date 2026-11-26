@@ -38,7 +38,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Draining do
 
   @doc """
   The drain returns a state with `key` reset to nil (field_reset,
-  vocabulary.dl): the value the fetch's clause asks for.
+  `Argus.Rules.Clientlib.Vocabulary`): the value the fetch's clause asks for.
   """
   relation clears_field(drain: func_id, key: symbol), private: true, inline: true
 

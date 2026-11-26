@@ -133,7 +133,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
 
   @doc """
   An entry of `mod`'s process (process_entry) reaches `start`
-  (reaches_child_start, clientlib/supervision.dl).
+  (reaches_child_start, `Argus.Rules.Clientlib.Supervision`).
   """
   relation starter_process(mod: module_name, start: func_id), private: true
 

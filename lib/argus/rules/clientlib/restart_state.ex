@@ -11,8 +11,9 @@ defmodule Argus.Rules.Clientlib.RestartState do
   Not tracked: info sends, gen_statem requests, detached startup work, direct writes
   into the peer's tables, keeper reconstruction from durable storage, or independent
   re-registration schedules. A re-registration on news of the keeper's restart is
-  coupling.dl's (recovers_registrations).
-  Requires otp.dl and effect_model.dl; includes runs.dl for once-phase classification.
+  `Argus.Rules.Analyses.Coupling`'s (recovers_registrations).
+  Requires `Argus.Rules.Clientlib.Otp` and `Argus.Rules.Clientlib.EffectModel`; includes
+  `Argus.Rules.Clientlib.Runs` for once-phase classification.
   """
 
   use Herbrand.Rules
@@ -24,7 +25,7 @@ defmodule Argus.Rules.Clientlib.RestartState do
 
   @doc """
   A call or cast from a's once code to b, with the site's request tag or `any`. Pair
-  target and tag through calls.dl. Exclude requests to a's own process.
+  target and tag through `Argus.Rules.Clientlib.Calls`. Exclude requests to a's own process.
   """
   relation once_request(a: symbol, b: module, kind: handler_kind, tag: symbol, func: func_id)
 
@@ -42,7 +43,8 @@ defmodule Argus.Rules.Clientlib.RestartState do
 
   # For an unresolved client-wrapper target, attribute the request to b when b's own
   # handler accepts that site's tag. Proxies using only another server's tag remain
-  # unresolved. This handles call and cast sites without including resolved_calls.dl.
+  # unresolved. This handles call and cast sites without including
+  # Argus.Rules.Clientlib.ResolvedCalls.
   rule once_request(a: a, b: {:mod, b}, kind: "call", tag: tag, func: g) do
     once_code(a, g)
     sync_call_site(id: id, caller_func: g, callee_mod: t)

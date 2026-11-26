@@ -15,8 +15,8 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
   `meets(f, check, act, r, k)` identifies a dependent pair sharing a known
   identity, or `any()`, in f's terms. Pairs may first match in a caller that unifies
   distinct parameter identities.
-  Requires imports.dl and the dependence, argument-value, forwarding, field, element,
-  and tuple relations used below. See Christakis and Sagonas, PADL 2010.
+  Requires `Argus.Rules.Clientlib.Imports` and the dependence, argument-value, forwarding, field,
+  element, and tuple relations used below. See Christakis and Sagonas, PADL 2010.
   """
 
   use Herbrand.Rules
@@ -654,8 +654,8 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
 
   Count sends and peer calls/casts controlled by the read, directly or one call down.
   Both racers can trigger the receiver. Stops and kills are excluded because repeating
-  them does not duplicate a request's work. Requires otp.dl; consumers supply their
-  pair-specific carried values.
+  them does not duplicate a request's work. Requires `Argus.Rules.Clientlib.Otp`; consumers supply
+  their pair-specific carried values.
   """
   relation delivers_message(func: func_id)
 

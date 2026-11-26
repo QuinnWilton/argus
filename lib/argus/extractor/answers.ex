@@ -34,7 +34,7 @@ defmodule Argus.Extractor.Answers do
   answers nothing: a lookup-or-start wrapper hands back a process others
   hold on its lookup path (review 2, item 25).
 
-  The rules chain these through the program (`clientlib/answers.dl`): a
+  The rules chain these through the program (`Argus.Rules.Clientlib.Answers`): a
   call to a function that answers calls answers what they answered, as
   many layers down as the program has.
   """

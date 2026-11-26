@@ -3,7 +3,7 @@ defmodule Argus.Rules.Clientlib.Specs do
   Return shapes claimed by specs. Prefer analyzed modules' own specs over installed
   code-path copies; use code-path specs for external functions. These unverified claims
   may suppress or confirm findings, never create them alone. No row means unknown, not
-  unable to fail. Requires imports.dl.
+  unable to fail. Requires `Argus.Rules.Clientlib.Imports`.
   """
 
   use Herbrand.Rules

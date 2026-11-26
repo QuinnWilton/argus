@@ -2,8 +2,8 @@ defmodule Argus.Rules.Analyses.Ets do
   @moduledoc """
   ETS ownership, lifetime, and concurrency checks: missing heirs, restart-window reads,
   concurrency options, ordered_set contention, growing tables, and stale unnamed-table
-  references. Key-level read/write races belong to races.dl.
-  Use `ets_table` from clientlib/tables.dl for identity: names for named tables,
+  references. Key-level read/write races belong to `Argus.Rules.Analyses.Races`.
+  Use `ets_table` from `Argus.Rules.Clientlib.Tables` for identity: names for named tables,
   allocation sites for unnamed tables. Unresolved operations join no table unless a
   rule explicitly treats them as possibly touching an owner's table. Findings label
   creation sites by their supplied name; computed names are handled only where
@@ -21,7 +21,7 @@ defmodule Argus.Rules.Analyses.Ets do
   include Argus.Rules.Clientlib.Escape
 
   # A finding in code only developers' tools or tests run steps down a
-  # level (clientlib/tooling.dl, Argus.Findings.Tooling).
+  # level (Argus.Rules.Clientlib.Tooling, Argus.Findings.Tooling).
   output tooling
 
   # ── Ownership & lifecycle ──────────────────────────────────────────
@@ -36,11 +36,10 @@ defmodule Argus.Rules.Analyses.Ets do
   # another module or a behaviour are treated as caller-owned data. Assumption: returned
   # references are not also stored elsewhere.
   # `may_hold_table` requires creation on some path and supports lifetime findings.
-  # failure.dl requires creation on every init path and exclusive owner execution to
-  # prove operations safe. races.dl separately checks ownership of rows by freshly minted
-  # keys.
-  # Traverse backward from creators and readers so reachability is limited to relevant
-  # table functions.
+  # Argus.Rules.Analyses.Failure requires creation on every init path and exclusive owner
+  # execution to prove operations safe. Argus.Rules.Analyses.Races separately checks ownership of
+  # rows by freshly minted keys. Traverse backward from creators and readers so reachability is
+  # limited to relevant table functions.
   instance ets_reach = Backward[target: func_id], edge: own_stack_edge
 
   rule ets_reach.seed(f, f), do: ets_new(func: f)
@@ -204,7 +203,7 @@ defmodule Argus.Rules.Analyses.Ets do
 
   @doc """
   Process proc may own the table allocated at site: some path on its stack creates it.
-  failure.dl's always_holds_table requires every path.
+  `Argus.Rules.Analyses.Failure`'s always_holds_table requires every path.
   """
   relation may_hold_table(name: symbol, process: root, mod: module_name, site: instr_id)
 
@@ -425,7 +424,7 @@ defmodule Argus.Rules.Analyses.Ets do
 
   @doc """
   The operation at `id` may touch the table the :ets.new/2 at `create`
-  makes (clientlib/tables.dl: the same table, by kind and identity).
+  makes (`Argus.Rules.Clientlib.Tables`: the same table, by kind and identity).
   """
   relation touches_made_table(id: instr_id, create: instr_id)
 
@@ -752,7 +751,8 @@ defmodule Argus.Rules.Analyses.Ets do
 
   @doc """
   Reads that raise when a table is missing. Exclude :ets.info/1,2, which return
-  :undefined; see ets_answers_missing_table. races.dl separately handles missing rows.
+  :undefined; see ets_answers_missing_table. `Argus.Rules.Analyses.Races` separately handles
+  missing rows.
   """
   relation raises_if_table_missing(site: instr_id)
 

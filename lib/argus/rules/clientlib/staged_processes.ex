@@ -1,10 +1,11 @@
 defmodule Argus.Rules.Clientlib.StagedProcesses do
   @moduledoc """
-  Points-to facts computed once by points_to.dl and consumed by analyses, and the
+  Points-to facts computed once by `Argus.Rules.PointsTo` and consumed by analyses, and the
   views analyses derive over them. The relations are declared in
-  `Argus.Rules.Staged.PointsTo`; see processes.dl for how the stage derives them.
-  sends.dl and signals.dl extend these staged rows without recomputing the fixpoint.
-  Requires imports.dl; otp.dl includes this file.
+  `Argus.Rules.Staged.PointsTo`; see `Argus.Rules.Clientlib.Processes` for how the stage derives
+  them. `Argus.Rules.Clientlib.Sends` and `Argus.Rules.Clientlib.Signals` extend these staged rows
+  without recomputing the fixpoint. Requires `Argus.Rules.Clientlib.Imports`;
+  `Argus.Rules.Clientlib.Otp` includes this module.
   """
 
   use Herbrand.Rules
@@ -13,12 +14,12 @@ defmodule Argus.Rules.Clientlib.StagedProcesses do
   # stage and for its readers.
   include Argus.Rules.Staged.PointsTo
 
-  # pid_use: the calls, casts and sends; signals.dl adds the signals.
+  # pid_use: the calls, casts and sends; Argus.Rules.Clientlib.Signals adds the signals.
   include Argus.Rules.Clientlib.PidUse
 
   @doc """
   `func` waits on the task started at `start`, which runs `runs`: an await, yield or
-  await_many it makes is handed that task (see runs_elsewhere.dl).
+  await_many it makes is handed that task (see `Argus.Rules.Clientlib.RunsElsewhere`).
   """
   relation awaits_task(func: func_id, start: instr_id, runs: runs)
 

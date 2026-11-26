@@ -108,8 +108,8 @@ defmodule Argus.Rules.Clientlib.TimerFlush do
 
   instance after_cancel_timer = RunsAfter, asked: cancels_timer
 
-  # Prerequisites: include clientlib/imports.dl (for the staged values), otp.dl and
-  # order.dl (RunsAfter) before this file.
+  # Prerequisites: Argus.Rules.Clientlib.Imports (for the staged values),
+  # Argus.Rules.Clientlib.Otp and Argus.Rules.Clientlib.Order (RunsAfter).
 
   @doc """
   helper_cancels_field(caller, site, cancel, key): a same-module helper called on

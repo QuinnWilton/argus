@@ -1,7 +1,7 @@
 defmodule Argus.Rules.Clientlib.HubObjects do
   @moduledoc """
   The selective points-to fallback. When the full stage exceeds its budget,
-  points_to_selective.dl enables this field-insensitive pass. Context-insensitive
+  `Argus.Rules.PointsToSelective` enables this field-insensitive pass. Context-insensitive
   parameters can otherwise merge large heaps.
   Only in selective mode, classify an object as a hub when more than 1% of the
   program's variables, and more than 1,000 of them, hold it. Resolve hub objects
@@ -9,9 +9,9 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   for messages and replies involving hub processes. Field-insensitive rows
   over-approximate the full stage's.
   The full stage's budget, not an object's spread, triggers the fallback. In full mode
-  these rules produce no rows; in field-insensitive mode (points_to_field_insensitive.dl),
+  these rules produce no rows; in field-insensitive mode (`Argus.Rules.PointsToFieldInsensitive`),
   which runs when even the selective stage exceeds its budget, every object is a hub.
-  Included by points_to.dl after processes.dl.
+  Included by `Argus.Rules.PointsTo`, with `Argus.Rules.Clientlib.Processes`.
   """
 
   use Herbrand.Rules
@@ -312,7 +312,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
     )
   end
 
-  # An element read of a map is a pair of it (`pair <map>`, processes.dl): an
+  # An element read of a map is a pair of it (`pair <map>`, Argus.Rules.Clientlib.Processes): an
   # object under or below one of the map's fields is under or below the pair's
   # value, one under a key not a literal (`@key`) under its key.
   rule field_insensitive_points_to(
@@ -663,7 +663,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   end
 
   # The module-level guess only for a name no registration or child spec
-  # resolves, as processes.dl's named_pid.
+  # resolves, as Argus.Rules.Clientlib.Processes's named_pid.
   rule field_insensitive_named_pid(n, p) do
     stage_mode("selective")
     named_process(mod, n)
@@ -1004,7 +1004,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
     n * 100 > t
   end
 
-  # The field-insensitive stage (points_to_field_insensitive.dl) resolves every object so.
+  # The field-insensitive stage (Argus.Rules.PointsToFieldInsensitive) resolves every object so.
   rule hub_object(x) do
     stage_mode("field_insensitive")
     object(x)

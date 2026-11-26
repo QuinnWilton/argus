@@ -9,7 +9,7 @@ defmodule Argus.Extractors.Docs do
   parsed while `SQL.Lexer` compiles). Elixir records which exports the
   author left out of the documentation, `@doc false` on a function and
   `@moduledoc false` on a module, and rules that treat every export as
-  a way in for a caller's data ask for them (`unsafe_input.dl`'s
+  a way in for a caller's data ask for them (`Argus.Rules.Analyses.UnsafeInput`'s
   `outside_api`).
 
   ## Emitted facts

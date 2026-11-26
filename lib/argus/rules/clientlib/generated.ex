@@ -6,7 +6,7 @@ defmodule Argus.Rules.Clientlib.Generated do
   first-clause metadata and alone cannot prove the whole function generated.
   `library_written` requires all clauses to come from outside the analyzed program.
   Project macros and analyzed libraries remain program code, where fixes are possible.
-  Included by imports.dl; consumers trigger the Generated extractor.
+  Included by `Argus.Rules.Clientlib.Imports`; consumers trigger the Generated extractor.
   """
 
   use Herbrand.Rules

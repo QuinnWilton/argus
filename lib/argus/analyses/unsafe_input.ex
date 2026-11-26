@@ -32,12 +32,11 @@ defmodule Argus.Analyses.UnsafeInput do
     deserialization without `:safe`.
     A deserialization of an authenticated decryption's or MAC check's
     success payload (`Plug.Crypto`, `Phoenix.Token`; clientlib's
-    verification.dl) is no sink here or above: only the server's key
-    could have written its bytes. With priors on, `source` is what the model says the converted value is
-    when it is sure, at `permille`, that it is not outside data
-    (`Argus.Priors.Questions.ValueSource`, asked of atoms,
-    deserializations and code execution); the finding then steps down and
-    says so.
+    `Argus.Rules.Analyses.UnsafeInput.Verification`) is no sink here or above: only the server's
+    key could have written its bytes. With priors on, `source` is what the model says the
+    converted value is when it is sure, at `permille`, that it is not outside data
+    (`Argus.Priors.Questions.ValueSource`, asked of atoms, deserializations and code execution);
+    the finding then steps down and says so.
   - An atom no request reaches made of an option's value
     (`Argus.Extractors.OptionValues`: the value of an option list's `{key,
     value}` entry the function matches by key, or a proplists or Keyword
@@ -83,8 +82,8 @@ defmodule Argus.Analyses.UnsafeInput do
   summaries could not confirm keeps the proximity it had, since the
   summaries do not follow every shape (an unknown external helper's return
   or an unresolved callback) and their silence is not evidence.
-  A sink no request reaches keeps the severities the sinks carried when
-  they were reported by export reachability alone: deserialization is an
+  A sink no request reaches is reported by export reachability alone,
+  at a severity its kind gives: deserialization is an
   error, code execution an error, atom creation and decompression a
   warning. A subprocess an exported function's caller chooses is an error:
   a flow from the API's parameters to what runs, not reachability.
@@ -354,7 +353,7 @@ defmodule Argus.Analyses.UnsafeInput do
 
   # Said where a decode without a literal :safe is reported: the
   # compressed-ETF finding at the same call is left out
-  # (`unsafe_decode_reported` in unsafe_input.dl), and :safe alone would
+  # (`unsafe_decode_reported` in Argus.Rules.Analyses.UnsafeInput), and :safe alone would
   # not bound this.
   @compressed_risk " Compressed ETF (`<<131, 80, ...>>`) also inflates in full " <>
                      "before anything checks it, with :safe or without."
@@ -864,7 +863,7 @@ defmodule Argus.Analyses.UnsafeInput do
   # because a path is not a flow and the transitive rows read storage; a
   # code sink has no bound a program writes and no value test, so reach
   # from a request is itself the finding (a subprocess's, where something
-  # reaches what it runs: `fixed_command_path` in unsafe_input.dl). An
+  # reaches what it runs: `fixed_command_path` in Argus.Rules.Analyses.UnsafeInput). An
   # admin-only route is no exception: argus cannot see `pipe_through`,
   # and an administrator's token reaching code on the host is an
   # escalation past the application's own authority (akkoma's ConfigDB

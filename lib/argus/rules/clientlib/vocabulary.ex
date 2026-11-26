@@ -3,7 +3,7 @@ defmodule Argus.Rules.Clientlib.Vocabulary do
   Shared predicates for finding rules: callback phases, retrying locks, public tables,
   and similar concepts. Keep detection conditions separate from output-row formatting.
   Predicates are inlined; analysis-specific concepts stay beside their rules. Include
-  after otp.dl.
+  after `Argus.Rules.Clientlib.Otp`.
   """
 
   use Herbrand.Rules

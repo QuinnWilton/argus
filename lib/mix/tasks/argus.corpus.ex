@@ -91,8 +91,8 @@ defmodule Mix.Tasks.Argus.Corpus do
   is not verified against others.
 
   Every checkout's graph is kept in its manifest, over the shared blob
-  store (`Argus.Corpus.manifest/1`); `argus gc` collects the store (the
-  former `prune`), and every driver run collects it once a day.
+  store (`Argus.Corpus.manifest/1`); `argus gc` collects the store, and
+  every driver run collects it once a day.
   """
 
   use Mix.Task

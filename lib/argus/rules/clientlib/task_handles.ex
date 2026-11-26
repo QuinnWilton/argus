@@ -1,7 +1,7 @@
 defmodule Argus.Rules.Clientlib.TaskHandles do
   @moduledoc """
   Where a task's handle goes — derived in the points-to stage, from what each
-  source may point to, and staged for the analyses (staged_processes.dl).
+  source may point to, and staged for the analyses (`Argus.Rules.Clientlib.StagedProcesses`).
 
   A Task.async (or Task.Supervisor.async/async_nolink) start allocates a
   process, and the %Task{} it answers holds it under :pid (TermFlow). The
@@ -14,8 +14,8 @@ defmodule Argus.Rules.Clientlib.TaskHandles do
   field-insensitively by the selective stage. A task neither handled nor escaped is one whose every use
   value flow saw, and none of them handles it.
 
-  Included by points_to.dl after processes.dl, runs_elsewhere.dl and
-  hub_objects.dl.
+  Included by `Argus.Rules.PointsTo`, with `Argus.Rules.Clientlib.Processes`,
+  `Argus.Rules.Clientlib.RunsElsewhere` and `Argus.Rules.Clientlib.HubObjects`.
   """
 
   use Herbrand.Rules
@@ -77,8 +77,8 @@ defmodule Argus.Rules.Clientlib.TaskHandles do
   end
 
   # An unknown-key read of a map holding it under a literal key: the read follows only
-  # the map's unknown-key field (processes.dl), so what it may return goes unfollowed.
-  # TermFlow records the same for a map built where it is read (unmodeled_use).
+  # the map's unknown-key field (Argus.Rules.Clientlib.Processes), so what it may return goes
+  # unfollowed. TermFlow records the same for a map built where it is read (unmodeled_use).
   rule task_escapes(p) do
     field_load(func: f, field: "*", source: s)
     var_points_to(func: f, source: s, object: o)
@@ -97,7 +97,7 @@ defmodule Argus.Rules.Clientlib.TaskHandles do
   end
 
   # A server callback's answer: its state is the next callback's
-  # (processes.dl's state_points_to), anything else in it — a reply — leaves.
+  # (Argus.Rules.Clientlib.Processes's state_points_to), anything else in it — a reply — leaves.
   rule task_escapes(p) do
     state_out(func: g)
     returns_all(g, t)
@@ -109,7 +109,7 @@ defmodule Argus.Rules.Clientlib.TaskHandles do
   end
 
   # The selective stage resolved the task field-insensitively: what holds
-  # it is not known exactly (hub_objects.dl).
+  # it is not known exactly (Argus.Rules.Clientlib.HubObjects).
   rule task_escapes(p) do
     task_process(p)
     hub_object(p)

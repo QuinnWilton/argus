@@ -6,18 +6,18 @@ defmodule Argus.Rules.Clientlib.Concurrency do
   Spawned/task/agent bodies have separate roots; repeatable starts imply multiple
   instances.
   A walk over own_stack_edge keeps work on its execution stack. `beside_single_process` identifies
-  other processes unless a proven handoff orders their work. External entries use ways_in.dl:
-  exports of library-facing modules count, but unused exports of modules with visible
-  clients do not. This can miss APIs a library both uses and exposes.
-  Seed functions of interest and traverse backward. Requires imports.dl, otp.dl, and
-  request_entry.dl.
+  other processes unless a proven handoff orders their work. External entries use
+  `Argus.Rules.Clientlib.WaysIn`: exports of library-facing modules count, but unused exports of
+  modules with visible clients do not. This can miss APIs a library both uses and exposes. Seed
+  functions of interest and traverse backward. Requires `Argus.Rules.Clientlib.Imports`,
+  `Argus.Rules.Clientlib.Otp`, and `Argus.Rules.Clientlib.RequestEntry`.
   """
 
   use Herbrand.Rules
 
   include Argus.Rules.Clientlib.ApiTables
 
-  # called_by_other_module is clientlib/ways_in.dl's.
+  # called_by_other_module is Argus.Rules.Clientlib.WaysIn's.
 
   # Whose process runs a function: a module's, entered at its callbacks
   # or its application's start, or one a start in the program makes. A
@@ -138,7 +138,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
 
     @doc """
     An external caller can run the seed on its own stack through a library_face export.
-    See ways_in.dl.
+    See `Argus.Rules.Clientlib.WaysIn`.
     """
     relation outside_reaches(func: func_id)
 
@@ -194,10 +194,10 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     end
 
     @doc """
-    Rival work after startup (races.dl states "runs beside" over these in place of
-    entry_reaches). Init-only writes are assumed ordered before the pair's process;
-    later-sibling init and isolated-restart overlap are known omissions.
-    Work after startup: non-startup callbacks and all work in spawned processes.
+    Rival work after startup (`Argus.Rules.Analyses.Races` states "runs beside" over these in
+    place of entry_reaches). Init-only writes are assumed ordered before the pair's process;
+    later-sibling init and isolated-restart overlap are known omissions. Work after startup:
+    non-startup callbacks and all work in spawned processes.
     """
     relation up_reaches(entry: runner, func: func_id)
 

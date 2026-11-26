@@ -1,7 +1,7 @@
 defmodule Argus.Rules.Clientlib.Deferral do
   @moduledoc """
   Ways to defer or retry work after init: a timer, self-message, handle_continue, or
-  gen_statem timeout. `deferral_path` records the kind. Requires otp.dl.
+  gen_statem timeout. `deferral_path` records the kind. Requires `Argus.Rules.Clientlib.Otp`.
   """
 
   use Herbrand.Rules

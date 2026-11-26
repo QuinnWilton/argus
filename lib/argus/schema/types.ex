@@ -264,7 +264,7 @@ defmodule Argus.Schema.Types do
   however few words the code at hand happens to give it. A word added
   to an extractor is added here in the same change: a row that holds a
   word its type does not list is refused where it is handed
-  (`Argus.Values.encode/3`), with the relation, the column and the word.
+  (`Argus.Values.encode/2`), with the relation, the column and the word.
   """
   @spec closed() :: [Argus.Schema.closed()]
   def closed do

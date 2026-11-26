@@ -9,7 +9,8 @@ defmodule Argus.Rules.Clientlib.Trapping do
   Callback ordering is unknown except for init, so a flag left by one callback counts
   for others. Traps with no known process entry remain attributed to their defining
   module.
-  Requires imports.dl, otp.dl, and order.dl.
+  Requires `Argus.Rules.Clientlib.Imports`, `Argus.Rules.Clientlib.Otp`, and
+  `Argus.Rules.Clientlib.Order`.
   """
 
   use Herbrand.Rules
@@ -178,7 +179,7 @@ defmodule Argus.Rules.Clientlib.Trapping do
   end
 
   # A behaviour whose own machinery traps exits before it calls the
-  # module's init/1 (behaviour_traps_exits, behaviours.dl: a
+  # module's init/1 (behaviour_traps_exits, Argus.Rules.Clientlib.Behaviours: a
   # supervisor_bridge): the module's process traps, init/1 the witness.
   rule module_traps(func, mod) do
     behaves_as(mod, b)

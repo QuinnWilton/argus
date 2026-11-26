@@ -2,7 +2,7 @@ defmodule Argus.Rules.Clientlib.Exceptions do
   @moduledoc """
   Exception handlers at function, try, and covered-call scope. `catch_total` accepts
   every reason of a class (`*` for all classes); `catch_tag` records reason tags.
-  Requires imports.dl.
+  Requires `Argus.Rules.Clientlib.Imports`.
   """
 
   use Herbrand.Rules

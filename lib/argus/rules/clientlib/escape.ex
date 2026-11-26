@@ -11,7 +11,8 @@ defmodule Argus.Rules.Clientlib.Escape do
   reference, and every call or closure-use site is covered.
   Limits: deeper caller handlers are not tracked; matching uses class and tag, not
   exact reasons; a handler returning on some paths and re-raising on others counts as
-  handling. Requires imports.dl, exceptions.dl, and runs_elsewhere.dl.
+  handling. Requires `Argus.Rules.Clientlib.Imports`, `Argus.Rules.Clientlib.Exceptions`, and
+  `Argus.Rules.Clientlib.RunsElsewhere`.
   """
 
   use Herbrand.Rules

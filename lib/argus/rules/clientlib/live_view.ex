@@ -5,7 +5,8 @@ defmodule Argus.Rules.Clientlib.LiveView do
   calls restricted to the connected phase.
   Subscriptions include PubSub, pg, endpoint APIs, and dynamic endpoint calls;
   `subscription_call` records matching removals. `in_endpoint` attributes endpoint
-  internals to the caller's subscription. Requires imports.dl and behaviours.dl.
+  internals to the caller's subscription. Requires `Argus.Rules.Clientlib.Imports` and
+  `Argus.Rules.Clientlib.Behaviours`.
   """
 
   use Herbrand.Rules

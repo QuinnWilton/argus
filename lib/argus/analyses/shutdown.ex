@@ -78,7 +78,7 @@ defmodule Argus.Analyses.Shutdown do
       # :shutdown a supervisor's stop passes terminate/2.
       Argus.Extractors.ShutdownReason,
       # A call whose target is a pid resolves through points-to
-      # (clientlib/processes.dl, in the points-to stage): where the pid was
+      # (Argus.Rules.Clientlib.Processes, in the points-to stage): where the pid was
       # started, and names.
       Argus.Extractors.TermFlow,
       Argus.Extractors.ProcessRegistry,

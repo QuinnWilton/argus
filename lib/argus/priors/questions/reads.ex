@@ -42,7 +42,7 @@ defmodule Argus.Priors.Questions.Reads do
     constant: "Reads no source and ignores its arguments: returns literals or module attributes"
   }
 
-  # Request-entry callbacks, as clientlib/request_entry.dl spells them;
+  # Request-entry callbacks, as Argus.Rules.Clientlib.RequestEntry spells them;
   # Elixir spellings only, since every one of these behaviours is Elixir's.
   @entries %{
     "Plug" => [{"call", 2}],

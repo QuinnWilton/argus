@@ -63,8 +63,8 @@ defmodule Argus.Analyses.Coverage do
       Argus.Extractors.OTP,
       Argus.Extractors.ProcessRegistry,
       Argus.Extractors.Supervision,
-      # Traffic through pids (clientlib/processes.dl), and the targets
-      # forwarding wrappers name (clientlib/calls.dl).
+      # Traffic through pids (Argus.Rules.Clientlib.Processes), and the targets
+      # forwarding wrappers name (Argus.Rules.Clientlib.Calls).
       Argus.Extractors.TermFlow
     ]
   end

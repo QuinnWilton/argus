@@ -47,7 +47,7 @@ defmodule Argus.Extractors.Monitor do
     pid of its `{:ok, pid}`); all or nothing, so a site with rows has one
     per call it may be. Any call: whether it answers a process it
     started, by itself or through the program's wrappers, is
-    `clientlib/answers.dl`'s and the rules'. The pid of `{:error,
+    `Argus.Rules.Clientlib.Answers`' and the rules'. The pid of `{:error,
     {:already_started, pid}}` is an element of an element: a path that
     monitors it leaves the site without rows
   - `monitor_kept(id, func, kind, where, holds)` — where the monitoring
@@ -643,7 +643,7 @@ defmodule Argus.Extractors.Monitor do
   end
 
   # Whether the pid is one a start answered is the rules': monitor_answer
-  # names the call it came from, and clientlib/answers.dl follows that
+  # names the call it came from, and Argus.Rules.Clientlib.Answers follows that
   # call through the program's wrappers to its origin.
   defp monitor(facts, ctx, pid_reg, module_data) do
     id = InstrId.mint(ctx.func_id, ctx.idx)

@@ -2,7 +2,7 @@ defmodule Argus.Rules.Clientlib.EffectModel do
   @moduledoc """
   Shared effect categories for cleanup and transaction checks. `impure_call` supplies
   category and read/write mode; durable effects leave the process and cannot be rolled
-  back. Requires imports.dl.
+  back. Requires `Argus.Rules.Clientlib.Imports`.
   """
 
   use Herbrand.Rules
@@ -109,7 +109,7 @@ defmodule Argus.Rules.Clientlib.EffectModel do
   `ets_answers_missing_table` identifies info/whereis operations returning undefined
   for absent tables. `ets_raises_without_row` identifies lookup_element/3 and
   update_counter/3; /4 forms supply defaults and update_element returns false.
-  failure.dl separately checks operations failing only on table absence.
+  `Argus.Rules.Analyses.Failure` separately checks operations failing only on table absence.
   """
   relation ets_answers_missing_table(operation: symbol)
 

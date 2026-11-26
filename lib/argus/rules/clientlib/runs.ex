@@ -14,7 +14,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   external APIs. `again_code` follows their same-process calls and repeatable clause
   sites. Shared helpers can be both once and again code.
   External callers and cross-process one-time messages may be classified as repeatable.
-  Requires imports.dl and otp.dl.
+  Requires `Argus.Rules.Clientlib.Imports` and `Argus.Rules.Clientlib.Otp`.
   """
 
   use Herbrand.Rules

@@ -13,15 +13,16 @@ defmodule Argus.Rules.Clientlib.Tables do
   known allocation. Points-to follows references through terms, state, closures, and
   spawned arguments. Field and external-parameter identities provide fallbacks;
   unresolved operations use may_touch_any_table.
-  Requires imports.dl, otp.dl, and vocabulary.dl.
+  Requires `Argus.Rules.Clientlib.Imports`, `Argus.Rules.Clientlib.Otp`, and
+  `Argus.Rules.Clientlib.Vocabulary`.
   """
 
   use Herbrand.Rules
 
   # ── Tables as objects ───────────────────────────────────────────────
 
-  # ETS allocations are points-to objects seeded by processes.dl. var_table exposes
-  # their destinations after staging.
+  # ETS allocations are points-to objects seeded by Argus.Rules.Clientlib.Processes. var_table
+  # exposes their destinations after staging.
 
   # ── Creation sites ──────────────────────────────────────────────────
 
@@ -151,7 +152,7 @@ defmodule Argus.Rules.Clientlib.Tables do
   @doc """
   An external caller supplies this parameter through library_face entry `way_in`, at
   `way_in_pos`, then wrappers forward it to `func`. Runtime callback state is excluded;
-  see ways_in.dl.
+  see `Argus.Rules.Clientlib.WaysIn`.
   """
   relation param_from_outside(func: func_id, pos: number, way_in: func_id, way_in_pos: number),
     private: true,

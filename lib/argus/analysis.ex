@@ -18,7 +18,7 @@ defmodule Argus.Analysis do
   `c:evidence/2`, or `retier: :tooling`: its rows name the modules only
   developers' tools or tests run, and every finding anchored in one
   steps down a level (`Argus.Findings.Tooling`; every built-in but
-  `:coverage` declares it, from `clientlib/tooling.dl`). A relation keys its rows
+  `:coverage` declares it, from `Argus.Rules.Clientlib.Tooling`). A relation keys its rows
   (`t:row_key/0`) so the witnesses of one defect are one finding. `Argus.Findings` turns a
   solve's rows into findings and holds the helpers `c:finding/2`
   builds them with; a finding that rests on a prior (`Argus.Priors`) is
@@ -36,7 +36,7 @@ defmodule Argus.Analysis do
     `input_relations/1` and `filter_to_outputs/2` serve incremental
     consumers that project a directory per analysis.
 
-  The code behind these lives in three modules, each delegated to from
+  The code behind these lives in the modules delegated to from
   here: `Argus.Analysis.Sets` (concerns, sets and how a selection
   resolves), `Argus.Analysis.Catalog` (discovering the built-in modules
   from the `:argus_beam` application's module list, and their rules
@@ -594,7 +594,8 @@ defmodule Argus.Analysis do
   (`Argus.Run.analyze/3`).
 
   Returns `{:ok, results}` where results is a map of relation name to
-  list of rows, sorted. Each row is a list of strings.
+  list of rows, sorted. Each row is a list with an element for each
+  column (`t:row/0`, "What a row holds" above).
 
   Takes `Argus.Findings.run/2`'s options but `:analyses`, and for a
   rule module `:extractors` and `:inputs` (see "With an extractor and

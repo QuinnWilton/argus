@@ -4,9 +4,9 @@ defmodule Argus.Tsv do
 
   A field is the bytes between two tabs, and a row the bytes up to a
   newline, with no quoting: a value holding either character would move
-  every column after it (`def unquote(:"a\\tb")()` used to write a
+  every column after it (unescaped, `def unquote(:"a\\tb")()` writes a
   six-column `function_def` row into a five-column relation, and the
-  solver refused the whole program's facts over it). So every field is
+  engine refuses the whole program's facts over it). So every field is
   escaped on the way out and unescaped on the way back in:
 
   | character                     | written as |
@@ -125,7 +125,7 @@ defmodule Argus.Tsv do
 
   What an engine computes from a symbol it computes from this text: its
   `hash` of a field is the hash of these bytes, which is what a value's
-  id is computed from on both sides (`Argus.Values.hash/1`).
+  id is computed from on both sides (`Argus.Values.hash128/1`).
 
       iex> Argus.Tsv.held("text")
       "text"

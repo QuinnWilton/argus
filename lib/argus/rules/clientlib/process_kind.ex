@@ -1,13 +1,14 @@
 defmodule Argus.Rules.Clientlib.ProcessKind do
   @moduledoc """
-  Process kinds and mailbox handlers. Requires imports.dl, behaviours.dl and
-  callbacks.dl, all included by otp.dl. Analyses that need gen_statem state-function
-  entries also include process_statem.dl, which reads statem_event_clause.
+  Process kinds and mailbox handlers. Requires `Argus.Rules.Clientlib.Imports`,
+  `Argus.Rules.Clientlib.Behaviours` and `Argus.Rules.Clientlib.Callbacks`, all included by
+  `Argus.Rules.Clientlib.Otp`. Analyses that need gen_statem state-function entries also include
+  `Argus.Rules.Clientlib.ProcessStatem`, which reads statem_event_clause.
   """
 
   use Herbrand.Rules
 
-  @doc "A module that runs as a process (callbacks.dl)."
+  @doc "A module that runs as a process (`Argus.Rules.Clientlib.Callbacks`)."
   relation process_module(mod: symbol)
 
   rule process_module(mod), do: process_behaviour_module(mod)
@@ -57,7 +58,7 @@ defmodule Argus.Rules.Clientlib.ProcessKind do
 
   # The seeded function runs on a started server's stack, in any module. Exclude logging
   # and telemetry paths (side_call). Requires staged points-to facts via
-  # staged_processes.dl or otp.dl.
+  # Argus.Rules.Clientlib.StagedProcesses or Argus.Rules.Clientlib.Otp.
   component RunsInServer do
     relation seed(func: func_id)
     relation runs(mod: module_name, func: func_id)

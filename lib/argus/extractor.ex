@@ -112,7 +112,7 @@ defmodule Argus.Extractor do
   Where a column is declared of a union type, `extract/1` hands the
   value (`{:known, ":lists", "map", 2}`), and the pipeline writes its
   id, with the rows of its constructors under their given relations
-  (`Argus.Values.encode/3`). An extractor that declares nothing hands
+  (`Argus.Values.encode/2`). An extractor that declares nothing hands
   strings alone, and the query graph does not run it: a program reads
   an extractor's relation there by its declaration.
 

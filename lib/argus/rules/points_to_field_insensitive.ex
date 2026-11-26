@@ -1,9 +1,9 @@
 defmodule Argus.Rules.PointsToFieldInsensitive do
   @moduledoc """
   The points-to stage, field-insensitive: what Argus.Analysis.Extraction
-  runs when even the selective stage (points_to_selective.dl) outgrows
+  runs when even the selective stage (`Argus.Rules.PointsToSelective`) outgrows
   its budget. The same program, held to the same budget, with every
-  object resolved by the field-insensitive pass (clientlib/hub_objects.dl),
+  object resolved by the field-insensitive pass (`Argus.Rules.Clientlib.HubObjects`),
   hub or not. The selective stage outgrows its budget where the
   program's terms merge into each other, each holding every other's
   fields through the helpers they are handed to, whatever objects they

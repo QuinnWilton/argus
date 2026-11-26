@@ -71,7 +71,7 @@ defmodule Argus.Analysis.Extraction do
   """
   @spec derive_stage0(Path.t(), keyword()) :: :ok | {:error, term()}
   def derive_stage0(facts_dir, opts \\ []) do
-    # stage0.dl names its outputs `.facts`, so the directory they land in
+    # Argus.Rules.Stage0 names its outputs' files `.facts`, so the directory they land in
     # is directly reusable as a fact directory.
     result =
       with {:ok, _results, aside} <-
@@ -250,7 +250,7 @@ defmodule Argus.Analysis.Extraction do
   Derives the points-to stage into an existing facts directory that
   stage 0 has been derived into.
 
-  Points-to (`clientlib/processes.dl`) is a whole-program
+  Points-to (`Argus.Rules.Clientlib.Processes`) is a whole-program
   fixpoint, and every analysis that asks which process a pid can be
   used to derive it inside its own solve: over a large program, most of
   the solve, and the same rows each time. This derives them once, and

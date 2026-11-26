@@ -28,7 +28,7 @@ defmodule Argus.Rules.Analyses.Races do
   include Argus.Rules.Clientlib.Escape
 
   # A finding in code only developers' tools or tests run steps down a
-  # level (clientlib/tooling.dl, Argus.Findings.Tooling).
+  # level (Argus.Rules.Clientlib.Tooling, Argus.Findings.Tooling).
   output tooling
 
   instance runs = RunsConcurrently
@@ -401,8 +401,8 @@ defmodule Argus.Rules.Analyses.Races do
   # Where operations read the site's tables from two or more struct or map fields, each
   # field is a table of its own: different fields are assumed to hold different tables,
   # and one table kept under two fields is a blind spot. An operation whose table no field
-  # names may touch any of them, and one tables.dl knows only by its field (the `field`
-  # fallback, where points-to found no table) may touch the site's table under that field
+  # names may touch any of them, and one Argus.Rules.Clientlib.Tables knows only by its field (the
+  # `field` fallback, where points-to found no table) may touch the site's table under that field
   # where its module makes the site's tables or reads one from that field (`slice_kept_in`).
 
   @doc """
@@ -540,7 +540,7 @@ defmodule Argus.Rules.Analyses.Races do
 
   # Table parameters of sliced sites' operations, and the parameters forwarding them:
   # those param_open asks about. A field a caller reads the table from is param_field's
-  # (clientlib/imports.dl).
+  # (Argus.Rules.Clientlib.Imports).
   #
 
   rule param_open_asked(g, p) do
@@ -628,7 +628,7 @@ defmodule Argus.Rules.Analyses.Races do
 
   @doc """
   An operation's table and key, the table in its own function's terms
-  (ets_table_ident) or as clientlib/tables.dl knows it (ets_table).
+  (ets_table_ident) or as `Argus.Rules.Clientlib.Tables` knows it (ets_table).
   """
   relation local_table_and_key(operation: instr_id, table: ident, key: ident)
   relation table_and_key(operation: instr_id, table: table_ident, key: ident)
@@ -850,7 +850,7 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule runs.seed(f), do: contended(func: f)
 
-  @doc "The tables a write or a counter bump may touch (clientlib/tables.dl)."
+  @doc "The tables a write or a counter bump may touch (`Argus.Rules.Clientlib.Tables`)."
   relation ets_operation_table(id: instr_id, table: table_ident)
 
   rule ets_operation_table(id, t) do
@@ -1797,7 +1797,7 @@ defmodule Argus.Rules.Analyses.Races do
   rule shared_write(s), do: name_release(id: s)
 
   # A send, a call or a cast, where the read's value decides on the pair's
-  # path or one call down (DecisionSends, clientlib/check_then_act.dl).
+  # path or one call down (DecisionSends, Argus.Rules.Clientlib.CheckThenAct).
   instance row_sends = DecisionSends
 
   rule row_sends.carried(meet: f, func: g, origin: src, read: r) do
@@ -3708,7 +3708,7 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule searches(r), do: mnesia_operation(id: r, kind: "read", key: {:any})
 
-  # Made of this pair's read (PairCarries, clientlib/check_then_act.dl).
+  # Made of this pair's read (PairCarries, Argus.Rules.Clientlib.CheckThenAct).
   instance record_carried = PairCarries, pair: racing_record_pair, fresh: fill_source
 
   rule record_carried.read_in(r, g), do: mnesia_operation(id: r, func: g, kind: "read")

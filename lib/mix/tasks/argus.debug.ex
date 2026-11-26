@@ -5,6 +5,7 @@ defmodule Mix.Tasks.Argus.Debug do
 
       mix argus.debug capture shutdown tmp/shutdown --module MyApp.Server
       mix argus.debug capture ets tmp/ets --ebin path/to/ebin
+      mix argus.debug capture MyApp.Rules.Unused tmp/unused --module MyApp.Server
       mix argus.debug capture path/to/custom.dl tmp/custom --beam path/to/module.beam
       mix argus.debug relations tmp/shutdown
       mix argus.debug describe tmp/shutdown trap_exit
@@ -17,7 +18,11 @@ defmodule Mix.Tasks.Argus.Debug do
   `capture` compiles the current Mix project and accepts repeated `--beam`,
   `--ebin` and `--module` selectors. Without selectors it uses the current
   project's ebin. `--module` selects files in that ebin; external projects'
-  beams are read from disk, never added to the VM code path.
+  beams are read from disk, never added to the VM code path. The analysis is a
+  built-in's name, a rule module of the project's own (`use Herbrand.Rules`) by
+  its name, or the path of a `.dl` file of FlowLog text. A program of your own
+  is a rule module: text declares no union type, so it reads no relation that
+  holds union values (`Argus.Analysis`, "A program of your own").
 
   Edit the bundle's `rules/` copy, then use `solve`. Repeated `--probe` names
   intermediate relations, including qualified component relations. Omitting

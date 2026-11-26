@@ -1022,7 +1022,7 @@ defmodule Argus.Extractor.Resolve do
   @doc """
   What `register` holds at `idx`, in one verdict: a literal, a function
   parameter, the result of a call, or nothing knowable. The resolution
-  cascade that four extractors each wrote out.
+  cascade the extractors share.
   """
   @spec value_at([tuple()], non_neg_integer(), register()) ::
           {:literal, term()}

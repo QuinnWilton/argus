@@ -72,7 +72,7 @@ defmodule Argus.Pipeline.Derive do
 
   # The basic block of the instructions a rule asks the order of
   # (site_block), and the flow between the blocks holding one
-  # (block_flow): what clientlib/order.dl's runs_after reads. Positional
+  # (block_flow): what Argus.Rules.Clientlib.Order's runs_after reads. Positional
   # like conditional_call, and derived here for the same reason: the
   # graphs exist in Argus.Cfg, and the alternative is reading
   # `instruction` and `next` in every solve that asks. A block is named
@@ -90,7 +90,7 @@ defmodule Argus.Pipeline.Derive do
   #   (`bif`, `gc_bif`), a call through a fun or `apply` and a send have
   #   no row: a rule that asks of one adds its relation here.
   # - The sites an order a call or a receive starts takes part in.
-  #   runs_after is asked of those only (order.dl: a branch is read, never
+  #   runs_after is asked of those only (Argus.Rules.Clientlib.Order: a branch is read, never
   #   asked of), so a site none runs before, and one nothing runs after,
   #   can be in no answer: a function of branches alone has no row.
   # - The flow contracted to the blocks holding a kept site: runs_after
@@ -106,7 +106,7 @@ defmodule Argus.Pipeline.Derive do
 
   @doc """
   Relevant sites and contracted, forward-only block flow for
-  clientlib/order.dl. `branches` are the ids of the instructions that
+  Argus.Rules.Clientlib.Order. `branches` are the ids of the instructions that
   branch (`Argus.Kernels.Cfg.branch_sites/1`): the `branch` facts are
   written only for a caller that asks for them, so they are not read
   from `base_facts`.

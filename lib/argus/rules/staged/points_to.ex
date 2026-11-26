@@ -88,7 +88,7 @@ defmodule Argus.Rules.Staged.PointsTo do
   @doc """
   The processes and tables a demanded variable may hold: the processes a
   handler hands a call as its first argument (shutdown's stops), and the
-  tables an :ets operation names (tables.dl). What a variable may point
+  tables an :ets operation names (`Argus.Rules.Clientlib.Tables`). What a variable may point
   to, for the variables the analyses ask about.
 
   Staged for those alone, since a variable no rule asks about is most of
@@ -106,13 +106,13 @@ defmodule Argus.Rules.Staged.PointsTo do
   The tables the selective stage resolved field-insensitively (hub
   objects): its var_table rows for them are a superset, which a rule
   that needs the table an operation surely names must not take as one
-  (tables.dl). None in the full stage.
+  (`Argus.Rules.Clientlib.Tables`). None in the full stage.
   """
   relation approximated_table(table: object), shared: true
 
   @doc """
   The processes the selective or field-insensitive stage resolved
-  field-insensitively: their targets are a superset (hub_objects.dl),
+  field-insensitively: their targets are a superset (`Argus.Rules.Clientlib.HubObjects`),
   each a process a call, send or signal may reach, not one it surely
   does. None in the full stage.
   """
@@ -124,23 +124,24 @@ defmodule Argus.Rules.Staged.PointsTo do
   server's state, a reply, a start's argument are all terms), no start,
   spawn or closure another process runs is handed it. Each process that
   runs the code makes and keeps a table of its own, so no other process
-  can reach the one a process keeps (tables.dl reads it as private to
+  can reach the one a process keeps (`Argus.Rules.Clientlib.Tables` reads it as private to
   its process). A reference handed to code outside the program (stored
   in another table, in :persistent_term, returned to an outside caller)
-  is not seen, and ets.dl's give_away is asked apart, in tables.dl.
+  is not seen, and `Argus.Rules.Analyses.Ets`'s give_away is asked apart, in
+  `Argus.Rules.Clientlib.Tables`.
   """
   relation kept_in_dictionary(table: object), shared: true
 
   @doc """
   The Task operation at `site` in `func` does `op` to the task `proc`
-  (clientlib/task_handles.dl).
+  (`Argus.Rules.Clientlib.TaskHandles`).
   """
   relation task_handled(func: func_id, site: instr_id, operation: symbol, process: object),
     shared: true
 
   @doc """
   The tasks whose handle goes where value flow does not follow it
-  (clientlib/task_handles.dl).
+  (`Argus.Rules.Clientlib.TaskHandles`).
   """
   relation task_escapes(process: object), shared: true
 
@@ -154,7 +155,7 @@ defmodule Argus.Rules.Staged.PointsTo do
 
   @doc """
   The exit signals, monitors, links and unlinks, staged apart from the
-  calls, casts and sends: only signals.dl reads them. Signal kinds
+  calls, casts and sends: only `Argus.Rules.Clientlib.Signals` reads them. Signal kinds
   (exit, monitor, link, unlink) are not call kinds, so a call's rows
   are the same with or without these.
   """

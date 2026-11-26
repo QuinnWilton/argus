@@ -17,8 +17,8 @@ defmodule Argus.FlowLog do
 
   A program is FlowLog's Soufflé-style dialect. argus hosts one whose
   every `.input` relation is declared `mutable` (an engine deletes the
-  rows a relation loses) and whose inputs and outputs have `symbol` and
-  `number` columns only; the tool says why it rejects another
+  rows a relation loses) and whose inputs and outputs have columns of
+  strings, numbers and ids (a union value's column holds its id); the tool says why it rejects another
   (`Argus.FlowLog.Program.inspect/2`).
   """
 

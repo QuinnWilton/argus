@@ -15,7 +15,7 @@ defmodule Argus.Rules.Analyses.Effects do
   include Argus.Rules.Clientlib.Tooling
 
   # A finding in code only developers' tools or tests run steps down a
-  # level (clientlib/tooling.dl, Argus.Findings.Tooling).
+  # level (Argus.Rules.Clientlib.Tooling, Argus.Findings.Tooling).
   output tooling
 
   # ── Transaction call sites ───────────────────────────────────────
@@ -160,7 +160,7 @@ defmodule Argus.Rules.Analyses.Effects do
 
   @doc """
   A write outside the database's control, using the durable effect categories in
-  `clientlib/effect_model.dl`. Excludes logging and read-only effects such as
+  `Argus.Rules.Clientlib.EffectModel`. Excludes logging and read-only effects such as
   configuration, dictionary, clock, or random reads.
   """
   relation irreversible_write(site: instr_id, func: func_id, api: symbol, category: symbol)
@@ -188,9 +188,9 @@ defmodule Argus.Rules.Analyses.Effects do
 
   # Forward from the transaction bodies only, and not into what a start runs in another
   # process, except a task a function the body reaches waits on (awaits_task,
-  # staged_processes.dl): the task its handle names, wherever it was started. A task
-  # started and not waited on runs on its own; one started in a helper and awaited in
-  # the body holds the transaction.
+  # Argus.Rules.Clientlib.StagedProcesses): the task its handle names, wherever it was started. A
+  # task started and not waited on runs on its own; one started in a helper and awaited in the
+  # body holds the transaction.
   instance body_reach = Forward[root: func_id]
 
   rule body_reach.edge(f, g) do

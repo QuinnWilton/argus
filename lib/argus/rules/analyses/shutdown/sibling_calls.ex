@@ -268,7 +268,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
 
   @doc """
   `func` is a function of mod's that makes a synchronous call, or reaches
-  one (reaches_sync_caller_in, calls.dl), whatever it holds.
+  one (reaches_sync_caller_in, `Argus.Rules.Clientlib.Calls`), whatever it holds.
   """
   relation sync_caller_in(func: func_id, mod: module_name), private: true
 

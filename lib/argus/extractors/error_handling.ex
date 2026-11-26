@@ -96,7 +96,8 @@ defmodule Argus.Extractors.ErrorHandling do
     than a peer's request lands in this process's mailbox: `task` (a
     Task.async reply), `task_nolink` (an async_nolink's reply and :DOWN,
     which reach handle_info/2 unless the program collects the task:
-    mailbox.dl decides from where its handle goes), `timer` (send_after / send_interval carrying a ref or
+    `Argus.Rules.Analyses.Mailbox` decides from where its handle goes),
+    `timer` (send_after / send_interval carrying a ref or
     a computed value), `timer_bare` (a timer whose message is a bare atom
     or literal, indistinguishable from an earlier instance), `cancel`
     (cancel_timer), `pubsub` (a subscription), `self` (the function sends
@@ -126,7 +127,7 @@ defmodule Argus.Extractors.ErrorHandling do
   - `answers_call(func, site, depth)` — every way `func` returns a value
     hands back what one of its calls answered, passed through
     (`Argus.Extractor.Answers`): the must-reading of a wrapper, all or
-    nothing per function, which `clientlib/answers.dl` chains through the
+    nothing per function, which `Argus.Rules.Clientlib.Answers` chains through the
     program; `returns_call` is the may-reading
   """
 
@@ -902,7 +903,7 @@ defmodule Argus.Extractors.ErrorHandling do
   # its 0-based tuple position, `{2}`, as TermFlow spells one). What a
   # state a callback hands back says, where a clause head's test says
   # what it needs (field_nil_test), and what a restart takes back
-  # (clientlib/restart_state.dl). A state an init/1 builds whole — the
+  # (Argus.Rules.Clientlib.RestartState). A state an init/1 builds whole — the
   # record or map after `ok` in `{ok, State}`, a literal or built there —
   # sets every field it has, so what a process starts at is known too. A
   # state a callback returns that is neither the one it was given nor one

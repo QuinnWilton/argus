@@ -82,7 +82,7 @@ defmodule Argus.Extractors.OTP do
   # ── What a callback's return asks of its loop ───────────────────────
   #
   # Two things a return can ask the loop for next, each a message the
-  # process makes itself (clientlib/runs.dl reads them as such):
+  # process makes itself (Argus.Rules.Clientlib.Runs reads them as such):
   #
   # - `continue_return`: `{:ok, state, {:continue, t}}`, `{:noreply,
   #   state, {:continue, t}}` or `{:reply, reply, state, {:continue, t}}`
@@ -285,7 +285,7 @@ defmodule Argus.Extractors.OTP do
   #
   # A process whose last act is to send its starter a message has done
   # everything else it does before the message is sent: a loader that
-  # reports it is done (clientlib/handoff.dl). The send is the last act
+  # reports it is done (Argus.Rules.Clientlib.Concurrency). The send is the last act
   # when it is a tail call, or when every path on from it returns without
   # a call, a send or a receive. A function with a `try` or a `catch` is
   # not read: an exception after the send goes on in its handler.

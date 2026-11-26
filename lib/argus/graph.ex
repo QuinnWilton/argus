@@ -223,7 +223,7 @@ defmodule Argus.Graph do
   Sets the beams of `program`: each key's `beam` input from its file (or
   its bytes), and the program's sorted keys. A beam key is the absolute
   path of a `.beam` file, or `{:data, digest}` for a beam held in memory
-  (`beam_key/1`). Returns the keys.
+  (`beam_input/2`). Returns the keys.
   """
   @spec set_program(Roux.Database.t(), term(), [Path.t() | binary()]) :: [term()]
   def set_program(db, program, beams) do

@@ -9,9 +9,9 @@ defmodule Argus.Rules.Clientlib.RequestSocket do
 
   This rule reads socket_active, which stage 0 derives from the argument
   facts (Argus.Rules.Clientlib.SocketCalls), so it lives apart from
-  request_entry.dl: an analysis that includes it must register the
-  argument extractors. Include after request_entry.dl (which declares
-  request_entry/request_param) and socket_activation.dl.
+  `Argus.Rules.Clientlib.RequestEntry`: an analysis that includes it must register the
+  argument extractors. Requires `Argus.Rules.Clientlib.RequestEntry` (which declares
+  request_entry/request_param) and `Argus.Rules.Clientlib.SocketActivation`.
   """
 
   use Herbrand.Rules

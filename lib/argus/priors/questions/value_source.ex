@@ -85,12 +85,12 @@ defmodule Argus.Priors.Questions.ValueSource do
     {:code_execution, "code"}
   ]
 
-  # Request-entry callbacks by behaviour, as clientlib/request_entry.dl
+  # Request-entry callbacks by behaviour, as Argus.Rules.Clientlib.RequestEntry
   # names them: a sink there is the request's, and its row is not one
   # this prior re-tiers. Only a saving: the analysis reads the prior of a
   # sink no request reaches, whatever was asked, so a callback missing
   # here costs a question, never a finding. A controller action is read
-  # from the facts as request_entry.dl reads it (entry?/2).
+  # from the facts as Argus.Rules.Clientlib.RequestEntry reads it (entry?/2).
   @entries %{
     "Plug" => [{"call", 2}],
     "Phoenix.LiveView" => [{"mount", 3}, {"handle_params", 3}, {"handle_event", 3}],
@@ -119,9 +119,9 @@ defmodule Argus.Priors.Questions.ValueSource do
     index = Code.index(facts)
 
     # A bounded atom or deserialization is no sink; a code sink is one
-    # whatever its command (unsafe_input.dl's `sink`). An atom made of
+    # whatever its command (Argus.Rules.Analyses.UnsafeInput's `sink`). An atom made of
     # atoms is reported only where the atoms are a caller's choice or its
-    # own (unsafe_input.dl's `atoms_chosen`), and what the string is has
+    # own (Argus.Rules.Analyses.UnsafeInput's `atoms_chosen`), and what the string is has
     # no better answer than an atom's name: it is not asked either.
     bounded =
       for r <- Map.get(facts, :sink_arg_bounded, []),
@@ -251,7 +251,7 @@ defmodule Argus.Priors.Questions.ValueSource do
   # unsafe_input does not report it.
   defp macro?(index, func), do: String.starts_with?(index.funcs[func].name, "MACRO-")
 
-  # request_entry.dl's controller: an exported arity-2 function of a Plug
+  # Argus.Rules.Clientlib.RequestEntry's controller: an exported arity-2 function of a Plug
   # that defines phoenix_controller_pipeline/2.
   defp controller_action?(index, behaviours, %{mod: mod, arity: 2, exported: true}) do
     "Plug" in behaviours and

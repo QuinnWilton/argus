@@ -19,7 +19,7 @@ defmodule Argus.Report do
     4. sorts, most severe first, then by file, line, analysis and title;
        findings no key tells apart stay in their analysis's order.
 
-  The entries then go to one of three renderers: `Argus.Report.Text`
+  The entries then go to a renderer: `Argus.Report.Text`
   (pentiment frames, the notices and a summary, on stderr),
   `Argus.Report.Json` (the machine schema) or `Argus.Mix.Diagnostics`
   (a compiler diagnostic per entry). What a reader should know about the

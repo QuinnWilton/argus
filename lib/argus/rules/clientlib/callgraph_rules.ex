@@ -1,8 +1,8 @@
 defmodule Argus.Rules.Clientlib.CallgraphRules do
   @moduledoc """
-  Shared call_edge rules. Declare call_edge(caller: func_id, callee: func_id) first.
+  Shared call_edge rules. The includer declares call_edge(caller: func_id, callee: func_id).
   Requires remote_call, bif_call, local_call, function_def, closure_def, fun_ref and
-  resolved_apply from base.dl.
+  resolved_apply from `Argus.Rules.Base`.
   """
 
   use Herbrand.Rules

@@ -53,7 +53,7 @@ defmodule Argus.Extractors.ParamFlow do
     `fetch_env!/2`, `get_all_env/1`, and `:application`'s): what the host
     configured, its code, not a caller's choice. It says what the
     argument holds, not that it holds nothing else: the rules ask the
-    other sources (`unsafe_input.dl`'s `config_fed`).
+    other sources (`Argus.Rules.Analyses.UnsafeInput`'s `config_reaches`).
   - `call_arg_allowlist(caller, callee, arg_pos)` — every call the caller
     makes to the callee passes a literal list at `arg_pos`.
   - `command_fixed(id, func)` — the `System.cmd` call at `id` hands its

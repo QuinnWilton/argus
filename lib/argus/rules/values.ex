@@ -40,7 +40,7 @@ defmodule Argus.Rules.Values do
   Outputs are written as `.facts`, the format the analyses read
   (`Argus.Rules.Staged.Values` declares them for both). It runs after stage 0, whose call graph it
   reads, within a budget (below); a program that outgrows it runs
-  values_unknown.dl instead, which knows no value and says every parameter
+  `Argus.Rules.ValuesUnknown` instead, which knows no value and says every parameter
   is unknown, so no consumer takes a truncated set as complete.
   """
 
@@ -60,7 +60,7 @@ defmodule Argus.Rules.Values do
 
   @doc """
   Which program runs: "full" for the stage as it runs by default;
-  values_unknown.dl adds "unknown".
+  `Argus.Rules.ValuesUnknown` adds "unknown".
   """
   relation values_program(mode: symbol)
 
@@ -355,7 +355,7 @@ defmodule Argus.Rules.Values do
   all, and each of its callees below again in param_origin. Held to
   500,000 rows of param_value, arg_value and param_origin, as
   points-to's relations are; a program that reaches it runs
-  values_unknown.dl.
+  `Argus.Rules.ValuesUnknown`.
   """
   relation values_budget(rows: number), private: true
 

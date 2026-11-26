@@ -2,7 +2,7 @@ defmodule Argus.Rules.Clientlib.Closures do
   @moduledoc """
   Closure ownership through nested construction. `enclosing_function` follows the full
   owner chain and includes each function as its own owner. Used to associate nested
-  task or exception work with its enclosing function. Requires imports.dl.
+  task or exception work with its enclosing function. Requires `Argus.Rules.Clientlib.Imports`.
   """
 
   use Herbrand.Rules

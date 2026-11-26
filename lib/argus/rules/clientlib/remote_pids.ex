@@ -5,8 +5,8 @@ defmodule Argus.Rules.Clientlib.RemotePids do
   without a node guard.
   Follow local values, returned results, and parameter/field summaries resolved at each
   caller. Anchor helper uses at the supplying call. Unbuilt terms such as server state,
-  and pid lists passed to traversal helpers, are not followed. Requires imports.dl and
-  behaviours.dl.
+  and pid lists passed to traversal helpers, are not followed. Requires
+  `Argus.Rules.Clientlib.Imports` and `Argus.Rules.Clientlib.Behaviours`.
   """
 
   use Herbrand.Rules

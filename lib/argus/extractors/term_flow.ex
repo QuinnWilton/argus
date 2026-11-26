@@ -2010,7 +2010,7 @@ defmodule Argus.Extractors.TermFlow do
   # another node's, and a few BIFs act on a local process only. The
   # `remote` source of a site is what such a call answered; these rows
   # say where those sources come from and where a local-only BIF is
-  # handed a pid, and `clientlib/remote_pids.dl` joins the two. No
+  # handed a pid, and `Argus.Rules.Clientlib.RemotePids` joins the two. No
   # process is allocated: the points-to rules resolve no `remote`
   # source, so the stage's rows are the same with them or without them.
 

@@ -90,7 +90,7 @@ defmodule Argus.Extractors.ParamFlow.Bounded do
   made: `:name_desc`, then `:name_desc_desc`, ...), when a request's data
   reaches the sink, and when the site's own atoms come back to it (a
   recursion that names each child after its parent). This module cannot
-  see those; `unsafe_input.dl` asks them of the `"atoms"` row
+  see those; `Argus.Rules.Analyses.UnsafeInput` asks them of the `"atoms"` row
   (`Argus.Extractors.ParamFlow` marks an argument made of an existing
   atom's lookup `sink_arg_chosen`/`call_arg_chosen`).
 

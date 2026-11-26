@@ -20,7 +20,7 @@ defmodule Argus.Rules.Analyses.Shutdown do
   include Argus.Rules.Clientlib.Tooling
 
   # A finding in code only developers' tools or tests run steps down a
-  # level (clientlib/tooling.dl, Argus.Findings.Tooling).
+  # level (Argus.Rules.Clientlib.Tooling, Argus.Findings.Tooling).
   output tooling
 
   # Defect families share the imports and relation namespace of this program.

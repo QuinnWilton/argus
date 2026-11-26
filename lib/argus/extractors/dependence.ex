@@ -6,7 +6,7 @@ defmodule Argus.Extractors.Dependence do
   or is written back by, a later write of the same thing. Inside one
   function that is a question about the function's instructions; across
   functions it is a chain of per-function summaries, which this extractor
-  emits and `clientlib/check_then_act.dl` composes.
+  emits and `Argus.Rules.Clientlib.CheckThenAct` composes.
 
   A value *depends on* a source when it is computed from it (data), or
   when the instruction computing it runs only because of a test on a value

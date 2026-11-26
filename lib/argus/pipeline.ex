@@ -26,14 +26,14 @@ defmodule Argus.Pipeline do
 
   ## Producers
 
-  Each row has one producer: `:base`, the facts every extraction makes
+  Each fact has one producer: `:base`, the facts every extraction makes
   (`Emit`'s, `def_use` and `conditional_call`, and the extraction errors
   of the steps they come from), or the extractor that emitted it. A
-  producer's rows depend on the module and on its own code, and on no
+  producer's facts depend on the module and on its own code, and on no
   other producer's: that is what lets the query graph extract some
   producers of a module on their own (`extract_module/2`), over the
   module's kept base (`Argus.Pipeline.Base`), and keep each producer's
-  rows apart. `run/3` writes a relation's rows module by module, in
+  facts apart. `run/3` writes a relation's facts module by module, in
   input order, and within a module producer by producer — `:base`
   first, then the extractors in the order `extractors:` names them.
   Nearly every relation has one producer; the few with several are
@@ -41,7 +41,7 @@ defmodule Argus.Pipeline do
 
   A module's failures stay with the module: an extractor that raises, or
   a module that outlives the per-module `:timeout`, is recorded as an
-  `extraction_error` row (see `Argus.Schema`) and the run goes on over
+  `extraction_error` fact (see `Argus.Schema`) and the run goes on over
   everything else. Only an input that cannot be read ends it with
   `{:error, reason}`.
   """

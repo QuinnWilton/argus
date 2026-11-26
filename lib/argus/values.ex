@@ -31,7 +31,7 @@ defmodule Argus.Values do
   (`Argus.InstrId.func_id/3`): what an extractor writes in a column
   declared `:func_id`, and what a reader of rows is given back. So a
   column or a field declared `:func_id` is one of the type `func_id`
-  here (`t:Argus.Schema.field_type/0`), `encode/3` takes the ID apart
+  here (`t:Argus.Schema.field_type/0`), `encode/2` takes the ID apart
   into the value (`function/1`), and `value/3` and `decode/2` answer
   the ID again (`function_id/1`). A fact file and an engine hold the
   value's id, as for any type.
@@ -45,7 +45,7 @@ defmodule Argus.Values do
   named through a registry, or `"dynamic"` where the bytecode names
   none. To a rule it is the value `mod(name)`, `via_registry(registry)`
   or `dynamic_module()` of the type `module`, so that the three cannot
-  be confused with each other or joined by accident: `encode/3` reads
+  be confused with each other or joined by accident: `encode/2` reads
   the text as the value (`spelled/2`) and `value/3` and `decode/2`
   answer the text again (`spelling/2`).
 
@@ -78,7 +78,7 @@ defmodule Argus.Values do
   of the id and the constructor's fields, a field that is itself a value
   by its id (`Herbrand.Pass.Constructors`, "Values an input gives").
 
-  `encode/3` makes a producer's rows that: each value in a column of a
+  `encode/2` makes a producer's rows that: each value in a column of a
   declared type becomes its id, in decimal, and each different value, at
   any depth, a row of its constructor's given relation. It is applied
   where an extractor's rows are taken (`Argus.Pipeline`), so a fact
@@ -576,7 +576,7 @@ defmodule Argus.Values do
 
   @doc """
   Whether a run holds any value at all: a declared relation has a column
-  of a declared type. Without one `encode/3` and `decode/2` change
+  of a declared type. Without one `encode/2` and `decode/2` change
   nothing, and are not called.
   """
   @spec any?(declared()) :: boolean()
@@ -962,12 +962,12 @@ defmodule Argus.Values do
 
   @doc """
   Rows of text with each id in a column of a declared type read back as
-  its value (`value/3`), every other column as it is: `encode/3`'s
+  its value (`value/3`), every other column as it is: `encode/2`'s
   inverse over the relations `declared` knows. The given relations are
   read (`tables/2`) and are not in the answer.
 
   Raises `ArgumentError` for a row whose width is not its relation's,
-  as `encode/3` does.
+  as `encode/2` does.
   """
   @spec decode(%{atom() => [[String.t()]]}, declared()) :: %{atom() => [list()]}
   def decode(rows, %{types: types, columns: columns} = declared) when is_map(rows) do
@@ -987,7 +987,7 @@ defmodule Argus.Values do
 
   # A row of another width was written under another schema: read
   # column by column it would lose a column, or read one as another
-  # type's id. Refused as `encode/3` refuses one.
+  # type's id. Refused as `encode/2` refuses one.
   defp decode_row(_relation, row, fields, tables) when length(row) == length(fields) do
     Enum.zip_with(row, fields, fn
       column, {_name, {:value, type}} -> value(column, type, tables)

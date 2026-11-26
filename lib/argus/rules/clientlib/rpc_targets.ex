@@ -3,7 +3,7 @@ defmodule Argus.Rules.Clientlib.RpcTargets do
   RPC targets by site. Resolve literal module, function, and argument-list length
   through rpc_callee. For wrappers, propagate consecutive MFA parameters and join
   caller mfa_arg values, including captured closure arguments. Invalid names or arities
-  fail remotely with undef. Requires imports.dl.
+  fail remotely with undef. Requires `Argus.Rules.Clientlib.Imports`.
   """
 
   use Herbrand.Rules

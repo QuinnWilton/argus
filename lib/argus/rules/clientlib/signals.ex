@@ -2,7 +2,8 @@ defmodule Argus.Rules.Clientlib.Signals do
   @moduledoc """
   Signal targets resolved by the points-to stage, including caller-specific helper
   parameters. Rejoin staged process_signal with the use views (pid_use, pid_target)
-  here so call-only consumers need not read signals. Requires imports.dl and otp.dl.
+  here so call-only consumers need not read signals. Requires `Argus.Rules.Clientlib.Imports` and
+  `Argus.Rules.Clientlib.Otp`.
   """
 
   use Herbrand.Rules

@@ -34,7 +34,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   include Argus.Rules.Analyses.UnsafeInput.PathTraversal
 
   # A finding in code only developers' tools or tests run steps down a
-  # level (clientlib/tooling.dl, Argus.Findings.Tooling).
+  # level (Argus.Rules.Clientlib.Tooling, Argus.Findings.Tooling).
   output tooling
 
   # ── A sink a request reaches ─────────────────────────────────────
@@ -263,11 +263,11 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   @doc """
   The bytes are an authenticated decryption's or MAC check's success payload
-  (analyses/unsafe_input/verification.dl): only a holder of the server's key could have written
-  them, so the term decoded is one the server encoded, wherever the ciphertext came
-  from. The payload is decoded where it is checked, or handed to a private function
-  whose every caller hands it one at that parameter (one hop; a capture or a fun
-  reference is a caller that hands nothing known).
+  (`Argus.Rules.Analyses.UnsafeInput.Verification`): only a holder of the server's key could have
+  written them, so the term decoded is one the server encoded, wherever the ciphertext came from.
+  The payload is decoded where it is checked, or handed to a private function whose every caller
+  hands it one at that parameter (one hop; a capture or a fun reference is a caller that hands
+  nothing known).
   """
   relation server_authored_bytes(id: instr_id, func: func_id)
 
@@ -1967,7 +1967,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   @doc """
   A request entry of `kind` reaches the function that starts the child
-  (reaches_child_start, clientlib/supervision.dl).
+  (reaches_child_start, `Argus.Rules.Clientlib.Supervision`).
   """
   relation started_by_request(via: func_id, kind: symbol)
 

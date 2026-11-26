@@ -89,8 +89,8 @@ defmodule Argus.Analyses.Mailbox do
       Argus.Extractors.Monitor,
       Argus.Extractors.GenStatem,
       Argus.Extractors.Reply,
-      # Where a send goes: points-to (clientlib/processes.dl,
-      # sends.dl), and the names servers are started under.
+      # Where a send goes: points-to (Argus.Rules.Clientlib.Processes,
+      # Argus.Rules.Clientlib.Sends), and the names servers are started under.
       Argus.Extractors.TermFlow,
       Argus.Extractors.ProcessRegistry,
       # A GenServer a child spec names is a server process too.
@@ -109,7 +109,7 @@ defmodule Argus.Analyses.Mailbox do
       # Where a handler runs only while a field of its state says it has
       # not yet, and what the returns set the field to (state_gate,
       # gate_closed, state_return): a site that runs once by the state
-      # (clientlib/runs.dl, gated_once_site).
+      # (Argus.Rules.Clientlib.Runs, gated_once_site).
       Argus.Extractors.StateGate,
       Argus.Extractors.Tooling
     ]

@@ -63,11 +63,11 @@ defmodule Argus.Analyses.Startup do
       Argus.Extractors.Monitor,
       Argus.Extractors.ProcessRegistry,
       # A call whose target is a pid resolves through points-to
-      # (clientlib/processes.dl, in the points-to stage): where the pid was
+      # (Argus.Rules.Clientlib.Processes, in the points-to stage): where the pid was
       # started, and names.
       Argus.Extractors.TermFlow,
       # A call with a literal first argument enters only the clauses that
-      # match it (clientlib/global_reach.dl's lock walk).
+      # match it (Argus.Rules.Clientlib.GlobalReach's lock walk).
       Argus.Extractors.ClauseCall,
       Argus.Extractors.Tooling
     ]

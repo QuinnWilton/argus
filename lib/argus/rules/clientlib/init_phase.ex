@@ -1,10 +1,10 @@
 defmodule Argus.Rules.Clientlib.InitPhase do
   @moduledoc """
   Waits that hold startup before init acknowledges its start. Shared by startup and
-  blocking so each site is assigned once. This file handles RPC; global_reach.dl
-  handles global operations.
-  Traversal stops at init_ack or enter_loop; later work belongs to the running server.
-  Included by otp.dl after calls.dl and entries.dl.
+  blocking so each site is assigned once. This module handles RPC;
+  `Argus.Rules.Clientlib.GlobalReach` handles global operations. Traversal stops at init_ack or
+  enter_loop; later work belongs to the running server. Included by `Argus.Rules.Clientlib.Otp`,
+  with `Argus.Rules.Clientlib.Calls` and `Argus.Rules.Clientlib.Entries`.
   """
 
   use Herbrand.Rules

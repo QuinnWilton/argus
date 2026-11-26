@@ -2,7 +2,7 @@ defmodule Argus.Rules.Clientlib.RunsElsewhere do
   @moduledoc """
   Execution edges leaving the caller's stack: spawned/task/agent bodies and funs stored
   or registered for later. SameProcess walks stop at these edges. Derived from starts
-  and the call graph independently of points-to. Requires imports.dl.
+  and the call graph independently of points-to. Requires `Argus.Rules.Clientlib.Imports`.
   Known limit: a fun embedded in a term may run synchronously, but fun_handed cannot
   follow it through that term and treats it as stored.
   """
@@ -154,8 +154,8 @@ defmodule Argus.Rules.Clientlib.RunsElsewhere do
 
   # Awaited task work still runs in another process, but holds the caller. Wait analyses
   # may cross this boundary through `awaits_task(func, start, runs)`: `func` waits on the
-  # task started at `start`, which runs `runs`. staged_processes.dl derives it from the
-  # task's handle, wherever it was started.
+  # task started at `start`, which runs `runs`. Argus.Rules.Clientlib.StagedProcesses derives it
+  # from the task's handle, wherever it was started.
 
   @doc """
   Reply-producing task APIs send `{ref, result}` and :DOWN. Linked variants can also

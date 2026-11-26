@@ -12,7 +12,7 @@ defmodule Argus.Priors.Questions.Sensitivity do
   the schema: its module, every field with its Ecto type (a
   `Sequin.Encrypted.Field`, an `embeds_one Sequin.Sinks.Gcp.Credentials`
   says what a bare name does not) and the fields already redacted. The
-  answer per field is a `choice` over nine kinds, and two of them exist
+  answer per field is a `choice` over kinds, and two of them exist
   to say what a secret-sounding name holds when it is not the secret: a
   `secret_reference` (a key's id or name, a handle to credentials kept
   elsewhere) and a `public_key` (the public half of a pair). Version 1

@@ -2,8 +2,8 @@ defmodule Argus.Rules.Clientlib.Replies do
   @moduledoc """
   GenServer reply contracts. `answers_calls` identifies handle_call/3; `defers_reply`
   identifies noreply returns requiring a later GenServer.reply/2. Used by mailbox and
-  blocking checks. Requires imports.dl, otp.dl, and Reply extraction for
-  callback_return.
+  blocking checks. Requires `Argus.Rules.Clientlib.Imports`, `Argus.Rules.Clientlib.Otp`, and
+  Reply extraction for callback_return.
   """
 
   use Herbrand.Rules

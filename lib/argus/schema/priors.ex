@@ -1,7 +1,7 @@
 defmodule Argus.Schema.Priors do
   @moduledoc """
   Layer-3 classifier facts, written by `Argus.Priors` for questions bytecode cannot \
-  settle and exposed through `Argus.Schema`. Each row ends in a probability in \
+  settle and exposed through `Argus.Schema`. Each fact ends in a probability in \
   thousandths (`permille`); rules choose their thresholds. Priors appear only as \
   positive premises to add heuristic findings or adjust severity, never to remove \
   structural rows. Missing priors are empty relations and preserve baseline findings.

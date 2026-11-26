@@ -19,7 +19,7 @@ defmodule Argus.Rules.Analyses.Startup do
   include Argus.Rules.Clientlib.Tooling
 
   # A finding in code only developers' tools or tests run steps down a
-  # level (clientlib/tooling.dl, Argus.Findings.Tooling).
+  # level (Argus.Rules.Clientlib.Tooling, Argus.Findings.Tooling).
   output tooling
 
   @doc """
@@ -89,8 +89,8 @@ defmodule Argus.Rules.Analyses.Startup do
     own_stack.reaches(init, what)
   end
 
-  # RPCs on init/1's own stack before acknowledgement. blocking.dl excludes these sites
-  # so startup reports each wait once; see rpc_during_init.
+  # RPCs on init/1's own stack before acknowledgement. Argus.Rules.Analyses.Blocking excludes
+  # these sites so startup reports each wait once; see rpc_during_init.
   rule holds_start(init, rpc), do: rpc_during_init(init, rpc)
 
   # Distributed operations called directly by init/1. Only RPC tracking follows helpers;
@@ -144,7 +144,7 @@ defmodule Argus.Rules.Analyses.Startup do
   @doc """
   mod's init/1 holds its start on a synchronous call to `peer`: on its own
   stack, before it acknowledges its start (init_dependency "call",
-  clientlib/entries.dl).
+  `Argus.Rules.Clientlib.Entries`).
   """
   relation calls_during_init(mod: module_name, peer: module), inline: true
 
@@ -412,7 +412,7 @@ defmodule Argus.Rules.Analyses.Startup do
   @doc """
   The call is Supervisor.start_child/2 or one of its relatives, a
   GenServer.call into a supervisor (supervisor_management_call,
-  clientlib/supervision.dl).
+  `Argus.Rules.Clientlib.Supervision`).
   """
   relation manages_supervisor(call: instr_id), inline: true
 
@@ -922,7 +922,7 @@ defmodule Argus.Rules.Analyses.Startup do
 
   @doc """
   `later` starts after `earlier` under `sup`, in another branch of its
-  child list (boots_before, clientlib/supervision.dl).
+  child list (boots_before, `Argus.Rules.Clientlib.Supervision`).
   """
   relation starts_after(later: module_name, earlier: module_name, supervisor: module_name),
     inline: true
@@ -1081,7 +1081,7 @@ defmodule Argus.Rules.Analyses.Startup do
 
   @doc """
   The worker's handle_continue/2 makes a synchronous call to `target` at
-  `call` (continue_wait, clientlib/entries.dl; `call` empty when the
+  `call` (continue_wait, `Argus.Rules.Clientlib.Entries`; `call` empty when the
   site is not known).
   """
   relation continue_calls(worker: module_name, target: module, call: where), inline: true

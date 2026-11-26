@@ -353,7 +353,7 @@ defmodule Argus.Rules.Staged.Arguments do
   @doc """
   A literal `trap_exit: true` process-flag call, in a function of module
   `mod`. Later sites can be ordered with `site_block` and
-  `clientlib/trapping.dl`. Computed flag values have no row.
+  `Argus.Rules.Clientlib.Trapping`. Computed flag values have no row.
   """
   relation trap_exit(id: instr_id, func: func_id, mod: symbol), shared: true
 
