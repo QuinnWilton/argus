@@ -9,7 +9,8 @@ mechanics separate.
 
 ## Three layers
 
-1. **Report relation.** The `.output` consumed by `lib/argus/analyses/*.ex`. It adds
+1. **Report relation.** An `output` that an analysis module (`lib/argus/analyses/*.ex`)
+   turns into findings. It adds
    names, locations and evidence needed to display a detected defect. Its name,
    columns and identity are an interface to builders and downstream consumers.
 2. **Detection relation.** A short statement of the defect, using domain concepts.
@@ -56,7 +57,7 @@ defmodule Argus.Rules.Analyses.Example do
   include Argus.Rules.Clientlib.Imports
 
   relation reviewed(func: func_id)
-  fact reviewed("Clock:now/0")
+  fact reviewed({:mfa, "Clock", "now", 0})
 
   @doc "A function that reads the wall clock."
   relation clock_use(func: func_id, site: instr_id)
@@ -72,7 +73,8 @@ end
 Every compile links each program from its entry module and checks it (the
 `:herbrand` compiler): an undeclared relation, an unknown field, a variable
 used at two types, an unbound variable or a negation inside its own recursion
-is an error at the rule's own line, with a code (`Herbrand.Check` lists them).
+is an error at the rule's own line, with a code (`Herbrand.Diagnostic.Codes`
+lists them, and `Herbrand.explain/1` prints one).
 It warns of a relation no program reads and of a rule that derives an input,
 and `mix compile --warnings-as-errors` fails on either. Each has an answer
 for when it is meant: `relation name(...), library: true` declares a relation
@@ -99,7 +101,7 @@ another program derives it, it is a [staged relation](#staged-relations) and
 its declaration says so.
 
 The same compile runs argus's own lints over the linked programs
-(`Argus.Lints`, codes `A003` to `A006`): an analysis writes no closure of its
+(`Argus.Lints`): an analysis writes no closure of its
 own over `call_edge` or `closure_def` (seed a component of
 `Argus.Rules.Clientlib.Reach`), no rule calls `to_number` or `substr` (either
 aborts the whole program on input it cannot read), no program reads a
@@ -173,163 +175,79 @@ is compared with them in a fixed order (`Argus.Changes.ordered/1`). A stage's
 relations are one module, and a reader declares all of them: FlowLog prunes
 the ones it does not read.
 
-## The language
+## The language, as argus uses it
 
-A module's statements, in the order written:
+The language is Herbrand's, and [the reference](../herbrand/reference.md)
+lists every statement, built-in and diagnostic; what a program means is
+[the semantics](../herbrand/semantics.md). What follows is what argus's
+rules do with it.
 
-- `include Some.Module` puts that module's statements in this place. A module
-  included twice in one program counts once. The name is written in full, and
-  the including module does not depend on the included one at compile time.
-- `relation name(field: type, ...)` declares a relation. A type is `symbol`,
-  `number`, `int64` or a declared type's name, `func_id`, `instr_id` and
-  `label` among them ([Types](#types)). An `@doc` just before it is the
-  relation's.
-- `input name(field: type, ...)` declares a relation read from outside the
-  program, which no rule derives; `mix argus.gen.rules` writes the schema's
-  declarations this way.
-  A relation one program derives and others read says `shared: true` instead
-  ([Staged relations](#staged-relations)).
-- `type Name :: record(field: type, ...)` names a tuple type, and `type name
-  :: subtype(symbol)` a nominal subtype. There are no ADTs, `inline`
-  relations or subsumption. A tagged value is a tuple whose
-  first field is the tag, such as `{"top", field}`.
-- `rule head do ... end` holds one body literal per line, all of which must
-  hold; `rule head, do: literal` is a one-line body, and `rule [head, head]
-  do ... end` derives several heads.
-- `fact name(args)` is one row, and `facts name: [{...}, {...}]` a table of
-  them.
-- `output name` writes a relation's rows from a solve, `output name, file:
-  "rows.facts"` to a named file. `limit name, rows` holds a relation to a row
-  budget.
-- `component Name do ... end` (and `component Name, extends: Parent do ... end`)
-  holds relations and rules to be instantiated; `instance walk = Name` makes
-  an instance, whose relations are `walk.reaches(f, t)`. A type a component
-  leaves to its instance is a type parameter (`type target`), given in
-  brackets: `instance walk = Name[target: symbol]`. An includer gives an
-  instance its starting rows with rules of its own (`rule walk.seed(f, t), do:
-  ...`). In the shipped FlowLog text, and to `mix argus.debug`, an instance's
-  relation is `walk__reaches`: the programs are written with their instances
-  made (`Herbrand.Pass`).
+- **Name fields.** An atom names its fields, `spawn_call(caller: f, kind:
+  "spawn_link")`, and a field left out matches anything. Only a relation of
+  at most three columns is read by position, so a column added to a wider
+  one breaks no rule.
+- **Type every column with what it holds** ([Types](#types)). The checker
+  then refuses the join that could only be a mistake.
+- **A helper is private.** Declare a relation only its own module names
+  `private: true`. Take the word off when a second module, a test's own
+  program among them, comes to read it.
+- **A best row per group is a lattice column**, not a negation of a better
+  row: `relation calls(root: func_id, func: func_id, depth: min(number))`.
+  Where the row that gave the best value matters, carry it in a
+  `witness(...)` column.
+- **A fallback is a preference.** A relation with a good way to find a row
+  and a fallback says `prefer: [by: [...]]` once, and the fallback's rule
+  `tier: 1`, where each fallback rule would otherwise negate the good way.
+- **A condition with a name is an inline relation.** `inline: true` costs
+  nothing at run time and keeps a detection rule readable.
+- **A relation that is costly whole and read for some keys is demanded**
+  (`demand: [:func]`). Say in its `@doc` who asks, and where several
+  relations answer one question, which relation's keys are the question.
+  A rule that negates or counts it says the key is asked for (`H1007`).
+- **A walk over the call graph is a component.** An analysis seeds an
+  instance of `Argus.Rules.Clientlib.Reach` and writes no closure of its own
+  (a lint refuses one).
+- **Structure is a column or a union, never text to parse.** A partial
+  function (`to_number`, `substr`, a division by zero) derives no row for a
+  binding outside its domain, wherever the expression stands, so a rule that
+  parses a string silently reports less. A lint refuses `to_number` and
+  `substr` in argus's rules.
+- **A negation reads columns.** A negated atom's variables are bound by the
+  rule's positive atoms. When a negation needs part of a value, give that
+  part a relation of its own and negate that.
+- **Budgets are of rows.** `limit r, n` stops a solve as `r` outgrows `n`
+  rows, and a type's `bound:` as a solve builds too many values of it. The
+  solve answers that it stopped; it never answers part of the rows.
 
-An atom names its fields, `spawn_call(caller: f, kind: "spawn_link")`, and a
-field left out matches anything. A relation of at most three columns may be
-read by position, `reaches(f, t)`, giving every column; a wider one must name
-its fields, so a column added to it later breaks no rule. A rule's head and a
-fact give every column. Names resolve over the whole linked program, not
-module by module: a library may read a relation its includer declares.
+An engine plans its own joins: there is no join-order hint. A join that
+holds millions of updates is restated, for instance by negating before a
+join that brings in columns the negation does not read.
 
-Body literals:
+### Trying a rule
 
-- an atom, or `not atom`;
-- `a or b`, and `a and b` inside a group, with parentheses as needed. Elixir's
-  `=` binds more loosely than `or`, so an equality in a group is written
-  `(x = y) or ...`;
-- comparisons `!=`, `<`, `<=`, `>`, `>=`, and equality as `=` or `==`: both are
-  the one equality, which binds a variable as well as tests it;
-- `matches?(text, "regex")`, which holds when the whole of `text` matches, and
-  `contains?(text, part)`, and `not` of either. Both take the text first, as
-  `String.contains?/2` does.
+A program of your own is a rule module that includes the library modules it
+uses, solved with `Argus.analyze(modules, {:rules, MyApp.Rules.Unused})`
+([writing rules inside argus](../guides/rule-author.md) has one, run as a
+test). `Argus.FlowLog.write/3` writes its FlowLog text to a file, and
+`Argus.FlowLog.solve/3` solves it once over rows or a facts directory.
 
-Values are variables, integers and strings; `+`, `-` and `*`; `a <> b`
-concatenates; `to_string(n)`, and `strlen(s)`, which counts characters;
-`{a, b}` builds a tuple or, on the left of `=`, takes one apart, where `_`
-skips a component.
-
-What the engine does with them:
-
-- A relation that keeps only its best row per group declares that column a
-  lattice: `relation calls(root: symbol, func: symbol, depth: min(number))`
-  holds the least `depth` for each `root` and `func` (`max(number)` the
-  greatest), and its rules derive candidates, `rule calls(r, h, d + 1) do
-  calls(r, g, d) ... end`. A lattice may be recursive. A relation has at most
-  one lattice column, a number or a `symbol`; a `symbol` lattice keeps the
-  least (or greatest) string by its text.
-- An aggregate is a value in a rule's body: `n = count(holder(object: x))`. A
-  variable bound outside the count groups it; the others range inside it. It
-  counts the distinct bindings of the variables the atom names, not rows:
-  `count(r(x, _))` is one for each `x`. A count answers 0 for a group with no
-  match, so a rule whose body is `object(x)` and `n = count(holder(object:
-  x))` gives every object a row. An aggregate cannot read a relation of its
-  own recursion.
-- `count`, `sum`, `min`, `max` and `mean` are the engine's keywords: no
-  relation, column or variable takes those names.
-- An atom's arguments are variables, constants or `_`. Bind an expression
-  first, as in `next = n + 1` and then `reaches(next)`.
-- A function that is partial derives no row for a binding outside its domain,
-  wherever the expression sits in the rule; the solve neither aborts nor
-  answers a default. `to_number(s)` reads `s` only as Rust parses an `i32` (an
-  optional sign and digits, nothing around them), and `substr(s, start, len)`
-  takes a `start` from 0 to the length of `s` and a `len` that is not
-  negative. A negated comparison is no exception. Argus's rules use neither
-  function (a test holds that): encode the structure as a column instead of
-  parsing it back out of a string.
-- Integer `+`, `-` and `*` wrap. There is no division: a quotient is a
-  partial function too, and no rule needs one.
-- A negated atom's variables are bound by the rule's positive atoms, not taken
-  apart from a tuple. When a negation needs part of a value, give that part a
-  relation of its own and negate that.
-- A rule needs at least one positive atom; restate a body made only of
-  negations or constraints with the atom that ranges over its variables.
-- An engine plans its own joins: there is no join-order hint. `limit r, n`
-  stops a solve as `r` grows past `n` rows, and the solve fails as
-  `{:limitsize, relation, rows, limit}`. Every engine, generic or compiled,
-  counts `r`'s rows as it derives them, so a fixpoint past the budget stops
-  as it grows rather than once it is done.
-
-A program of a caller's own is a rule module, written as argus's are, that
-includes the library modules it uses:
-
-```elixir
-defmodule MyApp.Rules.Unused do
-  use Herbrand.Rules
-
-  include Argus.Rules.Clientlib.Imports
-
-  relation unused(func: func_id)
-  output unused
-
-  rule unused(f) do
-    function_def(func: f, exported: 0)
-    not call_edge(_, f)
-  end
-end
-```
-
-`Argus.analyze(modules, {:rules, MyApp.Rules.Unused})` solves it on the graph:
-the module's program is lowered whole, as a shipped one is, and given its rows
-from the facts and from the stages it reads, union values among them
-(`Argus.Analysis.Catalog.written/1`). `Argus.FlowLog.write/3` writes it to a
-file of the caller's choosing, and `Argus.FlowLog.solve/3` solves it once over
-rows or a facts directory.
-
-FlowLog text still runs as a program (`{:custom, path}`) when it is
-self-contained: it declares the relations it reads itself, as
-`examples/contributor/clock.dl` does, since the shipped tree holds nothing to
-include. It cannot read a relation that holds union values (`call_arg_var`'s
-`source`, the points-to stage's `var_process`): those rows hold ids, the
-values' own rows are another relation's, and text declares no union type. A
-solve of such a text answers `{:error, {:valued_relation, relation, path}}`.
-
-`mix argus.flowlog solve PROGRAM FACTS_DIR` runs a program over a directory of
-`<relation>.facts` files; `PROGRAM` is a `.dl` file, or one of argus's own by
-its path in the shipped tree (`analyses/blocking.dl`). With
-`--profile` it also prints the arrangements holding the most updates, each
-named by its rule expression: a join holding millions of updates is the rule
-to restate, for instance by negating before a join that brings in columns the
-negation does not read.
+`mix argus.flowlog solve PROGRAM FACTS_DIR` runs a program over a directory
+of `<relation>.facts` files; `PROGRAM` is one of argus's own by its path in
+the shipped tree (`analyses/blocking.dl`). With `--profile` it also prints
+the arrangements holding the most updates, each named by its rule
+expression.
 
 A restatement must find the same rows, and the cheapest proof is that it is
 the same dataflow: `mix argus.changes` compares FlowLog's plan of every
 program with the plans of an earlier commit, and a rule respelled without
-changing its meaning moves none. For a change that means to move a plan, the
-report names the programs whose rows may have moved. For those,
-`mix argus.flowlog facts tmp/ash --checkout ash-09f4259` extracts a corpus
-project's facts once, with every stage's outputs;
-`mix argus.flowlog bench tmp/ash --save tmp/before.json` measures each program
-over them, and after the change `--against tmp/before.json` prints the change in
-time from scratch, in one-row edits and in the engine's peak and kept memory,
-and names each output whose rows moved.
-
+changing its meaning moves none. For a change that means to move a plan,
+the report names the programs whose rows may have moved. For those, `mix
+argus.flowlog facts tmp/ash --checkout ash-09f4259` extracts a corpus
+project's facts once, with every stage's outputs; `mix argus.flowlog bench
+tmp/ash --save tmp/before.json` measures each program over them, and after
+the change `--against tmp/before.json` prints the change in time from
+scratch, in one-fact edits and in the engine's peak and kept memory, and
+names each output whose rows moved.
 
 ## Types
 
@@ -358,7 +276,7 @@ facts sends: [{{:mfa, ":erlang", "send", 2}}, {{:mfa, ":erlang", "send", 3}}]
 ```
 
 A function joins a function and nothing else: no `symbol` column, no string,
-no `match` or `<>`. Where a column holds a function beside something that is
+no `matches?` or `<>`. Where a column holds a function beside something that is
 none (a parameter's position, `"dynamic"`), the column is a `symbol` and the
 function is written into it as its ID, the text `Mod:name/arity`:
 `func_text(g, text)` (`Argus.Rules.Clientlib.Functions`). Host code holds a

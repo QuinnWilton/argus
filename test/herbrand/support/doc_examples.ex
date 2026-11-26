@@ -63,17 +63,22 @@ defmodule Herbrand.Test.DocExamples do
   @doc """
   Evaluates every `elixir` block of the guide at `path` that is no
   doctest, in order, each at its own line of the guide, so a failure
-  names the place a reader would look. Answers how many it ran.
+  names the place a reader would look. Answers the modules they define.
 
   With `beams: dir`, each module a block defines is also written to
-  `dir` as a BEAM file, and `dir` put on the code path: a module a
+  `dir` as a BEAM file, in place of whatever `dir` held, and loaded
+  from there: a module a
   reader's project compiles has a file, and a guide whose examples read
   a module's compiled code (a tool that analyzes BEAM files) needs its
   examples' modules to have one too.
 
+  With `only: :modules`, a block that defines no module is left alone:
+  for a document that shows fragments of rules beside whole modules,
+  where only a whole module can be compiled.
+
   Raises `ArgumentError` for a fence with no language.
   """
-  @spec compile!(Path.t(), beams: Path.t()) :: non_neg_integer()
+  @spec compile!(Path.t(), beams: Path.t(), only: :modules) :: [module()]
   def compile!(path, opts \\ []) do
     blocks = blocks(path)
 
@@ -85,14 +90,23 @@ defmodule Herbrand.Test.DocExamples do
 
     beams = Keyword.get(opts, :beams)
 
+    # What an earlier run wrote there is removed before anything is on
+    # the code path: a module found there would be loaded, and compiling
+    # it again would be a redefinition.
     if beams do
+      File.rm_rf!(beams)
       File.mkdir_p!(beams)
-      Code.prepend_path(beams)
     end
 
-    run = for %{language: "elixir", code: code} = block <- blocks, not doctest?(code), do: block
+    whole? = Keyword.get(opts, :only) != :modules
 
-    for %{code: code, line: line} <- run do
+    run =
+      for %{language: "elixir", code: code} = block <- blocks,
+          not doctest?(code),
+          whole? or code =~ ~r/^defmodule /m,
+          do: block
+
+    Enum.flat_map(run, fn %{code: code, line: line} ->
       # The code starts on the line after its fence: blank lines before
       # it give the compiler the guide's own line numbers.
       modules = Code.compile_string(String.duplicate("\n", line) <> code, path)
@@ -106,9 +120,11 @@ defmodule Herbrand.Test.DocExamples do
         :code.delete(module)
         {:module, ^module} = :code.load_abs(String.to_charlist(Path.rootname(file)))
       end
-    end
 
-    length(run)
+      Enum.map(modules, &elem(&1, 0))
+    end)
+  after
+    if dir = Keyword.get(opts, :beams), do: Code.prepend_path(dir)
   end
 
   @doc "Whether a block is a doctest: one of its lines opens with an `iex>` prompt."
