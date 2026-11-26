@@ -22,7 +22,7 @@ defmodule Argus.Docs.LinksTest do
 
   # A name a document gives as an example of what a reader would write,
   # which no code here defines.
-  @examples ~r/^(MyApp|MyPkg|Depot|Chrono|Kiosk|Lobby|Till|Demo|Mod|Some|Graph|Reach)\b/
+  @examples ~r/^(MyApp|MyPkg|Stockroom|Chrono|Kiosk|Lobby|Till|Demo|Mod|Some|Graph|Reach)\b/
 
   defp text(document), do: File.read!(Path.join(@root, document))
 

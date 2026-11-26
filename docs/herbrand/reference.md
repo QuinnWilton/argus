@@ -16,7 +16,7 @@ A rule module is an Elixir module that says `use Herbrand.Rules`. Its
 statements are the macros below, written without parentheses.
 
 ```elixir
-defmodule Depot.Rules.Parts do
+defmodule Stockroom.Rules.Parts do
   use Herbrand.Rules
 
   input part_of(part: symbol, assembly: symbol)
@@ -35,7 +35,7 @@ end
 ```
 
 ```elixir
-iex> Herbrand.solve(Depot.Rules.Parts, %{part_of: [["bolt", "hinge"], ["hinge", "door"]]})
+iex> Herbrand.solve(Stockroom.Rules.Parts, %{part_of: [["bolt", "hinge"], ["hinge", "door"]]})
 {:ok, %{"within" => [["bolt", "door"], ["bolt", "hinge"], ["hinge", "door"]]}}
 ```
 
@@ -117,7 +117,7 @@ is a column carried with the lattice value: of the rows with the best value,
 the one whose witnesses are least. Both are of numbers or strings.
 
 ```elixir
-defmodule Depot.Rules.Depth do
+defmodule Stockroom.Rules.Depth do
   use Herbrand.Rules
 
   input part_of(part: symbol, assembly: symbol)
@@ -141,14 +141,14 @@ iex> inputs = %{
 ...>   top: [["door"]],
 ...>   part_of: [["hinge", "door"], ["bolt", "hinge"], ["bolt", "door"]]
 ...> }
-iex> Herbrand.solve(Depot.Rules.Depth, inputs)
+iex> Herbrand.solve(Stockroom.Rules.Depth, inputs)
 {:ok, %{"depth" => [["bolt", "door", 1, "door"], ["door", "door", 0, "door"], ["hinge", "door", 1, "door"]]}}
 ```
 
 ### Nominal, closed and sealed types at work
 
 ```elixir
-defmodule Depot.Rules.Grades do
+defmodule Stockroom.Rules.Grades do
   use Herbrand.Rules
 
   type sku :: subtype(symbol)
@@ -164,7 +164,7 @@ end
 ```
 
 ```elixir
-iex> Herbrand.solve(Depot.Rules.Grades, %{stocked: [["a-1", "used", "x"], ["a-2", "new", "y"]]})
+iex> Herbrand.solve(Stockroom.Rules.Grades, %{stocked: [["a-1", "used", "x"], ["a-2", "new", "y"]]})
 {:ok, %{"resale" => [["a-1"]]}}
 ```
 
@@ -172,10 +172,10 @@ A rule that derives a plain `symbol` into a `sku` column, or compares a
 `grade` with a word that is no member, does not check:
 
 ```elixir
-defmodule Depot.Rules.GradesWrong do
+defmodule Stockroom.Rules.GradesWrong do
   use Herbrand.Rules
 
-  include Depot.Rules.Grades
+  include Stockroom.Rules.Grades
 
   relation relabelled(item: sku)
   output relabelled
@@ -184,10 +184,10 @@ defmodule Depot.Rules.GradesWrong do
   rule relabelled(l), do: stocked(label: l)
 end
 
-defmodule Depot.Rules.GradesMisspelt do
+defmodule Stockroom.Rules.GradesMisspelt do
   use Herbrand.Rules
 
-  include Depot.Rules.Grades
+  include Stockroom.Rules.Grades
 
   relation worn(item: sku)
   output worn
@@ -198,10 +198,10 @@ end
 ```
 
 ```elixir
-iex> {:error, [diagnostic]} = Herbrand.check(Depot.Rules.GradesWrong)
+iex> {:error, [diagnostic]} = Herbrand.check(Stockroom.Rules.GradesWrong)
 iex> diagnostic.code
 "H0503"
-iex> {:error, [diagnostic]} = Herbrand.check(Depot.Rules.GradesMisspelt)
+iex> {:error, [diagnostic]} = Herbrand.check(Stockroom.Rules.GradesMisspelt)
 iex> diagnostic.code
 "H0505"
 ```
@@ -236,7 +236,10 @@ mixes the two. A relation of an instance is `walk.reaches(n)`.
 
 An atom's arguments are variables, constants, `_`, and terms that take a
 value apart (a record's tuple, a union's constructor, a list's cell). An
-expression is bound first: `next = n + 1`, then `depth(steps: next)`.
+expression is bound first: `next = n + 1`, then `depth(steps: next)`. A
+variable is a name that opens with a lower-case letter. A name that opens
+with `_` is none: for an argument that is not read, write `_` alone or
+leave the field out.
 
 ### Literals
 
@@ -293,7 +296,7 @@ two aggregates of one rule both name is shared with the rest of the rule,
 so each aggregate below names its own (`H0607`).
 
 ```elixir
-defmodule Depot.Rules.Stock do
+defmodule Stockroom.Rules.Stock do
   use Herbrand.Rules
 
   input assembly(name: symbol)
@@ -319,7 +322,7 @@ iex> inputs = %{
 ...>   part_of: [["hinge", "door"], ["bolt", "door"]],
 ...>   price: [["hinge", 250], ["bolt", 10]]
 ...> }
-iex> Herbrand.solve(Depot.Rules.Stock, inputs)
+iex> Herbrand.solve(Stockroom.Rules.Stock, inputs)
 {:ok, %{"bill" => [["door", 2, 260, 250]]}}
 ```
 
@@ -335,7 +338,7 @@ group, and of the rows derived for a group the relation holds those of the
 earliest tier that derives any.
 
 ```elixir
-defmodule Depot.Rules.Supplier do
+defmodule Stockroom.Rules.Supplier do
   use Herbrand.Rules
 
   input part(name: symbol)
@@ -352,7 +355,7 @@ end
 
 ```elixir
 iex> inputs = %{part: [["bolt"], ["hinge"]], contract: [["bolt", "acme"], ["bolt", "bolts-r-us"]]}
-iex> Herbrand.solve(Depot.Rules.Supplier, inputs)
+iex> Herbrand.solve(Stockroom.Rules.Supplier, inputs)
 {:ok, %{"supplied_by" => [["bolt", "acme"], ["bolt", "bolts-r-us"], ["hinge", "market"]]}}
 ```
 
@@ -368,7 +371,7 @@ of that spelling and binds its variables. Values compare with `=` and `!=`
 only (`H1110`).
 
 ```elixir
-defmodule Depot.Rules.Route do
+defmodule Stockroom.Rules.Route do
   use Herbrand.Rules
 
   type place :: shelf(aisle: number, level: number) | dock()
@@ -406,7 +409,7 @@ iex> inputs = %{
 ...>   part_of: [["bolt", "hinge"], ["hinge", "door"]],
 ...>   top: [["door"]]
 ...> }
-iex> Herbrand.solve(Depot.Rules.Route, inputs)
+iex> Herbrand.solve(Stockroom.Rules.Route, inputs)
 {:ok,
  %{
    "high" => [["bolt", 3]],
@@ -430,7 +433,7 @@ means what it would with the relation's rules written in its place. Its
 rules may leave their heads' variables to the rule that reads them.
 
 ```elixir
-defmodule Depot.Rules.Bulky do
+defmodule Stockroom.Rules.Bulky do
   use Herbrand.Rules
 
   input crate(name: symbol, width: number, height: number)
@@ -449,7 +452,7 @@ end
 ```
 
 ```elixir
-iex> Herbrand.solve(Depot.Rules.Bulky, %{crate: [["a", 20, 6], ["b", 5, 5]]})
+iex> Herbrand.solve(Stockroom.Rules.Bulky, %{crate: [["a", 20, 6], ["b", 5, 5]]})
 {:ok, %{"bulky" => [["a"]]}}
 ```
 
@@ -465,7 +468,7 @@ key's type. The relation is derived only for the keys that relation holds:
 each of its rules is read with `name_asked(...)` in its body.
 
 ```elixir
-defmodule Depot.Rules.Needed do
+defmodule Stockroom.Rules.Needed do
   use Herbrand.Rules
 
   input part_of(part: symbol, assembly: symbol)
@@ -497,7 +500,7 @@ iex> inputs = %{
 ...>   ordered: [["hinge"]],
 ...>   part_of: [["bolt", "hinge"], ["hinge", "door"], ["pane", "door"]]
 ...> }
-iex> Herbrand.solve(Depot.Rules.Needed, inputs)
+iex> Herbrand.solve(Stockroom.Rules.Needed, inputs)
 {:ok, %{"needs" => [["hinge", "bolt"]]}}
 ```
 
@@ -538,7 +541,7 @@ parameter, given in brackets. `component Name, extends: Parent do ... end`
 is `Parent` with more members.
 
 ```elixir
-defmodule Depot.Rules.Closure do
+defmodule Stockroom.Rules.Closure do
   use Herbrand.Rules
 
   type sku :: subtype(symbol)
@@ -584,7 +587,7 @@ iex> inputs = %{
 ...>   used_in: [["bolt", "hinge"], ["hinge", "door"]],
 ...>   recalled: [["hinge"]]
 ...> }
-iex> Herbrand.solve(Depot.Rules.Closure, inputs)
+iex> Herbrand.solve(Stockroom.Rules.Closure, inputs)
 {:ok, %{"holding" => [["door"], ["hinge"]], "inside" => [["bolt"], ["hinge"]]}}
 ```
 
@@ -600,8 +603,8 @@ entry module. Names resolve over the whole linked program: a module may read
 a relation its includer declares. A project declares each program it ships:
 
 ```elixir
-defmodule Depot.Programs.Parts do
-  use Herbrand.Program, entry: Depot.Rules.Parts
+defmodule Stockroom.Programs.Parts do
+  use Herbrand.Program, entry: Stockroom.Rules.Parts
 end
 ```
 
@@ -619,7 +622,7 @@ defines and reports each fault at its rule's line. It takes `--force`,
 `--warnings-as-errors` and `--all-warnings`.
 
 ```elixir
-iex> {:ok, elaborated} = Herbrand.check(Depot.Programs.Parts)
+iex> {:ok, elaborated} = Herbrand.check(Stockroom.Programs.Parts)
 iex> elaborated.warnings
 []
 ```
@@ -638,17 +641,17 @@ iex> elaborated.warnings
 A limit is answered, never a part of the rows:
 
 ```elixir
-defmodule Depot.Rules.Capped do
+defmodule Stockroom.Rules.Capped do
   use Herbrand.Rules
 
-  include Depot.Rules.Parts
+  include Stockroom.Rules.Parts
 
   limit within, 2
 end
 ```
 
 ```elixir
-iex> Herbrand.solve(Depot.Rules.Capped, %{part_of: [["bolt", "hinge"], ["hinge", "door"]]})
+iex> Herbrand.solve(Stockroom.Rules.Capped, %{part_of: [["bolt", "hinge"], ["hinge", "door"]]})
 {:limit, %{relation: "within", limit: 2, rows: 3}}
 ```
 
