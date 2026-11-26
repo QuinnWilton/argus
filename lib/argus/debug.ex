@@ -8,7 +8,9 @@ defmodule Argus.Debug do
   "enters_loop_of__reaches"]` to output intermediate relations in a private
   wrapper, leaving the production rules untouched. An instance's relation is
   named as the shipped text names it, with two underscores where a rule writes
-  a dot (`enters_loop_of.reaches`).
+  a dot (`enters_loop_of.reaches`). A relation its rule module keeps private
+  is named there with its module too, and is named here as the rules name it
+  (`traps_elsewhere`), or in full where two modules each keep one of the name.
 
   This opt-in path uses the existing pipeline and shared stages. It deliberately
   retains the instruction-level relations normal graph solves omit. It does not
@@ -234,8 +236,14 @@ defmodule Argus.Debug do
   @spec describe!(Path.t(), String.t(), keyword()) :: map()
   def describe!(root, name, opts \\ []) do
     manifest = manifest!(root)
-    describe(root, name, manifest, snapshot!(root, opts), Keyword.get(opts, :run))
+    latest = snapshot!(root, opts)
+    describe(root, named(latest, name), manifest, latest, Keyword.get(opts, :run))
   end
+
+  # A relation a rule module keeps private, as a contributor names it:
+  # the run's programs name it with its module (`Program.named!/2`).
+  defp named(latest, name),
+    do: Program.named!(Map.keys(latest["columns"] || %{}), name)
 
   defp describe(root, name, manifest, latest, run) do
     definition = manifest["schema"][name] || manifest["outputs"][name] || %{}
@@ -288,6 +296,7 @@ defmodule Argus.Debug do
           %{fields: [String.t()], rows: [[String.t()]], more?: boolean(), path: Path.t()}
   def rows!(root, name, opts \\ []) do
     latest = snapshot!(root, opts)
+    name = named(latest, name)
     description = describe(root, name, manifest!(root), latest, Keyword.get(opts, :run))
     fields = Enum.map(description.fields, & &1["name"])
     limit = Keyword.get(opts, :limit, 20)

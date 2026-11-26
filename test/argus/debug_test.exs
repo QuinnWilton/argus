@@ -26,6 +26,7 @@ defmodule Argus.DebugTest do
   @moduletag :tmp_dir
 
   alias Argus.Debug
+  alias Argus.Debug.Program
   alias Argus.Test.{Files, Memo}
 
   defmodule EmptyExtractor do
@@ -57,6 +58,23 @@ defmodule Argus.DebugTest do
   # or solves a bundle again captures its own.
   setup_all do
     %{shared: custom_bundle(Files.tmp_dir!("argus_debug"))}
+  end
+
+  test "a relation a rule module keeps private is named as the rules name it" do
+    declared = ~w[call_edge a_rules__helper b_rules__helper a_rules__own walk__reaches]
+
+    # A name the program declares is itself, and so is one nothing ends with.
+    assert Program.named!(declared, "call_edge") == "call_edge"
+    assert Program.named!(declared, "walk__reaches") == "walk__reaches"
+    assert Program.named!(declared, "missing") == "missing"
+
+    # One module's own.
+    assert Program.named!(declared, "own") == "a_rules__own"
+
+    # Two modules each keep one: the name says which.
+    error = assert_raise ArgumentError, fn -> Program.named!(declared, "helper") end
+    assert error.message =~ "`a_rules__helper`, `b_rules__helper`"
+    assert Program.named!(declared, "b_rules__helper") == "b_rules__helper"
   end
 
   test "PR #8 inspection preserves graph outputs and exposes process-local intermediates", %{

@@ -59,11 +59,46 @@ defmodule Argus.Debug.Program do
       end
     end
 
+    declared =
+      for {_, file} <- files,
+          [_, name] <- Regex.scan(~r/^\s*\.decl\s+(\w+)\s*\(/m, File.read!(file)),
+          do: name
+
+    probes = Enum.map(probes, &named!(declared, &1))
     outputs = for name <- Enum.uniq(probes) -- existing, do: ".output #{name}\n"
     path = Path.join(run, "program.dl")
     include = run_copy!(root, program, run, probes)
     File.write!(path, [".include ", JSON.encode!(include), "\n", outputs])
     path
+  end
+
+  @doc """
+  The name `name` has among `declared`, the relations of a program as
+  its text declares them. A relation a rule module keeps private is
+  named there with its module (`Herbrand.Link.private_name/2`, written
+  with two underscores), and a contributor names it as the rules do:
+  such a name is the one relation that ends with it. A name the program
+  declares, or that no relation ends with, is itself; one that several
+  modules each keep is refused with their names.
+  """
+  @spec named!([String.t()], String.t()) :: String.t()
+  def named!(declared, name) do
+    if name in declared do
+      name
+    else
+      case Enum.filter(declared, &String.ends_with?(&1, "__" <> name)) do
+        [] ->
+          name
+
+        [one] ->
+          one
+
+        several ->
+          raise ArgumentError,
+                "`#{name}` is a relation of #{length(several)} rule modules, each its own: " <>
+                  "name one of " <> Enum.map_join(Enum.sort(several), ", ", &"`#{&1}`")
+      end
+    end
   end
 
   defp run_copy!(root, program, run, _probes) do
