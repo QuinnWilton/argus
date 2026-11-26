@@ -60,7 +60,7 @@ that apply. Do not rerun it for each commit.
 | The schema or an extractor | `mix argus.gen.rules --check`, `mix herbrand.nominal`, `mix test --include identity_verify`. |
 | The query graph, stores or incrementality | `mix test --only parity` and `test/argus/graph/store_model_test.exs`. |
 | Herbrand (`lib/herbrand`) | `mix test test/herbrand test/argus/herbrand`. The first tree is exported with the package and names nothing of argus (`test/argus/herbrand/boundary_test.exs`). |
-| A document with examples | `mix test test/docs test/herbrand/reference_doc_test.exs`, and `mix docs` with no warning. |
+| A document with examples | `mix test test/docs test/herbrand/reference_doc_test.exs`, and `mix docs` with no warning. The examples in `Herbrand.Rules`' own documentation are held by `test/herbrand/rules_doc_test.exs`: a new one needs its setting there. |
 | Frontends or packaging | `mix test --include escript --include rebar3 --include gleam`. |
 | The toolchain (`native/flowlog`) | `mix test test/argus/flowlog`, which also runs `cargo fmt --check` and `cargo clippy -D warnings`. |
 | A rule or engine change meant to be faster | `mix argus.flowlog bench FACTS_DIR --save before.json`, then `--against before.json`: every output holds the same rows. |

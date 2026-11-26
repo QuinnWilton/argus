@@ -2,10 +2,10 @@ defmodule Herbrand.Rules do
   @moduledoc """
   Datalog rules written as an Elixir module.
 
-      defmodule Reach do
+      defmodule Atlas.Reach do
         use Herbrand.Rules
 
-        include Graph.Edges
+        include Atlas.Edges
 
         @doc "Every node `to` that `from` reaches."
         relation reaches(from: symbol, to: symbol)
@@ -215,7 +215,7 @@ defmodule Herbrand.Rules do
   that file. Such a relation is declared once, `shared: true`, in a
   module both programs include:
 
-      defmodule Graph.Shared do
+      defmodule Atlas.Shared do
         use Herbrand.Rules
 
         @doc "Every call from one function to another."
