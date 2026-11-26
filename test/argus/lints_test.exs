@@ -71,7 +71,7 @@ defmodule Argus.LintsTest do
     output reach
   end
 
-  # ── A004: a functor that aborts the program ─────────────────────────
+  # ── A004: structure parsed back out of text ─────────────────────────
 
   defmodule Partial do
     use Herbrand.Rules
@@ -168,6 +168,10 @@ defmodule Argus.LintsTest do
 
       assert %Diagnostic{code: "A004", severity: :error} = body
       assert body.message =~ "calls `to_number`"
+      # The function is partial, as the semantics say: nothing aborts.
+      assert body.message =~ "has no value for text it cannot read"
+      refute body.message =~ "abort"
+      assert Enum.any?(body.notes, &(&1 =~ "derives no row"))
       assert line_text(body) == "rule arity(f, n) do"
       assert body.help =~ "column"
 

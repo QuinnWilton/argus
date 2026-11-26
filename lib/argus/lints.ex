@@ -10,10 +10,14 @@ defmodule Argus.Lints do
       components of `Argus.Rules.Clientlib.Reach`, which bound it; an
       analysis seeds an instance and does not write a closure of its own
       (closure ownership is `Argus.Rules.Clientlib.Closures`).
-    * `A004` — a rule calls `to_number` or `substr`. Either aborts the
-      whole program on input it cannot handle, rather than failing the
-      one rule, and a guard in a sibling literal does not protect it: a
-      planner promises no order between them.
+    * `A004` — a rule calls `to_number` or `substr`: it reads structure
+      back out of text. Both are partial, and a rule derives no row
+      from text its function has no value for, on every engine
+      (`docs/herbrand/semantics.md`, "Expressions with no value"): the
+      solve goes on, and a fact spelled another way than the rule
+      expects is dropped without a word, so the analysis reports less
+      and says nothing. The structure belongs in a column or a union
+      value, which the extractor that knew it writes.
     * `A005` — a program reads a relation only the in-process passes
       read (`Argus.Schema.in_process_only/0`, `instruction` among them).
       A facts directory leaves those out, and `instruction` moves with
@@ -104,7 +108,7 @@ defmodule Argus.Lints do
     do: String.starts_with?(Atom.to_string(module), "Elixir.Argus.Rules.Analyses.")
 
   # ---------------------------------------------------------------------------
-  # A004: a functor that aborts the program
+  # A004: structure parsed back out of text
   # ---------------------------------------------------------------------------
 
   defp partial_functors(linked, rules) do
@@ -114,11 +118,13 @@ defmodule Argus.Lints do
       %Diagnostic{
         severity: :error,
         code: "A004",
-        message: "this rule calls `#{functor}`, which aborts the program on input it cannot read",
+        message:
+          "this rule calls `#{functor}`, which reads structure back out of text and has " <>
+            "no value for text it cannot read",
         span: Lint.span(linked, id, functor),
         notes: [
-          "a guard in another literal is not a precondition: the planner may run the " <>
-            "functor first"
+          "a rule derives no row from a value that does not exist, and says nothing: a " <>
+            "fact spelled another way than the rule expects is dropped, not refused"
         ],
         help: "encode the structure as a column instead of parsing it back out of a string"
       }

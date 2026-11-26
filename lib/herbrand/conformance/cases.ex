@@ -1069,9 +1069,14 @@ defmodule Herbrand.Conformance.Cases do
           .output out
           out(5, "any") :- s(_), n(_).
           out(v, x) :- s(x), n(_), v = to_number(x).
+          out(6, y) :- s(x), n(_), y = substr(x, 5, 1).
+          .decl beside(x: symbol)
+          .output beside
+          beside(x) :- s(x), n(v), v > 0, to_number(x) > 0.
+          beside(x) :- s(x), n(v), v > 0.
           """,
         %{"s" => [["a"]], "n" => [[1]]},
-        {:ok, %{"out" => [[5, "any"]]}}
+        {:ok, %{"out" => [[5, "any"]], "beside" => [["a"]]}}
       ),
       c(
         "to_number has a value for an optional sign and digits that fit a number, and for nothing else",

@@ -104,7 +104,7 @@ The same compile runs argus's own lints over the linked programs
 (`Argus.Lints`): an analysis writes no closure of its
 own over `call_edge` or `closure_def` (seed a component of
 `Argus.Rules.Clientlib.Reach`), no rule calls `to_number` or `substr` (either
-aborts the whole program on input it cannot read), no program reads a
+parses structure out of text, and derives no row from text it cannot read), no program reads a
 relation only the in-process passes read (`instruction` among them), and no
 module declares a relation of `Argus.Schema` by hand. Each is reported at the
 rule, like the checker's own. `Argus.Lints.Closure` checks that the programs
