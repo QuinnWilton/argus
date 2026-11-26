@@ -311,7 +311,8 @@ defmodule Herbrand.TypeParametersTest do
 
   test "what the statements refuse where they are written" do
     for {body, said} <- [
-          {"type node, limit: 3", "a type parameter is declared `type name`"},
+          {"type node, limit: 3",
+           "a type parameter's only option is `default: type`, not `limit:`"},
           {"instance w = Reach[:node]", "as `Component[parameter: type]`"},
           {"instance w = Reach[node: symbol, node: number]",
            "gives the type parameter `node` a type twice"},

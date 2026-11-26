@@ -302,6 +302,15 @@ defmodule Herbrand.Faults do
         new: "        |> Enum.reduce(acc, &Map.put_new(&2, &1, true))\n"
       },
       %{
+        name: "unknown-option-left-at-its-default",
+        what:
+          "a statement given an option it does not take compiles, the option left out: " <>
+            "a misspelt `private:` declares a relation every module may read",
+        file: "lib/herbrand/rules.ex",
+        old: "    case Vocabulary.unknown_options(owner, opts) do\n",
+        new: "    case [] do\n"
+      },
+      %{
         name: "private-relation-read",
         what:
           "a statement of one module names a relation that another keeps private, and " <>

@@ -152,6 +152,9 @@ defmodule Herbrand do
   them. Each says so in its documentation. A caller pins `~> 0.1.0`:
 
     * `Herbrand.IR`, the program as data;
+    * `Herbrand.Vocabulary`, the language's words as data: its
+      statements and their options, its types, operators and built-in
+      functions;
     * `Herbrand.Pass` (`lower/2`, `flat_name/1`), `Herbrand.Lowered` and
       `Herbrand.Values`;
     * `Herbrand.FlowLog.Emit`, FlowLog's text of a lowered program;

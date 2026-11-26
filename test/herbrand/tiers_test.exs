@@ -50,6 +50,7 @@ defmodule Herbrand.TiersTest do
     Herbrand.Values,
     Herbrand.Values.Boundary,
     Herbrand.Values.Type,
+    Herbrand.Vocabulary,
     Mix.Tasks.Herbrand.Nominal
   ]
 

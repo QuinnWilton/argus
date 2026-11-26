@@ -152,35 +152,11 @@ defmodule Herbrand.Check.Types do
   # an integer constant spells one.
   @id_range 0..0xFFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF
 
-  @integer_types [:int8, :int16, :int32, :int64, :uint8, :uint16, :uint32, :uint64]
-  @numbers @integer_types ++ [:f32, :f64]
-  @numeric_or_bool @numbers ++ [:bool]
-
-  # Each built-in function: the types each argument may have, and the
-  # type of its value. `hash` and `hash128` take one argument or more.
-  @builtins %{
-    "strlen" => {[[:symbol]], :int32},
-    "substr" => {[[:symbol], [:int32], [:int32]], :symbol},
-    "ord" => {[[:symbol]], :int32},
-    "to_string" => {[@numeric_or_bool], :symbol},
-    "to_number" => {[[:symbol]], :int32},
-    "to_float" => {[[:symbol | @numbers]], :f64},
-    "trunc" => {[[:f32, :f64]], :int32},
-    "cat" => {[[:symbol], [:symbol]], :symbol},
-    "hash" => {:variadic, [:symbol | @numeric_or_bool], :uint64},
-    "hash128" => {:variadic, [:symbol, :id128 | @numeric_or_bool], :id128},
-    "id_with" => {[[:id128], @integer_types, @integer_types], :id128},
-    "id_low" => {[[:id128]], :uint64}
-  }
-
-  # The functions whose value has their arguments' one type: the types
-  # the arguments may have, and how many there are (`nil` for two or
-  # more).
-  @own_type %{
-    "min" => {@numbers, nil},
-    "max" => {@numbers, nil},
-    "range" => {@integer_types, 2}
-  }
+  # Each built-in function, with the types each argument may have and
+  # the type of its value, and the functions whose value has their
+  # arguments' one type: the language's table (`Herbrand.Vocabulary`).
+  @builtins Herbrand.Vocabulary.functions()
+  @own_type Herbrand.Vocabulary.own_type_functions()
 
   @doc """
   Whether a function's value has its arguments' one type (`min`, `max`,

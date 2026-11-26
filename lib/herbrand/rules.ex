@@ -594,10 +594,13 @@ defmodule Herbrand.Rules do
   ## What is checked here
 
   Only what one rule shows: the shape of every statement and literal, an
-  atom mixing positions and names, a head variable no body literal binds
-  (unless the module declares the head's relation `inline: true`, when
-  its reader may bind it), and a variable used once (a warning: write
-  `_`, or `_name` to keep the word, or leave the field out). A failure is a `CompileError` at the
+  option a statement does not take (refused with the options it does,
+  which are one table with the rest of the language's words,
+  `Herbrand.Vocabulary`), an atom mixing positions and names, a head
+  variable no body literal binds (unless the module declares the head's
+  relation `inline: true`, when its reader may bind it), and a variable
+  used once (a warning: write `_`, or `_name` to keep the word, or
+  leave the field out). A failure is a `CompileError` at the
   statement's line.
   """
 
@@ -619,84 +622,23 @@ defmodule Herbrand.Rules do
   # this module in the same pass, and the rule modules wait for it.
   IR = IR.module_info(:module)
 
-  @locals_without_parens [
-    include: 1,
-    type: 1,
-    type: 2,
-    relation: 1,
-    relation: 2,
-    input: 1,
-    input: 2,
-    output: 1,
-    output: 2,
-    limit: 2,
-    rule: 2,
-    rule: 3,
-    fact: 1,
-    facts: 1,
-    component: 2,
-    component: 3,
-    instance: 1,
-    instance: 2
-  ]
+  # The language's words are one table (`Herbrand.Vocabulary`), read
+  # here as this module compiles: what a statement, an option, a
+  # primitive type or an operator is, the macros below take from it.
+  alias Herbrand.Vocabulary
 
-  @primitives %{
-    symbol: :symbol,
-    string: :symbol,
-    number: :int32,
-    int8: :int8,
-    int16: :int16,
-    int32: :int32,
-    int64: :int64,
-    uint8: :uint8,
-    uint16: :uint16,
-    uint32: :uint32,
-    unsigned: :uint32,
-    uint64: :uint64,
-    float: :f32,
-    f32: :f32,
-    f64: :f64,
-    bool: :bool,
-    id128: :id128
-  }
-
-  @compare_ops %{:= => :eq, :== => :eq, :!= => :ne, :< => :lt, :<= => :le, :> => :gt, :>= => :ge}
-  @arith_ops %{
-    :+ => :add,
-    :- => :sub,
-    :* => :mul,
-    :/ => :div,
-    :** => :pow,
-    :&&& => :band,
-    :||| => :bor,
-    :<<< => :bshl,
-    :>>> => :bshr
-  }
-
-  # Arithmetic that Elixir spells as a function of two values, and the
-  # bit operators by FlowLog's words and by Elixir's.
-  @arith_calls %{
-    div: :div,
-    rem: :mod,
-    band: :band,
-    bor: :bor,
-    bxor: :bxor,
-    bshl: :bshl,
-    bshr: :bshr,
-    bshru: :bshru,
-    bsl: :bshl,
-    bsr: :bshr
-  }
-
-  @aggregates %{sum: :sum, min: :min, max: :max}
-  # The string tests, each written with the text it is asked of first, as
-  # `String.contains?/2` is. The IR holds FlowLog's order: what is looked
-  # for, then the text.
-  @string_constraints %{matches?: :match, contains?: :contains}
+  @locals_without_parens Vocabulary.locals_without_parens()
+  @primitives Vocabulary.primitives()
+  @compare_ops Vocabulary.comparisons()
+  @arith_ops Vocabulary.arithmetic()
+  @arith_calls Vocabulary.arithmetic_functions()
+  @aggregates Vocabulary.aggregates()
+  @string_constraints Vocabulary.string_tests()
 
   @doc """
   The statement macros, as the `locals_without_parens` a formatter needs
-  to leave them without parentheses.
+  to leave them without parentheses
+  (`Herbrand.Vocabulary.locals_without_parens/0`).
   """
   @spec locals_without_parens() :: keyword(arity())
   def locals_without_parens, do: @locals_without_parens
@@ -837,18 +779,10 @@ defmodule Herbrand.Rules do
 
   defmacro __using__(opts) do
     library? =
-      case opts do
-        [] ->
-          false
-
-        [library: library?] when is_boolean(library?) ->
-          library?
-
-        other ->
-          fail(
-            __CALLER__,
-            "`use Herbrand.Rules` takes `library: true` and nothing else, not `#{Macro.to_string(other)}`"
-          )
+      case options!(:use, "`use Herbrand.Rules`", opts, __CALLER__) do
+        [] -> false
+        [library: library?] when is_boolean(library?) -> library?
+        other -> not_options(:use, "`use Herbrand.Rules`", other, __CALLER__)
       end
 
     quote do
@@ -959,26 +893,18 @@ defmodule Herbrand.Rules do
   """
   defmacro type(declaration, opts \\ [])
 
+  @parameter_hint " (`type name, default: symbol` is the type an instance that gives none " <>
+                    "holds it at; a declared type is written `type name :: type`)"
+
   # A type parameter: a name with no type of its own.
   defmacro type({name, _meta, context} = parameter, opts)
            when is_atom(name) and is_atom(context) do
     env = __CALLER__
 
     default =
-      case opts do
-        [] ->
-          nil
-
-        [default: type] ->
-          type_ref(type, env)
-
-        other ->
-          fail(
-            env,
-            "a type parameter is declared `type name`, or with the type an instance that " <>
-              "gives none holds it at, `type name, default: symbol`, not with " <>
-              "`#{Macro.to_string(other)}`"
-          )
+      case options!(:type_parameter, "a type parameter", opts, env, @parameter_hint) do
+        [] -> nil
+        [default: type] -> type_ref(type, env)
       end
 
     push(%IR.TypeDecl{name: type_name(parameter, env), kind: :param, type: default}, env)
@@ -986,6 +912,7 @@ defmodule Herbrand.Rules do
 
   defmacro type(declaration, opts) do
     env = __CALLER__
+    opts = options!(:type, "a type", opts, env, limit_hint(opts))
     {made_by, opts} = type_makers(opts, env)
     bound = type_bound(opts, env)
 
@@ -1041,22 +968,20 @@ defmodule Herbrand.Rules do
   defp type_bound([], _env), do: nil
   defp type_bound([bound: bound], _env) when is_integer(bound), do: bound
 
-  defp type_bound(other, env) do
-    fail(
-      env,
-      "a type's options are `bound: n`, a whole number of values, and `made_by: [relation, " <>
-        "...]`, not `#{Macro.to_string(other)}`" <>
-        if(Keyword.keyword?(other) and Keyword.has_key?(other, :limit),
-          do: "; `limit` is a relation's, of rows (`limit name, rows`)",
-          else: ""
-        )
-    )
+  defp type_bound(other, env),
+    do: not_options(:type, "a type", other, env, " (`bound:` takes a whole number of values)")
+
+  # `limit:` is no option of a type: a limit is a relation's, of rows.
+  defp limit_hint(opts) do
+    if Keyword.keyword?(opts) and Keyword.has_key?(opts, :limit),
+      do: "; `limit` is a relation's, of rows (`limit name, rows`)",
+      else: ""
   end
 
   # The relations that make a sealed subtype's values, each by its name
   # (`made_by: [spelled, one.read]`), and the options left.
   defp type_makers(opts, env) do
-    if Keyword.keyword?(opts) and Keyword.has_key?(opts, :made_by) do
+    if Keyword.has_key?(opts, :made_by) do
       {makers, opts} = Keyword.pop(opts, :made_by)
 
       if not is_list(makers) do
@@ -1107,23 +1032,16 @@ defmodule Herbrand.Rules do
   defmacro relation(declaration, opts \\ []) do
     env = __CALLER__
 
+    opts = options!(:relation, "a relation", opts, env, input_hint(opts))
+
     {library?, shared?, inline?, private?} =
-      with true <- Keyword.keyword?(opts),
-           [] <- Keyword.keys(opts) -- [:library, :shared, :prefer, :inline, :demand, :private],
-           true <- opts == Enum.uniq_by(opts, &elem(&1, 0)),
-           library? when is_boolean(library?) <- Keyword.get(opts, :library, false),
+      with library? when is_boolean(library?) <- Keyword.get(opts, :library, false),
            shared? when is_boolean(shared?) <- Keyword.get(opts, :shared, false),
            inline? when is_boolean(inline?) <- Keyword.get(opts, :inline, false),
            private? when is_boolean(private?) <- Keyword.get(opts, :private, false) do
         {library?, shared?, inline?, private?}
       else
-        _other ->
-          fail(
-            env,
-            "a relation's options are `library: true`, `shared: true`, `inline: true`, " <>
-              "`private: true`, `prefer: [by: [...]]` and `demand: [:column, ...]`, not " <>
-              "`#{Macro.to_string(opts)}`" <> input_hint(opts)
-          )
+        _other -> not_options(:relation, "a relation", opts, env)
       end
 
     prefer = relation_prefer(Keyword.fetch(opts, :prefer), env)
@@ -1299,15 +1217,10 @@ defmodule Herbrand.Rules do
     env = __CALLER__
 
     library? =
-      case opts do
-        [] ->
-          false
-
-        [library: library?] when is_boolean(library?) ->
-          library?
-
-        other ->
-          fail(env, "an input's only option is `library: true`, not `#{Macro.to_string(other)}`")
+      case options!(:input, "an input", opts, env) do
+        [] -> false
+        [library: library?] when is_boolean(library?) -> library?
+        other -> not_options(:input, "an input", other, env)
       end
 
     {name, fields} = declaration(declaration, "input", env)
@@ -1321,18 +1234,10 @@ defmodule Herbrand.Rules do
     env = __CALLER__
 
     params =
-      case opts do
-        [] ->
-          []
-
-        [file: file] when is_binary(file) ->
-          [{"filename", file}]
-
-        other ->
-          fail(
-            env,
-            "an output's only option is `file: \"name\"`, not `#{Macro.to_string(other)}`"
-          )
+      case options!(:output, "an output", opts, env) do
+        [] -> []
+        [file: file] when is_binary(file) -> [{"filename", file}]
+        other -> not_options(:output, "an output", other, env)
       end
 
     push(%IR.Output{relation: reference(relation, env), params: params}, env)
@@ -1437,15 +1342,9 @@ defmodule Herbrand.Rules do
   defmacro component(name, opts, do: block) do
     env = __CALLER__
 
-    case opts do
-      [extends: parent] ->
-        component(name, component_name(parent, env), block, env)
-
-      other ->
-        fail(
-          env,
-          "a component's only option is `extends: Parent`, not `#{Macro.to_string(other)}`"
-        )
+    case options!(:component, "a component", opts, env) do
+      [extends: parent] -> component(name, component_name(parent, env), block, env)
+      other -> not_options(:component, "a component", other, env)
     end
   end
 
@@ -1543,18 +1442,76 @@ defmodule Herbrand.Rules do
   end
 
   defp rule_options(opts, env) do
-    with [] <- Keyword.keys(opts) -- [:derives_input, :tier],
-         true <- opts == Enum.uniq_by(opts, &elem(&1, 0)),
-         extends? when is_boolean(extends?) <- Keyword.get(opts, :derives_input, false),
+    opts = options!(:rule, "a rule", opts, env)
+
+    with extends? when is_boolean(extends?) <- Keyword.get(opts, :derives_input, false),
          tier when is_integer(tier) and tier >= 0 <- Keyword.get(opts, :tier, 0) do
       {extends?, tier}
     else
       _other ->
+        not_options(:rule, "a rule", opts, env, " (a tier is a whole number, 0 the earliest)")
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # Options
+  # ---------------------------------------------------------------------------
+
+  # The options a statement is given, held to the ones it takes
+  # (`Herbrand.Vocabulary.options/1`): a keyword list, each key an
+  # option of `owner`, each once. An option misspelt would be left at
+  # its default, and the statement read as another than its author
+  # wrote, so the refusal names the option at fault and every option
+  # there is.
+  defp options!(owner, what, opts, env, hint \\ "") do
+    if not Keyword.keyword?(opts), do: not_options(owner, what, opts, env, hint)
+
+    case Vocabulary.unknown_options(owner, opts) do
+      [] ->
+        :ok
+
+      unknown ->
         fail(
           env,
-          "a rule's options are `derives_input: true` and `tier: n` (a whole number, 0 " <>
-            "the earliest), not `#{Macro.to_string(opts)}`"
+          "#{options_text(owner, what)}, not " <>
+            Enum.map_join(unknown, ", ", &"`#{&1}:`") <>
+            " (in `#{Macro.to_string(opts)}`)" <> hint
         )
+    end
+
+    case Keyword.keys(opts) -- Enum.uniq(Keyword.keys(opts)) do
+      [] ->
+        opts
+
+      [twice | _] ->
+        fail(
+          env,
+          "#{options_text(owner, what)}, each given once, not `#{twice}:` twice (in " <>
+            "`#{Macro.to_string(opts)}`)"
+        )
+    end
+  end
+
+  # An option given a value it does not take, or what is no list of
+  # options at all.
+  @spec not_options(atom(), String.t(), term(), Macro.Env.t()) :: no_return()
+  defp not_options(owner, what, given, env), do: not_options(owner, what, given, env, "")
+
+  @spec not_options(atom(), String.t(), term(), Macro.Env.t(), String.t()) :: no_return()
+  defp not_options(owner, what, given, env, hint) do
+    fail(env, "#{options_text(owner, what)}, not `#{Macro.to_string(given)}`" <> hint)
+  end
+
+  # "a relation's options are `library: true`, ... and `demand: [...]`",
+  # from the table.
+  defp options_text(owner, what) do
+    case for(option <- Vocabulary.options(owner), do: "`#{option.written}`") do
+      [only] ->
+        "#{what}'s only option is #{only}"
+
+      several ->
+        {last, rest} = List.pop_at(several, -1)
+        "#{what}'s options are #{Enum.join(rest, ", ")} and #{last}"
     end
   end
 

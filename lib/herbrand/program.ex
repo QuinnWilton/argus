@@ -119,16 +119,19 @@ defmodule Herbrand.Program do
 
     # An option misspelt would be left at its default, and the program
     # checked as another program than the one its author wrote.
-    case Keyword.keys(opts) -- [:entry, :name, :interface, :complete, :lints] do
+    case Herbrand.Vocabulary.unknown_options(:program, opts) do
       [] ->
         :ok
 
       unknown ->
+        known = for option <- Herbrand.Vocabulary.options(:program), do: "`#{option.name}:`"
+        {last, rest} = List.pop_at(known, -1)
+
         raise CompileError,
           file: env.file,
           line: env.line,
           description:
-            "a program's options are `entry:`, `name:`, `interface:`, `complete:` and `lints:`, " <>
+            "a program's options are #{Enum.join(rest, ", ")} and #{last}, " <>
               "not " <> Enum.map_join(unknown, ", ", &"`#{&1}:`")
     end
 

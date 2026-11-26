@@ -1432,7 +1432,8 @@ defmodule Herbrand.RulesTest do
         """)
       end
 
-    assert error.description =~ "takes `library: true` and nothing else"
+    assert error.description =~
+             "`use Herbrand.Rules`'s only option is `library: true`, not `[library: :yes]`"
   end
 
   test "the formatter is told of every statement macro" do

@@ -51,6 +51,9 @@ A formatter leaves the statements without parentheses when the project's
 
 ## Statements
 
+A statement refuses an option it does not take, at the line it is written
+on, and names the options it takes.
+
 | Statement | What it declares |
 |---|---|
 | `include Module` | That module's statements, in this place. The name is written in full; the including module does not depend on the included one at compile time. A module included twice in one program counts once. |
@@ -639,6 +642,7 @@ iex> elaborated.warnings
 | `Herbrand.explain(code)` | What a diagnostic code means, with a program that shows it. |
 | `Herbrand.Rules.facts(module, relation)` | The facts a rule module states, as rows, for host code that words a message from a rule's table. |
 | `Herbrand.Rules.relations(module)` | The relations a module declares, with their columns. |
+| `Herbrand.Vocabulary` | The language's words as data: `statements/0`, `options/1`, `primitives/0`, the operators, `forms/0`, `functions/0`. The macros and the checker read it, and so may an editor or a linter. |
 | `Herbrand.FlowLog.prepare/1`, `inputs/2`, `answer/2` | A checked program lowered and written for a FlowLog engine, its inputs written as the engine reads them, and the engine's files read back as the answer. The engine is a host's. |
 
 A limit is answered, never a part of the rows:

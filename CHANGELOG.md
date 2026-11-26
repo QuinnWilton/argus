@@ -513,6 +513,10 @@ there was no entry.
     module's tables and declarations for host code, and
     `Herbrand.Program.given/2`, which writes rows into a program as
     facts;
+  - `Herbrand.Vocabulary`, the language's words as data (statements
+    and their options, primitive types, operators, built-in functions),
+    which the macros and the checker read: a statement given an option
+    it does not take says which it takes;
   - `Herbrand.Link.private_name/2`, the name a private relation has in
     a linked program, and `Herbrand.Link.written_name/2` and
     `private_relation/2`, which read a program's name back as its
