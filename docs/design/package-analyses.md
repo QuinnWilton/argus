@@ -14,12 +14,13 @@ do. The API is `Argus.Analysis` ("An analysis of a package's own") and
 - **Prose**: which output rows are findings, their severity, titles
   and anchors.
 
-Before, the first three had one entry point (`Argus.analyze/3` with
-`extractors:` and `inputs:`), which answers rows, and the fourth had
-`Argus.Findings.build/2`, which answers findings that name no line.
-Placing them and reporting them beside argus's own was argus's
-internals: a second extraction for `line_info`, a hand-written placer,
-and a Mix task assembled from the functions `mix argus` is made of.
+The first three have an entry point of their own (`Argus.analyze/3`
+with `extractors:` and `inputs:`), which answers rows, and the fourth
+has `Argus.Findings.build/2`, which answers findings that name no line.
+Neither places findings or reports them beside argus's own: a package
+that had only those would need a second extraction for `line_info`, a
+hand-written placer, and a Mix task assembled from the functions
+`mix argus` is made of.
 
 ## The design
 
@@ -126,8 +127,8 @@ def finding(:call_error, row), do: MyPkg.Findings.build(:call_error, row)
 - A row is deduplicated by its relation's key before it is offered, so
   a category sees the same representative row any other does.
 - Any other answer than a finding or `:skip` is a builder's fault and
-  costs that row, as a raise does. (`nil` used to take the analysis
-  down.)
+  costs that row, as a raise does: `nil` among them, which does not
+  take the analysis down.
 - An analysis that skips a row renders the evidence frames of the
   findings it reports and no other's (`Argus.Findings.Evidence.frames/6`
   with the findings wanted), so the frames of a shared relation are
@@ -193,8 +194,8 @@ argus: [analyses: [:default, {MyPkg, unsupported_types: [:c128]}]]
   analyses, so they cannot be given different rows by accident.
 - **Analyses over one program are given the same rows**
   (`Argus.Analysis.Package.same_rows!/1`). Two entries that name one
-  rule module with different rows used to be a second program and a
-  second solve with no word; they are an error at the configuration,
+  rule module with different rows would be a second program and a
+  second solve with no word, so they are an error at the configuration,
   which names both modules and the relations that differ. A package
   that does want two solves has two rule modules.
 - Options a package refuses are an error under its name, at its entry
@@ -209,8 +210,8 @@ options, not the command line's selection).
 
 argus's own analyses are not all in `:default`: `ets` and `blocking`
 exist, are listed, take a severity, and run when named. A package's
-analyses were, until this, exactly what its entry expanded to, so
-"offered" and "run on every compile" were one list.
+analyses are the same: "offered" and "run on every compile" are two
+lists.
 
 `analyses/1` answers every analysis the package offers and an optional
 `default/1` those that run where the package is named and none of its
@@ -251,13 +252,13 @@ line (with the configuration's packaged analyses known already) and
 `Argus.run_analyses/2`. An entry is a name, a set's name, an analysis
 module (alone or with `inputs:`), a package (alone or with options), or
 the name of an analysis a package in the list offers; the answer is
-the names to run and every packaged analysis known. Before,
-`run_analyses/2` took a set alone or a list of names, and
-`[:default, MyPkg]` was an unknown analysis `:default`: the first test
-an author writes from their own README. A fault is data (`{:invalid,
+the names to run and every packaged analysis known. So
+`Argus.run_analyses(modules, analyses: [:default, MyPkg])`, the first
+test an author writes from their own README, runs what the
+configuration would. A fault is data (`{:invalid,
 _}`, `{:unknown, entries, known}`, `{:refused, entry, why}`), which a
-configuration words for a user at the entry and a call answers as it
-always did (`{:error, {:unknown_analysis, _}}`, `ArgumentError`).
+configuration words for a user at the entry and a call answers as
+`{:error, {:unknown_analysis, _}}` or an `ArgumentError`.
 
 ### Lines
 
@@ -277,8 +278,7 @@ that keeps the steps apart.
 | `mix argus --list` | lists the built-ins, then every analysis the packages the project's configuration names offer, by name, those the configuration runs marked (the project is compiled first when it names any) |
 | `mix argus --format json` | each finding with its `kind`, a package's as argus's own |
 
-A package that wants a task of its own no longer needs one for
-reporting: the project's configuration names its analyses and `mix
+A package needs no task of its own for reporting: the project's configuration names its analyses and `mix
 argus` reports them. What is left to a package's task is its own
 command line.
 
@@ -319,7 +319,7 @@ every spelling that changed before the first release.
 
 ## Not done
 
-- **A set name of a package's own** (`:nx` for four analyses, to write
+- **A set name of a package's own** (`:nx` for a package's analyses, to write
   in `severity:` or on the command line). The package's module stands
   for them in `analyses:`.
 - **A program chosen by the selection**: see "Analyses that run only

@@ -23,8 +23,8 @@ so a recompile re-derives only what an edit reached. The Mix integration require
 Elixir 1.19 or later; prebuilt escripts require Erlang/OTP 28.
 
 On macOS and Linux (arm64 or x86_64), a release ships its engines prebuilt: the
-first run downloads them once (about 70 MB, checked against the SHA-256 the package
-names) and needs no Rust, for argus's own analyses and for rules files of your own,
+first run downloads them once (tens of megabytes, checked against the SHA-256 the
+package names) and needs no Rust, for argus's own analyses and for rule modules of your own,
 which run in the generic engine the download carries. Elsewhere, argus builds its
 toolchain with [Rust](https://rustup.rs) 1.88 or later, once: a few minutes. Every
 program then runs at once in the generic engine, and `mix argus.flowlog build`
@@ -44,7 +44,7 @@ they are downloaded, Cargo builds from the crates `~/.cargo` already holds, and
 Build or fetch the engines ahead of time, in CI for instance, with
 `mix argus.flowlog build`, and see what is installed with `mix argus.flowlog status`.
 `ARGUS_FLOWLOG_ENGINE=generic` runs every program in the generic engine, and
-`compiled` builds an engine for every program, rules files of your own included.
+`compiled` builds an engine for every program, rule modules of your own included.
 They live in `~/.cache/argus/flowlog` (`ARGUS_FLOWLOG_DIR` names another directory,
 `ARGUS_CARGO` another `cargo`); `mix argus.flowlog clean` removes those of earlier
 releases.
@@ -198,8 +198,9 @@ Use the [bug-class catalog](docs/bug-classes.md) to understand each finding's
 evidence and limits. Start with the [contributor guide](CONTRIBUTING.md) to capture
 a finding, inspect its rules and facts, or run a small extension. The
 [analysis model](docs/design/analysis-model.md) and
-[rule guide](docs/design/rule-style.md) explain the implementation contracts, and
-the [glossary](docs/glossary.md) defines the terms they use.
+[rule guide](docs/design/rule-style.md) explain the implementation contracts,
+[package analyses](docs/design/package-analyses.md) explains how a package ships
+analyses of its own, and the [glossary](docs/glossary.md) defines the terms they use.
 
 ## License
 

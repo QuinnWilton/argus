@@ -153,7 +153,7 @@ monitors active until it exits, and a protocol may prevent repeated registration
 
 ## Task lifecycle defects
 
-`task_result_defect` has three variants:
+`task_result_defect` has these variants:
 
 | Kind | Meaning | Severity |
 |---|---|---|

@@ -10,10 +10,12 @@ are part of the model: a finding explains evidence, not every possible execution
 ## Facts, rules and findings
 
 - `lib/argus/schema/` defines relation names, columns, types and documentation.
-- `lib/argus/rules/base.ex`, `layer2.ex`, `priors.ex` and `project.ex` are generated
-  schema declarations. `project.ex` holds what the build tool says about the modules
+- `lib/argus/rules/base.ex`, `layer2.ex`, `priors.ex`, `project.ex` and `types.ex`
+  are generated schema declarations (`mix argus.gen.rules`). `project.ex` holds what the build tool says about the modules
   (`dependency_module`), set by the frontend rather than extracted.
 - `lib/argus/rules/stage0.ex` derives shared call information.
+- `lib/argus/rules/arguments.ex` derives what each call is handed and what that
+  makes it.
 - `lib/argus/rules/points_to.ex` resolves process and table flow for later analyses.
 - `lib/argus/rules/values.ex` resolves which literals each parameter may hold, which
   call spells each, and whether that set is complete.

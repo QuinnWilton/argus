@@ -5,23 +5,23 @@ it, through fact files and the stage graph, to the rows a caller reads. The rule
 side (what a union type is, how a rule spells and matches a value, what a lowered
 program looks like) is Herbrand's, in [`docs/herbrand/semantics.md`](../herbrand/semantics.md).
 
-The first value argus ships is a `source`: where a value comes from inside one
+A `source` is where a value comes from inside one
 function (`param(pos) | result(call) | load(load) | ... | self()`), which the
 term-flow relations of `Argus.Schema.Processes` hold in one column, the
 points-to stage follows, and its published `var_process` and `var_table` hold.
-The second is a `where`: the instruction a row points at or none (`at(site) |
+A `where` is the instruction a row points at or none (`at(site) |
 nowhere() | somewhere()`), which `supervisor_site` holds and an analysis's
 output holds where its row may have no instruction to point at; a finding
 builder is handed the value and matches its constructor
-(`Argus.Findings.Anchor`). The third is in nearly every relation: a function,
-`mfa(mod, name, arity)` ("A function" below). The dependence relations
+(`Argus.Findings.Anchor`). A function, `mfa(mod, name, arity)`, is in nearly
+every relation ("A function" below). The dependence relations
 (`Argus.Schema.Dependence`) hold what a value or a decision depends on as an
 `origin` (`param(pos) | call(callee) | site(site)`), which
 `Argus.Extractors.Dependence` hands as the tuple it already computed. What
 names a value where two sites are joined on it (a key, a table, a process's
 name) is an `ident` (`literal(value) | param(pos) | field(key) | element(index,
-param) | local(site) | self() | tuple(spelled) | dynamic() | any()` and four
-more, "An identity" below), which the ETS, Mnesia, registry, shared-store,
+param) | local(site) | self() | tuple(spelled) | dynamic() | any()` and
+others, "An identity" below), which the ETS, Mnesia, registry, shared-store,
 timer and argument producers hand through `Argus.Extractor.Identity.value/1`,
 and an ETS table is a `table_ident` the rules build. The points-to stage's
 abstract objects are an `object` ("An object" below), which a `source`'s
@@ -40,7 +40,7 @@ declared type. A column of a relation is declared `{:value, type}`
 | an extractor's outside argus | its `declarations/0` (`Argus.Extractor`) | the same `declarations/0` |
 
 `mix argus.gen.rules` declares the schema's types in `Argus.Rules.Types`, in the
-rules' own words (`type where :: at(site: instr_id) | nowhere()`), and a relation's
+rules' own words (`type where :: at(site: instr_id) | nowhere() | somewhere()`), and a relation's
 column by the type's name. A program of a caller's own gets the schema's types
 by including argus's rule modules, and declares a type of its own itself; a
 value's id is computed from the type's and the constructor's names, so two
@@ -55,23 +55,23 @@ from the parts (`{:mfa, mod, "init", 1}`), matches one for a part
 (`g = {:mfa, _, "start_link", _}`) and names one as a term, and a function
 joins nothing but a function (`docs/design/rule-style.md`, "Types").
 
-Host code holds a function as it always has: its ID, the text
+Host code holds a function as its ID, the text
 `"Mod:name/arity"` (`Argus.InstrId.func_id/3`). The two meet at the places
 rows are written and read, and nowhere else:
 
 | Where | What happens |
 |---|---|
 | A column declared `:func_id` (`t:Argus.Schema.field_type/0`), in the schema or by an extractor, and a field of a type declared so | It is a column of the type `func_id` to everything below (`Argus.Values.type_of/1`). |
-| A producer's rows are taken (`Argus.Values.encode/3`, in `Argus.Pipeline`) | The ID is taken apart into the value (`Argus.Values.function/1`), which becomes its id and a row of `func_id__mfa__given` (the id, the module, the name, the arity). Text that is no function's ID fails the producer's step. |
+| A producer's rows are taken (`Argus.Values.encode/2`, in `Argus.Pipeline`) | The ID is taken apart into the value (`Argus.Values.function/1`), which becomes its id and a row of `func_id__mfa__given` (the id, the module, the name, the arity). Text that is no function's ID fails the producer's step. |
 | Rows are read back (`Argus.Facts.decode/2`, `Argus.Values.decode/2`, a solve's answer through `Argus.FlowLog.Values.decode/2`) | The id is the function's ID again (`Argus.Values.function_id/1`): what an extractor wrote, and what a rule that glued the same parts as text would have written. |
 | A fact a rule module states is read as a host table (`Argus.Tables`) | A term `{:mfa, mod, name, arity}` is its ID. |
 | Rows are compared (`mix argus.facts diff`, `bench --against`) or shown (`mix argus.debug`) | A function is its ID, with no renaming: a directory written before functions were values compares equal to one written after, where nothing else moved. |
 
-So an extractor, a finding builder and a caller of `Argus.analyze/3` are as
-they were, and a finding's text is the same text. What changed is what a
-fact file and an engine hold in a function's column (a 128-bit id in decimal),
-and that a program reads such a relation only as a rule module, like any
-relation that holds a value ("Programs that read a value").
+So an extractor, a finding builder and a caller of `Argus.analyze/3` hold the
+ID, and a finding's text is that text. A fact file and an engine hold a 128-bit
+id in decimal in a function's column, and a program reads such a relation only
+as a rule module, like any relation that holds a value ("Programs that read a
+value").
 
 A column that holds a function *or* something else (a parameter's position, a
 module, `"dynamic"`) is not a function's column: it is `:symbol`, holds the ID
@@ -88,18 +88,18 @@ digits alone, which no function's ID is.
 
 A column that names a module names, in places, something that is none: a
 call's target is a module, the registry a `via` tuple names, or nothing the
-bytecode says. As text the three were one column (`"Demo.Server"`,
-`"via:Demo.Registry"`, `"dynamic"`), told apart by comparing with the words.
-To the rules they are the type `module`:
+bytecode says. Host code spells the three in one column of text
+(`"Demo.Server"`, `"via:Demo.Registry"`, `"dynamic"`), told apart by comparing
+with the words. To the rules they are the type `module`:
 
 ```elixir
-type module :: mod(name: symbol) | via_registry(registry: symbol) | dynamic_module()
+type module :: mod(name: module_name) | via_registry(registry: module_name) | dynamic_module()
 ```
 
 A rule that wants the module matches it (`sync_call(f, {:mod, m})`), and so
 reads no row of the other two; one that carries a target on carries the
 value; and a target joins a module's name only through the pattern, so the
-word can no longer meet a module that happens to be spelled like it. The
+word cannot meet a module that happens to be spelled like it. The
 columns are those of a request's target and what follows from one
 (`sync_call.callee_mod`, `sync_request.mod`, `server_process.mod`, the
 dependency relations' `to_mod`): `mix argus.changes` lists the relations
@@ -109,19 +109,19 @@ A module's name, in `mod(name)`, in `via_registry(registry)`, in
 `runs_module(mod)` and in a function's `mfa(mod, name, arity)`, is the sealed
 subtype `module_name` (`Argus.Schema.sealed/0`; `docs/design/rule-style.md`,
 "Types"). A fact column that holds names and nothing else is declared
-`:module_name` and is text in a fact file as before. A fact column that
+`:module_name` and is text in a fact file. A fact column that
 holds a name or `"dynamic"` is a `module` (`{:value, :module}`:
 `spawn_call.mod`, the `supervisor` of `dynamic_child`, `added_child`,
 `dynamic_child_restart`, `shorthand_arg`, `shorthand_option`,
 `task_supervisor_start` and `task_supervisor_cap`): the producer writes the
-text it always wrote, which is read as the value where its rows are taken, so
+text, which is read as the value where its rows are taken, so
 `"dynamic"` is `dynamic_module()` and a rule that wants the name matches
 `mod(name)`. A generic text (an argument's atom) is text to the rules, and a
 rule cannot wrap it as a module: it reads `module_named`, or
 `spelled_module`, which answers `dynamic_module()` for the word. So no rule
 makes a module spelled `dynamic`, and the compiler is what says so.
 
-Host code holds a module as the text it always wrote, as it holds a
+Host code holds a module as text, as it holds a
 function as its ID, and the two meet in the same places:
 `Argus.Values.spelled/2` reads the text as the value where a producer's rows
 are taken, and `Argus.Values.spelling/2` answers the text where rows are
@@ -132,13 +132,13 @@ beside words of its own (`blocks_on_peer.dependency`, `call_chain.to`) stays
 text, and its rule spells the module with the inline `module_text`
 (`Argus.Rules.Clientlib.Functions`).
 
-What a started process runs is held the same way. `process_start.runs` was
-the ID of the function a spawn enters, a server's callback module, or
-`"dynamic"`, in one column of text, and a rule that wanted the function
-looked the text up (`function_of_text`). It is the type
+What a started process runs is held the same way. To host code
+`process_start.runs` is the ID of the function a spawn enters, a server's
+callback module, or `"dynamic"`, in one column of text. To the rules it is the
+type
 
 ```elixir
-type runs :: runs_function(func: func_id) | runs_module(mod: symbol) | runs_dynamic()
+type runs :: runs_function(func: func_id) | runs_module(mod: module_name) | runs_dynamic()
 ```
 
 so a rule matches what it wants (`process_start(runs: {:runs_function, g})`)
@@ -151,21 +151,21 @@ target would name, and `runs_text` spells a `runs` for a column of text
 ## An identity
 
 `Argus.Extractor.Identity` names the value a register holds in the words two
-sites can be joined on, and a fact held that as two columns of text: a source's
-word and a value the word gave its meaning (`"param"` and `"0"`, `"element 1"`
-and `"0"`, `"self"` and `""`). It is one column of the type `ident`
-(`Argus.Schema.Types`), a position a number in it. The extractors still compute
+sites can be joined on, as a pair of texts: a source's word and a value the
+word gives its meaning (`"param"` and `"0"`, `"element 1"` and `"0"`, `"self"`
+and `""`). A fact holds it in one column of the type `ident`
+(`Argus.Schema.Types`), a position a number in it. The extractors compute
 the pair, and hand the value where they add the fact
 (`Argus.Extractor.Identity.value/1`: `{:param, 0}`, `{:element, 1, 0}`,
 `{:self}`); the shared-store extractor hands two forms of its own, `held(func,
 value)` for a value only the function's bytecode names and `mapped(transform,
 of)` for a store or a key a pure helper is applied to.
 
-Three constructors are the rules' and no producer hands them: `table(table)`,
-an ETS table as the resource of a check-then-act (`table_resource`,
-`Argus.Rules.Clientlib.Tables`), and `part(index, of)` and `mapped(transform,
-of)` around what a caller's argument names (`Argus.Rules.Clientlib.SharedStoreClaim`).
-The last two hold an `ident`, so the type holds itself. It declares no
+The rules build identities of their own: `table(table)`, an ETS table as the
+resource of a check-then-act (`table_resource`, `Argus.Rules.Clientlib.Tables`),
+which no producer hands, and `part(index, of)` and `mapped(transform, of)`
+around what a caller's argument names (`Argus.Rules.Clientlib.SharedStoreClaim`).
+`part` and `mapped` hold an `ident`, so the type holds itself. It declares no
 `bound:`: every rule that builds one builds it around a value a fact gives,
 never around one its own recursion derived, which is what the growth lint
 (`H1116`) holds a rule to, so no value is deeper than a `mapped` of a `part`
@@ -179,10 +179,10 @@ builder matches the decoded tuple (`Argus.Analyses.Races`).
 
 ## An object
 
-What a variable may hold, to the points-to stage, was a name in a column of
-text: the instruction that builds a term, the same with a path for a part of
+What a variable may hold, to the points-to stage, is to host code a name in a
+column of text: the instruction that builds a term, the same with a path for a part of
 what a call builds, `"<kind> <id>"` for a started process and `"table <id>"`
-for an ETS table, as `Argus.Extractors.TermFlow` writes them, and six names
+for an ETS table, as `Argus.Extractors.TermFlow` writes them, and the names
 the rules glued for objects of their own. To the rules it is the type
 
 ```elixir
@@ -205,7 +205,7 @@ and a rule that means the term an instruction builds writes `{:alloc, id}`
 (`docs/design/rule-style.md`, "Types"). A `source`'s `term`, `process` and
 `table` fields hold one.
 
-Host code holds an object as the name it always had, as it holds a module
+Host code holds an object as that name, as it holds a module
 as its text, and the two meet in the same places:
 
 | Constructor | The name host code holds | Who makes it |
@@ -222,24 +222,24 @@ as its text, and the two meet in the same places:
 | `child(supervisor, pos)` | `child Demo.Sup#0` | a rule: a supervisor's child |
 
 `Argus.Values.spelled/2` reads a name as the value where a producer's rows
-are taken, and reads only the four an extractor writes, strictly: the name
+are taken, and reads only those an extractor writes, strictly: the name
 is taken apart at the instruction (`Argus.InstrId.parse/1`, the shortest
 beginning of the name that is one, since a path's steps may name other
-terms), its parts must spell the name back, and text that is none of the
-four fails the producer's step by name. The rules' six are never read from
+terms), its parts must spell the name back, and text that is none of
+them fails the producer's step by name. The rules' own are never read from
 text: an instruction's ID may hold a space (a function's name may), so
 `built <call> <term>` has no one reading. Whoever hands such an object
 (a test that stands in for the stage, a tool) hands the value, `{:kept,
-call}`. `Argus.Values.spelling/2` writes all ten, the rules' own as the
+call}`. `Argus.Values.spelling/2` writes every one, the rules' own as the
 rules glued them, where rows are read back (`Argus.Values.decode/2`,
 `Argus.Facts.decode/2`, a solve's answer and a stage's published relations
 through `Argus.FlowLog.Values.decode/2`). So a finding builder, a notice
 that names the stage's hub objects, `mix argus.debug` and the tools that
-compare rows see the names they saw, a source read back holds the name
+compare rows see those names, a source read back holds the name
 (`{:term, "Demo:run/1#3"}`), and no renaming is needed to compare a
 directory written before with one written after.
 
-Two constructors hold an object, so the type limits its values (`H1116`,
+Some constructors hold an object (`pair`, `built`), so the type limits its values (`H1116`,
 `docs/herbrand/semantics.md`, "Bounds"). Neither is built without end as the
 rules stand (a pair is a tuple and is asked for no pair, and a `built`
 instance wraps a term a function returns, which a fact gives); the limit is
@@ -260,7 +260,7 @@ field is one and an integer where it is a number. Where its rows are taken
 (`Argus.Pipeline`) each value becomes its id, in decimal, and each different value,
 at any depth, a row of its constructor's *given relation*
 (`type__constructor__given`: the id, then the fields), among the producer's own
-rows (`Argus.Values.encode/3`). Everything past that point holds text: a module's
+rows (`Argus.Values.encode/2`). Everything past that point holds text: a module's
 pack, a fact file, an engine's input. A term that is no value of its column's type
 fails the producer's step by name, as any malformed row does.
 
@@ -338,8 +338,8 @@ gives, and `var_process` may hold one.
 
 ## A session's own producers and stages
 
-The shipped stages are a constant of the compiled rules, and one type and one
-producer are all that ship. So that the routing above is exercised beyond them
+The shipped stages are a constant of the compiled rules. So that the routing
+above is exercised beyond them
 (a value handed from one stage to the next, two stages that each build one), a
 session can be extended
 (`Argus.Graph.extend/2`, `Argus.Graph.Extension`):
@@ -357,8 +357,8 @@ frontend with staged programs of its own could.
 
 ## Comparing rows that hold values
 
-An id says nothing to a reader, and a column that held text before it held a
-value holds a number after, so the tools that compare rows compare the values, spelled as text by a *renaming*
+An id says nothing to a reader, and a column that holds a value holds a
+number where an earlier version's held text, so the tools that compare rows compare the values, spelled as text by a *renaming*
 (`Argus.Values.Renaming`): for each type, a function from a value to the column or
 columns that stand in its place.
 
@@ -386,9 +386,9 @@ fact file or a stage's output holds an id as the decimal number its bits spell.
 
 **Two values are taken never to share an id.** Nothing looks for two that do
 (`docs/herbrand/semantics.md`, "Identity", gives the chances: about 10⁻²⁵ for
-ten million values of one constructor). So there is no salt to lower a program
-again with, no check of given rows before a solve, and no answer that says two
-values met: a join on an id is a join on the value.
+ten million values of one constructor). So nothing checks given rows before a
+solve, and no answer says two values met: a join on an id is a join on the
+value.
 
 **A constructor declared otherwise is an error, by name.** A program that reads
 a stage which declares a type's constructors in another order, or bounds a list
@@ -436,12 +436,6 @@ builds a value, decide its text. So:
   key (and the last a store) as the half of the pair they always showed, which
   `key_text` spells from the `ident`; a Mnesia record is its table's name and
   that text. Two identities of different constructors that are shown alike
-  are one row there, as they were.
-- **A relation the values stage publishes holds none.** One shipped stage hands
-  a value on, so the check of two stages' rows runs only for a session's own.
-- **A reached bound is named by the lowering's relation.** A solve that holds
-  more objects than the type's limit answers `{:limitsize, "object__ids", rows,
-  limit}`, the relation the lowering counts in, not the type; the points-to
-  stage takes it as its budget outgrown.
+  are one row there.
 - **Lists and records in a fact relation's type** cannot be declared: a type of
   the schema is a union of scalars and values.

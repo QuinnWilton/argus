@@ -355,16 +355,16 @@ The extra wiring depends on what you add:
 | An extracted fact | Declare its columns in `lib/argus/schema/`, list it in the extractor's `relations/0`, and include the extractor in the analysis's `extractors/0`. A new schema concern also goes in `Argus.Schema`. |
 | An extractor that reads decoded facts | Add it to `Pipeline.typed_readers/0` and its input relations to `typed_relations/0`, so it receives the facts it needs. |
 | A built-in analysis | Add an `Argus.Analysis` module in `lib/argus/analyses/`, its rule module under `lib/argus/rules/analyses/`, and that module to `Argus.Rules`'s entries. Its `output_relations/0` describes columns and finding identity; `finding/2` builds the message and anchors. |
-| A shared stage output | Expose it in `Analysis.Extraction`, declare it as an input in its consumers, and route it through `Graph.Solve`. |
+| A shared stage output | Declare it once, `shared: true`, in the stage's module under `lib/argus/rules/staged/`, which the stage and its readers include. The stage derives it and writes it, and the linker makes it an input in every other program; nothing else lists it (`Argus.Staged`). |
 
 After changing built-in relations, run `mix argus.gen.rules` and review the
 generated diff. The schema owns the declarations; edit it rather than the
-generated `Argus.Rules.Base`, `Layer2`, `Priors` or `Project`. `mix
+generated `Argus.Rules.Base`, `Layer2`, `Priors`, `Project` or `Types`. `mix
 argus.changes` prints which programs' plans, inputs and outputs moved since an
 earlier commit: read it to see how far a rule change reached. Nothing fails on
 it.
 
-Most finding changes involve a fixture and a rules file. Work that changes
+Most finding changes involve a fixture and a rule module. Work that changes
 extraction, caching or integrations needs additional checks. The repository's
 [development notes](https://github.com/QuinnWilton/argus/blob/HEAD/AGENTS.md) list
 those checks and the dependency-tracking requirements. The code for extraction

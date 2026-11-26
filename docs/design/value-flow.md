@@ -6,7 +6,7 @@
 `Argus.Extractors.TermFlow` summarizes provenance within each BEAM function.
 It follows parameters, project-call results, containers, replies, ETS tables
 and dictionary values as well as PIDs. Its summaries name values as *variables*
-(a kind and a key, [glossary](../glossary.md#value-flow)): general provenance
+(a `source` value: a kind with its key, [glossary](../glossary.md#value-flow)): general provenance
 uses `call_arg_var`, `return_var`, `call_result_var` and the term relations, and
 process operations expose `process_*_var` relations.
 
@@ -45,7 +45,7 @@ Unknown, ambiguous or cyclic chains have no positional summary.
 
 ## Solving
 
-`ValueFlow` starts register outputs at bottom and runs a sparse worklist.
+`Argus.Extractor.ValueFlow` starts register outputs at bottom and runs a sparse worklist.
 Changes to a definition reschedule its register users. `TermFlow.Heap` separately
 records every object visited by a field read, including missing or empty
 objects, and reschedules those readers when the object changes. Object identity
@@ -61,7 +61,7 @@ exhausted instead of exposing an incomplete result as a solved function.
 
 Emission occurs after convergence. Objects are emitted only if they transitively
 contain a non-closure, non-literal source; source-free cycles emit no objects. Rows
-are sorted and deduplicated. Two shared stages resolve these function summaries
+are sorted and deduplicated. Shared stages resolve these function summaries
 across functions: points-to (`lib/argus/rules/points_to.ex`) follows the processes and
 tables a variable holds through calls, callback state, messages, registries,
 replies and dictionary contents, a literal name as the process it names; the

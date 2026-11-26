@@ -47,7 +47,7 @@ contract without turning the summaries into raw instruction facts.
 
 | Question | Established representations | Argus / TermFlow |
 |---|---|---|
-| What identifies a local value? | Doop/Spark variables; Gigahorse lifted variables and definitions. | A reaching definition `(instruction, register)` internally; source pairs externally. |
+| What identifies a local value? | Doop/Spark variables; Gigahorse lifted variables and definitions. | A reaching definition `(instruction, register)` internally; a `source` value (a kind with its key) externally. |
 | What identifies a container? | Doop/Spark allocation objects; Gigahorse memory/storage models build on IR operations. | Construction site, with separate nested objects synthesized at calls. |
 | What identifies a field? | Java field identities; Gigahorse address/data-structure models. | Spelled map key, tuple position, or merged list-element selector. |
 | Where is flow solved? | Doop rules, Soot graph solvers, Gigahorse configurable Datalog components. | Sparse Elixir register/heap solver, then shared Datalog composition. |
@@ -85,7 +85,7 @@ effect/lifetime models; a term heap should not simulate their update ordering.
 **Separate reusable mechanics from transfer policy.** Gigahorse's
 [flow components](https://github.com/nevillegrech/gigahorse-toolchain/blob/1b06cef82f0a29790e87f576eba6d6d793170d70/clientlib/flows.dl)
 let clients choose transfer statements and boundaries, and use actual/formal
-return summaries. TermFlow's shared worklist and separate heap now make the same
+return summaries. TermFlow's shared worklist and separate heap make the same
 separation practical in Elixir. Source-preserving operations should remain
 explicit: “every argument flows to every result” confuses dependency with value
 identity and incorrectly propagates through helpers that return constants.
@@ -97,9 +97,10 @@ be more useful than silently treating missing sources as safety. Its consumers
 must preserve uncertainty; merely adding an `unknown` token to today's points-to
 rules would not establish a sound top element.
 
-**Add typed identity where it pays for itself.** Separate source-kind enums and
-selector domains would prevent malformed joins and clarify map versus tuple/list
-projection. A normalized operation view with definition IDs would let future
+**Add typed identity where it pays for itself.** A source is a value of a union
+type (`source`, [union values](union-values.md)), so a rule cannot join a
+parameter with a call result by accident. Separate selector domains would
+likewise clarify map versus tuple/list projection. A normalized operation view with definition IDs would let future
 clients implement different transfer policies without repeating BEAM decoding.
 It should reuse `Instr`, CFG and reaching definitions, and remain optional so
 ordinary analyses retain small cached summaries.
@@ -111,9 +112,8 @@ its nearest safe/unsafe pair, and compare findings and row budgets. Doop's
 configuration separation is a useful pattern; reproducing all Java analyses or
 Gigahorse's EVM memory reconstruction is not a BEAM requirement.
 
-The immediate changes follow these conclusions: general relation names, a
-separate finite heap model, explicit solver failure instead of partial fixpoints,
-and differential/metamorphic tests of transfers and scheduling. Since then points-to
-has gained one level of heap cloning for the objects that needed it. Explicit
-unknown facts, a normalized client IR and configurable contexts remain future
-work.
+TermFlow follows these conclusions: general relation names, a separate finite
+heap model, explicit solver failure instead of partial fixpoints, typed sources,
+and differential/metamorphic tests of transfers and scheduling. Points-to has
+one level of heap cloning for the objects that needed it. Explicit unknown
+facts, a normalized client IR and configurable contexts remain future work.

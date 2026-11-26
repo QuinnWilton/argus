@@ -19,8 +19,13 @@ instruction list, so an edit to a function renumbers its instructions.
 An instruction ID is opaque: a rule reads a call's place in its function from
 `instr_at`, and the host looks an instruction up in a table (`Argus.Sites`);
 neither reads the ID's text.
-Columns named `func` hold a function ID and `mod` a module as `inspect/1`
+Columns named `func` hold a function and `mod` a module as `inspect/1`
 prints it; `id` and `site` hold an instruction ID.
+To a rule a function is a value, `mfa(mod, name, arity)` of the type `func_id`,
+and a fact file holds the value's id, a number
+([union values](design/union-values.md)). Host code and a decoded row
+(`Argus.Facts.decode/2`, `mix argus.debug rows`) hold the function ID; read a
+fact file through those rather than by hand.
 
 **Site.** The instruction an operation happens at: a call site, a send site, an
 allocation site. A relation names its operation by the site's instruction ID.
@@ -46,7 +51,7 @@ build-time modules as tooling, not as entries of the product.
 ## Facts and rules
 
 **Fact, relation, column.** A fact is a row of a relation; a relation has named,
-typed columns. Datalog columns are positional, so a column's name documents it.
+typed columns. A rule reads a column by its position or by its name.
 A relation's schema (`lib/argus/schema/`) gives its name, columns and meaning.
 
 **Layer 1, layer 2.** Layer 1 relations describe bytecode as it is
@@ -65,11 +70,11 @@ values stage.
 **Analysis.** A Datalog program (`lib/argus/rules/analyses/`) and the Elixir module that
 turns its output rows into findings (`lib/argus/analyses/`).
 
-**Clientlib.** Shared Datalog components analyses include (`lib/argus/rules/clientlib/`):
+**Clientlib.** Shared rule modules analyses include (`lib/argus/rules/clientlib/`):
 reachability, process identity, callbacks, value flow. The name follows
 Gigahorse's client libraries.
 
-**Report, detection and supporting relations.** The three layers of an analysis's
+**Report, detection and supporting relations.** The layers of an analysis's
 rules ([rule style](design/rule-style.md#three-layers)): what a finding displays,
 the defect stated in domain terms, and the joins that implement those terms.
 
@@ -163,8 +168,8 @@ start helper get two processes. Parameters themselves are *context-insensitive*:
 a parameter holds what every caller passes, except where a function hands a
 parameter straight back, which each caller reads from its own argument.
 
-**Full, selective and field-insensitive stages.** The points-to stage's three
-programs. The *full* stage is field-sensitive throughout. When it outgrows its
+**Full, selective and field-insensitive stages.** The points-to stage's
+programs (`Argus.Rules.stages/0`). The *full* stage is field-sensitive throughout. When it outgrows its
 budget, the *selective* stage resolves the *hub objects* field-insensitively and
 every other object field-sensitively; when that outgrows it too, the
 *field-insensitive* stage resolves every object field-insensitively.
