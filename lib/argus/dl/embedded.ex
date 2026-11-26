@@ -20,8 +20,9 @@ defmodule Argus.Dl.Embedded do
     @external_resource List.to_string(module.module_info(:compile)[:source])
   end
 
-  # Rules that do not link have no tree. The fault is the rule's, so it
-  # is reported at the rule's line and not at this module's.
+  # Rules that do not link, or do not check, have no tree. The fault is
+  # the rule's, so it is reported at the rule's line and not at this
+  # module's.
   @files (try do
             Argus.Rules.tree()
           rescue
@@ -31,6 +32,22 @@ defmodule Argus.Dl.Embedded do
                         file: error.file || __ENV__.file,
                         line: error.line || __ENV__.line,
                         description: error.detail || error.message
+                      ],
+                      __STACKTRACE__
+
+            # Rules that link and do not check: the first error's place,
+            # and every error in the description.
+            error in Herbrand.Check.Error ->
+              span =
+                Enum.find_value(error.diagnostics, fn diagnostic ->
+                  Herbrand.Diagnostic.error?(diagnostic) && diagnostic.span
+                end)
+
+              reraise CompileError,
+                      [
+                        file: (span && span.file) || __ENV__.file,
+                        line: (span && span.line) || __ENV__.line,
+                        description: error.message
                       ],
                       __STACKTRACE__
           end)

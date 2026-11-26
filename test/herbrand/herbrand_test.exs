@@ -8,7 +8,9 @@ defmodule HerbrandTest do
 
   alias Herbrand.Diagnostic
   alias Herbrand.Diagnostic.Codes
+  alias Herbrand.Dl.Parser
   alias Herbrand.Elaborated
+  alias Herbrand.Test.CheckCases
 
   defmodule Reach do
     @moduledoc false
@@ -102,6 +104,63 @@ defmodule HerbrandTest do
       linked = Herbrand.Link.trace!(Reach)
       assert Herbrand.Check.elaborate(linked) == Herbrand.check(linked)
       assert Herbrand.Check.diagnostics(linked) == []
+    end
+  end
+
+  describe "check!/2" do
+    test "answers what `check/2` answers of a program that checks" do
+      assert {:ok, elaborated} = Herbrand.check(Reach)
+      assert Herbrand.check!(Reach) == elaborated
+      assert Herbrand.check!(Unhosted) == elem(Herbrand.check(Unhosted), 1)
+    end
+
+    test "raises with every diagnostic of a program that is refused, and of one that does not link" do
+      {:error, diagnostics} = Herbrand.check(Hosted)
+
+      error = assert_raise Herbrand.Check.Error, fn -> Herbrand.check!(Hosted) end
+      assert error.entry == Constant
+      assert error.diagnostics == diagnostics
+      assert error.message =~ "HerbrandTest.Constant does not check:"
+
+      for %Diagnostic{severity: :error, code: code, message: message} <- diagnostics do
+        assert error.message =~ "#{code} #{message}"
+      end
+
+      unlinked = assert_raise Herbrand.Check.Error, fn -> Herbrand.check!(Misspelt) end
+      assert [%Diagnostic{code: "H0101", span: span}] = unlinked.diagnostics
+      assert unlinked.message =~ "(#{span.file}:#{span.line})"
+    end
+
+    # Every case of the checker's table, as data: the two calls agree
+    # on which programs check, and the exception carries the answer.
+    test "raises exactly where `check/2` answers an error, over the checker's cases" do
+      base = CheckCases.base()
+
+      for {name, _errors, _warnings, source} <- CheckCases.cases() do
+        program = Parser.parse_string!(base <> source).program
+
+        case Herbrand.check(program, interface: false) do
+          {:ok, elaborated} ->
+            assert Herbrand.check!(program, interface: false) == elaborated, name
+
+          {:error, diagnostics} ->
+            error =
+              assert_raise Herbrand.Check.Error, fn ->
+                Herbrand.check!(program, interface: false)
+              end
+
+            assert {error.entry, error.diagnostics} == {nil, diagnostics}, name
+            assert error.message =~ "the program does not check:", name
+        end
+      end
+    end
+
+    test "an exception is of a program refused" do
+      assert_raise ArgumentError, ~r/a program with no error checks/, fn ->
+        Herbrand.Check.Error.new(Reach, [
+          %Diagnostic{severity: :warning, code: "H0311", message: "no output depends on it"}
+        ])
+      end
     end
   end
 

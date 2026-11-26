@@ -634,6 +634,7 @@ iex> elaborated.warnings
 | Call | Answers |
 |---|---|
 | `Herbrand.check(program, opts)` | `{:ok, %Herbrand.Elaborated{}}`, with its warnings, or `{:error, diagnostics}`. Options: `interface:` and `complete:` as above (a rule module is checked with `complete: false`), and `of:` for whose diagnostics come back: the program's own modules' by default (`:own`: those of its entry's application), `:all`, an application, a list of them, or a function of a rule module. |
+| `Herbrand.check!(program, opts)` | The elaborated program, or `Herbrand.Check.Error` raised with every diagnostic. |
 | `Herbrand.solve(program, inputs, opts)` | The outputs' rows on the reference engine, `{:limit, exceeded}` where a `limit` was outgrown, `{:bound, type}` where a type's `bound:` was reached, or `{:error, diagnostics}`. Options: `mode:` (`:semi_naive` or `:naive`), `relations:` (`:outputs` or `:all`), `max_rounds:` and `max_value_size:`. |
 | `Herbrand.explain(code)` | What a diagnostic code means, with a program that shows it. |
 | `Herbrand.Rules.facts(module, relation)` | The facts a rule module states, as rows, for host code that words a message from a rule's table. |

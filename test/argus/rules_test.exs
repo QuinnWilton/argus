@@ -87,6 +87,19 @@ defmodule Argus.RulesTest do
   end
 
   describe "the tree" do
+    # One checking path: the build's check of a program and the check
+    # its file is written under are asked the same.
+    test "is written from programs checked as the `:herbrand` compiler checks them" do
+      options = Argus.Rules.check_options()
+      assert Keyword.keys(options) == [:interface, :complete]
+
+      for program <- Argus.Programs.modules() do
+        declared = program.__herbrand_program__()
+        assert Map.take(declared, [:interface, :complete]) == Map.new(options)
+        assert declared.entry in Argus.Rules.entries()
+      end
+    end
+
     test "holds one file for each program, each whole and naming where it was written from" do
       programs = for {relative, text} <- Argus.Rules.tree(), dl?(relative), do: {relative, text}
 

@@ -12,6 +12,7 @@ defmodule Herbrand.TiersTest do
   @stable [
     Herbrand,
     Herbrand.Check,
+    Herbrand.Check.Error,
     Herbrand.Diagnostic,
     Herbrand.Diagnostic.Codes,
     Herbrand.Elaborated,

@@ -496,8 +496,10 @@ there was no entry.
     and sealed types, union values and lists, components with type
     parameters, inline and private relations, demand, preference,
     lattice and witness columns, ranges, and limits and bounds;
-  - `Herbrand.check/2`, `Herbrand.solve/3` (the reference engine: the
-    written semantics made to run) and `Herbrand.explain/1`. Every
+  - `Herbrand.check/2` and `check!/2` (which raises
+    `Herbrand.Check.Error` with the diagnostics), `Herbrand.solve/3`
+    (the reference engine: the written semantics made to run) and
+    `Herbrand.explain/1`. Every
     diagnostic has a four-digit code (`H0101`) in one table,
     `Herbrand.Diagnostic.Codes`, with what to write instead and a
     program that shows it;

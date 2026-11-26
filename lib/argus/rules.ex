@@ -62,6 +62,11 @@ defmodule Argus.Rules do
     values: [Argus.Rules.Values, Argus.Rules.ValuesUnknown]
   ]
 
+  # What each shipped program is held to, said once: the `:herbrand`
+  # compiler checks the program modules with it (`Argus.Programs`), and
+  # the tree is written from programs checked with it (`tree/0`).
+  @check [interface: true, complete: true]
+
   @typedoc "A shared stage: a solve whose outputs later programs read as facts."
   @type stage :: :stage0 | :arguments | :points_to | :values
 
@@ -164,6 +169,14 @@ defmodule Argus.Rules do
   end
 
   @doc """
+  What every shipped program is checked with (`t:Herbrand.Check.option/0`):
+  each is one an engine hosts, and whole. The program modules declare
+  it (`Argus.Programs`), so the build's check and the tree's are one.
+  """
+  @spec check_options() :: [interface: boolean(), complete: boolean()]
+  def check_options, do: @check
+
+  @doc """
   The rules as the tree of FlowLog files argus ships: `{path, text}`,
   sorted by path, one file for each program at its entry module's path
   (`path/1`). A file is its program whole, linked and lowered for
@@ -188,17 +201,21 @@ defmodule Argus.Rules do
   value of it (it includes the types and reads no relation with a
   column of one) has none.
 
-  Raises `Herbrand.Link.Error` when a program does not link; the
-  `:herbrand` compiler reports the same fault at the rule's own line.
+  Raises `Herbrand.Link.Error` when a program does not link, and
+  `Herbrand.Check.Error`, which carries the diagnostics, when one links
+  and does not check (`check_options/0`); the `:herbrand` compiler
+  reports the same faults at the rules' own lines.
   """
   @spec tree() :: [{Path.t(), String.t()}]
   def tree do
     entries()
     |> Enum.flat_map(fn entry ->
       linked = Link.trace!(entry)
+      # Checked as the build checks it, with every module's diagnostics:
+      # a tree is never written from a program the checker refuses.
       # Lowered with each statement where its module wrote it (a traced
       # program keeps that order, `Herbrand.Pass`): FlowLog plans by it.
-      lowered = linked |> checked!() |> Pass.lower(:flowlog)
+      lowered = linked |> Herbrand.check!([of: :all] ++ @check) |> Pass.lower(:flowlog)
       program = {path(entry), header(entry) <> Emit.emit(lowered.program)}
 
       with %Herbrand.Values.Boundary{} = boundary <- lowered.boundary,
@@ -210,24 +227,6 @@ defmodule Argus.Rules do
       end
     end)
     |> Enum.sort()
-  end
-
-  # The shipped programs check: the `:herbrand` compiler holds each to
-  # the checker where it is compiled, and a tree is never written from
-  # one it refuses.
-  defp checked!(linked) do
-    case Herbrand.Check.elaborate(linked, interface: false) do
-      {:ok, elaborated} ->
-        elaborated
-
-      {:error, diagnostics} ->
-        errors =
-          for %{severity: :error, code: code, message: message} <- diagnostics,
-              do: "#{code} #{message}"
-
-        raise ArgumentError,
-              "#{inspect(linked.entry)} does not check: " <> Enum.join(errors, "; ")
-    end
   end
 
   defp header(module) do

@@ -131,7 +131,8 @@ defmodule Herbrand do
   **Stable.** What a rule author and a host call. A change that breaks a
   caller of these is a new minor version, and is in the changelog:
 
-    * `check/2`, `solve/3` and `explain/1` here;
+    * `check/2`, `check!/2`, `solve/3` and `explain/1` here, and
+      `Herbrand.Check.Error`;
     * `Herbrand.Rules` and its statement macros, and what a rule module
       answers (`__herbrand__/1`);
     * `Herbrand.Program`, `Herbrand.Program.Manifest`;
@@ -226,6 +227,26 @@ defmodule Herbrand do
       {:error, %Link.Error{} = error} -> {:error, [Check.link_error(error)]}
     end
   end
+
+  @doc """
+  `check/2` for a caller that has no use for a refused program: the
+  program elaborated, or `Herbrand.Check.Error` raised with every
+  diagnostic of the check. Rule modules that do not link raise it too,
+  with the one diagnostic of what stopped them.
+
+      elaborated = Herbrand.check!(MyApp.Rules.Reach)
+  """
+  @spec check!(program(), [Check.option()]) :: Elaborated.t()
+  def check!(program, opts \\ []) when is_list(opts) do
+    case check(program, opts) do
+      {:ok, elaborated} -> elaborated
+      {:error, diagnostics} -> raise Check.Error.new(entry(program), diagnostics)
+    end
+  end
+
+  defp entry(%Linked{entry: entry}), do: entry
+  defp entry(%Herbrand.IR.Program{}), do: nil
+  defp entry(module) when is_atom(module), do: elem(declared!(module), 0)
 
   # The module a program is linked from, and what the program declares
   # of its check.

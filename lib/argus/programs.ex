@@ -7,7 +7,9 @@ defmodule Argus.Programs do
   from `Argus.Rules.Stage0`.
 
   One is declared for each entry of `Argus.Rules.entries/0`, so a
-  program added there is checked with no second list to keep. Each
+  program added there is checked with no second list to keep, and each
+  is checked with what `Argus.Rules.check_options/0` says, which is what
+  the tree of rules is written under too (`Argus.Rules.tree/0`). Each
   names argus's lints (`Argus.Lints`, `Argus.Lints.Closure`), which the
   same build runs.
   """
@@ -16,11 +18,15 @@ defmodule Argus.Programs do
   @lints [Argus.Lints, Argus.Lints.Closure]
 
   for entry <- Argus.Rules.entries() do
+    # A program's options are read as they are written, so the list is
+    # made here and written whole.
+    declared = [entry: entry, lints: @lints] ++ Argus.Rules.check_options()
+
     Module.create(
       Module.concat(__MODULE__, entry |> Module.split() |> List.last()),
       quote do
         @moduledoc false
-        use Herbrand.Program, entry: unquote(entry), lints: unquote(@lints)
+        use Herbrand.Program, unquote(declared)
       end,
       Macro.Env.location(__ENV__)
     )

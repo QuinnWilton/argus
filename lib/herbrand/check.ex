@@ -1,3 +1,59 @@
+defmodule Herbrand.Check.Error do
+  @moduledoc """
+  A program the checker refuses, as an exception: what
+  `Herbrand.check!/2` raises.
+
+    * `entry` — the rule module the program was linked from, or `nil`
+      for a program built as data;
+    * `diagnostics` — every diagnostic the check answered, the errors
+      and the warnings beside them, as `Herbrand.check/2` answers them
+      in `{:error, diagnostics}`;
+    * `message` — the program's name and each error on a line: its
+      code, what it says, and where it is.
+
+  A caller that wants the faults drawn against their sources formats
+  each with `Herbrand.Diagnostic.format/2`.
+  """
+
+  alias Herbrand.Diagnostic
+
+  @enforce_keys [:diagnostics, :message]
+  defexception [:entry, :diagnostics, :message]
+
+  @type t :: %__MODULE__{
+          entry: module() | nil,
+          diagnostics: [Diagnostic.t(), ...],
+          message: String.t()
+        }
+
+  @doc """
+  The exception for a program refused with `diagnostics`, which hold an
+  error.
+  """
+  @spec new(module() | nil, [Diagnostic.t(), ...]) :: t()
+  def new(entry, [_ | _] = diagnostics) do
+    errors = Enum.filter(diagnostics, &Diagnostic.error?/1)
+
+    if errors == [] do
+      raise ArgumentError,
+            "a program with no error checks: `Herbrand.Check.Error` is of one refused"
+    end
+
+    name = if entry, do: inspect(entry), else: "the program"
+
+    %__MODULE__{
+      entry: entry,
+      diagnostics: diagnostics,
+      message: "#{name} does not check:\n" <> Enum.map_join(errors, "\n", &line/1)
+    }
+  end
+
+  defp line(%Diagnostic{code: code, message: message, span: nil}), do: "  #{code} #{message}"
+
+  defp line(%Diagnostic{code: code, message: message, span: span}),
+    do: "  #{code} #{message} (#{span.file}:#{span.line})"
+end
+
 defmodule Herbrand.Check do
   @moduledoc """
   Checks a whole program: what an engine would refuse, found before an
