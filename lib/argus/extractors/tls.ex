@@ -78,6 +78,7 @@ defmodule Argus.Extractors.Tls do
   @behaviour Argus.Extractor
 
   alias Argus.Extractor.Handed
+  alias Argus.Extractor.Resolve
   alias Argus.Extractors.Tls.Options
   alias Argus.Instr
   alias Argus.Instr.Reaching
@@ -356,23 +357,23 @@ defmodule Argus.Extractors.Tls do
     end
   end
 
-  # The most recent literal moved into the option register before the call.
-  # Anything else — a register from a function call, a list built at runtime
-  # — is dynamic, and dynamic is reported as such rather than guessed at.
+  # The option list the call is handed, where every write that reaches
+  # its register spells one whole list, through the copies between
+  # (`Resolve`): written at the call, bound to a variable first, or
+  # placed by another argument's shuffle. Anything else (a register from
+  # a function call, a list with a part built at runtime) is dynamic,
+  # and dynamic is reported as such rather than guessed at.
   defp literal_options(instrs, call_idx, opts_pos) do
     register = {:x, opts_pos}
 
-    instrs
-    |> Enum.take(call_idx)
-    |> Enum.reverse()
-    |> Enum.find_value(:dynamic, fn
-      {:move, {:literal, opts}, ^register} when is_list(opts) -> proper_options(opts)
-      {:move, _src, ^register} -> :dynamic
-      _ -> false
-    end)
-    |> case do
-      :dynamic -> handed_options(instrs, call_idx, register)
-      literal -> literal
+    # An improper option list is one the call would reject; it names no
+    # verification mode.
+    with {:ok, opts} when is_list(opts) <- Resolve.resolve_register(instrs, call_idx, register),
+         true <- proper_list?(opts),
+         false <- value_contains?(opts, &(&1 == :dynamic)) do
+      {:ok, opts}
+    else
+      _ -> handed_options(instrs, call_idx, register)
     end
   end
 
@@ -398,10 +399,6 @@ defmodule Argus.Extractors.Tls do
       _ -> "absent"
     end
   end
-
-  # An improper option list is one the call would reject; it names no
-  # verification mode.
-  defp proper_options(opts), do: if(proper_list?(opts), do: {:ok, opts}, else: :dynamic)
 
   defp compares?(instr) when is_tuple(instr) and tuple_size(instr) > 0 do
     case instr do

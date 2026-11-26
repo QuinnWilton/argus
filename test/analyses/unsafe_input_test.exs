@@ -1087,7 +1087,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
     end
 
     test "a body a client middleware's caller hands in is reported with no request path", ctx do
-      assert {[], ["ClientMiddleware:decompress/1"]} = inflates(ctx, [D.ClientMiddleware])
+      assert {[], ["ClientMiddleware:call/3"]} = inflates(ctx, [D.ClientMiddleware])
     end
 
     test "inflating in bounded chunks, or data the program wrote, is quiet", ctx do

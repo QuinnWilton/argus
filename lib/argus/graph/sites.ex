@@ -49,9 +49,19 @@ defmodule Argus.Graph.Sites do
     end
   end
 
-  # The code a table is made by: an edit to it makes tables anew.
-  defp table_code,
-    do: for(module <- [__MODULE__, Sites, Argus.InstrId], do: module.module_info(:md5))
+  # The code a table is made by: an edit to it makes tables anew. The
+  # disassembly is among it, since how many instructions a function holds
+  # is as the disassembly presents it (`Argus.Pipeline.Forwarders`).
+  defp table_code do
+    for module <- [
+          __MODULE__,
+          Sites,
+          Argus.InstrId,
+          Argus.Pipeline.Disassemble,
+          Argus.Pipeline.Forwarders
+        ],
+        do: module.module_info(:md5)
+  end
 
   defp table({:ok, %{module: module, functions: functions}}) do
     sizes =

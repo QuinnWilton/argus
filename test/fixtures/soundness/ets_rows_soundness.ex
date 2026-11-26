@@ -66,7 +66,9 @@ end
 defmodule Rows.Ets.HelperNamed do
   # The named table read through a helper that takes it as a parameter:
   # the caller's literal names the named table, whatever unnamed table
-  # shares its atom.
+  # shares its atom. The helper hands back the first row found, so it is
+  # a function of its own with the table for a parameter: one that only
+  # forwarded to the lookup would be read in each caller.
   use GenServer
 
   def start_link(o), do: GenServer.start_link(__MODULE__, o, name: __MODULE__)
@@ -74,7 +76,7 @@ defmodule Rows.Ets.HelperNamed do
   # A second caller with another name, so the helper's table is its
   # caller's to say.
   def get_draft(k), do: fetch(:rows_helper_draft, k)
-  defp fetch(t, k), do: :ets.lookup(t, k)
+  defp fetch(t, k), do: List.first(:ets.lookup(t, k))
 
   @impl true
   def init(o) do

@@ -418,7 +418,10 @@ defmodule Argus.Test.Fixtures.PublishOrder do
   defmodule KeyFromElsewhere do
     @moduledoc """
     The raising reader only ever reads the second table at a key taken
-    from a third table, never at an id handed out by the first.
+    from a third table, never at an id handed out by the first. The reader
+    tags the name it found, so it is a private function of its own that is
+    handed the key: one that only forwarded to the read would be read in
+    its caller.
     """
     def setup do
       :ets.new(:cars_by_name, [:named_table, :public, :set])
@@ -445,7 +448,7 @@ defmodule Argus.Test.Fixtures.PublishOrder do
       id
     end
 
-    defp name_at(id), do: :ets.lookup_element(:cars_by_id, id, 2)
+    defp name_at(id), do: {:ok, :ets.lookup_element(:cars_by_id, id, 2)}
   end
 
   defmodule KeyFromFirst do
@@ -469,6 +472,6 @@ defmodule Argus.Test.Fixtures.PublishOrder do
       id
     end
 
-    defp name_at(id), do: :ets.lookup_element(:boats_by_id, id, 2)
+    defp name_at(id), do: {:ok, :ets.lookup_element(:boats_by_id, id, 2)}
   end
 end

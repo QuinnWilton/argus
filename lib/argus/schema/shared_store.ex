@@ -13,9 +13,9 @@ defmodule Argus.Schema.SharedStore do
           {:func, :func_id, "the containing function"},
           {:operation, {:one_of, :store_op}, "get | put"},
           {:store, {:value, :ident},
-           "what names the store, `mapped` where a pure unary helper is applied to it"},
+           "what names the store, `mapped` where a pure function is applied to it"},
           {:key, {:value, :ident},
-           "what names the key, `mapped` where a pure unary helper is applied to it"}
+           "what names the key, `mapped` where a pure function is applied to it"}
         ],
         doc: "An individual shared-cache read or non-atomic write, identified by store and key."
       },
@@ -28,7 +28,7 @@ defmodule Argus.Schema.SharedStore do
           {:callee, :func_id, "the callee"},
           {:position, :number, "0-based argument position"},
           {:transform, {:value, :some_func},
-           "pure unary leaf helper applied to the argument, or `no_func()`"},
+           "pure function applied to the argument, or `no_func()`"},
           {:value, {:value, :ident}, "what names the argument, or the transform's input"}
         ],
         doc:
@@ -37,7 +37,11 @@ defmodule Argus.Schema.SharedStore do
       %{
         name: :shared_store_transform,
         layer: 2,
-        fields: [{:func, :func_id, "a pure unary leaf helper used to normalize a store or key"}],
+        fields: [
+          {:func, :func_id,
+           "a pure function used to normalize a store or key: a unary leaf helper, or a pure " <>
+             "call of another module named with the constants it is applied with"}
+        ],
         doc: "A deterministic key expression whose equal input identities produce the same key."
       },
       %{

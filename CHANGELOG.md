@@ -5,6 +5,29 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+- **A helper that only forwards is read where it is called.** A private
+  function whose whole body places its arguments and constants and makes
+  one tail call of another module's function (`defp ask(server, request),
+  do: GenServer.call(server, request, 5_000)`) is presented to every
+  extractor and rule as the compiler would leave it inlined
+  (`Argus.Pipeline.Forwarders`): its callers hold the call, and the
+  helper is no function of the program. A finding that stood at such a
+  helper stands at each caller, at the caller's line, and what turned on
+  the call's place (under a `try`, before the acknowledgement, in
+  `init/1`, beside the monitor of its answer) is decided there. The
+  bytecode facts of a module with such a helper are of the module as
+  presented: the helper has no rows, and its callers' instructions are
+  numbered with the call in place.
+
+- **Three readings that the above exposed, mended.** TLS options are read
+  through the copies between the list and the call, not only where the
+  literal is moved into the call's own register, so `:ssl.connect(host,
+  443, [])` and a list placed by another argument's shuffle are read. A
+  shared store or key named by the same pure call of one value and
+  constants at two sites (`Keyword.get(opts, :name, :cache)`) is one
+  store. A fun handed both to `Task.start/1` and to a call that may run
+  it is no longer taken to run only elsewhere.
+
 - **A rule a comparison of constants makes impossible is still held to
   bind its variables (`H0614`).** `out(x, y) :- e(x, _), 1 = 2.` was
   accepted, since FlowLog drops such a rule unread, and the reference

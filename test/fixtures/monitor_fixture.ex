@@ -715,7 +715,11 @@ defmodule Argus.Test.Fixtures.MonitorLeak do
   end
 
   defmodule HelperKeepsRef do
-    @moduledoc "A helper that returns the ref; its one caller keeps it."
+    @moduledoc """
+    A helper that returns the ref; its one caller keeps it. The helper
+    takes only a pid, which keeps it a function of its own: one that only
+    forwarded to the monitor would be read in its caller.
+    """
     use GenServer
 
     @impl true
@@ -730,11 +734,14 @@ defmodule Argus.Test.Fixtures.MonitorLeak do
     @impl true
     def handle_info({:DOWN, _ref, :process, _, _}, state), do: {:noreply, state}
 
-    defp watch(pid), do: Process.monitor(pid)
+    defp watch(pid) when is_pid(pid), do: Process.monitor(pid)
   end
 
   defmodule HelperDropsRef do
-    @moduledoc "A helper that returns the ref; its one caller throws it away."
+    @moduledoc """
+    A helper that returns the ref; its one caller throws it away. The
+    helper takes only a pid, as HelperKeepsRef's does.
+    """
     use GenServer
 
     @impl true
@@ -750,7 +757,7 @@ defmodule Argus.Test.Fixtures.MonitorLeak do
     def handle_info({:DOWN, _ref, :process, pid, _}, state),
       do: {:noreply, Map.delete(state, pid)}
 
-    defp watch(pid), do: Process.monitor(pid)
+    defp watch(pid) when is_pid(pid), do: Process.monitor(pid)
   end
 
   # terminate/2 is the last callback: what it leaves live ends with the

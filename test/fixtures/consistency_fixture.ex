@@ -523,7 +523,10 @@ defmodule Argus.Test.Fixtures.Consistency do
       :exit, _ -> 0
     end
 
-    defp bump(k), do: :ets.update_counter(:callers_wrong_class, k, 4)
+    # The helper floors the count, so it is a function of its own with
+    # ways in: one that only forwarded to the update would be read in each
+    # caller, under that caller's own try.
+    defp bump(k), do: max(:ets.update_counter(:callers_wrong_class, k, 4), 0)
   end
 
   defmodule CallerGuards do
@@ -566,7 +569,10 @@ defmodule Argus.Test.Fixtures.Consistency do
       _ -> false
     end
 
-    defp bump(k), do: :ets.update_counter(:caller_guards, k, 4)
+    # The helper floors the count, so it is a function of its own with
+    # ways in: one that only forwarded to the update would be read in each
+    # caller, under that caller's own try.
+    defp bump(k), do: max(:ets.update_counter(:caller_guards, k, 4), 0)
 
     defp reason(k), do: hash(k) > 10
 
@@ -668,7 +674,10 @@ defmodule Argus.Test.Fixtures.Consistency do
 
     def e(k), do: {:ok, bump(k)}
 
-    defp bump(k), do: :ets.update_counter(:helper_outside, k, 4)
+    # The helper floors the count, so it is a function of its own with
+    # ways in: one that only forwarded to the update would be read in each
+    # caller, under that caller's own try.
+    defp bump(k), do: max(:ets.update_counter(:helper_outside, k, 4), 0)
   end
 
   defmodule GuardedByCallers do
@@ -697,9 +706,12 @@ defmodule Argus.Test.Fixtures.Consistency do
 
     def d(k), do: {:ok, :ets.update_counter(:guarded_by_callers, k, 4)}
 
-    defp bump1(k), do: :ets.update_counter(:guarded_by_callers, k, 1)
-    defp bump2(k), do: :ets.update_counter(:guarded_by_callers, k, 2)
-    defp bump3(k), do: :ets.update_counter(:guarded_by_callers, k, 3)
+    # Each helper floors the count, so it is a function of its own with
+    # ways in: one that only forwarded to the update would be read in its
+    # caller, under that caller's own try.
+    defp bump1(k), do: max(:ets.update_counter(:guarded_by_callers, k, 1), 0)
+    defp bump2(k), do: max(:ets.update_counter(:guarded_by_callers, k, 2), 0)
+    defp bump3(k), do: max(:ets.update_counter(:guarded_by_callers, k, 3), 0)
   end
 
   defmodule ClosureEscapes do

@@ -314,7 +314,11 @@ defmodule Argus.Test.Soundness.Startup do
     @moduledoc false
 
     defmodule Worker do
-      @moduledoc "Acks, then asks its parent for its children from a helper."
+      @moduledoc """
+      Acks, then asks its parent for its children from a helper. The
+      helper counts them, so it is a function of its own: one that only
+      forwarded to the supervisor call would be read in init/1.
+      """
       use GenServer
       alias Argus.Test.Soundness.Startup.AckSupHelper.Sup
 
@@ -327,7 +331,7 @@ defmodule Argus.Test.Soundness.Startup do
         :gen_server.enter_loop(__MODULE__, [], siblings())
       end
 
-      defp siblings, do: Supervisor.which_children(Sup)
+      defp siblings, do: length(Supervisor.which_children(Sup))
     end
 
     defmodule Later do

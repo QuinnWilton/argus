@@ -80,45 +80,58 @@ defmodule Argus.Test.Fixtures.SafeModule do
 end
 
 defmodule Argus.Test.Fixtures.ExportedSinkCaller do
-  @moduledoc "A private sink no request reaches, one call below an exported function."
+  @moduledoc """
+  A private sink no request reaches, one call below an exported function.
+  The private function tags the atom it makes, so it is a function of its
+  own below the export: one that only forwarded to the conversion would
+  be read in the export.
+  """
 
   def tag(input), do: to_tag(input)
 
-  defp to_tag(input), do: String.to_atom(input)
+  defp to_tag(input), do: {:tag, String.to_atom(input)}
 end
 
 defmodule Argus.Test.Fixtures.ExportedDecodeCaller do
   @moduledoc """
   A private decode no request reaches, below an export that hands it bytes
   it read from a configured path: no caller's argument reaches the decode,
-  only the call does.
+  only the call does. The private function tags the term it decodes, so
+  it is a function of its own below the export.
   """
 
   def load, do: decode(File.read!(Application.fetch_env!(:argus_fixtures, :state_file)))
 
-  defp decode(bytes), do: :erlang.binary_to_term(bytes)
+  defp decode(bytes), do: {:ok, :erlang.binary_to_term(bytes)}
 end
 
 defmodule Argus.Test.Fixtures.ExportedCodeCaller do
   @moduledoc """
   A private evaluator no request reaches, handed the source its export's
   caller passes: the export is listed with the finding as a data path.
+  The evaluator answers the result without the bindings, so it is a
+  function of its own below the export.
   """
 
   def run(source), do: evaluate(source)
 
-  defp evaluate(source), do: Code.eval_string(source)
+  defp evaluate(source) do
+    {result, _bindings} = Code.eval_string(source)
+    result
+  end
 end
 
 defmodule Argus.Test.Fixtures.DefaultArgSinkCaller do
   @moduledoc """
   A private sink no request reaches below an exported function with a
   default argument: `tag/0` only calls `tag/1`, from the same `def` line.
+  The private function tags the atom it makes, so it is a function of its
+  own below the export.
   """
 
   def tag(input \\ "default"), do: to_tag(input)
 
-  defp to_tag(input), do: String.to_atom(input)
+  defp to_tag(input), do: {:tag, String.to_atom(input)}
 end
 
 defmodule Argus.Test.Fixtures.AtomSources do
@@ -261,7 +274,9 @@ defmodule Argus.Test.Fixtures.AtomRoundTripTwins do
   as UTF-8, which can name another atom, and a private function that
   prefixes the atom its caller's caller chose (Horde's per-registry ETS
   table names). A private function is not credited with its callers'
-  atom names: what it builds from one asks who chose the atom.
+  atom names: what it builds from one asks who chose the atom. The helper
+  tags the atom it makes, so it is a function of its own: one that only
+  forwarded to the conversion would be read in each caller.
   """
 
   def table(registry) when is_atom(registry), do: pids_table(registry)
@@ -282,7 +297,7 @@ defmodule Argus.Test.Fixtures.AtomRoundTripTwins do
         :utf8
       )
 
-  defp intern(text), do: String.to_atom(text)
+  defp intern(text), do: {:ok, String.to_atom(text)}
 end
 
 defmodule Argus.Test.Fixtures.OptionAtoms do

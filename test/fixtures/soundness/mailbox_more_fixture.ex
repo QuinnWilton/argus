@@ -109,7 +109,9 @@ defmodule Argus.Test.Soundness.Mailbox.MixedCallers do
   @moduledoc false
   # One private helper returns the monitor ref. handle_call keeps it and
   # demonitors on :unwatch; handle_cast (a fire-and-forget subscribe)
-  # throws it away: every cast leaves a monitor nothing can release.
+  # throws it away: every cast leaves a monitor nothing can release. The
+  # helper takes only a pid, which keeps it a function of its own: one
+  # that only forwarded to the monitor would be read in each caller.
   use GenServer
 
   @impl true
@@ -142,7 +144,7 @@ defmodule Argus.Test.Soundness.Mailbox.MixedCallers do
   def handle_info({:DOWN, _ref, :process, pid, _}, state),
     do: {:noreply, Map.delete(state, pid)}
 
-  defp watch(pid), do: Process.monitor(pid)
+  defp watch(pid) when is_pid(pid), do: Process.monitor(pid)
 end
 
 defmodule Argus.Test.Soundness.Mailbox.MapDropped2 do

@@ -4,8 +4,9 @@ defmodule Argus.Extractors.SharedStore do
 
   ConCache's individual reads and writes do not reserve a key. Its `isolated/3`
   callback does, but only for the cache and key passed to that call. Unary leaf
-  helpers containing only known pure calls retain an expression identity, so
-  independently computing the same normalized key still names the same row.
+  helpers containing only known pure calls retain an expression identity, and so
+  does a known pure call of one value and constants, so independently computing
+  the same normalized key still names the same row.
   """
 
   @behaviour Argus.Extractor
@@ -354,12 +355,38 @@ defmodule Argus.Extractors.SharedStore do
             end
 
           _ ->
-            nil
+            applied(ctx, at, instruction)
         end
 
       _, _follow ->
         nil
     end) || plain_identity(ctx, register)
+  end
+
+  # A pure function of another module applied to one value and to
+  # constants is a transform as a unary leaf helper is: two sites that
+  # apply it alike to one value name one result, as they do when a helper
+  # makes the call for them (`Argus.Pipeline.Forwarders` reads such a
+  # helper where it is called, so this is what its callers show). The
+  # transform is named by the function and the constants it is applied
+  # with, the value's place left open: `Keyword.get(_, :name, :cache)`.
+  defp applied(ctx, at, instruction) do
+    with {:ok, mod, fun, arity} when arity > 0 <- Helpers.match_remote_call(instruction),
+         false <- Instr.tail_call?(instruction),
+         :pure <- EffectModel.classify(inspect(mod), Atom.to_string(fun), arity),
+         identities = for(k <- 0..(arity - 1), do: exact_key_identity(ctx, at, {:x, k})),
+         [{value, _k}] <-
+           identities |> Enum.with_index() |> Enum.reject(&match?({{:literal, _}, _}, &1)) do
+      spelled =
+        Enum.map_join(identities, ", ", fn
+          {:literal, constant} -> constant
+          _value -> "_"
+        end)
+
+      {InstrId.func_id(mod, "#{fun}(#{spelled})", arity), value}
+    else
+      _ -> nil
+    end
   end
 
   defp plain_identity(ctx, register) do

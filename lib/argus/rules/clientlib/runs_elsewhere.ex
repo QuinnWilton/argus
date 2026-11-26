@@ -28,11 +28,29 @@ defmodule Argus.Rules.Clientlib.RunsElsewhere do
 
   relation runs_elsewhere(func: func_id, callee: func_id)
 
+  # Started on here, and handed to no call that may run it here: a fun
+  # handed both to `Task.start/1` and to a helper that calls it runs on
+  # this stack too.
   rule runs_elsewhere(f, g) do
     process_start(func: f, kind: kind, runs: {:runs_function, g})
     kind != "server"
+    not runs_beside_start(f, g)
     not call_instr(func: f, callee: g)
     not calls_fun(f)
+  end
+
+  @doc """
+  func hands g to a call that may run it on func's stack, and that is not
+  the start of a process on it.
+  """
+  relation runs_beside_start(func: func_id, fun: func_id), private: true
+
+  rule runs_beside_start(f, g) do
+    fun_handed(id: id, caller: f, callee: g)
+    not starts_a_process(id)
+    call_site(id: id, callee_mod: mod, callee_func: name, arity: arity)
+    h = {:mfa, mod, name, arity}
+    not fun_sink(callee: h)
   end
 
   @doc """

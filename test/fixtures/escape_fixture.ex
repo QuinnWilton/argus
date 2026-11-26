@@ -2,7 +2,9 @@ defmodule Argus.Test.Fixtures.Escape do
   @moduledoc false
   # clientlib/escape.dl's `escapes`: each module's `root` is the function
   # asked about, its `:ets.update_counter/3` raises "badarg" and its
-  # `:erpc.call/4` raises "erpc".
+  # `:erpc.call/4` raises "erpc". A private `root` counts on from what the
+  # update answers: one that only forwarded to the update would be read at
+  # its callers and be no function to ask about.
 
   defmodule Bare do
     @moduledoc false
@@ -103,7 +105,7 @@ defmodule Argus.Test.Fixtures.Escape do
       ArgumentError -> 0
     end
 
-    defp root(t), do: :ets.update_counter(t, :k, 1)
+    defp root(t), do: :ets.update_counter(t, :k, 1) + 1
   end
 
   defmodule OneCallerUnguarded do
@@ -116,7 +118,7 @@ defmodule Argus.Test.Fixtures.Escape do
 
     def other(t), do: root(t) + 1
 
-    defp root(t), do: :ets.update_counter(t, :k, 1)
+    defp root(t), do: :ets.update_counter(t, :k, 1) + 1
   end
 
   defmodule ClosureInTry do

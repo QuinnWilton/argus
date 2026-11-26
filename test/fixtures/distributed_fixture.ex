@@ -118,8 +118,21 @@ defmodule Argus.Test.Fixtures.RpcViaHelperInInit do
     {:reply, :ok, node}
   end
 
-  defp fetch(node), do: :rpc.call(node, :peer_directory, :peers, [])
-  defp fetch_later(node), do: :rpc.call(node, :peer_directory, :refresh, [])
+  # Each helper answers for an unreachable peer, so it is a function of its
+  # own: one that only forwarded to the rpc would be read at its caller.
+  defp fetch(node) do
+    case :rpc.call(node, :peer_directory, :peers, []) do
+      {:badrpc, _reason} -> []
+      peers -> peers
+    end
+  end
+
+  defp fetch_later(node) do
+    case :rpc.call(node, :peer_directory, :refresh, []) do
+      {:badrpc, _reason} -> :ok
+      refreshed -> refreshed
+    end
+  end
 end
 
 defmodule Argus.Test.Fixtures.RpcSpawnedFromInit do
@@ -244,13 +257,20 @@ defmodule Argus.Test.Fixtures.RpcViaHelperCallback do
   # deliberately reports only RPCs *directly* in a callback — the transitive
   # form was removed because call_reachable through a guarded dispatcher
   # produced only false positives on the corpus. The RPC site is still
-  # surfaced by rpc_without_timeout.
+  # surfaced by rpc_without_timeout. The helper answers for an unreachable
+  # peer, so it is a function of its own, a hop from the callback: one that
+  # only forwarded to the rpc would be read in the callback.
   @impl true
   def handle_call({:fetch, node}, _from, state) do
     {:reply, do_fetch(node), state}
   end
 
-  defp do_fetch(node), do: :rpc.call(node, :peer_directory, :peers, [])
+  defp do_fetch(node) do
+    case :rpc.call(node, :peer_directory, :peers, []) do
+      {:badrpc, _reason} -> []
+      peers -> peers
+    end
+  end
 end
 
 defmodule Argus.Test.Fixtures.GlobalLockInInit do

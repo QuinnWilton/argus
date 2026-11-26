@@ -99,7 +99,10 @@ defmodule Argus.Graph.ParamFlowReturnsTest do
                 _ = value
                 helper(#{argument})
               end
-              #{visibility} helper(value), do: List.to_atom(value)
+              # Tagging the atom keeps the helper a function of its own
+              # when private: one that only forwarded to the conversion
+              # would be read in its caller.
+              #{visibility} helper(value), do: {:ok, List.to_atom(value)}
               #{capture}
             end
             """)

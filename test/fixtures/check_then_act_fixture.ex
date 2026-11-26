@@ -110,7 +110,11 @@ defmodule Argus.Test.Fixtures.CheckThenAct do
   # ── Across functions ─────────────────────────────────────────────
 
   defmodule LookupHelper do
-    @moduledoc "The lookup sits in a helper that returns it; the decision is in the caller."
+    @moduledoc """
+    The lookup sits in a helper that returns it; the decision is in the
+    caller. The helper takes only an atom, which keeps it a function of its
+    own: one that only forwarded to the lookup would be read at its caller.
+    """
     def ensure(name) do
       case lookup(name) do
         nil -> GenServer.start_link(__MODULE__, [], name: name)
@@ -118,7 +122,7 @@ defmodule Argus.Test.Fixtures.CheckThenAct do
       end
     end
 
-    defp lookup(name), do: Process.whereis(name)
+    defp lookup(name) when is_atom(name), do: Process.whereis(name)
 
     def init(state), do: {:ok, state}
   end

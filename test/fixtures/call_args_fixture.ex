@@ -55,11 +55,13 @@ defmodule Argus.Test.Fixtures.CallArgsLocalCall do
   @moduledoc false
 
   # Local call with a literal arg — verifies local calls are captured.
+  # The helper holds the server to its reply, so it is a function of its
+  # own: one that only forwarded to the call would be read at its caller.
   def public_api do
     do_work(:literal_arg)
   end
 
   defp do_work(arg) do
-    GenServer.call(arg, :msg)
+    :ok = GenServer.call(arg, :msg)
   end
 end

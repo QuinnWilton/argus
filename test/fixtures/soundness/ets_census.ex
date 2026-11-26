@@ -364,7 +364,11 @@ defmodule Argus.Test.Soundness.Census.Ets.InfoSame do
 end
 
 defmodule Argus.Test.Soundness.Census.Ets.InfoInStart do
-  @moduledoc "The unrelated info in start_link, the create in a helper it calls."
+  @moduledoc """
+  The unrelated info in start_link, the create in a helper it calls. The
+  helper answers :ok after the create, so it is a function of its own: one
+  that only forwarded to the create would be read in start_link itself.
+  """
   use GenServer
 
   def start_link(opts) do
@@ -378,7 +382,10 @@ defmodule Argus.Test.Soundness.Census.Ets.InfoInStart do
     GenServer.start_link(__MODULE__, opts, name: __MODULE__)
   end
 
-  defp create_table, do: :ets.new(:census_ets_start_rows, [:named_table, :public, :set])
+  defp create_table do
+    :ets.new(:census_ets_start_rows, [:named_table, :public, :set])
+    :ok
+  end
 
   @impl true
   def init(opts), do: {:ok, opts}

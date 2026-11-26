@@ -46,7 +46,9 @@ defmodule Argus.Test.Soundness.Shutdown do
   defmodule SetupThenLoop do
     @moduledoc """
     The trap in a setup helper, the loop the spawned fun runs after it:
-    the process's receives are the fun's, not the helper's.
+    the process's receives are the fun's, not the helper's. The helper
+    answers :ok after setting the flag, so it is a function of its own:
+    one that only forwarded to the flag would be read in the fun.
     """
     def start_link(opts) do
       {:ok,
@@ -56,7 +58,10 @@ defmodule Argus.Test.Soundness.Shutdown do
        end)}
     end
 
-    defp setup(_opts), do: Process.flag(:trap_exit, true)
+    defp setup(_opts) do
+      Process.flag(:trap_exit, true)
+      :ok
+    end
 
     defp loop(state) do
       receive do

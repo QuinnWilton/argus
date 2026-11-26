@@ -14,7 +14,12 @@ defmodule Argus.Test.Fixtures.Taint do
   end
 
   defmodule FlowLiveView do
-    @moduledoc "Request params reach the sink: through a head pattern, and through a helper from a second clause."
+    @moduledoc """
+    Request params reach the sink: through a head pattern, and through a
+    helper from a second clause. The helper tags the atom it makes, so it
+    is a function of its own: one that only forwarded to the conversion
+    would be read in the clause.
+    """
     @behaviour Phoenix.LiveView
 
     def handle_event("save", %{"name" => name}, socket) do
@@ -27,7 +32,7 @@ defmodule Argus.Test.Fixtures.Taint do
       {:noreply, socket}
     end
 
-    defp order_by(field), do: String.to_atom(field)
+    defp order_by(field), do: {:order_by, String.to_atom(field)}
   end
 
   defmodule FlowTransitive do

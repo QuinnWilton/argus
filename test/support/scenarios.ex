@@ -1350,8 +1350,16 @@ defmodule Argus.Test.Scenarios do
           do: {variant, kind, {helper, arity}, {caller, caller_arity}}
     end
 
+    # Where a finding expected at `function` of a scenario's planted
+    # module stands (`standing/2`).
+    stands = fn index, function ->
+      {local, _text} = Map.fetch!(rendered, {index, :planted, :noisy})
+      suffix = "." <> local <> ".beam"
+      program.beams |> Enum.find(&String.ends_with?(&1, suffix)) |> standing(function)
+    end
+
     for {knobs, index} <- Enum.with_index(scenarios),
-        {property, failed?, detail} <- verdicts(knobs, index, at, twice_at),
+        {property, failed?, detail} <- verdicts(knobs, index, at, twice_at, stands),
         excepted = Enum.filter(exceptions, &(&1.property == property and matches?(&1, knobs))),
         failed? != (excepted != []) do
       text = fn variant ->
@@ -1360,6 +1368,43 @@ defmodule Argus.Test.Scenarios do
       end
 
       {knobs, property, failure(knobs, property, failed?, detail, excepted, text)}
+    end
+  end
+
+  # Where a finding expected at `function` of the module in `beam`
+  # stands: at the function, or, where the function is a helper that
+  # only forwards and so is read where it is called
+  # (`Argus.Pipeline.Forwarders`), at each function that calls it. A
+  # class says which function holds the flaw as it is written, and need
+  # not know which of its helpers' forms the compiler leaves a lone call.
+  defp standing(nil, function), do: [function]
+
+  defp standing(beam, function) do
+    {:ok, data} = BeamSpy.BeamFile.disassemble(File.read!(beam))
+    presented = Argus.Pipeline.Forwarders.present(data)
+    kept = MapSet.new(presented.functions, fn {:function, name, arity, _, _} -> {name, arity} end)
+    stands(data, kept, [function], [])
+  end
+
+  defp stands(_data, _kept, [], found),
+    do: found |> Enum.map(fn {name, arity} -> {unnumbered(name), arity} end) |> Enum.uniq()
+
+  defp stands(data, kept, [{name, arity} = function | rest], found) do
+    if MapSet.member?(kept, function) do
+      stands(data, kept, rest, [function | found])
+    else
+      callers =
+        for {:function, caller, caller_arity, _, instrs} <- data.functions,
+            Enum.any?(instrs, fn instr ->
+              match?(
+                {:ok, _module, ^name, ^arity},
+                Argus.Extractor.Helpers.match_local_call(instr)
+              )
+            end),
+            {caller, caller_arity} != function,
+            do: {caller, caller_arity}
+
+      stands(data, kept, callers ++ rest, found)
     end
   end
 
@@ -1394,15 +1439,18 @@ defmodule Argus.Test.Scenarios do
     do: Macro.camelize("#{variant}") <> if(noise == :plain, do: "Plain", else: "")
 
   # Each property of one scenario: whether it fails, and what was seen.
-  defp verdicts(knobs, index, at, twice_at) do
+  defp verdicts(knobs, index, at, twice_at, stands) do
     expected = expectation(knobs)
     planted = at.(index, :planted, :noisy)
     repaired = at.(index, :repaired, :noisy)
 
+    functions =
+      if expected.function == :any, do: :any, else: stands.(index, expected.function)
+
     fires? =
       Enum.any?(planted, fn {analysis, kind, function, arity} ->
         analysis == expected.analysis and String.starts_with?(kind, expected.kind) and
-          (expected.function == :any or expected.function == {function, arity})
+          (functions == :any or {function, arity} in functions)
       end)
 
     left =

@@ -18,17 +18,6 @@
         "bring back the namesake fault a field's bare name had (11d96cfa)."
   },
   %{
-    name: "B2: a claim whose read and write are both helpers handed a field's table",
-    property: :planted,
-    knobs: %{class: :ets_claim, table: :field, driver: false, helper: :both},
-    reason:
-      "A miss, a stated limit of `rows.under_field` (races.ex): a helper handed a " <>
-        "field no operation of its caller reads is left with its parameter. With both " <>
-        "operations in helpers the claiming function reads the field nowhere itself, " <>
-        "so each helper keeps its own parameter and the two are not one table. With " <>
-        "either operation in place, or a caller of the claim in view, it is reported."
-  },
-  %{
     name: "an exit signal sent to a monitored process",
     property: :planted,
     knobs: %{class: :kills_monitored, stop: :exit_kill},

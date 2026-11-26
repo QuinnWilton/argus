@@ -20,13 +20,20 @@ defmodule Argus.Test.Fixtures.ShutdownOsProcess do
   end
 
   defmodule RenderThroughHelper do
-    @moduledoc "Render's twin whose task reaches the program through a helper."
+    @moduledoc """
+    Render's twin whose task reaches the program through a helper. The
+    helper answers the program's output alone, so it is a function of its
+    own: one that only forwarded to the command would be read in the task.
+    """
     def pdf(args, timeout) do
       task = Task.async(fn -> convert(args) end)
       Task.yield(task, timeout) || Task.shutdown(task)
     end
 
-    defp convert(args), do: System.cmd("convert", args)
+    defp convert(args) do
+      {output, _status} = System.cmd("convert", args)
+      output
+    end
   end
 
   defmodule Killer do

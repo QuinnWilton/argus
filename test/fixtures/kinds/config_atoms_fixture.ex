@@ -6,6 +6,10 @@ defmodule Argus.Test.Fixtures.Kinds.ConfigAtoms do
   read from the configuration answers when called, the name of an atom
   looked up among the existing ones, a stored row) the path is still
   the request's to take.
+
+  A helper that makes the atom tags it, so it is a function of its own
+  that the name is handed to: one that only forwarded to the conversion
+  would be read in its caller, as the atom made in place is.
   """
 
   defmodule Live do
@@ -70,7 +74,7 @@ defmodule Argus.Test.Fixtures.Kinds.ConfigAtoms do
     @moduledoc "Quiet: the configured name, the atom made by a helper."
     def mode, do: named(Application.get_env(:argus_fixture, :mode, "plain"))
 
-    defp named(text), do: String.to_atom(text)
+    defp named(text), do: {:mode, String.to_atom(text)}
   end
 
   defmodule AnswerThroughHelper do
@@ -80,7 +84,7 @@ defmodule Argus.Test.Fixtures.Kinds.ConfigAtoms do
       named(Application.get_env(:argus_fixture, :prefix, "") <> namer.())
     end
 
-    defp named(text), do: String.to_atom(text)
+    defp named(text), do: {:mode, String.to_atom(text)}
   end
 
   defmodule ChosenAtomThroughHelper do
@@ -90,7 +94,7 @@ defmodule Argus.Test.Fixtures.Kinds.ConfigAtoms do
       named(Atom.to_string(base) <> "_mode")
     end
 
-    defp named(text), do: String.to_atom(text)
+    defp named(text), do: {:mode, String.to_atom(text)}
   end
 
   defmodule WithAStoredName do
@@ -112,7 +116,7 @@ defmodule Argus.Test.Fixtures.Kinds.ConfigAtoms do
       )
     end
 
-    defp named(text), do: String.to_atom(text)
+    defp named(text), do: {:mode, String.to_atom(text)}
   end
 
   defmodule RespelledByHelper do
@@ -131,6 +135,6 @@ defmodule Argus.Test.Fixtures.Kinds.ConfigAtoms do
     def mode, do: respelled(Application.get_env(:argus_fixture, :mode, "Plain"))
 
     defp respelled(text), do: named(Macro.underscore(text))
-    defp named(text), do: String.to_atom(text)
+    defp named(text), do: {:mode, String.to_atom(text)}
   end
 end

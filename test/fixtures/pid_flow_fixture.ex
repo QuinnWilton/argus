@@ -49,7 +49,11 @@ defmodule Argus.Test.Fixtures.PidFlow do
     end
 
     defp hand_off(p), do: relay(p)
-    defp relay(q), do: Worker.notify(q)
+
+    # The last helper holds the cast to :ok, so both are functions of
+    # their own with a parameter: ones that only forwarded would be read
+    # in run/0, with no parameter for the pid to pass through.
+    defp relay(q), do: :ok = Worker.notify(q)
 
     # `first` dies before `second`, so the frame is trimmed and `second`
     # moves down a slot before the call that targets it.

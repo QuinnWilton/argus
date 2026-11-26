@@ -78,14 +78,14 @@ defmodule Argus.Soundness.UnsafeInputTest do
 
   describe "cookies" do
     test "an unverified cookie after a signed fetch is request data", %{sev: sev} do
-      assert severity(sev, "G1.Prefs", :decode, "binary_to_term") == :error
+      assert severity(sev, "G1.Prefs", :load, "binary_to_term") == :error
       assert severity(sev, "G1.CookieController", :prefs, "binary_to_term") == :error
       assert severity(sev, "G1.CookieController", :theme, "atom") == :error
     end
 
     test "only the verified names read off the returned conn are the server's", %{mods: mods} do
       entries =
-        for [_, "Argus.Test.Soundness.Adv.Cookies.Codec:decode/1", _, _, entry, _, "flow" | _] <-
+        for [_, "Argus.Test.Soundness.Adv.Cookies.Codec:load/1", _, _, entry, _, "flow" | _] <-
               rows(mods, :unsafe_input, "sink_reachable"),
             do: entry |> String.split(":") |> List.last()
 
@@ -178,7 +178,7 @@ defmodule Argus.Soundness.UnsafeInputTest do
 
   test "an :inet.setopts active TCP socket's frames reaching binary_to_term are an outside party's",
        %{sev: sev} do
-    assert severity(sev, "G6.InetTcpTerm", :decode, @deser_socket) == :error
+    assert severity(sev, "G6.InetTcpTerm", :handle_info, @deser_socket) == :error
   end
 
   test "an acceptor-pool handler's socket frames reaching binary_to_term are an outside party's",

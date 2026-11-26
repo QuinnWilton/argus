@@ -92,15 +92,18 @@ defmodule Argus.Test.Fixtures.HtmlInjection do
   def local_escaped(label), do: Phoenix.HTML.raw(escaped_markup(label))
   defp escaped_markup(label), do: "<div>" <> Plug.HTML.html_escape(label) <> "</div>"
 
+  # Each private sink halts the connection it answered on, so it is a
+  # function of its own with a response argument: one that only forwarded
+  # to the response would be read at its caller.
   def helper_response(conn, label), do: safe_sink(conn, escaped_markup(label))
-  defp safe_sink(conn, body), do: Phoenix.Controller.html(conn, body)
+  defp safe_sink(conn, body), do: conn |> Phoenix.Controller.html(body) |> Plug.Conn.halt()
 
   def mixed_response(conn, label, flag) do
     body = if flag, do: escaped_markup(label), else: label
     mixed_sink(conn, body)
   end
 
-  defp mixed_sink(conn, body), do: Phoenix.Controller.html(conn, body)
+  defp mixed_sink(conn, body), do: conn |> Phoenix.Controller.html(body) |> Plug.Conn.halt()
 
   def js_document(label) do
     Phoenix.HTML.raw("<script>const value='" <> js_escape(label) <> "';</script>")
@@ -192,7 +195,7 @@ defmodule Argus.Test.Fixtures.HtmlInjection do
     js_sink(conn, body)
   end
 
-  defp js_sink(conn, body), do: Phoenix.Controller.html(conn, body)
+  defp js_sink(conn, body), do: conn |> Phoenix.Controller.html(body) |> Plug.Conn.halt()
 
   def replacement_changes_tag(value) do
     safe = "<span>" <> Plug.HTML.html_escape(value) <> "</span>"

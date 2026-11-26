@@ -7,6 +7,11 @@ defmodule Argus.Test.Fixtures.Kinds.HandedByCallers do
 
   A decode's options are what is handed here, a TLS connect's, and
   once a server's callback module.
+
+  The decoding and connecting helpers take only bytes, or only a host
+  name in a list, which keeps each a function of its own with a parameter
+  to read: one that only forwarded to the call would be read in each
+  caller, with that caller's term.
   """
 
   defmodule OneCaller do
@@ -14,7 +19,8 @@ defmodule Argus.Test.Fixtures.Kinds.HandedByCallers do
 
     def decode(bytes), do: decode_with(bytes, [:safe])
 
-    defp decode_with(bytes, options), do: :erlang.binary_to_term(bytes, options)
+    defp decode_with(bytes, options) when is_binary(bytes),
+      do: :erlang.binary_to_term(bytes, options)
   end
 
   defmodule CallersAgree do
@@ -23,7 +29,8 @@ defmodule Argus.Test.Fixtures.Kinds.HandedByCallers do
     def decode(bytes), do: decode_with(bytes, [:safe])
     def decode_part(bytes, size), do: decode_with(binary_part(bytes, 0, size), [:safe])
 
-    defp decode_with(bytes, options), do: :erlang.binary_to_term(bytes, options)
+    defp decode_with(bytes, options) when is_binary(bytes),
+      do: :erlang.binary_to_term(bytes, options)
   end
 
   defmodule CallersDiffer do
@@ -32,7 +39,8 @@ defmodule Argus.Test.Fixtures.Kinds.HandedByCallers do
     def decode(bytes), do: decode_with(bytes, [:safe])
     def decode_trusted(bytes), do: decode_with(bytes, [])
 
-    defp decode_with(bytes, options), do: :erlang.binary_to_term(bytes, options)
+    defp decode_with(bytes, options) when is_binary(bytes),
+      do: :erlang.binary_to_term(bytes, options)
   end
 
   defmodule CallerOutOfView do
@@ -40,7 +48,8 @@ defmodule Argus.Test.Fixtures.Kinds.HandedByCallers do
 
     def decode(bytes), do: decode_with(bytes, [:safe])
 
-    def decode_with(bytes, options), do: :erlang.binary_to_term(bytes, options)
+    def decode_with(bytes, options) when is_binary(bytes),
+      do: :erlang.binary_to_term(bytes, options)
   end
 
   defmodule HandedAsAFun do
@@ -49,7 +58,8 @@ defmodule Argus.Test.Fixtures.Kinds.HandedByCallers do
     def decode(bytes), do: decode_with(bytes, [:safe])
     def decoder, do: &decode_with/2
 
-    defp decode_with(bytes, options), do: :erlang.binary_to_term(bytes, options)
+    defp decode_with(bytes, options) when is_binary(bytes),
+      do: :erlang.binary_to_term(bytes, options)
   end
 
   defmodule ThroughTwoHelpers do
@@ -59,7 +69,8 @@ defmodule Argus.Test.Fixtures.Kinds.HandedByCallers do
 
     defp checked(bytes, options) when is_binary(bytes), do: decode_with(bytes, options)
 
-    defp decode_with(bytes, options), do: :erlang.binary_to_term(bytes, options)
+    defp decode_with(bytes, options) when is_binary(bytes),
+      do: :erlang.binary_to_term(bytes, options)
   end
 
   defmodule LoopHandsOn do
@@ -140,7 +151,8 @@ defmodule Argus.Test.Fixtures.Kinds.HandedByCallers do
 
     def connect(host), do: dial(host, 443, active: false)
 
-    defp dial(host, port, options), do: :ssl.connect(host, port, options)
+    defp dial(host, port, options) when is_list(host),
+      do: :ssl.connect(host, port, options)
   end
 
   defmodule ConnectsWithEither do
@@ -152,6 +164,7 @@ defmodule Argus.Test.Fixtures.Kinds.HandedByCallers do
     def connect(host), do: dial(host, 443, active: false)
     def connect_verified(host), do: dial(host, 443, verify: :verify_peer)
 
-    defp dial(host, port, options), do: :ssl.connect(host, port, options)
+    defp dial(host, port, options) when is_list(host),
+      do: :ssl.connect(host, port, options)
   end
 end

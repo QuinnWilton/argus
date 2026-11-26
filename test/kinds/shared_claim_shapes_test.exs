@@ -41,6 +41,16 @@ defmodule Argus.Kinds.SharedClaimShapesTest do
     assert kinds(found, Fixture.StoreInTupleHandedOn) == [@kind]
   end
 
+  test "a cache named by the same pure call of the options at both sites is one store",
+       %{found: found} do
+    assert kinds(found, Fixture.StoreByOption) == [@kind]
+  end
+
+  test "a cache named by one option for the check and another for the mark is two",
+       %{found: found} do
+    refute_reports(found, Fixture.StoreByOtherOption)
+  end
+
   test "a claim a private function makes and an export hands on is reported", %{found: found} do
     assert kinds(found, Fixture.VerdictThroughWrapper) == [@kind]
   end

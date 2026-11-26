@@ -59,7 +59,13 @@ defmodule Argus.Test.Fixtures.Dictionary do
 
     defp create_tmp, do: Process.put(:dict_options, :ets.new(:tmp_options, [:private]))
 
-    defp get_tmp, do: Process.get(:dict_options)
+    # The reader yields before it reads, which keeps it a function of its
+    # own that hands the read back: one that only forwarded to the read
+    # would be read in each caller.
+    defp get_tmp do
+      :erlang.yield()
+      Process.get(:dict_options)
+    end
 
     defp delete_tmp do
       case get_tmp() do

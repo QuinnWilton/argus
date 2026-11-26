@@ -3,7 +3,10 @@ defmodule Argus.Test.Fixtures.DecodedOrigin do
   Deserializations of a BEAM file's own terms and of the build's own
   files, each the analyzed code's or the build's bytes on every path:
   argus's docs extractor and compile task, and roux's beam digest, which
-  hands each chunk to a private normalizer through a reduce.
+  hands each chunk to a private normalizer through a reduce. The decoder
+  the normalizer calls takes only a binary, which keeps it a function of
+  its own: one that only forwarded to the decode would be read in the
+  normalizer. The twins' decoder is the same.
   """
 
   def docs(beam) do
@@ -24,7 +27,7 @@ defmodule Argus.Test.Fixtures.DecodedOrigin do
   defp normalize("Attr", data), do: decode(data)
   defp normalize(_id, data), do: data
 
-  defp decode(data), do: :erlang.binary_to_term(data)
+  defp decode(data) when is_binary(data), do: :erlang.binary_to_term(data)
 
   def literal_table(beam) do
     {:ok, {_module, [{~c"LitT", <<size::32, table::binary>>}]}} =
@@ -69,7 +72,7 @@ defmodule Argus.Test.Fixtures.DecodedOriginTwins do
 
   def load(bytes), do: decode(bytes)
 
-  defp decode(bytes), do: :erlang.binary_to_term(bytes)
+  defp decode(bytes) when is_binary(bytes), do: :erlang.binary_to_term(bytes)
 
   def named(name),
     do: :erlang.binary_to_term(File.read!(Path.join(Mix.Project.manifest_path(), name)))

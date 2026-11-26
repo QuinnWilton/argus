@@ -67,8 +67,8 @@ defmodule Argus.Test.Fixtures.ContractUnsealed do
 
   alias Plug.Crypto.MessageEncryptor
 
-  # The same helper, but one caller hands it the caller's own bytes: still
-  # reported.
+  # The same helper, rescue and all, but one caller hands it the caller's
+  # own bytes: still reported.
   def open(ciphertext, enc_key, sign_key) do
     case MessageEncryptor.decrypt(ciphertext, "aad", enc_key, sign_key) do
       {:ok, encoded} -> decode(encoded)
@@ -78,7 +78,11 @@ defmodule Argus.Test.Fixtures.ContractUnsealed do
 
   def peek(bytes), do: decode(bytes)
 
-  defp decode(encoded), do: :erlang.binary_to_term(encoded, [:safe])
+  defp decode(encoded) do
+    {:ok, :erlang.binary_to_term(encoded, [:safe])}
+  rescue
+    ArgumentError -> :error
+  end
 
   # The same function hands the helper a payload and captures it for other
   # bytes: still reported.

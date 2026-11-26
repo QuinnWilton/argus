@@ -72,7 +72,11 @@ defmodule Argus.Test.Fixtures.AtomPrecision do
   end
 
   defp private_token(value), do: private_reversed(:lists.reverse(value))
-  defp private_reversed(value), do: List.to_atom(value)
+
+  # The helper tags the atom it makes, so it is a function of its own
+  # whose argument comes from its callers: one that only forwarded to the
+  # conversion would be read at its caller. `mixed_token/1` does the same.
+  defp private_reversed(value), do: {:token, List.to_atom(value)}
 
   def enum_punctuation(char) when char in [?!, ?$, ?(, ?), ?:, ?=, ?@, ?[, ?], ?{, ?|, ?}],
     do: enum_token([char])
@@ -171,7 +175,7 @@ defmodule Argus.Test.Fixtures.AtomPrecision do
     end
   end
 
-  defp mixed_token(value), do: List.to_atom(value)
+  defp mixed_token(value), do: {:token, List.to_atom(value)}
 
   def capture_token do
     captured_token(~c"[")

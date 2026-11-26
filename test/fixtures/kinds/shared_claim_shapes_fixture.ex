@@ -177,4 +177,42 @@ defmodule Argus.Test.Fixtures.Kinds.SharedClaimShapes do
       end
     end
   end
+
+  defmodule StoreByOption do
+    @moduledoc """
+    The check and the mark each look the cache's name up in the options,
+    through one forwarding helper: the same pure call of the same value
+    and constants, and so one store.
+    """
+    @compile {:no_warn_undefined, ConCache}
+
+    def claim(key, opts) do
+      case ConCache.get(cache(opts), key) do
+        nil ->
+          ConCache.put(cache(opts), key, true)
+          :ok
+
+        _ ->
+          {:error, :already_used}
+      end
+    end
+
+    defp cache(opts), do: Keyword.get(opts, :name, :claims)
+  end
+
+  defmodule StoreByOtherOption do
+    @moduledoc "Quiet: the check reads the cache named by one option, the mark by another."
+    @compile {:no_warn_undefined, ConCache}
+
+    def claim(key, opts) do
+      case ConCache.get(Keyword.get(opts, :name, :claims), key) do
+        nil ->
+          ConCache.put(Keyword.get(opts, :archive, :claims), key, true)
+          :ok
+
+        _ ->
+          {:error, :already_used}
+      end
+    end
+  end
 end

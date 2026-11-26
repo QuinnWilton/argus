@@ -82,7 +82,8 @@ defmodule Argus.Pipeline.Disassemble do
        data
        |> Map.put(:beam, path)
        |> Map.put(:imports, fetch_imports(bytes))
-       |> Map.put(:line_table, fetch_line_table(bytes))}
+       |> Map.put(:line_table, fetch_line_table(bytes))
+       |> Argus.Pipeline.Forwarders.present()}
     end
   end
 

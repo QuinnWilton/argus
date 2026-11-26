@@ -67,6 +67,9 @@ defmodule Argus.Test.Fixtures.Handles do
     end
 
     # Handed to another process, or to a helper: not this function's to close.
+    # The helper holds the send to :ok, so it is a function of its own that
+    # is handed the socket: one that only forwarded to the send would be
+    # read in its caller, which would then be sending and dropping it.
     def handed_off(host, port, owner) do
       {:ok, sock} = :gen_tcp.connect(host, port, [:binary])
       :gen_tcp.controlling_process(sock, owner)
@@ -77,7 +80,7 @@ defmodule Argus.Test.Fixtures.Handles do
       handshake(sock)
     end
 
-    defp handshake(sock), do: :gen_tcp.send(sock, "hello")
+    defp handshake(sock), do: :ok = :gen_tcp.send(sock, "hello")
   end
 
   defmodule Ports do

@@ -66,17 +66,27 @@ defmodule Argus.Test.Fixtures.FailureWhereisReturned do
   Lookups returned to their callers, judged at the callers' uses
   (zwave's `EventBus`), and ones compared with a value that is never
   nil (ex_ast's `real_stdout?/0`).
+
+  Each returning helper yields before it looks up, which keeps it a
+  function of its own: one that only forwarded to the lookup would be read
+  at its callers, with nothing returned across a call.
   """
 
   # A cast to nil drops the message, as a cast to a dead server does.
-  defp pid, do: Process.whereis(:failure_event_bus)
+  defp pid do
+    :erlang.yield()
+    Process.whereis(:failure_event_bus)
+  end
 
   def publish(event), do: GenServer.cast(pid(), {:event, event})
 
   def subscribe(listener), do: GenServer.cast(pid(), {:subscribe, listener})
 
   # Every caller tests the result against nil.
-  defp server, do: Process.whereis(:failure_server)
+  defp server do
+    :erlang.yield()
+    Process.whereis(:failure_server)
+  end
 
   def ping do
     case server() do
@@ -101,16 +111,22 @@ end
 defmodule Argus.Test.Fixtures.FailureWhereisReturnedUsed do
   @moduledoc """
   The twins of FailureWhereisReturned whose nil reaches a use that
-  fails on it.
+  fails on it. Their helpers yield before the lookup as the twins' do.
   """
 
-  defp metrics, do: Process.whereis(:failure_metrics)
+  defp metrics do
+    :erlang.yield()
+    Process.whereis(:failure_metrics)
+  end
 
   # A send to nil raises badarg.
   def bump, do: send(metrics(), :bump)
 
   # One caller casts, the other sends: the send still fails.
-  defp sink, do: Process.whereis(:failure_sink)
+  defp sink do
+    :erlang.yield()
+    Process.whereis(:failure_sink)
+  end
 
   def drop(msg), do: GenServer.cast(sink(), msg)
 

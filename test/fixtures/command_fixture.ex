@@ -108,11 +108,16 @@ defmodule Argus.Test.Fixtures.CommandMixWrapper do
   @moduledoc false
 
   # A private wrapper whose every caller names a task that runs no code
-  # its arguments name.
+  # its arguments name. The wrapper answers the task's output alone, so it
+  # is a function of its own: one that only forwarded to the command would
+  # be read in each caller.
   def lint(args), do: mix(["credo" | args])
   def docs(out), do: mix(["docs", "--output", out])
 
-  defp mix(args), do: System.cmd("mix", args, env: [{"MIX_ENV", "dev"}])
+  defp mix(args) do
+    {output, _status} = System.cmd("mix", args, env: [{"MIX_ENV", "dev"}])
+    output
+  end
 end
 
 defmodule Argus.Test.Fixtures.CommandMixCode do
@@ -132,12 +137,16 @@ defmodule Argus.Test.Fixtures.CommandMixTestWrapper do
   @moduledoc false
 
   # ex_quality's test stage: one caller hands the wrapper `test` and the
-  # files to run, which `mix test` loads and runs.
+  # files to run, which `mix test` loads and runs. The wrapper answers the
+  # output alone, as CommandMixWrapper's does.
   def coverage(args), do: mix(["coveralls" | args])
   def run_tests(args, files), do: mix(["test"] ++ args ++ files)
   def aggregate, do: mix(["test.coverage"])
 
-  defp mix(args), do: System.cmd("mix", args, env: [{"MIX_ENV", "test"}])
+  defp mix(args) do
+    {output, _status} = System.cmd("mix", args, env: [{"MIX_ENV", "test"}])
+    output
+  end
 end
 
 defmodule Argus.Test.Fixtures.CommandOpenWrapper do

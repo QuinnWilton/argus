@@ -123,7 +123,11 @@ defmodule Argus.Test.Fixtures.MissingRow do
   # ── Across functions ─────────────────────────────────────────────
 
   defmodule HelperAct do
-    @moduledoc "The count sits in a helper the found-row branch calls."
+    @moduledoc """
+    The count sits in a helper the found-row branch calls. The helper
+    answers :ok after counting, so it is a function of its own: one that
+    only forwarded to the count would be read in the branch.
+    """
     @table :helper_act_buckets
 
     def setup, do: :ets.new(@table, [:set, :named_table, :public])
@@ -140,13 +144,20 @@ defmodule Argus.Test.Fixtures.MissingRow do
       end
     end
 
-    defp bump(key), do: :ets.update_counter(@table, key, {2, 1})
+    defp bump(key) do
+      :ets.update_counter(@table, key, {2, 1})
+      :ok
+    end
 
     def flush(key), do: :ets.take(@table, key)
   end
 
   defmodule HelperCheck do
-    @moduledoc "The check sits in a helper that returns whether the row is there."
+    @moduledoc """
+    The check sits in a helper that returns whether the row is there. The
+    helper tests what the lookup found, so it is a function of its own: one
+    that only forwarded to the check would be read in its caller.
+    """
     @table :helper_check_buckets
 
     def setup, do: :ets.new(@table, [:set, :named_table, :public])
@@ -161,7 +172,7 @@ defmodule Argus.Test.Fixtures.MissingRow do
       end
     end
 
-    defp exists?(key), do: :ets.member(@table, key)
+    defp exists?(key), do: :ets.lookup(@table, key) != []
 
     def flush(key), do: :ets.take(@table, key)
   end
@@ -195,7 +206,9 @@ defmodule Argus.Test.Fixtures.MissingRow do
     also drops the row when it is past its window: the delete, in a helper
     the way in forwards the table to, is on the same handed-in table, and
     a second caller's first event can drop the row between another's check
-    and count.
+    and count. The helper answers :ok after the delete, so it is a function
+    of its own below the way in: one that only forwarded to the delete
+    would be read in the way in itself.
     """
     def log(table, key, stale?) do
       case :ets.lookup(table, key) do
@@ -209,7 +222,10 @@ defmodule Argus.Test.Fixtures.MissingRow do
       end
     end
 
-    defp drop(table, key), do: :ets.delete(table, key)
+    defp drop(table, key) do
+      :ets.delete(table, key)
+      :ok
+    end
   end
 
   defmodule HandedBesideNamed do
@@ -251,7 +267,10 @@ defmodule Argus.Test.Fixtures.MissingRow do
       end
     end
 
-    defp drop(table, key), do: :ets.delete(table, key)
+    defp drop(table, key) do
+      :ets.delete(table, key)
+      :ok
+    end
   end
 
   # ── Where the miss is rescued ────────────────────────────────────

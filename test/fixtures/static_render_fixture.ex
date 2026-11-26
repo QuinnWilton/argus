@@ -56,7 +56,9 @@ defmodule Argus.Test.Fixtures.StaticRender do
   end
 
   # A connected? test that decides something else guards nothing: the
-  # subscription after it runs on both renders, through a helper too.
+  # subscription after it runs on both renders, through a helper too. The
+  # helper holds the subscription to :ok, so it is a function of its own
+  # rather than a forward read at its caller.
   defmodule AskedElsewhere do
     @moduledoc false
     @behaviour Phoenix.LiveView
@@ -69,7 +71,7 @@ defmodule Argus.Test.Fixtures.StaticRender do
       {:ok, {socket, status}}
     end
 
-    defp subscribe_all, do: Phoenix.PubSub.subscribe(:pubsub, "devices")
+    defp subscribe_all, do: :ok = Phoenix.PubSub.subscribe(:pubsub, "devices")
   end
 
   # Through the socket's endpoint, an apply.

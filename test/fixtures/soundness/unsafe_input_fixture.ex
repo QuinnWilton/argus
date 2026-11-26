@@ -74,9 +74,10 @@ defmodule Argus.Test.Soundness.G2.RangeProduct do
 end
 
 defmodule Argus.Test.Soundness.G1.CookieController2 do
-  # As CookieController, with the decode in a helper module (a
-  # Prefs.decode/1 two calls away): the unsigned cookie and the param
-  # read off the conn fetch_cookies/2 returned are client bytes.
+  # As CookieController, with the decode in a helper module (behind
+  # Prefs.load/1, where its private forward decode/1 is read): the
+  # unsigned cookie and the param read off the conn fetch_cookies/2
+  # returned are client bytes.
   @behaviour Plug
   @compile {:no_warn_undefined, Plug.Conn}
 
@@ -368,8 +369,9 @@ defmodule Argus.Test.Soundness.G6.InetTcpTerm do
   # A plain gen_server handed an accepted TCP socket, made active with a
   # direct :inet.setopts/2 (active: :once) rather than a transport-module
   # wrapper or gen_udp.open. This is the riak_core_lite handoff-receiver
-  # shape: handle_info/2 takes the socket's frame and a helper decodes it
-  # with binary_to_term/1 (no [:safe]), so an unauthenticated peer's bytes
+  # shape: handle_info/2 takes the socket's frame and a helper that only
+  # forwards it, read in handle_info/2 itself, decodes it with
+  # binary_to_term/1 (no [:safe]), so an unauthenticated peer's bytes
   # reach the deserializer.
   use GenServer
 

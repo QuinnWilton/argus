@@ -189,7 +189,10 @@ defmodule Argus.Graph.FunctionsTest do
           Code.compile_string("""
           defmodule HandedEditFixture do
             #{callers}
-            defp decode_with(bytes, options), do: :erlang.binary_to_term(bytes, options)
+            # The guard keeps the helper a function of its own: one that
+            # only forwarded to the decode would be read in each caller.
+            defp decode_with(bytes, options) when is_binary(bytes),
+              do: :erlang.binary_to_term(bytes, options)
           end
           """)
 

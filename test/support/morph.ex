@@ -244,9 +244,16 @@ defmodule Argus.Test.Morph do
 
   @doc """
   Each call of another module's function, in the body of a function,
-  moved into a private helper of its own that takes the call's
-  arguments and makes the call (`helper_prefix/0` and a number). The
-  arguments are evaluated where the call was, in the same order.
+  moved into a private helper of its own that makes the call
+  (`helper_prefix/0` and a number). The arguments are evaluated where
+  the call was, in the same order.
+
+  The helpers are not all one shape, since a person's are not. By the
+  helper's number, in turn: one that takes the call's arguments as they
+  stand; one that keeps the call's constant arguments to itself and
+  takes the rest; one that takes the arguments in the opposite order;
+  and one that hands its arguments to a second helper, which makes the
+  call. With `shape`, every helper is of the one shape named.
 
   Left where it is: a call in a guard, a pattern or a capture, a call
   of a macro this cannot move (one whose module the source `require`s
@@ -258,8 +265,13 @@ defmodule Argus.Test.Morph do
   function and its arity. That is how the one call whose place a
   verdict turns on is found.
   """
-  @spec extract_calls(source(), ({String.t(), atom(), arity()} -> boolean())) :: source()
-  def extract_calls(source, which \\ fn _call -> true end) do
+  @type helper_shape :: :plain | :keeps_constants | :reversed | :chained
+  @spec extract_calls(
+          source(),
+          ({String.t(), atom(), arity()} -> boolean()),
+          helper_shape() | :each
+        ) :: source()
+  def extract_calls(source, which \\ fn _call -> true end, shape \\ :each) do
     transform_modules(source, fn body ->
       skip = macro_modules(body)
 
@@ -269,7 +281,7 @@ defmodule Argus.Test.Morph do
           when kind in [:def, :defp] and is_list(clauses) ->
             {clauses, helpers} =
               Enum.map_reduce(clauses, helpers, fn {key, expr}, helpers ->
-                {expr, helpers} = extract_from(expr, skip, which, helpers)
+                {expr, helpers} = extract_from(expr, skip, which, shape, helpers)
                 {{key, expr}, helpers}
               end)
 
@@ -283,9 +295,11 @@ defmodule Argus.Test.Morph do
     end)
   end
 
+  @helper_shapes [:plain, :keeps_constants, :reversed, :chained]
+
   # The remote calls of an expression replaced by calls of helpers, and
   # the helpers' definitions put before `helpers`.
-  defp extract_from(expr, skip, which, helpers) do
+  defp extract_from(expr, skip, which, shape, helpers) do
     Macro.traverse(
       expr,
       helpers,
@@ -320,17 +334,13 @@ defmodule Argus.Test.Morph do
         when is_atom(function) and is_list(args) ->
           if extractable?(target, skip) and
                which.({Macro.to_string(target), function, length(args)}) do
-            name = String.to_atom(@helper_prefix <> Integer.to_string(length(helpers)))
-            params = for index <- 1..length(args)//1, do: Macro.var(:"arg#{index}", __MODULE__)
+            number = length(helpers)
 
-            helper =
-              quote do
-                defp unquote(name)(unquote_splicing(params)) do
-                  unquote(put_elem(call, 2, params))
-                end
-              end
+            shape =
+              if shape == :each, do: Enum.at(@helper_shapes, rem(number, 4)), else: shape
 
-            {{name, [], args}, [helper | helpers]}
+            {site, added} = helper(shape, number, call, args)
+            {site, added ++ helpers}
           else
             {call, helpers}
           end
@@ -340,6 +350,73 @@ defmodule Argus.Test.Morph do
       end
     )
   end
+
+  # The call that stands where `call` stood and the helpers that make
+  # it, the last defined first.
+  defp helper(:plain, number, call, args) do
+    name = helper_name(number)
+    params = helper_params(length(args))
+    {{name, [], args}, [define(name, params, put_elem(call, 2, params))]}
+  end
+
+  # The constants among the arguments stay written in the helper.
+  defp helper(:keeps_constants, number, call, args) do
+    name = helper_name(number)
+
+    {inner, handed} =
+      args
+      |> Enum.with_index(1)
+      |> Enum.map_reduce([], fn {arg, index}, handed ->
+        if constant?(arg),
+          do: {arg, handed},
+          else: {Macro.var(:"arg#{index}", __MODULE__), [arg | handed]}
+      end)
+
+    params = Enum.reject(inner, &constant?/1)
+    {{name, [], Enum.reverse(handed)}, [define(name, params, put_elem(call, 2, inner))]}
+  end
+
+  # The helper takes the arguments last first. They are still evaluated
+  # first to last: each is bound where the call stood, in order.
+  defp helper(:reversed, number, call, args) when length(args) > 1 do
+    name = helper_name(number)
+    params = helper_params(length(args))
+
+    bound =
+      for index <- 1..length(args), do: Macro.var(:"morph_#{number}_#{index}", __MODULE__)
+
+    binds = for {var, arg} <- Enum.zip(bound, args), do: {:=, [], [var, arg]}
+    site = {:__block__, [], binds ++ [{name, [], Enum.reverse(bound)}]}
+    {site, [define(name, Enum.reverse(params), put_elem(call, 2, params))]}
+  end
+
+  defp helper(:reversed, number, call, args), do: helper(:plain, number, call, args)
+
+  # A helper that hands its arguments to a second, which makes the call.
+  defp helper(:chained, number, call, args) do
+    name = helper_name(number)
+    below = String.to_atom(Atom.to_string(name) <> "_below")
+    params = helper_params(length(args))
+
+    {{name, [], args},
+     [define(below, params, put_elem(call, 2, params)), define(name, params, {below, [], params})]}
+  end
+
+  defp helper_name(number), do: String.to_atom(@helper_prefix <> Integer.to_string(number))
+
+  defp helper_params(count),
+    do: for(index <- 1..count//1, do: Macro.var(:"arg#{index}", __MODULE__))
+
+  defp define(name, params, body) do
+    quote do
+      defp unquote(name)(unquote_splicing(params)) do
+        unquote(body)
+      end
+    end
+  end
+
+  # An argument that is a constant as it is written.
+  defp constant?(arg), do: is_atom(arg) or is_number(arg) or is_binary(arg)
 
   # A call's module is one this can move the call of: an Erlang module,
   # or an alias that is not known to hold macros the call may be.

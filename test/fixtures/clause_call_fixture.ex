@@ -46,6 +46,10 @@ defmodule Argus.Test.Fixtures.ClauseCall.Server do
     end
   end
 
+  # The helper tells two requests apart, so it is a function of its own
+  # that does the dispatching: one that only forwarded to the call would be
+  # read in handle_call/3, under the clause's tag.
+  defp dispatch({:via_helper, :skip}), do: :skipped
   defp dispatch({:via_helper, _}), do: Dest.helper()
 end
 
