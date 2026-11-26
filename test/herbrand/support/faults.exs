@@ -284,6 +284,15 @@ defmodule Herbrand.Faults do
         new: "        module = modules |> Map.keys() |> List.first()\n"
       },
       %{
+        name: "named-blank-twice-accepted",
+        what:
+          "a rule that writes one `_name` twice compiles: the two are arguments that " <>
+            "join nothing, where Elixir would hold them equal",
+        file: "lib/herbrand/rules.ex",
+        old: "    blanks!({heads, body}, env)\n",
+        new: ""
+      },
+      %{
         name: "private-relation-read",
         what:
           "a statement of one module names a relation that another keeps private, and " <>

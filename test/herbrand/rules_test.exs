@@ -1,5 +1,6 @@
 defmodule Herbrand.RulesTest do
   use ExUnit.Case, async: true
+  use ExUnitProperties
 
   alias Herbrand.IR
 
@@ -108,6 +109,18 @@ defmodule Herbrand.RulesTest do
 
     [%IR.Rule{} = rule] = statements(module)
     rule
+  end
+
+  defp statements_of(source) do
+    [{module, _beam}] =
+      Code.compile_string("""
+      defmodule Herbrand.RulesTest.Stated#{System.unique_integer([:positive])} do
+        use Herbrand.Rules
+        #{source}
+      end
+      """)
+
+    statements(module)
   end
 
   defp declared(source) do
@@ -1134,6 +1147,73 @@ defmodule Herbrand.RulesTest do
 
       # A list of tagged pairs is a keyword list to Elixir, and fields here.
       assert compile_error("rule a(x), do: b(x, [{:wrap, x}])") =~ "write its tail"
+    end
+  end
+
+  describe "an argument that is not read" do
+    # A word a blank may carry: any name a variable can have.
+    defp word do
+      StreamData.map(
+        {StreamData.member_of(Enum.to_list(?a..?z)),
+         StreamData.string([?a..?z, ?A..?Z, ?0..?9, ?_], max_length: 8)},
+        fn {first, rest} -> <<first>> <> rest end
+      )
+    end
+
+    property "named with `_` and a word is `_`, wherever `_` stands" do
+      check all(word <- word()) do
+        named =
+          body("""
+          rule out(a) do
+            edge(a, _#{word})
+            table(owner: a, table: {_#{word}_1, kind})
+            not edge(_#{word}_2, a)
+            n = count(edge(a, _#{word}_3))
+            lists([_#{word}_4 | rest])
+            n > 0 and kind != "" and rest != []
+          end
+          """)
+
+        bare =
+          body("""
+          rule out(a) do
+            edge(a, _)
+            table(owner: a, table: {_, kind})
+            not edge(_, a)
+            n = count(edge(a, _))
+            lists([_ | rest])
+            n > 0 and kind != "" and rest != []
+          end
+          """)
+
+        assert named == bare
+      end
+    end
+
+    property "is written once in a rule, and the refusal says what joins" do
+      check all(name <- word()) do
+        message = compile_error("rule out(a), do: edge(a, _#{name}) and edge(_#{name}, a)")
+        assert message =~ "`_#{name}` is written twice in the rule"
+        assert message =~ "Write `#{name}` to hold the two equal"
+
+        # Two rules may each write the name.
+        assert [%IR.Rule{}, %IR.Rule{}] =
+                 statements_of("""
+                 rule out(a), do: edge(a, _#{name})
+                 rule out(a), do: edge(_#{name}, a)
+                 """)
+      end
+    end
+
+    test "stands where `_` does: not as a value, and not in a head" do
+      assert compile_error("rule out(a), do: edge(a, b) and a = _rest <> b") =~
+               "`_rest` stands for an atom's argument or a tuple's component, not a value"
+
+      assert compile_error("rule out(_first), do: edge(a, a)") =~
+               "the head `out` cannot hold `_first`"
+
+      assert compile_error("rule out(a), do: edge(a, __MODULE__)") =~
+               "`__MODULE__` is not a name a variable can have"
     end
   end
 

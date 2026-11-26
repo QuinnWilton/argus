@@ -35,7 +35,7 @@ defmodule Herbrand.Check.Warnings do
         code: :unused_variable,
         message: "the variable `#{name}` is used once in this rule",
         at: {occurrence(name, heads, body), name},
-        help: "write `_`, or leave the field out"
+        help: "write `_`, or `_#{name}` to keep the word, or leave the field out"
       }
 
       diagnostic(:warning, fault, %{origin | via: []}, ctx)

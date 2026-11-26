@@ -261,7 +261,7 @@ defmodule Herbrand.Diagnostic.Codes do
         "bind the variable with a positive atom, or write `_` for a field that may hold anything"},
        {"H0613", :unused_variable, :warning, "a variable is used once in a rule",
         "A variable named once joins nothing, which is often a misspelling of one that does.",
-        "write `_`, or leave the field out of a named atom"},
+        "write `_`, or `_name` to keep a word for what is not read, or leave the field out of a named atom"},
        {"H0614", :impossible_unbound, :error,
         "a rule a comparison of constants makes impossible leaves a variable with no value",
         "A rule no row can match derives nothing, and an engine drops it unread. It is a rule all the same: a variable no literal binds has no value whatever the comparison says.",

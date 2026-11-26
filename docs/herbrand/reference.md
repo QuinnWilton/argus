@@ -238,8 +238,10 @@ An atom's arguments are variables, constants, `_`, and terms that take a
 value apart (a record's tuple, a union's constructor, a list's cell). An
 expression is bound first: `next = n + 1`, then `depth(steps: next)`. A
 variable is a name that opens with a lower-case letter. A name that opens
-with `_` is none: for an argument that is not read, write `_` alone or
-leave the field out.
+with `_` is no variable: `_owner` is `_` with a word for the argument that is
+not read, as in Elixir. It stands where `_` does and nowhere else, and a rule
+writes each such name once, since two of them would join nothing. For an
+argument that is not read, write `_`, `_owner`, or leave the field out.
 
 ### Literals
 

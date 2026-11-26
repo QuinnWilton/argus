@@ -139,6 +139,13 @@ defmodule Herbrand.Rules do
   `reaches(f, t)` gives every field by position, which the linker allows
   for relations of at most three columns. An atom never mixes the two.
 
+  An argument that is not read is `_`, or `_` with a word for what is
+  skipped (`_owner`), as Elixir names a value it leaves unread. Either
+  stands as an atom's argument or a tuple's component and nowhere a
+  value is read, and a rule writes each such name once: two `_owner`
+  would be two arguments that join nothing, where Elixir would hold
+  them equal, so the rule is refused and says to write `owner`.
+
   ## Literals
 
     * an atom, or `not atom`;
@@ -587,7 +594,7 @@ defmodule Herbrand.Rules do
   atom mixing positions and names, a head variable no body literal binds
   (unless the module declares the head's relation `inline: true`, when
   its reader may bind it), and a variable used once (a warning: write
-  `_`, or leave the field out). A failure is a `CompileError` at the
+  `_`, or `_name` to keep the word, or leave the field out). A failure is a `CompileError` at the
   statement's line.
   """
 
@@ -1553,6 +1560,7 @@ defmodule Herbrand.Rules do
     line = env.line
     heads = if is_list(heads), do: heads, else: [heads]
     if heads == [], do: fail(env, "a rule has at least one head")
+    blanks!({heads, body}, env)
 
     {heads, head_lines} =
       heads
@@ -1576,6 +1584,37 @@ defmodule Herbrand.Rules do
     rule = %IR.Rule{heads: heads, body: body, derives_input: derives_input?, tier: tier}
     check_rule(rule, env)
     push(rule, env, lines: [{[], line} | head_lines] ++ literal_lines(trees, []))
+  end
+
+  # A name that opens with `_` is read nowhere, so it is written once:
+  # in Elixir two `_owner` are one value, and here they would be two
+  # arguments that join nothing, which is not what the rule's text says.
+  defp blanks!(ast, env) do
+    {_ast, named} =
+      Macro.prewalk(ast, [], fn node, named ->
+        case node do
+          {name, _meta, context} when is_atom(name) and is_atom(context) and name != :_ ->
+            {node, if(blank?(node), do: [name | named], else: named)}
+
+          _other ->
+            {node, named}
+        end
+      end)
+
+    case Enum.uniq(named -- Enum.uniq(named)) do
+      [] ->
+        :ok
+
+      [twice | _] ->
+        bare = twice |> Atom.to_string() |> String.trim_leading("_")
+
+        fail(
+          env,
+          "`#{twice}` is written twice in the rule: a name that opens with `_` is an " <>
+            "argument the rule does not read, and two of them join nothing. Write " <>
+            "`#{bare}` to hold the two equal, or give each a name of its own"
+        )
+    end
   end
 
   # A record pattern as a positive atom's argument (`row({table, _, key})`)
@@ -1986,14 +2025,32 @@ defmodule Herbrand.Rules do
 
   defp ground?(_other), do: false
 
-  defp head_value({:_, _meta, context}, relation, env) when is_atom(context),
-    do: fail(env, "the head `#{relation}` cannot hold `_`: a rule derives every column")
+  # An argument the rule does not read: `_`, or `_` with a word for
+  # what is skipped (`_owner`), as Elixir names a value it leaves
+  # unread. Either is the IR's wildcard, so two of one name join
+  # nothing: a rule that writes a name twice is refused (`blanks!/2`).
+  defp blank?({name, _meta, context}) when is_atom(name) and is_atom(context),
+    do: Atom.to_string(name) =~ ~r/^_([a-z][A-Za-z0-9_]*)?$/
 
-  defp head_value(ast, _relation, env), do: expr(ast, env)
+  defp blank?(_other), do: false
 
-  defp atom_value({:_, _meta, context}, _relation, _env) when is_atom(context), do: %IR.Wildcard{}
+  defp head_value(ast, relation, env) do
+    if blank?(ast) do
+      fail(
+        env,
+        "the head `#{relation}` cannot hold `#{Macro.to_string(ast)}`: a rule derives " <>
+          "every column"
+      )
+    end
+
+    expr(ast, env)
+  end
 
   defp atom_value(ast, relation, env) do
+    if blank?(ast), do: %IR.Wildcard{}, else: read_value(ast, relation, env)
+  end
+
+  defp read_value(ast, relation, env) do
     case expr(ast, env) do
       %struct{} = value
       when struct in [IR.Var, IR.Int, IR.Str, IR.Bool, IR.Float, IR.Construct, IR.Cons, IR.Nil] ->
@@ -2024,15 +2081,13 @@ defmodule Herbrand.Rules do
   defp reading_atom(ast, env) do
     {relation, args} = call(ast, env, "a body literal")
 
-    value = fn
-      {:_, _meta, context} = skip when is_atom(context) ->
-        atom_value(skip, relation, env)
-
-      arg ->
-        case record_pattern(arg, env) do
-          %IR.Tuple{} = pattern -> pattern
-          _other -> atom_value(arg, relation, env)
-        end
+    value = fn arg ->
+      with false <- blank?(arg),
+           %IR.Tuple{} = pattern <- record_pattern(arg, env) do
+        pattern
+      else
+        _blank_or_no_record -> atom_value(arg, relation, env)
+      end
     end
 
     %IR.Atom{relation: relation, args: arguments(args, relation, env, value)}
@@ -2158,15 +2213,26 @@ defmodule Herbrand.Rules do
   defp expr({:-, _meta, [value]}, env),
     do: %IR.BinOp{op: :sub, left: %IR.Int{value: 0}, right: expr(value, env)}
 
-  defp expr({:_, _meta, context}, env) when is_atom(context),
-    do: fail(env, "`_` stands for an atom's argument or a tuple's component, not a value")
-
   defp expr({name, _meta, context}, env) when is_atom(name) and is_atom(context) do
     text = Atom.to_string(name)
 
-    if text =~ ~r/^[a-z][A-Za-z0-9_]*$/,
-      do: %IR.Var{name: text},
-      else: fail(env, "`#{text}` is not a name a variable can have")
+    cond do
+      text == "_" ->
+        fail(env, "`_` stands for an atom's argument or a tuple's component, not a value")
+
+      text =~ ~r/^_[a-z]/ ->
+        fail(
+          env,
+          "`#{text}` stands for an atom's argument or a tuple's component, not a value: " <>
+            "a name that opens with `_` is `_` with a word for what is not read"
+        )
+
+      text =~ ~r/^[a-z][A-Za-z0-9_]*$/ ->
+        %IR.Var{name: text}
+
+      true ->
+        fail(env, "`#{text}` is not a name a variable can have")
+    end
   end
 
   defp expr({op, _meta, [left, right]}, env) when is_map_key(@arith_ops, op),
@@ -2288,8 +2354,7 @@ defmodule Herbrand.Rules do
     if String.contains?(text, "."), do: text, else: text <> ".0"
   end
 
-  defp element({:_, _meta, context}, _env) when is_atom(context), do: %IR.Wildcard{}
-  defp element(ast, env), do: expr(ast, env)
+  defp element(ast, env), do: if(blank?(ast), do: %IR.Wildcard{}, else: expr(ast, env))
 
   defp construct(tag, fields, env) do
     if tag == nil, do: fail(env, "`nil` is not a constructor; the empty list is `[]`")

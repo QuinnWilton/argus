@@ -431,7 +431,7 @@ defmodule Herbrand.CheckTest do
                found(diagnostics, "H0613")
 
       assert message == "the variable `z` is used once in this rule"
-      assert help == "write `_`, or leave the field out"
+      assert help == "write `_`, or `_z` to keep the word, or leave the field out"
     end
 
     test "not a head's variable an inline relation's rule leaves to its reader" do
