@@ -25,7 +25,7 @@ defmodule Argus.Specs do
   - `:no_return` — every clause returns `no_return()` or `none()`.
   - `:returns_pid` — a clause may return a pid, bare or as `{:ok, pid}`.
 
-  A function may have several shapes (`GenServer.on_start/0` both
+  A function may have several shapes (`t:GenServer.on_start/0` both
   returns a pid and can fail), or none: no spec, or a spec whose return
   is `term()`, is *unknown*, never "cannot fail".
 

@@ -165,10 +165,64 @@ defmodule Argus.MixProject do
         Design: ~r{^docs/(design/|glossary)}
       ],
       assets: %{"images" => "images"},
-      # Old entries name functions later removed or made private; they
-      # render as plain code, which is right for a changelog.
-      skip_undefined_reference_warnings_on: ["CHANGELOG.md"]
+      # The documented modules name internal ones in their text, for a
+      # reader of the source: those have no page to link to.
+      skip_code_autolink_to: &hidden?/1,
+      # Old changelog entries name functions later removed or made
+      # private; they render as plain code, which is right for a
+      # changelog. The modules hold a handle a caller passes on (a
+      # schema, a table of origins, a memo's context) of a type whose
+      # module is internal.
+      skip_undefined_reference_warnings_on: [
+        "CHANGELOG.md",
+        "Argus.Extractor",
+        "Argus.Specs",
+        "Herbrand.Diagnostic.Codes",
+        "Herbrand.Elaborated",
+        "Herbrand.FlowLog.Prepared",
+        "Herbrand.Link.Linked",
+        "Herbrand.Lowered",
+        "Herbrand.Souffle",
+        "Herbrand.Values",
+        "Herbrand.Values.Boundary",
+        "Herbrand.Values.Type"
+      ]
     ]
+  end
+
+  # Whether a reference in a document's code is to what has no page: a
+  # module with `@moduledoc false`, or a function or type of one, or a
+  # function with `@doc false`. Asked as the documents are written, when
+  # the project's modules are compiled.
+  defp hidden?(reference) do
+    case Regex.run(
+           ~r/^(?:[ct]:)?((?:[A-Z][A-Za-z0-9]*)(?:\.[A-Z][A-Za-z0-9]*)*)(?:\.([a-z_][A-Za-z0-9_]*[?!]?)\/(\d+))?$/,
+           reference
+         ) do
+      [_, module] -> hidden_module?(Module.concat([module]))
+      [_, module, name, arity] -> hidden_function?(Module.concat([module]), name, arity)
+      nil -> false
+    end
+  end
+
+  defp hidden_module?(module) do
+    match?({:docs_v1, _, _, _, :hidden, _, _}, Code.fetch_docs(module))
+  end
+
+  defp hidden_function?(module, name, arity) do
+    case Code.fetch_docs(module) do
+      {:docs_v1, _, _, _, :hidden, _, _} ->
+        true
+
+      {:docs_v1, _, _, _, _, _, docs} ->
+        Enum.any?(docs, fn {{_kind, found, found_arity}, _, _, doc, _} ->
+          doc == :hidden and Atom.to_string(found) == name and
+            Integer.to_string(found_arity) == arity
+        end)
+
+      _error ->
+        false
+    end
   end
 
   defp dialyzer do
