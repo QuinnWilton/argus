@@ -483,7 +483,7 @@ defmodule Argus.Debug do
 
   defp entry_module(analysis) when is_atom(analysis) do
     case Analysis.Catalog.fetch(analysis) do
-      {:ok, mod} -> Argus.Rules.module(mod.rules_file())
+      {:ok, mod} -> mod.rules()
       :error -> nil
     end
   end

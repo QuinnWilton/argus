@@ -63,8 +63,9 @@ defmodule Argus.Analysis.Package do
   @doc """
   Whether `spec` names an analysis of a package's own: a loaded module
   (alone, or with options) that exports `name/0`, `rules/0` and
-  `output_relations/0`. One of argus's built-ins names a file, not a
-  rule module, and is none.
+  `output_relations/0`, and is none of argus's built-ins
+  (`Argus.Analysis.Catalog.modules/0`), whose programs are shipped and
+  not written.
 
       iex> Argus.Analysis.Package.package?(Argus.Analyses.Mailbox)
       false
@@ -77,7 +78,8 @@ defmodule Argus.Analysis.Package do
 
   def package?(module) when is_atom(module) and module not in [nil, true, false] do
     Code.ensure_loaded?(module) and function_exported?(module, :rules, 0) and
-      function_exported?(module, :name, 0) and function_exported?(module, :output_relations, 0)
+      function_exported?(module, :name, 0) and function_exported?(module, :output_relations, 0) and
+      module not in Argus.Analysis.Catalog.modules()
   end
 
   def package?(_other), do: false

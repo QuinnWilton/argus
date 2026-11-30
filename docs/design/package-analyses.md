@@ -33,7 +33,7 @@ defmodule MyApp.Analyses.Slow do
 
   def name, do: :slow
   def description, do: "calls slower than a threshold"
-  def rules, do: MyApp.Rules.Slow                  # in place of rules_file/0
+  def rules, do: MyApp.Rules.Slow                  # the rule module, as a built-in names its own
   def extractors, do: [MyApp.Extractor]            # the package's own
   def inputs, do: %{threshold: [[200]]}            # optional
   def output_relations, do: [...]

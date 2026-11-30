@@ -35,7 +35,7 @@ defmodule Argus.Analyses.Structure do
     do: "child specs, registrations and tree shapes that are wrong on their own"
 
   @impl true
-  def rules_file, do: "analyses/structure.dl"
+  def rules, do: Argus.Rules.Analyses.Structure
 
   @impl true
   def extractors,

@@ -27,7 +27,7 @@ defmodule Argus.Analyses.Effects do
   def description, do: "effects inside a transaction that a rollback cannot undo"
 
   @impl true
-  def rules_file, do: "analyses/effects.dl"
+  def rules, do: Argus.Rules.Analyses.Effects
 
   @impl true
   def extractors,

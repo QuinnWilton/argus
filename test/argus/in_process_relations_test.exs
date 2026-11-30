@@ -40,5 +40,5 @@ defmodule Argus.InProcessRelationsTest do
   end
 
   defp rules_path(mod),
-    do: Argus.Dl.path(mod.rules_file())
+    do: Argus.Dl.path(Argus.Rules.path(mod.rules()))
 end

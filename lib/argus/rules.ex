@@ -147,10 +147,7 @@ defmodule Argus.Rules do
       "points_to_field_insensitive.dl"
   """
   @spec path(module()) :: Path.t()
-  def path(module) when is_atom(module) do
-    ["Argus", "Rules" | parts] = Module.split(module)
-    Path.join(Enum.map(parts, &Macro.underscore/1)) <> ".dl"
-  end
+  defdelegate path(module), to: Argus.Dl, as: :program
 
   @doc """
   The entry module a file of the tree is written from: `path/1`'s

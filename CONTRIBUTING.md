@@ -337,14 +337,18 @@ the example in this order:
 
 1. `examples/contributor/fixtures.exs` contains the two functions being analyzed.
 2. `clock_calls.exs` collects wall-clock calls into the `clock_read` relation.
-3. `clock.dl` reads those facts and emits `clock_use` rows.
-4. `ClockUses`, also in `clock_calls.exs`, gives those rows a message and a source
-   anchor. `run.exs` connects the pieces and checks the result.
+3. The rule module in the same file (`Rules.Clock`, beside the extractor)
+   declares that relation as its input and derives `clock_use` from it.
+4. `ClockUses`, also in `clock_calls.exs`, names the rule module (`rules/0`) and
+   gives its rows a message and a source anchor. `run.exs` connects the pieces
+   and checks the result.
 
-You can edit the extractor or rule and run again with another bundle directory.
-This example uses its own relation declarations and passes the extractor to
-`Argus.Debug.capture!`, so it is a convenient place to experiment before adding
-an analysis to Argus itself.
+You can edit the extractor or the rule and run again with another bundle
+directory. The example declares its own relation in its rule module and passes
+the extractor to `Argus.Debug.capture!`, so it is a convenient place to
+experiment before adding an analysis to Argus itself.
+[Writing a package's rules](docs/guides/package-author.md) takes the same
+analysis further: options, facts of argus's, and a package that brings it.
 
 ### When you want to add it to Argus
 

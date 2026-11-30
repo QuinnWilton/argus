@@ -57,7 +57,7 @@ defmodule Argus.Analyses.Shutdown do
         "a killed task leaves running"
 
   @impl true
-  def rules_file, do: "analyses/shutdown.dl"
+  def rules, do: Argus.Rules.Analyses.Shutdown
 
   @impl true
   def extractors,

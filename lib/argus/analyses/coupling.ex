@@ -41,7 +41,7 @@ defmodule Argus.Analyses.Coupling do
   def description, do: "two owners of one relationship across supervisor branches"
 
   @impl true
-  def rules_file, do: "analyses/coupling.dl"
+  def rules, do: Argus.Rules.Analyses.Coupling
 
   @impl true
   def extractors,

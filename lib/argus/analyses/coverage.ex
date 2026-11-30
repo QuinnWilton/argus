@@ -45,7 +45,7 @@ defmodule Argus.Analyses.Coverage do
     do: "extractor coverage and imprecision (meta-analysis, opt-in)"
 
   @impl true
-  def rules_file, do: "analyses/coverage.dl"
+  def rules, do: Argus.Rules.Analyses.Coverage
 
   alias Argus.Findings
 

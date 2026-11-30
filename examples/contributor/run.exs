@@ -9,11 +9,11 @@ beams =
   |> Enum.map(fn {_module, beam} -> beam end)
 
 destination = System.get_env("ARGUS_TUTORIAL_BUNDLE", "tmp/clock")
-rules = Path.join(__DIR__, "clock.dl")
 
+# The analysis names its rules as a rule module, and so does the capture.
 bundle =
-  Argus.Debug.capture!(beams, {:custom, rules}, destination,
-    extractors: [Argus.Examples.ClockCalls]
+  Argus.Debug.capture!(beams, {:rules, Argus.Examples.ClockUses.rules()}, destination,
+    extractors: Argus.Examples.ClockUses.extractors()
   )
 
 table = Argus.Debug.rows!(bundle, "clock_use")

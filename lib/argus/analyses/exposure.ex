@@ -36,7 +36,7 @@ defmodule Argus.Analyses.Exposure do
   def description, do: "secrets that inspect/1 prints, and TLS that does not verify the peer"
 
   @impl true
-  def rules_file, do: "analyses/exposure.dl"
+  def rules, do: Argus.Rules.Analyses.Exposure
 
   @impl true
   def extractors,

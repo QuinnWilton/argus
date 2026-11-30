@@ -9,6 +9,11 @@ defmodule Argus.Examples.ClockCalls do
   @impl true
   def relations, do: [:clock_read]
 
+  # The relation's columns are the ones the rule module declares for it.
+  @impl true
+  def declarations,
+    do: Argus.Extractor.Declarations.from_rules(Argus.Examples.Rules.Clock, relations())
+
   @impl true
   def extract(data) do
     facts =
@@ -23,6 +28,29 @@ defmodule Argus.Examples.ClockCalls do
   end
 end
 
+defmodule Argus.Examples.Rules.Clock do
+  @moduledoc """
+  The tutorial's rules: a clock read is a clock use.
+
+  The extractor's relation is declared here, as an input, with the types
+  argus's own relations give an instruction and a function
+  (`Argus.Rules.Types`): `Argus.Examples.ClockCalls.declarations/0`
+  reads them from this module, so the columns are said once.
+  """
+  use Herbrand.Rules
+
+  include Argus.Rules.Types
+
+  @doc "A call that reads wall-clock time, and the function that makes it."
+  input clock_read(site: instr_id, func: func_id)
+
+  @doc "A clock read, with its caller and its place in the source."
+  relation clock_use(site: instr_id, func: func_id)
+  output clock_use
+
+  rule clock_use(site, func), do: clock_read(site, func)
+end
+
 defmodule Argus.Examples.ClockUses do
   @moduledoc "Turns the tutorial's clock_use rows into informational findings."
   @behaviour Argus.Analysis
@@ -34,7 +62,7 @@ defmodule Argus.Examples.ClockUses do
   @impl true
   def description, do: "functions that read wall-clock time"
   @impl true
-  def rules_file, do: "clock.dl"
+  def rules, do: Argus.Examples.Rules.Clock
   @impl true
   def extractors, do: [Argus.Examples.ClockCalls]
 

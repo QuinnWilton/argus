@@ -21,7 +21,11 @@ defmodule Argus.RulesTest do
 
   describe "the entries" do
     test "are the built-in analyses' programs and the stages'" do
-      analyses = for mod <- Analysis.builtin_analysis_modules(), do: mod.rules_file()
+      analyses =
+        for mod <- Analysis.builtin_analysis_modules(), do: Argus.Rules.path(mod.rules())
+
+      assert Enum.sort(for(mod <- Analysis.builtin_analysis_modules(), do: mod.rules())) ==
+               Enum.sort(Argus.Rules.analyses())
 
       stages = Enum.flat_map(Argus.Staged.stages(), &Argus.Staged.program_files/1)
 

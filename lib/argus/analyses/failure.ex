@@ -82,7 +82,7 @@ defmodule Argus.Analyses.Failure do
   def description, do: "error paths swallowed, half-caught or ignored"
 
   @impl true
-  def rules_file, do: "analyses/failure.dl"
+  def rules, do: Argus.Rules.Analyses.Failure
 
   @impl true
   def extractors,

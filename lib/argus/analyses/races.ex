@@ -135,7 +135,7 @@ defmodule Argus.Analyses.Races do
         "processes made for themselves"
 
   @impl true
-  def rules_file, do: "analyses/races.dl"
+  def rules, do: Argus.Rules.Analyses.Races
 
   @impl true
   def extractors,

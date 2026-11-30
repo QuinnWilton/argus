@@ -65,7 +65,7 @@ defmodule Argus.Analyses.Blocking do
         "locks, receives in callbacks"
 
   @impl true
-  def rules_file, do: "analyses/blocking.dl"
+  def rules, do: Argus.Rules.Analyses.Blocking
 
   @impl true
   def extractors,

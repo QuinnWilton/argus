@@ -25,7 +25,7 @@ defmodule Argus.Analyses.StateMachine do
     do: "gen_statem states no transition reaches, and terminal states that never stop"
 
   @impl true
-  def rules_file, do: "analyses/state_machine.dl"
+  def rules, do: Argus.Rules.Analyses.StateMachine
 
   @impl true
   def extractors,

@@ -76,7 +76,7 @@ defmodule Argus.Analyses.Mailbox do
   def description, do: "messages that arrive with no clause for them, and replies that never come"
 
   @impl true
-  def rules_file, do: "analyses/mailbox.dl"
+  def rules, do: Argus.Rules.Analyses.Mailbox
 
   @impl true
   def extractors,

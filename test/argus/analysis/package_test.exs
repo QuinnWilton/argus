@@ -235,10 +235,21 @@ defmodule Argus.Analysis.PackageTest do
     assert analyze(%{at_least: [[3]], skipped: []}) == {:ok, %{"wide_function" => wide(3, [])}}
   end
 
-  test "an analysis names its program as a rule module, and no file" do
-    optional = Argus.Analysis.behaviour_info(:optional_callbacks)
-    assert {:rules, 0} in optional and {:rules_file, 0} in optional
-    refute function_exported?(__MODULE__.Analysis, :rules_file, 0)
+  test "an analysis names its program as a rule module, as a built-in does, and no file" do
+    callbacks = Argus.Analysis.behaviour_info(:callbacks)
+    assert {:rules, 0} in callbacks
+    refute {:rules, 0} in Argus.Analysis.behaviour_info(:optional_callbacks)
+    refute {:rules_file, 0} in callbacks
+
+    # One way for every analysis: a built-in's rule module is an entry
+    # of the shipped tree, and a package's is the package's own.
+    for builtin <- Argus.Analysis.builtin_analysis_modules() do
+      assert builtin.rules() in Argus.Rules.analyses()
+      refute Argus.Analysis.Package.package?(builtin)
+    end
+
+    assert Argus.Analysis.Package.package?(__MODULE__.Analysis)
+    refute __MODULE__.Analysis.rules() in Argus.Rules.entries()
 
     assert {:ok, rows} = analyze(%{at_least: [[2]], skipped: []})
     findings = Argus.Findings.build(__MODULE__.Analysis, rows)

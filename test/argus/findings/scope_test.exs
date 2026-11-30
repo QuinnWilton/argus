@@ -80,7 +80,8 @@ defmodule Argus.Findings.ScopeTest do
     def description, do: "Rows that name a site."
 
     @impl true
-    def rules_file, do: "sited.dl"
+    # Never solved: the test hands this analysis its rows.
+    def rules, do: __MODULE__.Rules
 
     @impl true
     def extractors, do: []

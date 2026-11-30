@@ -30,7 +30,6 @@ defmodule Argus.FindingHeadsTest do
   # schema's types, so a type an output comes to hold needs no list here.
 
   for mod <- Analysis.builtin_analysis_modules(),
-      function_exported?(mod, :rules_file, 0),
       function_exported?(mod, :finding, 2) do
     @mod mod
 
@@ -216,7 +215,8 @@ defmodule Argus.FindingHeadsTest do
   # ── Reading rule heads ──────────────────────────────────────────────
 
   defp heads(mod) do
-    mod.rules_file()
+    mod.rules()
+    |> Argus.Rules.path()
     |> Argus.Dl.path()
     |> File.read!()
     |> heads_in()

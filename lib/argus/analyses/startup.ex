@@ -47,7 +47,7 @@ defmodule Argus.Analyses.Startup do
     do: "work in init/1 or handle_continue/2 that blocks, deadlocks or races the tree's start"
 
   @impl true
-  def rules_file, do: "analyses/startup.dl"
+  def rules, do: Argus.Rules.Analyses.Startup
 
   @impl true
   def extractors,

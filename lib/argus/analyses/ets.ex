@@ -44,7 +44,7 @@ defmodule Argus.Analyses.Ets do
     do: "ETS table ownership, concurrency options and lifecycle"
 
   @impl true
-  def rules_file, do: "analyses/ets.dl"
+  def rules, do: Argus.Rules.Analyses.Ets
 
   @impl true
   def extractors,

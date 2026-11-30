@@ -101,9 +101,9 @@ Argus.analyze(modules, {:rules, MyApp.Rules.Wide})
 
 #### An analysis module of your own
 
-`rules_file/0` named a file of argus's tree. An analysis outside argus
-names its rule module with `rules/0`, and each of the two callbacks is
-optional beside the other:
+`rules_file/0` named a file of argus's tree, and is gone. Every
+analysis names its rule module with `rules/0`, argus's own among them,
+and the callback is required:
 
 ```elixir
 # before
@@ -661,7 +661,9 @@ there was no entry.
 - `Argus.Dirs.dl/0`, `mix argus.gen.dl`, `mix argus.pins` and the
   extractors `Argus.Extractors.ApiCalls`, `Sockets`, `CallArgs` and
   `Purity` ("Upgrading" names what replaces each).
-- The requirement that every analysis module implements `rules_file/0`.
+- `c:Argus.Analysis.rules_file/0`. An analysis names its rule module
+  (`rules/0`), and a built-in's file is found from it
+  (`Argus.Rules.path/1`).
 - The values stage's `values_mode` and `arg_complete`, and `branch`'s
   third column.
 - The rule arms for calls the Elixir compiler rewrites

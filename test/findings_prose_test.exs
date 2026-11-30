@@ -125,7 +125,8 @@ defmodule Argus.FindingsProseTest do
 
       def name, do: :closures
       def description, do: "test"
-      def rules_file, do: "none.dl"
+      # Never solved: the test hands this analysis its rows.
+      def rules, do: __MODULE__.Rules
       def extractors, do: []
 
       def output_relations do

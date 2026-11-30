@@ -9,6 +9,8 @@ defmodule Argus.DlTest do
 
   alias Argus.Dl.Embedded
 
+  doctest Argus.Dl, only: [program: 1]
+
   @moduletag :tmp_dir
 
   # Some file of the tree: a program's.

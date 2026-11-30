@@ -193,8 +193,9 @@ defmodule Argus.Analysis do
 
   ### An analysis of a package's own
 
-  A module that implements this behaviour with `c:rules/0` is an
-  analysis as argus's own are (`Argus.Analysis.Package`): it is solved
+  A module outside argus that implements this behaviour is an analysis
+  as argus's own are (`Argus.Analysis.Package`), and names its program
+  as they do, with `c:rules/0`: it is solved
   on the query graph, its findings are built by its `c:finding/2` with
   the program's own table of instructions, placed in the source, and
   reported under its `c:name/0`.
@@ -283,13 +284,25 @@ defmodule Argus.Analysis do
   A caller that wants the steps apart solves with `run/3`, builds with
   `Argus.Findings.build/2` and places with `Argus.locate/3`.
 
-  `{:custom, "path/to/unused.dl"}` runs FlowLog text. The text is
-  self-contained: argus ships no file for it to `.include`, so it
-  declares each relation it reads (`.decl function_def(func: symbol,
-  ...) mutable` and `.input function_def`, the columns as
-  `Argus.Schema.columns/1` lists them). It cannot read a relation that
-  holds union values, and a solve says so by name (`{:error,
-  {:valued_relation, relation, path}}`).
+  ### A program already written
+
+  `{:custom, path}` names a program that is FlowLog text in a file. It
+  is how the query graph names a program argus does not ship: the file
+  a rule module is written as (`Argus.Analysis.Catalog.written/3`),
+  and a stage of a session's own (`Argus.Graph.extend/2`). It is no
+  second way to give an analysis its rules: an analysis names a rule
+  module (`c:rules/0`), and a caller's own program is `{:rules,
+  module}`.
+
+  Text written by hand is solved under the same name, within what text
+  can say. It includes nothing (argus ships no file to include), so it
+  declares each relation it reads, with the columns
+  `Argus.Schema.columns/1` lists. And it reads no relation that holds a
+  union value, which only a rule module's declared types read back: a
+  function's column is one, so `function_def`, `call_edge` and most of
+  the facts are refused it by name (`{:error, {:valued_relation,
+  relation, path}}`). Text that reads relations of its own extractor,
+  with columns of text and numbers, is what is left.
   """
 
   alias Argus.Analysis.Catalog
@@ -343,15 +356,11 @@ defmodule Argus.Analysis do
   @callback description() :: String.t()
 
   @doc """
-  The analysis's program, as a file of the tree argus ships
-  (`Argus.Dl.root/0`): what a built-in analysis names. An analysis
-  defines this or `c:rules/0`.
-  """
-  @callback rules_file() :: String.t()
-
-  @doc """
-  The analysis's program, as a rule module (`Herbrand.Rules`): what an
-  analysis outside argus names, which has no file in argus's tree. It is
+  The analysis's program: the rule module it is linked from
+  (`Herbrand.Rules`). Every analysis names its rules this way, and no
+  other. A built-in's is an entry of the tree argus ships
+  (`Argus.Rules.entries/0`), and is solved from its file there; an
+  analysis of a package's own names a module of the package, which is
   solved as `{:rules, module}` is ("A program of your own").
   """
   @callback rules() :: module()
@@ -368,8 +377,8 @@ defmodule Argus.Analysis do
   @doc """
   Rows for the inputs of the program's own (`t:inputs/0`): the options
   an analysis of a package's own hands its rules, where the caller that
-  names it gives none. Only read for an analysis that defines
-  `c:rules/0`.
+  names it gives none. Only read for an analysis of a package's own: a
+  built-in's program has no input of its own.
   """
   @callback inputs() :: inputs()
 
@@ -417,7 +426,7 @@ defmodule Argus.Analysis do
   """
   @callback kind(relation :: atom(), row :: [term()]) :: String.t() | nil
 
-  @optional_callbacks rules_file: 0, rules: 0, inputs: 0, finding: 2, evidence: 2, kind: 2
+  @optional_callbacks inputs: 0, finding: 2, evidence: 2, kind: 2
 
   # Public API types.
 

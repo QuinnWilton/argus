@@ -97,6 +97,26 @@ defmodule Argus.Dl do
     end
   end
 
+  @doc """
+  The file of the tree a rule module's program is written as, relative
+  to `root/0`: the parts of the module's name under `Argus.Rules`, in
+  snake case (`Argus.Rules.path/1`, which is this).
+
+  The naming lives here, with the tree, and names nothing of the rule
+  modules' own code: the query graph finds a built-in analysis's file
+  from the module the analysis names (`c:Argus.Analysis.rules/0`)
+  without reaching the rules, or Herbrand, in the code it is versioned
+  by.
+
+      iex> Argus.Dl.program(Argus.Rules.Analyses.StateMachine)
+      "analyses/state_machine.dl"
+  """
+  @spec program(module()) :: Path.t()
+  def program(module) when is_atom(module) do
+    ["Argus", "Rules" | parts] = Module.split(module)
+    Path.join(Enum.map(parts, &Macro.underscore/1)) <> ".dl"
+  end
+
   @doc "A file under the rules' directory: `path` relative to `root/0`."
   @spec path(Path.t()) :: Path.t()
   def path(relative), do: Path.join(root(), relative)

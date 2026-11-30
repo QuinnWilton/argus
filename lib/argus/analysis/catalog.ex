@@ -36,7 +36,7 @@ defmodule Argus.Analysis.Catalog do
           |> Enum.filter(fn mod ->
             analysis_name?(mod) and Code.ensure_loaded?(mod) and
               function_exported?(mod, :name, 0) and
-              function_exported?(mod, :rules_file, 0) and
+              function_exported?(mod, :rules, 0) and
               function_exported?(mod, :output_relations, 0)
           end)
           |> Enum.sort_by(& &1.name())
@@ -298,10 +298,11 @@ defmodule Argus.Analysis.Catalog do
   end
 
   @doc """
-  The FlowLog program an analysis runs: a built-in's `rules_file/0`
-  under `Argus.Dl.root/0`, a custom program's own path, or the file a
-  rule module is written as (`written/3`, under `store:`). Either file
-  must exist.
+  The FlowLog program an analysis runs: the file of a built-in's rule
+  module (`c:Argus.Analysis.rules/0`) in the tree argus ships
+  (`Argus.Dl.program/1`, under `Argus.Dl.root/0`), a written program's
+  own path, or the file a rule module is written as (`written/3`, under
+  `store:`). Either file must exist.
   """
   @spec rules_path(Analysis.analysis(), store: Roux.Blob.t() | Path.t()) ::
           {:ok, Path.t()} | {:error, term()}
@@ -322,7 +323,9 @@ defmodule Argus.Analysis.Catalog do
   def rules_path(name, _opts) when is_atom(name) do
     case fetch(name) do
       {:ok, mod} ->
-        path = Argus.Dl.path(mod.rules_file())
+        # Named through the tree, not through `Argus.Rules`: the graph
+        # reaches this module, and must not reach the rules' code.
+        path = Argus.Dl.path(Argus.Dl.program(mod.rules()))
 
         if File.exists?(path, [:raw]) do
           {:ok, path}

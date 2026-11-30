@@ -113,7 +113,7 @@ defmodule Argus.Analyses.UnsafeInput do
     do: "unsafe input, injection, compressed allocation and unenforced cryptographic verification"
 
   @impl true
-  def rules_file, do: "analyses/unsafe_input.dl"
+  def rules, do: Argus.Rules.Analyses.UnsafeInput
 
   @impl true
   def extractors,
