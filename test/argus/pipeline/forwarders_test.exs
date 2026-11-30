@@ -70,8 +70,35 @@ defmodule Argus.Pipeline.ForwardersTest do
           hands <- list_of(argument(entry_arity), length: hd(helpers).arity),
           place <- member_of([:tail, :bound, :twice])
         ) do
-      %{entry: %{arity: entry_arity, hands: hands, place: place}, helpers: helpers}
+      distinct(%{entry: %{arity: entry_arity, hands: hands, place: place}, helpers: helpers})
     end
+  end
+
+  # Each constant of the chain made one of its own, in the kind drawn.
+  # Where a function is only ever handed `:alpha` and also writes
+  # `:alpha`, the compiler uses the parameter's register for both, and
+  # the module written by hand then reads as handing on a parameter
+  # where the presented one hands on the constant: the same program, and
+  # no difference this property is about. The property found that.
+  defp distinct(chain) do
+    {entry_hands, next} = distinct(chain.entry.hands, 0)
+
+    {helpers, _next} =
+      Enum.map_reduce(chain.helpers, next, fn helper, next ->
+        {hands, next} = distinct(helper.hands, next)
+        {%{helper | hands: hands}, next}
+      end)
+
+    %{chain | entry: %{chain.entry | hands: entry_hands}, helpers: helpers}
+  end
+
+  defp distinct(hands, next) when is_list(hands) do
+    Enum.map_reduce(hands, next, fn
+      {:constant, value}, next when is_atom(value) -> {{:constant, :"c#{next}"}, next + 1}
+      {:constant, value}, next when is_integer(value) -> {{:constant, 1000 + next}, next + 1}
+      {:constant, _text}, next -> {{:constant, "text #{next}"}, next + 1}
+      param, next -> {param, next}
+    end)
   end
 
   # Built from the last helper up, since each hands what the next takes.
@@ -220,7 +247,44 @@ defmodule Argus.Pipeline.ForwardersTest do
       end
 
     functions = for {:function, name, arity, _, _} <- data.functions, do: {name, arity}
-    {Enum.sort(functions), Enum.sort(sites)}
+    {Enum.sort(functions), sites |> settle() |> Enum.sort()}
+  end
+
+  # A parameter every call in the module hands one constant is read as
+  # that constant. The compiler knows as much of a private function and
+  # writes either the register or the constant where the source names
+  # the parameter, and not the same one in two compilations of what is
+  # one program: `{"param", "1"}` and `{"literal", ":c1"}` are then the
+  # same argument. The property found that, at two seeds in thirteen.
+  defp settle(sites) do
+    handed =
+      for {_from, {:own, name, arity}, identities} <- sites,
+          {identity, k} <- Enum.with_index(identities),
+          reduce: %{} do
+        acc ->
+          Map.update(acc, {name, arity, k}, MapSet.new([identity]), &MapSet.put(&1, identity))
+      end
+
+    settled =
+      for {from, callee, identities} <- sites do
+        [_module, function] = String.split(from, ":", parts: 2)
+        [name, arity] = String.split(function, "/")
+
+        identities =
+          for identity <- identities do
+            with {"param", k} <- identity,
+                 key = {String.to_atom(name), String.to_integer(arity), String.to_integer(k)},
+                 [{"literal", _} = constant] <- handed |> Map.get(key, []) |> Enum.to_list() do
+              constant
+            else
+              _ -> identity
+            end
+          end
+
+        {from, callee, identities}
+      end
+
+    if settled == sites, do: sites, else: settle(settled)
   end
 
   # The functions the compiler adds spell the module's own name.
