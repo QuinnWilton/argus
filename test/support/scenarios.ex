@@ -265,6 +265,10 @@ defmodule Argus.Test.Scenarios do
       stop: :stop_forms,
       # The stop in the callback, or in a helper handed the pid.
       helper: [:inline, :helper],
+      # A helper that only forwards to its call, which is read where it
+      # is called, or one that answers for itself, which the rules
+      # read as a function: the stop's, and the release's beside it.
+      helpers: [:forward, :own],
       # The process watched: one a caller hands in, or one the server
       # starts itself and so knows, where the stop's is still any.
       watched: [:handed, :started],
@@ -1082,9 +1086,17 @@ defmodule Argus.Test.Scenarios do
 
     forget = if release == :callee, do: "forget(watched, ref)", else: "Map.delete(watched, ref)"
 
+    # A helper's body as its one call, or with an answer of its own.
+    helper = fn head, call ->
+      case k.helpers do
+        :forward -> "  defp #{head}, do: #{call}\n"
+        :own -> "  defp #{head} do\n    #{call}\n    :done\n  end\n"
+      end
+    end
+
     helpers =
       if(k.helper == :helper,
-        do: "  defp stop(pid), do: #{String.replace(stop_call, "PID", "pid")}\n",
+        do: helper.("stop(pid)", String.replace(stop_call, "PID", "pid")),
         else: ""
       ) <>
         case release do
@@ -1092,7 +1104,7 @@ defmodule Argus.Test.Scenarios do
             "  defp forget(watched, ref) do\n    Process.demonitor(ref, [:flush])\n    Map.delete(watched, ref)\n  end\n"
 
           :sibling ->
-            "  defp release(ref), do: Process.demonitor(ref, [:flush])\n"
+            helper.("release(ref)", "Process.demonitor(ref, [:flush])")
 
           _ ->
             ""
