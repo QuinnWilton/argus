@@ -622,19 +622,22 @@ defmodule Herbrand.InvariantsPropertyTest do
              true <- Enum.any?(codes, &(&1 in ["H0601", "H0602"])) do
           # A comparison of constants that never holds takes no variable's
           # value away and gives none: what was unbound is unbound.
-          impossible = %{
-            mutant
-            | statements:
-                Enum.map(mutant.statements, fn
-                  %IR.Rule{body: body} = rule -> %{rule | body: body ++ [never]}
-                  statement -> statement
-                end)
-          }
+          impossible = %{mutant | statements: never(mutant.statements, never)}
 
           assert match?({:refused, _codes}, Invariants.refusal(impossible, table)),
-                 Invariants.show(%{generated | program: impossible}, what).()
+                 "refused with #{inspect(codes)} as it stood\n" <>
+                   Invariants.show(%{generated | program: impossible}, what).()
         end
       end
+    end
+
+    # Every rule, a component's among them, with `never` added to its body.
+    defp never(statements, never) do
+      Enum.map(statements, fn
+        %IR.Rule{body: body} = rule -> %{rule | body: body ++ [never]}
+        %IR.Component{body: body} = component -> %{component | body: never(body, never)}
+        statement -> statement
+      end)
     end
 
     # The least program of each fault the property found, held to it
