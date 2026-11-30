@@ -1141,24 +1141,13 @@ defmodule Argus.Rules.Analyses.Races do
       (rival = {:caller_element})
   end
 
-  # The key a pair meets on, in the meeting function's terms, and the
-  # table it is on.
-  # The keys keys_apart is asked about: a pair's, and a broad delete's.
-  #
-
-  rule keys_apart_asked(k), do: pair_key(key: k)
+  # The keys keys_apart is asked about: a broad delete's, and a pair's
+  # as `pair_key_of` holds it, in the meeting function's terms. Those are
+  # the keys the rules of `rival` and of the broad delete negate
+  # keys_apart at: at a key nothing asked, the negation would hold
+  # because nothing asked.
   rule keys_apart_asked(k), do: broad_delete(key: k)
-
-  # The rules of `rival` negate keys_apart at a pair's key as `pair_key_of`
-  # holds it, which is asked for here: at a key nothing asked, the
-  # negation would hold because nothing asked.
   rule keys_apart_asked(k), do: pair_key_of(key: k)
-
-  relation pair_key(func: func_id, table: table_ident, key: ident)
-
-  rule pair_key(func: f, table: table, key: k) do
-    decides_write(func: f, row: {table, k})
-  end
 
   relation pair_key_of(func: func_id, read: instr_id, write: instr_id, key: ident)
 
