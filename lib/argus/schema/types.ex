@@ -215,6 +215,11 @@ defmodule Argus.Schema.Types do
         point at (a path's first edge that is no instruction of its function, a
         finding with only its function or its module to go by); or one that is there
         and was not found in the bytecode (a supervisor whose tree is built at run time).
+        No rule matches `somewhere`: one extractor writes it (`supervisor_site.site`,
+        `Argus.Extractors.Supervision`) and the rules carry it as any `where`. Host
+        code places a finding by it as by `nowhere` (`Argus.Findings.Anchor`), and
+        tells the two apart only where a row is shown as it is, as `dynamic`
+        (`Argus.Findings.Rows`).
         """,
         constructors: [
           %{name: :at, fields: [site: :instr_id]},
