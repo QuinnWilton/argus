@@ -369,45 +369,62 @@ defmodule Argus.CLI do
     dir = Argus.Dirs.store()
 
     if File.dir?(dir) do
-      case Roux.Blob.open(dir) do
-        {:ok, store} ->
-          gc_opts = Enum.reject([grace: options.grace, keep: options.keep], &is_nil(elem(&1, 1)))
-          stats = Roux.Blob.gc(store, gc_opts)
-          # argus's own rules, unpacked beside the toolchain, and the
-          # trees an earlier argus unpacked in the store.
-          rules = gc_rules(Argus.Dl.unpacked()) + gc_rules(Path.join(dir, "dl"))
-          programs = gc_programs(Path.join([dir, "dl", "rules"]))
-
-          IO.puts(
-            "argus gc: #{dir}: removed #{stats.removed} " <>
-              "(#{stats.bytes} bytes), kept #{stats.kept}" <>
-              if(rules > 0,
-                do: "; removed #{rules} unpacked rule trees of other versions",
-                else: ""
-              ) <>
-              if(programs > 0,
-                do: "; removed #{programs} written rule modules unused for a week",
-                else: ""
-              ) <>
-              if(stats.partial,
-                do:
-                  "; a root or trace changed as it was read, so no stored entry was " <>
-                    "removed: run argus gc again when no other run is using the store",
-                else: ""
-              )
-          )
-
-          0
-
-        {:error, %Roux.Blob.TrustError{} = trust} ->
-          error(3, Exception.message(trust))
-
-        {:error, reason} ->
-          error(3, "#{dir} is not a store argus can collect: #{inspect(reason)}")
-      end
+      opts = Enum.reject([grace: options.grace, keep: options.keep], &is_nil(elem(&1, 1)))
+      collect(dir, Argus.Dl.unpacked(), opts)
     else
       IO.puts("argus gc: #{dir}: nothing to collect")
       0
+    end
+  end
+
+  @doc """
+  What `argus gc` does to the roots it is given, saying what it removed:
+  the blob store at `dir` (`Roux.Blob.gc/2` with `opts`, its `:grace`
+  and `:keep`), the rule trees other builds of argus unpacked under
+  `unpacked` and under the store, and the written rule modules no run
+  used for a week. Answers the command's exit status.
+
+  The command gives its own roots (`Argus.Dirs.store/0`,
+  `Argus.Dl.unpacked/0`, which every checkout on a machine shares). They
+  are arguments so that anything else that collects, a test among them,
+  names roots of its own and touches no one else's.
+  """
+  @spec collect(Path.t(), Path.t(), keyword()) :: non_neg_integer()
+  def collect(dir, unpacked, opts \\ []) do
+    case Roux.Blob.open(dir) do
+      {:ok, store} ->
+        stats = Roux.Blob.gc(store, opts)
+        # argus's own rules, unpacked beside the toolchain, and the
+        # trees an earlier argus unpacked in the store.
+        rules = gc_rules(unpacked) + gc_rules(Path.join(dir, "dl"))
+        programs = gc_programs(Path.join([dir, "dl", "rules"]))
+
+        IO.puts(
+          "argus gc: #{dir}: removed #{stats.removed} " <>
+            "(#{stats.bytes} bytes), kept #{stats.kept}" <>
+            if(rules > 0,
+              do: "; removed #{rules} unpacked rule trees of other versions",
+              else: ""
+            ) <>
+            if(programs > 0,
+              do: "; removed #{programs} written rule modules unused for a week",
+              else: ""
+            ) <>
+            if(stats.partial,
+              do:
+                "; a root or trace changed as it was read, so no stored entry was " <>
+                  "removed: run argus gc again when no other run is using the store",
+              else: ""
+            )
+        )
+
+        0
+
+      {:error, %Roux.Blob.TrustError{} = trust} ->
+        error(3, Exception.message(trust))
+
+      {:error, reason} ->
+        error(3, "#{dir} is not a store argus can collect: #{inspect(reason)}")
     end
   end
 
