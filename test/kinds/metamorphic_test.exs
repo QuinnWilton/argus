@@ -36,7 +36,10 @@ defmodule Argus.Kinds.MetamorphicTest.Chain do
   The rewritings that hold alone, applied one after another to one
   fixture family: any chain of them is reported as the family is. The
   knobs of a failure (the family and the chain) are what reproduces it,
-  and are kept in `test/kinds/metamorphic_regressions.exs`.
+  and are kept in `test/kinds/metamorphic_regressions.exs`. A module one
+  of a chain's rewritings is listed as not holding of
+  (`test/kinds/metamorphic_exceptions.exs`) is left out of that chain:
+  the rewriting's own test holds that it still differs.
   """
 
   use ExUnit.Case, async: true
@@ -50,8 +53,11 @@ defmodule Argus.Kinds.MetamorphicTest.Chain do
   @regressions_file regressions
   @regressions Metamorphic.read_regressions(regressions)
 
+  @external_resource exceptions
+  @exceptions Metamorphic.read_exceptions(exceptions)
+
   test "the knobs earlier runs failed on" do
-    for knobs <- @regressions, do: Relations.check_knobs!(knobs)
+    for knobs <- @regressions, do: Relations.check_knobs!(knobs, @exceptions)
   end
 
   property "a family under any chain of the rewritings that hold is reported as it is alone" do
@@ -61,7 +67,7 @@ defmodule Argus.Kinds.MetamorphicTest.Chain do
             max_shrinking_steps: Runs.shrinking_steps()
           ) do
       try do
-        Relations.check_knobs!(knobs)
+        Relations.check_knobs!(knobs, @exceptions)
       rescue
         error in ExUnit.AssertionError ->
           # The last failure a shrink reaches is the one reported, so

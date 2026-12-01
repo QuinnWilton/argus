@@ -236,9 +236,14 @@ defmodule Argus.Test.Metamorphic.Relations do
   is reported as the family is alone. The knobs are in the failure's
   message: listed in the regressions file, they are checked first by
   every later run.
+
+  A chain is of rewritings that hold alone. Of a module that
+  `exceptions` list one of its rewritings as not holding of, it claims
+  nothing: the module is left out, and the rewriting's own test holds
+  that it still differs.
   """
-  @spec check_knobs!(knobs()) :: :ok
-  def check_knobs!(%{family: family, chain: chain} = knobs) do
+  @spec check_knobs!(knobs(), [Metamorphic.exception()]) :: :ok
+  def check_knobs!(%{family: family, chain: chain} = knobs, exceptions \\ []) do
     source = source!(family)
     alone = alone(family)
     tag = Macro.camelize(family)
@@ -256,9 +261,20 @@ defmodule Argus.Test.Metamorphic.Relations do
 
     places = Enum.reduce(chain, places(program), &read_back/2)
 
+    excepted =
+      for %{relation: relation, module: module} <- exceptions,
+          relation in chain,
+          into: MapSet.new(),
+          do: module
+
+    differences =
+      alone.places
+      |> Metamorphic.differences(places)
+      |> Map.reject(fn {module, _moved} -> MapSet.member?(excepted, module) end)
+
     Metamorphic.check!(%{
       relation: :chain,
-      differences: Metamorphic.differences(alone.places, places),
+      differences: differences,
       exceptions: [],
       sources: program.sources,
       root: root,
