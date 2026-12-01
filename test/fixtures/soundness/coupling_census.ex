@@ -71,7 +71,10 @@ defmodule Argus.Test.Soundness.Census.Coupling.HelperSpecManager do
     %{s | conn: pid}
   end
 
-  defp conn_spec(opts), do: %{id: Conn, start: {Conn, :start_link, [opts]}}
+  # The guard keeps the helper a function: one whose body is the map
+  # alone is read where it is called, and the spec is then the start's
+  # own, which `MapManager` already is.
+  defp conn_spec(opts) when is_list(opts), do: %{id: Conn, start: {Conn, :start_link, [opts]}}
 end
 
 defmodule Argus.Test.Soundness.Census.Coupling.PermanentMapManager do

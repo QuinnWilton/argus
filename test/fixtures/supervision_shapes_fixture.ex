@@ -203,7 +203,10 @@ defmodule Argus.Test.Fixtures.SupervisionShapes do
       Map.put(data, Process.monitor(pid), pid)
     end
 
-    defp start_child(sup) do
+    # The guard keeps the start in a helper of its own: one that only
+    # forwards is read where it is called, and the start and the monitor
+    # would then stand in one function.
+    defp start_child(sup) when is_pid(sup) or is_atom(sup) do
       DynamicSupervisor.start_child(sup, {Argus.Test.Fixtures.SupervisionShapes.Conn, []})
     end
   end
