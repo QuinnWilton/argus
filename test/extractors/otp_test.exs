@@ -167,7 +167,6 @@ defmodule Argus.Extractors.OTPTest do
       :trap_flag_unread,
       :exit_call,
       :exit_reason,
-      :process_link,
       :started_as,
       :monitor_call,
       :monitor_type
@@ -254,21 +253,6 @@ defmodule Argus.Extractors.OTPTest do
           ] do
         assert {mod, process_calls(mod)} == {mod, calls}
       end
-    end
-  end
-
-  describe "extract/1 — link detection" do
-    test "Process.link and :erlang.link are links; monitors are not" do
-      mod = "Argus.Test.Fixtures.LinkMonitorModule"
-      facts = Calls.facts(Argus.Test.Fixtures.LinkMonitorModule)
-      assert facts.process_link == [[mod, "dynamic"]]
-
-      assert [["process_link_target", _, "process_link", "dynamic"] | _] =
-               Enum.filter(facts.call_imprecision, &(Enum.at(&1, 2) == "process_link"))
-    end
-
-    test "a link at an atom, which the VM refuses, is no link" do
-      assert Calls.facts(Argus.Test.Fixtures.LinkNamedModule).process_link == []
     end
   end
 

@@ -90,10 +90,3 @@ defmodule Argus.Test.Fixtures.SupCaller do
   def ask(pid, msg), do: :gen_statem.call(pid, msg)
   def ask(pid, msg, timeout), do: :gen_statem.call(pid, msg, timeout)
 end
-
-defmodule Argus.Test.Fixtures.LinkNamedModule do
-  @moduledoc false
-
-  # `link/1` takes no registered name: this raises `badarg` and links nothing.
-  def link_named, do: Process.link(Argus.Test.Fixtures.LinkMonitorModule)
-end

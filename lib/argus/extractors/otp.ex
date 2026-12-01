@@ -2,12 +2,12 @@ defmodule Argus.Extractors.OTP do
   @moduledoc """
   OTP pattern extractor.
 
-  Detects OTP behaviour implementations, process links, and the
-  init/handle_continue handshake from module attributes and bytecode.
-  The call facts (`sync_call`, `async_cast`, `supervisor_call`) come from
-  the rules of stage 0 (`Argus.Rules.Clientlib.ApiCalls`), as do the
-  links and the behaviours a start names a module the callback module of
-  (`process_link`, `started_as`: `Argus.Rules.Clientlib.ProcessCalls`).
+  Detects OTP behaviour implementations and the init/handle_continue
+  handshake from module attributes and bytecode. The call facts
+  (`sync_call`, `async_cast`, `supervisor_call`) come from the rules of
+  the arguments stage (`Argus.Rules.Clientlib.ApiCalls`), as do the
+  behaviours a start names a module the callback module of
+  (`started_as`: `Argus.Rules.Clientlib.ProcessCalls`).
 
   ## Emitted facts
 

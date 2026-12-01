@@ -40,8 +40,8 @@ defmodule Argus.Analyses.CouplingTest do
 
     test "a link to a pid the points-to analysis resolves excludes the pair" do
       # LinkA joins LinkB when it starts, and links to LinkB's registered
-      # pid: process_link's target is "dynamic", process_signal_var names it, and
-      # the points-to analysis resolves the name to LinkB's server. With the
+      # pid: process_signal_var names it, and the points-to analysis
+      # resolves the name to LinkB's server. With the
       # link the exit propagates and both restart together; without it LinkB
       # keeps a pid of a LinkA that may be gone.
       linked = fn prefix, link ->

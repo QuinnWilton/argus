@@ -279,8 +279,7 @@ and columns, and are outputs of that stage, not facts: `sync_call`,
 `distributed_store_operation`, `socket_active`, `socket_options_arg`,
 `socket_wait`, `impure_call`, `unknown_call`, `protocol_dispatch`,
 `trap_exit`, `untrap_exit`, `trap_flag_unread`, `exit_call`,
-`exit_reason`, `process_link`, `started_as`, `monitor_call` and
-`monitor_type`; `call_tag` and `call_tag_arity` moved to it from
+`exit_reason`, `started_as`, `monitor_call` and `monitor_type`; `call_tag` and `call_tag_arity` moved to it from
 stage 0.
 
 - `Argus.Pipeline.extract/2` and a facts directory straight from the
@@ -303,6 +302,8 @@ stage 0.
   `node_list_arg`).
 - The `imprecision` facts those relations recorded are
   `call_imprecision`, which the stage publishes.
+- `process_link` is gone: no rule read it, and its `to_mod` held
+  `dynamic` in every row.
 - The values stage no longer publishes `values_mode` or `arg_complete`
   (`param_complete` says of a parameter what the second said of an
   argument).

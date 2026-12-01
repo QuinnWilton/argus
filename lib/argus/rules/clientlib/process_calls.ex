@@ -81,24 +81,6 @@ defmodule Argus.Rules.Clientlib.ProcessCalls do
     not arg_term(id: i, pos: p, kind: "atom")
   end
 
-  # ── Links ──────────────────────────────────────────────────────────
-
-  @doc "A call that links the calling process to the one its first argument names."
-  relation link_api_site(id: instr_id, func: func_id, mod: module_name)
-
-  rule link_api_site(i, f, mod) do
-    remote_call(id: i, caller: f, mod: m, func: n, arity: a)
-    link_api(m, n, a)
-    function_def(func: f, mod: mod)
-  end
-
-  # `link/1` takes a pid or a port and no registered name: at an atom it
-  # raises `badarg` and links nothing, so such a call is no link.
-  rule process_link(from, {:dynamic_module}) do
-    link_api_site(i, _, from)
-    not arg_term(id: i, pos: 0, kind: "atom")
-  end
-
   # ── Monitors ───────────────────────────────────────────────────────
 
   @doc "A call that takes a monitor, with the arguments holding what it monitors and of what kind."
@@ -207,14 +189,4 @@ defmodule Argus.Rules.Clientlib.ProcessCalls do
          reason: "dynamic"
        ),
        do: exit_call(_, f, "dynamic")
-
-  rule call_imprecision(
-         category: "process_link_target",
-         func: f,
-         relation: "process_link",
-         reason: "dynamic"
-       ) do
-    link_api_site(i, f, _)
-    not arg_term(id: i, pos: 0, kind: "atom")
-  end
 end
