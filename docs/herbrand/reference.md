@@ -228,7 +228,9 @@ and a sealed or closed type takes none.
 A head and a fact give every column a value (`H0105`). A head's variable is
 bound by a positive atom of the body (`H0601`), and a body has at least one
 positive atom (`H0603`). A variable used once is a warning (`H0613`): write
-`_`, or leave the field out.
+`_`, or leave the field out. A rule that a comparison of constants makes
+impossible (`1 == 2` in its body) derives nothing, and is held to bind its
+variables all the same (`H0614`).
 
 ### Atoms
 
@@ -681,7 +683,7 @@ the codes of each:
 | Declarations | `H0301` duplicate relation, `H0302` duplicate type, `H0303` unknown type, `H0304` recursive type, `H0305` duplicate directive, `H0306` lattice columns, `H0307` lattice of an unordered type, `H0308` fact not constant, `H0309` no output, `H0310` a rule derives an input (warning), `H0311` unreached relation (warning), `H0312` underived relation |
 | Types | `H0401` type conflict, `H0402` constant of another kind, `H0403` integer width, `H0404` compared types, `H0405` unordered comparison, `H0406` string test of a non-string, `H0407` mixed arithmetic, `H0408` arithmetic operand, `H0410` function arity, `H0411` function argument types, `H0412` unknown function, `H0413` tuple shape, `H0414` head type, `H0415` aggregate of a non-number |
 | Nominal, closed and sealed types | `H0501` nominal subtypes meet, `H0502` nominal subtypes compared, `H0503` parent's value in a subtype's head column, `H0504` cast between representations, `H0505` no member of a closed type, `H0506` closed type declaration, `H0507` sealed value made outside its makers, `H0508` closed value computed |
-| Safety | `H0601` unbound head variable, `H0602` unbound read, `H0603` no positive atom, `H0604` wildcard as a value, `H0605` empty aggregate, `H0606` aggregate reads its own value, `H0607` group bound only inside the aggregate, `H0608` unbound aggregate variable, `H0609` fixed aggregate target, `H0610` computed value in a test, `H0611` record in a test, `H0612` variable of a negated term, `H0613` variable used once (warning) |
+| Safety | `H0601` unbound head variable, `H0602` unbound read, `H0603` no positive atom, `H0604` wildcard as a value, `H0605` empty aggregate, `H0606` aggregate reads its own value, `H0607` group bound only inside the aggregate, `H0608` unbound aggregate variable, `H0609` fixed aggregate target, `H0610` computed value in a test, `H0611` record in a test, `H0612` variable of a negated term, `H0613` variable used once (warning), `H0614` unbound variable in a rule constants make impossible |
 | Stratification | `H0701` negation in recursion, `H0702` aggregate in recursion, `H0703` lattice read in its recursion |
 | Preference and witnesses | `H0801` `by:` columns, `H0802` preference with a lattice, `H0803` tier on an input, `H0804` tier without a preference, `H0805` preference in a recursion, `H0806` witness without a lattice, `H0807` witness of an unordered type, `H0808` witness on an input, `H0809` witness read in its recursion |
 | Inline relations and ranges | `H0901` inline and declared otherwise, `H0902` inline without a rule, `H0903` inline cycle, `H0904` inline rule not alone, `H0905` place of a `range` |
