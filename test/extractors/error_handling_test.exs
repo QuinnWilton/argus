@@ -152,11 +152,11 @@ defmodule Argus.Extractors.ErrorHandlingTest do
 
     test "a receive's clauses by shape, for a receive that waits" do
       # `{^ref, _}`: a tuple whose first element is a value the function holds.
-      assert shapes(W.LateSpawnReply) == [{"handle_info/2", "{ref, …}"}]
-      assert shapes(W.Waiting) == [{"wait_ready/3", "map"}]
-      assert shapes(W.LateSubscriptionTagged) == [{"init/1", "{:ready, …}"}]
+      assert shapes(W.LateSpawnReply) == [{"handle_info/2", {:pinned}}]
+      assert shapes(W.Waiting) == [{"wait_ready/3", {:map}}]
+      assert shapes(W.LateSubscriptionTagged) == [{"init/1", {:tagged, ":ready"}}]
       # A wait with no `after` is a receive that waits too.
-      assert shapes(W.SpawnBlockingWait) == [{"handle_call/3", "{ref, …}"}]
+      assert shapes(W.SpawnBlockingWait) == [{"handle_call/3", {:pinned}}]
       # An `after 0` poll takes what is there and waits for nothing.
       assert shapes(W.SpawnPoll) == []
     end

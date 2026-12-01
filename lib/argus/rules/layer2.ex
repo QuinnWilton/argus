@@ -916,7 +916,7 @@ defmodule Argus.Rules.Layer2 do
   A send target variable: a pid's, a literal name (`literal`), or a name no literal spells (`name`). Keyed by send site for finding anchors.
 
   """
-  input process_send_var(id: instr_id, func: func_id, message: symbol, source: source)
+  input process_send_var(id: instr_id, func: func_id, message: message, source: source)
 
   @doc """
   A target source for an exit signal, monitor, link, unlink, or process stop, including supervisor termination by pid.
@@ -982,7 +982,7 @@ defmodule Argus.Rules.Layer2 do
   A waiting receive clause's complete message shape: atom, tagged tuple, tuple with a pinned first element, map, arbitrary tuple, or `any`. Unlike `receive_pattern`, reads the whole head. Excludes `after 0` polls (`Argus.Extractors.CallbackTag.MessageClauses.receive_shapes/2`).
 
   """
-  input receive_shape(id: instr_id, func: func_id, shape: symbol)
+  input receive_shape(id: instr_id, func: func_id, shape: message)
 
   @doc """
   A receive clause accepting every exit reason for a pinned monitor reference (`down`, including custom tags) or sender (`exit`). The pinned value may come from outside the function. A possible preceding demonitor excludes `down` rows. The receive is bounded by the target's lifetime while the monitor or link remains active.

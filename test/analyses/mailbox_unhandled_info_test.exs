@@ -46,13 +46,14 @@ defmodule Argus.Analyses.MailboxUnhandledInfoTest do
     {[L.MonitorsInMacro, L.MonitorMacro], []},
     # No link: the one :EXIT a GenServer gets, its parent's, it takes itself.
     {[F.TrapsTakingNormalExits], []},
-    {[F.MonitorsPortTakingProcessDowns], [{"{:DOWN, …}", "monitor"}]},
-    {[F.MonitorsDownGuardedByReason], [{"{:DOWN, …}", "monitor"}]},
-    {[F.MonitorsNodesTakingDowns], [{"{:nodedown, …}", "node"}, {"{:nodeup, …}", "node"}]},
-    {[F.TrapsOpeningPort], [{"{port, {:data, …}}", "port"}]},
+    {[F.MonitorsPortTakingProcessDowns], [{{:tagged, ":DOWN"}, "monitor"}]},
+    {[F.MonitorsDownGuardedByReason], [{{:tagged, ":DOWN"}, "monitor"}]},
+    {[F.MonitorsNodesTakingDowns],
+     [{{:tagged, ":nodedown"}, "node"}, {{:tagged, ":nodeup"}, "node"}]},
+    {[F.TrapsOpeningPort], [{{:port_data}, "port"}]},
     # The late-message source: a timer, a task, a self-send, a fun.
-    {[F.PartialInfoStage], [{":tick", "timer"}]},
-    {[L.StartTimerIdle], [{"{:timeout, …}", "timer"}]},
+    {[F.PartialInfoStage], [{{:atom, ":tick"}, "timer"}]},
+    {[L.StartTimerIdle], [{{:tagged, ":timeout"}, "timer"}]},
     # A timer whose message the state holds shows no message.
     {[F.PartialInfoServer], []},
     {[F.InlineOrTaskPartialInfoServer], []},
@@ -65,8 +66,8 @@ defmodule Argus.Analyses.MailboxUnhandledInfoTest do
     {[L.CallsInClosure], []},
     {[L.HandsMixed], []},
     # The task_nolink source, folded: a task's reply and :DOWN.
-    {[H.NolinkPartialInfo], [{"{:DOWN, …}", "task"}, {"{ref, …}", "task"}]},
-    {[L.NolinkInMacro, L.NolinkMacro], [{"{:DOWN, …}", "task"}]},
+    {[H.NolinkPartialInfo], [{{:pinned}, "task"}, {{:tagged, ":DOWN"}, "task"}]},
+    {[L.NolinkInMacro, L.NolinkMacro], [{{:tagged, ":DOWN"}, "task"}]},
     # The statem_info source: a state without the :info catch-all its
     # siblings have, and no message shown to reach it.
     {[F.AsymmetricInfoStatem], []},
@@ -104,36 +105,40 @@ defmodule Argus.Analyses.MailboxUnhandledInfoTest do
     assert Enum.sort(rows) ==
              Enum.sort([
                # A timer the server arms for itself, with no clause for it.
-               {"MemoryCheck:schedule_memory_check/0", ":memory_check", "timer", "MemoryCheck",
+               {"MemoryCheck:schedule_memory_check/0", {:atom, ":memory_check"}, "timer",
+                "MemoryCheck", "crash"},
+               {"Reconnect:schedule_connect/0", {:atom, ":connect"}, "timer", "Reconnect",
                 "crash"},
-               {"Reconnect:schedule_connect/0", ":connect", "timer", "Reconnect", "crash"},
                # A gen envelope sent by hand is a call or a cast, not a
                # message: only the plain send is one.
-               {"EnvelopeCaster:run/0", "{:refresh_now, …}", "send", "EnvelopeServer", "crash"},
+               {"EnvelopeCaster:run/0", {:tagged, ":refresh_now"}, "send", "EnvelopeServer",
+                "crash"},
                # A monitor's :DOWN a catch-all drops.
-               {"Listeners:handle_call/3", "{:DOWN, …}", "monitor", "Listeners", "catch_all"},
+               {"Listeners:handle_call/3", {:tagged, ":DOWN"}, "monitor", "Listeners",
+                "catch_all"},
                # A timer message a logging catch-all takes, and one
                # GenServer's default takes.
-               {"Repair:init/1", ":repair", "timer", "Repair", "catch_all"},
-               {"Ticker:init/1", ":tick", "send", "Ticker", "default"},
+               {"Repair:init/1", {:atom, ":repair"}, "timer", "Repair", "catch_all"},
+               {"Ticker:init/1", {:atom, ":tick"}, "send", "Ticker", "default"},
                # A catch-all after a clause a `use` put first is the
                # module's own.
-               {"MixedCatchAll:init/1", ":stray", "timer", "MixedCatchAll", "catch_all"},
+               {"MixedCatchAll:init/1", {:atom, ":stray"}, "timer", "MixedCatchAll", "catch_all"},
                # A send points-to follows to another module's server.
-               {"Pinger:run/0", ":ping", "send", "PingServer", "crash"},
+               {"Pinger:run/0", {:atom, ":ping"}, "send", "PingServer", "crash"},
                # A gen_statem no state of which takes a message it is sent.
-               {"Poller:init/1", ":poll", "timer", "Poller", "state_crash"},
+               {"Poller:init/1", {:atom, ":poll"}, "timer", "Poller", "state_crash"},
                # A literal tuple, and one the site builds, told apart by
                # their tag.
-               {"Retry:init/1", "{:retry, 3}", "timer", "Retry", "crash"},
-               {"Retry:handle_info/2", "{:backoff, …}", "timer", "Retry", "crash"},
+               {"Retry:init/1", {:literal, "{:retry, 3}"}, "timer", "Retry", "crash"},
+               {"Retry:handle_info/2", {:tagged, ":backoff"}, "timer", "Retry", "crash"},
                # A receive in a closure a Task runs is the Task's, not the
                # server's.
-               {"TaskReceives:init/1", ":tick", "timer", "TaskReceives", "crash"},
+               {"TaskReceives:init/1", {:atom, ":tick"}, "timer", "TaskReceives", "crash"},
                # A timer whose tag a clause takes in another shape is not
                # taken; {:tock, :fast}, in the shape the clause takes, is.
-               {"TickArity:init/1", "{:tick, 1, :slow}", "timer", "TickArity", "crash"},
-               {"TickArity:init/1", "{:tick, …}", "timer", "TickArity", "crash"}
+               {"TickArity:init/1", {:literal, "{:tick, 1, :slow}"}, "timer", "TickArity",
+                "crash"},
+               {"TickArity:init/1", {:tagged, ":tick"}, "timer", "TickArity", "crash"}
              ])
 
     # Quiet: Handled, Delegates, OpenClause, WaitsForDown, Flushes,
@@ -222,7 +227,7 @@ defmodule Argus.Analyses.MailboxUnhandledInfoTest do
           "Mod",
           "Mod:schedule/0",
           "Mod:schedule/0#3",
-          ":tick",
+          {:atom, ":tick"},
           "timer",
           "Mod",
           "Mod:handle_info/2",
@@ -239,7 +244,7 @@ defmodule Argus.Analyses.MailboxUnhandledInfoTest do
           "Mod",
           "Mod:handle_call/3",
           "Mod:handle_call/3#5",
-          "{:DOWN, …}",
+          {:tagged, ":DOWN"},
           "monitor",
           "Mod",
           "Mod:handle_info/2",
@@ -256,7 +261,7 @@ defmodule Argus.Analyses.MailboxUnhandledInfoTest do
           "Mod",
           "Mod:handle_call/3",
           "Mod:handle_call/3#5",
-          "{:DOWN, …}",
+          {:tagged, ":DOWN"},
           "monitor",
           "Mod",
           "Mod:handle_info/2",
@@ -272,7 +277,7 @@ defmodule Argus.Analyses.MailboxUnhandledInfoTest do
           "Mod",
           "Mod:init/1",
           "Mod:init/1#2",
-          ":repair",
+          {:atom, ":repair"},
           "timer",
           "Mod",
           "Mod:handle_info/2",
@@ -286,7 +291,7 @@ defmodule Argus.Analyses.MailboxUnhandledInfoTest do
           "Mod",
           "Mod:init/1",
           "Mod:init/1#2",
-          ":poll",
+          {:atom, ":poll"},
           "timer",
           "Mod",
           "Mod:idle/3",

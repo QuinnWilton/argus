@@ -93,8 +93,8 @@ defmodule Argus.Analyses.MailboxTaskHandlesTest do
       func = "Argus.Test.Fixtures.TaskHandles.NolinkCollectsAnother:handle_call/3"
 
       assert Enum.sort(unhandled(results)) == [
-               {func, "{:DOWN, …}", "task"},
-               {func, "{ref, …}", "task"}
+               {func, {:pinned}, "task"},
+               {func, {:tagged, ":DOWN"}, "task"}
              ]
     end
 
@@ -103,8 +103,8 @@ defmodule Argus.Analyses.MailboxTaskHandlesTest do
       func = "Argus.Test.Fixtures.TaskHandles.NolinkThreeArity:handle_cast/2"
 
       assert Enum.sort(unhandled(results)) == [
-               {func, "{:DOWN, …}", "task"},
-               {func, "{ref, …}", "task"}
+               {func, {:pinned}, "task"},
+               {func, {:tagged, ":DOWN"}, "task"}
              ]
     end
   end

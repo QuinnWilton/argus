@@ -333,8 +333,8 @@ defmodule Argus.Schema.ErrorHandling do
         fields: [
           {:id, :instr_id, "the receive (its loop_rec)"},
           {:func, :func_id, "the function it is in"},
-          {:shape, :symbol,
-           "':atom' | '{:tag, …}' | '{ref, …}' | 'map' | 'tuple' | 'any': what a clause takes"}
+          {:shape, {:value, :message},
+           "what a clause takes: an atom, a tagged tuple, a pinned tuple, a map, any tuple, or anything"}
         ],
         doc: """
         A waiting receive clause's complete message shape: atom, tagged tuple, tuple \

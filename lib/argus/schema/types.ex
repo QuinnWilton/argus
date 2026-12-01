@@ -440,6 +440,41 @@ defmodule Argus.Schema.Types do
         ]
       },
       %{
+        name: :message,
+        doc: """
+        A message as a clause that takes it tells it apart: what a send or the
+        runtime puts in a mailbox, and what a receive clause or a handler waits for.
+        An atom (`atom(name)`, the name as `inspect/1` writes it); a tuple whose
+        first element is a literal atom, the rest unread (`tagged(tag)`); a tuple a
+        timer's arming call spells whole (`literal(value)`); a tuple headed by a
+        value the function holds, a ref it made or a pid (`pinned()`); a port's
+        output, `{port, {:data, data}}` (`port_data()`); a map; a tuple of no known
+        first element (`any_tuple()`); whatever comes (`any()`); and a term the
+        bytecode does not name (`dynamic()`).
+
+        One message has one value. A tuple known by its tag is `tagged(tag)`
+        whatever the tag and whoever sends it: the runtime's own messages are tags
+        like a program's (`tagged(":DOWN")`, `tagged(":EXIT")`, `tagged(":nodeup")`,
+        `tagged(":tcp_closed")`, a started timer's `tagged(":timeout")`), since a
+        program may build the same tuple and a clause for one takes the other. An
+        atom is `atom(name)` and never a `literal`. A `literal` is a tuple only; a
+        rule that wants its tag asks the timer that sends it (`timer_tag`).
+        `literal`, `any` and `dynamic` are the words `ident` has for the same
+        things. A finding shows a message with `Argus.Findings.message_text/1`.
+        """,
+        constructors: [
+          %{name: :atom, fields: [name: :symbol]},
+          %{name: :tagged, fields: [tag: :symbol]},
+          %{name: :literal, fields: [value: :symbol]},
+          %{name: :pinned, fields: []},
+          %{name: :port_data, fields: []},
+          %{name: :map, fields: []},
+          %{name: :any_tuple, fields: []},
+          %{name: :any, fields: []},
+          %{name: :dynamic, fields: []}
+        ]
+      },
+      %{
         name: :argument_value,
         doc: """
         The one value an argument is on every path to its call: the caller's own

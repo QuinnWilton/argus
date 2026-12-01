@@ -119,8 +119,8 @@ defmodule Argus.Schema.Processes do
         fields: [
           {:id, :instr_id, "instruction ID of the send"},
           {:func, :func_id, "function sending"},
-          {:message, :symbol,
-           "literal atom, {:tag, …} for a tuple with a literal atom tag, or dynamic"},
+          {:message, {:value, :message},
+           "the message: an atom, a tuple with a literal atom tag, or a term the code computes"},
           {:source, {:value, :source}, "where the value comes from"}
         ],
         doc: """

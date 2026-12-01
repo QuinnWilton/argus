@@ -462,6 +462,25 @@ supervisor_site(m, {:at, site})
   A synchronous call's literal timeout of `0` is `ms(0)`, where it was
   read as unread, and one that is the function's own parameter says
   which.
+- A message is a value (`message`) where a relation held the text a
+  finding shows, and the facts format is 7. A rule matches the
+  constructor it means where it compared the text, glued a tag into
+  `"{" <> tag <> ", …}"` or tested for a tuple with `matches?`:
+
+  | Relations | Was | Is |
+  |---|---|---|
+  | facts: `process_send_var` | `message`, the atom, `{:tag, …}` or `dynamic` | `message`, a `message`: `atom(name)`, `tagged(tag)` or `dynamic()` |
+  | facts: `receive_shape` | `shape`, the atom, `{:tag, …}`, `{ref, …}`, `map`, `tuple` or `any` | `shape`, a `message`: `atom(name)`, `tagged(tag)`, `pinned()`, `map()`, `any_tuple()` or `any()` |
+  | `send_target` | `message`, as `process_send_var`'s | `message`, a `message` |
+  | outputs: `unhandled_info`, `unreceived_message` | `message`, the text shown | `message`, a `message`: also `literal(value)`, a timer's literal tuple, and `port_data()` |
+
+  One message has one value: a tuple known by its tag is `tagged(tag)`
+  whoever sends it, the runtime's among them (`tagged(":DOWN")`,
+  `tagged(":EXIT")`, `tagged(":nodeup")`, `tagged(":tcp_closed")`), and
+  an atom is `atom(name)`, never a `literal`. Host code is handed the
+  constructor's tuple (`{:tagged, ":DOWN"}`), and
+  `Argus.Findings.message_text/1` writes it as a finding does
+  (`{:DOWN, …}`).
 - These output columns are closed types, which a rule cannot compare
   with another word: `receive_in_callback.bounded` (`receive_bound`),
   `sync_call_fan_in.waits` (`fan_in_wait`), and the `aware` of

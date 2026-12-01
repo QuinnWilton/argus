@@ -669,15 +669,19 @@ defmodule Argus.Rules.Clientlib.Concurrency do
   end
 
   @doc """
-  The tag a message spells, of those a clause tells apart: the atom, or
-  a tuple's first element (process_send_var's `{:tag, …}`).
+  The tag a sent message is told apart by, of those a clause tells apart:
+  the atom, or a tagged tuple's first element.
   """
-  relation message_tag(message: symbol, tag: symbol), private: true
+  relation message_tag(message: message, tag: symbol), private: true
 
-  rule message_tag(msg, t) do
+  rule message_tag({:atom, t}, t) do
     clause_call(tag: t)
-    process_send_var(message: msg)
-    (msg = t) or (msg = "{" <> t <> ", …}")
+    process_send_var(message: {:atom, t})
+  end
+
+  rule message_tag({:tagged, t}, t) do
+    clause_call(tag: t)
+    process_send_var(message: {:tagged, t})
   end
 
   @doc """

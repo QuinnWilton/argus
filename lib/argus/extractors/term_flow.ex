@@ -2436,16 +2436,16 @@ defmodule Argus.Extractors.TermFlow do
   defp message(instrs, idx) do
     case Resolve.resolve_register(instrs, idx, {:x, 1}) do
       {:ok, atom} when is_atom(atom) and atom != :dynamic ->
-        inspect(atom)
+        {:atom, inspect(atom)}
 
       {:ok, tuple} when is_tuple(tuple) and tuple_size(tuple) > 0 ->
         case elem(tuple, 0) do
-          tag when is_atom(tag) and tag != :dynamic -> "{#{inspect(tag)}, …}"
-          _ -> "dynamic"
+          tag when is_atom(tag) and tag != :dynamic -> {:tagged, inspect(tag)}
+          _ -> {:dynamic}
         end
 
       _ ->
-        "dynamic"
+        {:dynamic}
     end
   end
 

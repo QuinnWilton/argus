@@ -300,7 +300,7 @@ defmodule Argus.Analyses.MailboxMonitorTest do
       # (TaggedReleasesOnDown, TaggedNeverReleases, the two managers),
       # and options that are unknown name no message
       # (OptionsUnknownNeverReleases).
-      assert unhandled == [{"TaggedTakesOnlyDown", "{:OWNER_DOWN, …}"}]
+      assert unhandled == [{"TaggedTakesOnlyDown", {:tagged, ":OWNER_DOWN"}}]
     end
   end
 

@@ -162,13 +162,19 @@ defmodule Argus.Rules.Clientlib.Runs do
   # A send to self(): the atom, or the tuple tagged by it.
   rule self_message(site: id, func: f, kind: "info", tag: t) do
     process_send_var(id: id, func: f, message: msg, source: {:self})
+    sent_tag(msg, t)
     node_tag("info", t)
-    (msg = t) or (msg = "{" <> t <> ", …}")
   end
 
   rule self_message(site: id, func: f, kind: "info", tag: "*") do
-    process_send_var(id: id, func: f, message: "dynamic", source: {:self})
+    process_send_var(id: id, func: f, message: {:dynamic}, source: {:self})
   end
+
+  @doc "The tag a sent message is told apart by: the atom, or a tagged tuple's first element."
+  relation sent_tag(message: message, tag: symbol), private: true
+
+  rule sent_tag({:atom, t}, t), do: process_send_var(message: {:atom, t})
+  rule sent_tag({:tagged, t}, t), do: process_send_var(message: {:tagged, t})
 
   # A one-shot timer armed for the process (an interval is below).
   rule self_message(site: id, func: f, kind: "info", tag: t) do
@@ -369,8 +375,8 @@ defmodule Argus.Rules.Clientlib.Runs do
   rule outside_message("info", t) do
     process_send_var(message: msg, source: src)
     src != {:self}
+    sent_tag(msg, t)
     node_tag("info", t)
-    (msg = t) or (msg = "{" <> t <> ", …}")
   end
 
   rule outside_message("info", t) do

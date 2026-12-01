@@ -32,19 +32,19 @@ defmodule Argus.Analyses.MailboxUnreceivedTest do
   end
 
   test "a message followed through a parameter to a loop that never takes it" do
-    assert {"Shop", "Shop:checkout/1", ":checked_out", "Audit:loop/0", "Shop:start/0"} in rows()
+    assert {"Shop", "Shop:checkout/1", {:atom, ":checked_out"}, "Audit:loop/0", "Shop:start/0"} in rows()
   end
 
   test "a tuple message to a loop that takes only atoms" do
-    assert {"Tagged", "Tagged:start/0", "{:job, …}", "Tagged:loop/0", "Tagged:start/0"} in rows()
+    assert {"Tagged", "Tagged:start/0", {:tagged, ":job"}, "Tagged:loop/0", "Tagged:start/0"} in rows()
   end
 
   test "a receive in a helper the spawned function calls is judged too" do
-    assert {"Helper", "Helper:start/0", ":unknown", "Helper:run/0", "Helper:start/0"} in rows()
+    assert {"Helper", "Helper:start/0", {:atom, ":unknown"}, "Helper:run/0", "Helper:start/0"} in rows()
 
     assert Enum.any?(
              rows(),
-             &match?({"Closure", "Closure:start/0", ":tock", _, "Closure:start/0"}, &1)
+             &match?({"Closure", "Closure:start/0", {:atom, ":tock"}, _, "Closure:start/0"}, &1)
            )
   end
 
@@ -75,7 +75,7 @@ defmodule Argus.Analyses.MailboxUnreceivedTest do
         "Shop",
         "Shop:checkout/1",
         "Shop:checkout/1#13",
-        ":checked_out",
+        {:atom, ":checked_out"},
         "Audit:loop/0",
         "Shop:start/0",
         "Shop:start/0#9",

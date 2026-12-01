@@ -508,12 +508,12 @@ defmodule Argus.Extractors.TermFlowTest do
 
       assert Enum.any?(
                f.process_send_var,
-               &match?([_, "Loops:start/0", ":tick", {:literal, ":loops"}], &1)
+               &match?([_, "Loops:start/0", {:atom, ":tick"}, {:literal, ":loops"}], &1)
              )
 
       assert Enum.any?(
                f.process_send_var,
-               &match?([_, "Loops:-start/0-fun-0-/1", "{:done, …}", {:param, 0}], &1)
+               &match?([_, "Loops:-start/0-fun-0-/1", {:tagged, ":done"}, {:param, 0}], &1)
              )
 
       assert [

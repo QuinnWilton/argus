@@ -199,13 +199,14 @@ defmodule Argus.Extractors.CallbackTag.MessageClauses do
 
   @doc """
   The shapes the clauses of the receive whose `loop_rec` is at `idx`
-  take the message in: the atom (`:tick`), a tuple with that tag
-  (`{:tick, …}`), a tuple whose first element is compared with a value
-  the function holds — a ref it made, a pid — (`{ref, …}`), a map, a
-  tuple of any tag (`tuple`), or anything (`any`: a variable, a guard
-  that is no shape).
+  take the message in, each a `message` (`Argus.Schema.Types`): the atom
+  (`atom(":tick")`), a tuple with that tag (`tagged(":tick")`), a tuple
+  whose first element is compared with a value the function holds — a
+  ref it made, a pid — (`pinned()`), a map, a tuple of any tag
+  (`any_tuple()`), or anything (`any()`: a variable, a guard that is no
+  shape).
   """
-  @spec receive_shapes([tuple()], non_neg_integer()) :: [String.t()]
+  @spec receive_shapes([tuple()], non_neg_integer()) :: [tuple()]
   def receive_shapes(instrs, idx) do
     {:loop_rec, _fail, register} = Enum.at(instrs, idx)
 
@@ -216,12 +217,12 @@ defmodule Argus.Extractors.CallbackTag.MessageClauses do
     |> Enum.sort()
   end
 
-  defp receive_shape(%{shape_tag: tag, arity: 0}) when tag != nil, do: inspect(tag)
-  defp receive_shape(%{shape_tag: tag}) when tag != nil, do: "{#{inspect(tag)}, …}"
-  defp receive_shape(%{tuple: true, valued: true}), do: "{ref, …}"
-  defp receive_shape(%{map: true}), do: "map"
-  defp receive_shape(%{tuple: true}), do: "tuple"
-  defp receive_shape(_path), do: "any"
+  defp receive_shape(%{shape_tag: tag, arity: 0}) when tag != nil, do: {:atom, inspect(tag)}
+  defp receive_shape(%{shape_tag: tag}) when tag != nil, do: {:tagged, inspect(tag)}
+  defp receive_shape(%{tuple: true, valued: true}), do: {:pinned}
+  defp receive_shape(%{map: true}), do: {:map}
+  defp receive_shape(%{tuple: true}), do: {:any_tuple}
+  defp receive_shape(_path), do: {:any}
 
   @doc """
   Whether the function has a catch-all for the message in `register`

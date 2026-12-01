@@ -446,17 +446,31 @@ else in the second union is another word there:
 
 | Word | Means, wherever it stands | In |
 |---|---|---|
-| `dynamic()` | what the bytecode does not name | `module`, `runs`, `acts_through`, `ident`, `remote_target`, `rpc_names`, `timer_message` |
+| `dynamic()` | what the bytecode does not name | `module`, `runs`, `acts_through`, `ident`, `remote_target`, `rpc_names`, `timer_message`, `message` |
 | `function(func)` | a function, by its ID | `runs`, `func_or_none`, `pid_giver` |
 | `none()` | no function, where the column's doc says what that means | `func_or_none` |
 | `param(pos)` | the function's own parameter, by its position from 0 | `source`, `origin`, `ident`, `timeout`, `timer_message`, `argument_value`, `arg_identity`, `socket_mode` |
-| `literal(value)` | a literal, by its spelling | `source`, `ident`, `timer_message`, `arg_identity` |
+| `literal(value)` | a literal, by its spelling | `source`, `ident`, `timer_message`, `arg_identity`, `message` |
+| `any()` | whatever value: no test tells one from another | `ident`, `message` |
 | `self()` | the process running the function | `source`, `ident`, `process_arg` |
 | `fun()` | a fun, where a function could be named | `remote_target`, `rpc_names` |
 | `arg(pos)` | the call's argument at a position from 0, in a table of calls | `timeout_form`, `optional_arg`, `process_arg`, `options_place`, `arg_or_fixed` |
 | `absent()` | no such argument: the call of this arity takes none | `optional_arg`, `options_place`, `arg_or_fixed` |
 | `ms(n)` | a number of milliseconds | `timeout`, `timeout_form` |
 | `forever()` | a wait with no timeout | `timeout`, `timeout_form` |
+
+**A message is a `message`**, never the text a finding shows for it
+(`Argus.Rules.Types`): `atom(name)`, `tagged(tag)` for a tuple known by its
+literal atom tag, `literal(value)` for a tuple a timer's arming call spells
+whole, `pinned()` for a tuple headed by a value the function holds, `port_data()`,
+`map()`, `any_tuple()`, `any()`, `dynamic()`. One message has one value, or a
+join of a send with a clause silently stops firing: a tagged tuple is
+`tagged(tag)` whatever the tag and whoever sends it, so the runtime's `:DOWN`
+is `tagged(":DOWN")` as a program's own `{:DOWN, ...}` is, and an atom is
+`atom(name)`, never a `literal`. A rule that asks a message's tag matches the
+constructor (`msg = {:tagged, tag}`), and one that asks whether it is a tuple
+names the constructors that are. The host writes one as a finding shows it
+with `Argus.Findings.message_text/1` (`{:DOWN, …}`).
 
 **A value that is none of a column's is a constructor, not a number or a word
 kept for it.** A column that holds a position or "no such argument", a number of

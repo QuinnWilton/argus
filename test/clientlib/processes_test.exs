@@ -175,7 +175,9 @@ defmodule Argus.Clientlib.ProcessesTest do
 
   # A process id with its site dropped: "server Worker:start_link/1#6" is
   # "server Worker:start_link/1".
-  defp unsite(id), do: String.replace(id, ~r/#\d+$/, "")
+  # A column that holds a value (send_target's message) has no site to cut.
+  defp unsite(id) when is_binary(id), do: String.replace(id, ~r/#\d+$/, "")
+  defp unsite(value) when is_tuple(value), do: value
 
   defp unsited(rows), do: Enum.map(rows, fn row -> Enum.map(row, &unsite/1) end)
 
@@ -368,9 +370,9 @@ defmodule Argus.Clientlib.ProcessesTest do
     r = solve(ctx, ~w(send_target))
     sends = for [_, "Relay:handle_info/2", m, p] <- r["send_target"], do: {m, unsite(p)}
 
-    assert {":event", "spawn Subscriber:go/0"} in sends
-    assert {":flush", "spawn Relay:init/1"} in sends
-    refute {":event", "spawn Relay:init/1"} in sends
+    assert {{:atom, ":event"}, "spawn Subscriber:go/0"} in sends
+    assert {{:atom, ":flush"}, "spawn Relay:init/1"} in sends
+    refute {{:atom, ":event"}, "spawn Relay:init/1"} in sends
   end
 
   test "a registered name and a captured pid route sends", ctx do
@@ -380,12 +382,15 @@ defmodule Argus.Clientlib.ProcessesTest do
 
     assert Enum.any?(
              unsited(r["send_target"]),
-             &match?([_, "Loops:start/0", ":tick", "spawn Loops:start/0"], &1)
+             &match?([_, "Loops:start/0", {:atom, ":tick"}, "spawn Loops:start/0"], &1)
            )
 
     assert Enum.any?(
              unsited(r["send_target"]),
-             &match?([_, "Loops:-start/0-fun-0-/1", "{:done, …}", "spawn Loops:start/0"], &1)
+             &match?(
+               [_, "Loops:-start/0-fun-0-/1", {:tagged, ":done"}, "spawn Loops:start/0"],
+               &1
+             )
            )
   end
 
@@ -471,7 +476,10 @@ defmodule Argus.Clientlib.ProcessesTest do
 
     assert Enum.any?(
              unsited(r["send_target"]),
-             &match?([_, "SelfHelper:remind/0", ":reminder", "spawn SelfHelper:start/0"], &1)
+             &match?(
+               [_, "SelfHelper:remind/0", {:atom, ":reminder"}, "spawn SelfHelper:start/0"],
+               &1
+             )
            )
   end
 
@@ -683,7 +691,7 @@ defmodule Argus.Clientlib.ProcessesTest do
     r = solve(ctx, ~w(call_target send_target))
 
     for row <- r["call_target"] ++ r["send_target"] do
-      refute Enum.any?(row, &String.starts_with?(&1, "Quiet:")), inspect(row)
+      refute Enum.any?(row, &(is_binary(&1) and String.starts_with?(&1, "Quiet:"))), inspect(row)
     end
   end
 end

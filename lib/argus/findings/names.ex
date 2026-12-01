@@ -11,7 +11,7 @@ defmodule Argus.Findings.Names do
   it is — it is not a name — and so is a raw column (`site=Mod:fun/2`)
   in a generic finding.
 
-  `call_name/1`, `api_name/2`, `elsewhere/2` and `rpc_api/1` are for
+  `call_name/1`, `api_name/2`, `message_text/1`, `elsewhere/2` and `rpc_api/1` are for
   builders that compose prose from a row's columns; analysis modules
   reach them through `Argus.Findings`' delegates.
   """
@@ -73,6 +73,53 @@ defmodule Argus.Findings.Names do
         raise ArgumentError, "#{inspect(func_id)} is no function's ID (`Mod:name/arity`)"
     end
   end
+
+  @typedoc """
+  A `message` value (`Argus.Schema.Types`) as a row holds it: the
+  constructor's name and its fields.
+  """
+  @type message ::
+          {:atom, String.t()}
+          | {:tagged, String.t()}
+          | {:literal, String.t()}
+          | {:pinned}
+          | {:port_data}
+          | {:map}
+          | {:any_tuple}
+          | {:any}
+          | {:dynamic}
+
+  @doc """
+  A message as a reader writes it, from the `message` value a row
+  holds: the atom, a tuple by its tag with the rest elided
+  (`{:DOWN, …}`), a literal tuple as its arming call spells it, and a
+  word for a shape that has no spelling.
+
+      iex> Argus.Findings.Names.message_text({:atom, ":tick"})
+      ":tick"
+
+      iex> Argus.Findings.Names.message_text({:tagged, ":DOWN"})
+      "{:DOWN, …}"
+
+      iex> Argus.Findings.Names.message_text({:literal, "{:tick, 1}"})
+      "{:tick, 1}"
+
+      iex> Argus.Findings.Names.message_text({:pinned})
+      "{ref, …}"
+
+      iex> Argus.Findings.Names.message_text({:port_data})
+      "{port, {:data, …}}"
+  """
+  @spec message_text(message()) :: String.t()
+  def message_text({:atom, name}) when is_binary(name), do: name
+  def message_text({:tagged, tag}) when is_binary(tag), do: "{#{tag}, …}"
+  def message_text({:literal, value}) when is_binary(value), do: value
+  def message_text({:pinned}), do: "{ref, …}"
+  def message_text({:port_data}), do: "{port, {:data, …}}"
+  def message_text({:map}), do: "map"
+  def message_text({:any_tuple}), do: "tuple"
+  def message_text({:any}), do: "any"
+  def message_text({:dynamic}), do: "dynamic"
 
   @doc """
   Where a site is, said only when it is not in `func`: `" in Mod.fun/1"`,

@@ -106,10 +106,10 @@ defmodule Argus.Extractors.ErrorHandling do
     `id` arms `{:timeout, ref, msg}` for the calling process (`self`) or
     another (`other`)
   - `receive_shape(id, func, shape)` — the shape a clause of the receive at
-    `id` takes the message in (`MessageClauses.receive_shapes/2`): the
-    atom, `{:tag, …}`, `{ref, …}` (a tuple whose first element is
-    compared with a value the function holds), `map`, `tuple` or `any`;
-    for a receive that waits, not an `after 0` poll
+    `id` takes the message in (`MessageClauses.receive_shapes/2`), a
+    `message`: the atom, a tagged tuple, `pinned()` (a tuple whose first
+    element is compared with a value the function holds), a map, any
+    tuple or anything; for a receive that waits, not an `after 0` poll
   - `timer_tag(id, tag, arity)` — the atom the message of the timer armed
     at `id` is told apart by: the message itself (`arity` 0), or a
     tuple's first element (`arity` its size)

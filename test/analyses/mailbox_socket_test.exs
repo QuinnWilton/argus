@@ -52,7 +52,7 @@ defmodule Argus.Analyses.MailboxSocketTest do
 
   describe "a socket the server makes active" do
     test "a TCP connect with active: true and no clause for its close crashes", ctx do
-      assert closes(ctx, [F.ActiveTcp]) == [{"ActiveTcp", "{:tcp_closed, …}", "crash"}]
+      assert closes(ctx, [F.ActiveTcp]) == [{"ActiveTcp", {:tagged, ":tcp_closed"}, "crash"}]
     end
 
     test "a clause for the close is quiet", ctx do
@@ -64,14 +64,16 @@ defmodule Argus.Analyses.MailboxSocketTest do
     end
 
     test "options that leave :active out leave the socket active", ctx do
-      assert closes(ctx, [F.DefaultActive]) == [{"DefaultActive", "{:tcp_closed, …}", "crash"}]
+      assert closes(ctx, [F.DefaultActive]) == [
+               {"DefaultActive", {:tagged, ":tcp_closed"}, "crash"}
+             ]
     end
   end
 
   describe "a TLS socket" do
     test "a clause for the TCP close does not take the TLS one", ctx do
       assert closes(ctx, [F.TlsTakesTcpClose]) ==
-               [{"TlsTakesTcpClose", "{:ssl_closed, …}", "crash"}]
+               [{"TlsTakesTcpClose", {:tagged, ":ssl_closed"}, "crash"}]
     end
 
     test "a clause for each is quiet", ctx do
@@ -83,8 +85,8 @@ defmodule Argus.Analyses.MailboxSocketTest do
     test "the literal a caller hands the wrapper makes either kind the server connects active",
          ctx do
       assert closes(ctx, [F.Wrapped.Socket, F.Wrapped.Client]) == [
-               {"Client", "{:ssl_closed, …}", "crash"},
-               {"Client", "{:tcp_closed, …}", "crash"}
+               {"Client", {:tagged, ":ssl_closed"}, "crash"},
+               {"Client", {:tagged, ":tcp_closed"}, "crash"}
              ]
     end
 
@@ -95,7 +97,9 @@ defmodule Argus.Analyses.MailboxSocketTest do
 
   describe "where the close goes instead" do
     test "a catch-all that only logs it keeps a dead socket", ctx do
-      assert closes(ctx, [F.LogsTheRest]) == [{"LogsTheRest", "{:tcp_closed, …}", "catch_all"}]
+      assert closes(ctx, [F.LogsTheRest]) == [
+               {"LogsTheRest", {:tagged, ":tcp_closed"}, "catch_all"}
+             ]
     end
 
     test "a catch-all that hands the message on is not judged", ctx do
@@ -113,7 +117,9 @@ defmodule Argus.Analyses.MailboxSocketTest do
     end
 
     test "a gen_statem with no :info catch-all crashes in that state", ctx do
-      assert closes(ctx, [F.StatemTcp]) == [{"StatemTcp", "{:tcp_closed, …}", "state_crash"}]
+      assert closes(ctx, [F.StatemTcp]) == [
+               {"StatemTcp", {:tagged, ":tcp_closed"}, "state_crash"}
+             ]
     end
 
     test "an :info clause that takes any content, whatever it asks of the data, is a catch-all",
@@ -128,14 +134,14 @@ defmodule Argus.Analyses.MailboxSocketTest do
     # machine's message in its other state is a real crash.
     test "handle_event/4's clause for one state is no catch-all for the machine", ctx do
       assert closes(ctx, [F.OneStateHandsOn]) == [
-               {"OneStateHandsOn", "{:tcp_closed, …}", "state_crash"}
+               {"OneStateHandsOn", {:tagged, ":tcp_closed"}, "state_crash"}
              ]
     end
   end
 
   describe "which close a setopts means" do
     test ":inet.setopts on a TCP socket the server connected", ctx do
-      assert closes(ctx, [F.InetTcp]) == [{"InetTcp", "{:tcp_closed, …}", "crash"}]
+      assert closes(ctx, [F.InetTcp]) == [{"InetTcp", {:tagged, ":tcp_closed"}, "crash"}]
     end
 
     test ":inet.setopts on a UDP socket, which has no close, is quiet", ctx do
@@ -144,7 +150,7 @@ defmodule Argus.Analyses.MailboxSocketTest do
 
     test "a transport module in a variable means the kind the server connects", ctx do
       assert closes(ctx, [F.ThroughTransport]) ==
-               [{"ThroughTransport", "{:tcp_closed, …}", "crash"}]
+               [{"ThroughTransport", {:tagged, ":tcp_closed"}, "crash"}]
     end
   end
 

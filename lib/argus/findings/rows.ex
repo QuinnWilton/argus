@@ -14,6 +14,7 @@ defmodule Argus.Findings.Rows do
   """
 
   alias Argus.Analysis
+  alias Argus.Findings.Names
   alias Argus.Findings.Scope
   alias Argus.InstrId
 
@@ -152,7 +153,9 @@ defmodule Argus.Findings.Rows do
 
   # A column as text, for the generic rendering and for order: text as it
   # is, a `where` as the instruction's ID or the word the column held
-  # before it was a value, any other value as its constructor's term.
+  # before it was a value, a message as a finding shows it (the
+  # constructors only `message` has: a row is handed no type), any other
+  # value as its constructor's term.
   defp text(value) when is_binary(value), do: value
   defp text({:at, id}) when is_binary(id), do: id
   defp text({:nowhere}), do: ""
@@ -162,6 +165,13 @@ defmodule Argus.Findings.Rows do
   defp text({:wrapper, func}) when is_binary(func), do: func
   defp text({:function, func}) when is_binary(func), do: func
   defp text({:none}), do: ""
+
+  defp text({shape, _name} = message) when shape in [:atom, :tagged],
+    do: Names.message_text(message)
+
+  defp text({shape} = message) when shape in [:pinned, :port_data, :map, :any_tuple],
+    do: Names.message_text(message)
+
   defp text(value) when is_tuple(value), do: Argus.Values.spell(value)
   defp text(other), do: other
 end

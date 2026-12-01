@@ -90,13 +90,13 @@ defmodule Argus.Analyses.MailboxApproximatedTest do
     poke = inspect(C.Spawner) <> ":poke/0"
 
     sent = unreceived(analyze())
-    assert Enum.any?(sent, &match?({^run, ":job"}, &1))
-    assert Enum.any?(sent, &match?({^poke, ":no"}, &1))
+    assert Enum.any?(sent, &match?({^run, {:atom, ":job"}}, &1))
+    assert Enum.any?(sent, &match?({^poke, {:atom, ":no"}}, &1))
 
     field_insensitive(tmp, fn ->
       sent = unreceived(analyze())
       refute Enum.any?(sent, &match?({^run, _}, &1))
-      assert Enum.any?(sent, &match?({^poke, ":no"}, &1))
+      assert Enum.any?(sent, &match?({^poke, {:atom, ":no"}}, &1))
     end)
   end
 end

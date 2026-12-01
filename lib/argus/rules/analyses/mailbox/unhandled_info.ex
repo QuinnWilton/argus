@@ -28,7 +28,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
              mod: module_name,
              func: func_id,
              site: instr_id,
-             message: symbol,
+             message: message,
              source: symbol,
              server: module_name,
              handler: func_id,
@@ -44,7 +44,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   relation unhandled_message(
              server: module_name,
              site: instr_id,
-             message: symbol,
+             message: message,
              source: symbol,
              handler: func_id,
              fallback: fallback
@@ -71,8 +71,13 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   A trapping server handles some EXIT messages but lacks a clause accepting every exit
   reason from a linked process.
   """
-  relation unhandled_exit(server: module_name, link: instr_id, message: symbol, handler: func_id),
-    private: true
+  relation unhandled_exit(
+             server: module_name,
+             link: instr_id,
+             message: message,
+             handler: func_id
+           ),
+           private: true
 
   rule unhandled_exit(server: server, link: link, message: message, handler: handler) do
     trapped_exit(server: {:mod, server}, link: link, message: message)
@@ -89,7 +94,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   relation late_message_unhandled(
              server: module_name,
              receive: instr_id,
-             message: symbol,
+             message: message,
              handler: func_id
            ),
            private: true
@@ -108,7 +113,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   relation timer_shape_unhandled(
              server: module_name,
              arm: instr_id,
-             message: symbol,
+             message: message,
              handler: func_id,
              fallback: fallback
            ),
@@ -136,7 +141,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   relation statem_message_unhandled(
              machine: module_name,
              site: instr_id,
-             message: symbol,
+             message: message,
              callback: func_id
            ),
            private: true
@@ -160,7 +165,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   relation statem_late_message_unhandled(
              machine: module_name,
              receive: instr_id,
-             message: symbol,
+             message: message,
              callback: func_id
            ),
            private: true
@@ -282,7 +287,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
              server: module,
              func: func_id,
              site: instr_id,
-             message: symbol,
+             message: message,
              source: symbol
            ),
            private: true
@@ -300,7 +305,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
              server: module,
              func: func_id,
              receive: instr_id,
-             message: symbol
+             message: message
            ), inline: true, private: true
 
   rule left_by_timed_receive(server: m, func: g, receive: r, message: msg) do
@@ -311,7 +316,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   The exit of a process `func` links to at `link`, in a server that
   traps exits (info_message's source "exit").
   """
-  relation trapped_exit(server: module, func: func_id, link: instr_id, message: symbol),
+  relation trapped_exit(server: module, func: func_id, link: instr_id, message: message),
     inline: true,
     private: true
 
@@ -323,7 +328,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   A timer `func` arms at `arm` for the server it runs in (info_message's
   source "timer").
   """
-  relation timer_to_itself(server: module, func: func_id, arm: instr_id, message: symbol),
+  relation timer_to_itself(server: module, func: func_id, arm: instr_id, message: message),
     inline: true,
     private: true
 
@@ -350,14 +355,14 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
              server: module,
              func: func_id,
              site: instr_id,
-             message: symbol,
+             message: message,
              source: symbol
            ),
            private: true
 
   rule info_message(server: m, func: f, site: id, message: msg, source: "send") do
     send_target(id: id, func: f, message: msg, process: p)
-    msg != "dynamic"
+    msg != {:dynamic}
     not send_envelope(id)
     not approximated_process(p)
     server_process(p, m)
@@ -369,7 +374,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   # module's servers, as a send to a registered name of its own resolves.
   rule info_message(server: m, func: f, site: id, message: msg, source: "send") do
     send_target(id: id, func: f, message: msg, process: p)
-    msg != "dynamic"
+    msg != {:dynamic}
     not send_envelope(id)
     approximated_process(p)
     server_process(p, m)
@@ -410,24 +415,31 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
 
   rule runs_in_server(m, f), do: info_reach.runs(m, f)
 
-  # Analyze atom messages and tuples with atom tags. Literal values retain their
-  # spelling; constructed tuples use process_send_var's {:tag, …} representation.
-  rule info_message(server: {:mod, m}, func: f, site: id, message: lit, source: "timer") do
-    timer_arm(id: id, func: f, target: "self", message: {:literal, lit})
-    timer_tag(id: id)
+  # Analyze atom messages and tuples with atom tags. A literal atom is the atom, and a
+  # literal tuple keeps its spelling; a constructed tuple is known by its tag, as
+  # process_send_var's is.
+  rule info_message(server: {:mod, m}, func: f, site: id, message: msg, source: "timer") do
+    armed_for_itself(id, f, msg)
     runs_in_server(m, f)
   end
 
-  rule info_message(
-         server: {:mod, m},
-         func: f,
-         site: id,
-         message: "{" <> tag <> ", …}",
-         source: "timer"
-       ) do
+  @doc "The message a timer `func` arms at `id` for its own process sends, where it has a tag."
+  relation armed_for_itself(id: instr_id, func: func_id, message: message), private: true
+
+  rule armed_for_itself(id, f, {:atom, name}) do
+    timer_arm(id: id, func: f, target: "self", message: {:literal, _})
+    timer_tag(id, name, 0)
+  end
+
+  rule armed_for_itself(id, f, {:literal, lit}) do
+    timer_arm(id: id, func: f, target: "self", message: {:literal, lit})
+    timer_tag(id: id, arity: size)
+    size > 0
+  end
+
+  rule armed_for_itself(id, f, {:tagged, tag}) do
     timer_arm(id: id, func: f, target: "self", message: {:dynamic})
     timer_tag(id: id, tag: tag)
-    runs_in_server(m, f)
   end
 
   # A self-directed start_timer sends `{:timeout, ref, msg}`, which an atom :timeout
@@ -437,7 +449,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
          server: {:mod, m},
          func: f,
          site: id,
-         message: "{:timeout, …}",
+         message: {:tagged, ":timeout"},
          source: "timer"
        ) do
     start_timer_arm(id, f, "self")
@@ -460,7 +472,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
          server: {:mod, m},
          func: f,
          site: id,
-         message: "{:DOWN, …}",
+         message: {:tagged, ":DOWN"},
          source: "monitor"
        ) do
     monitor_call(id: id, func: f)
@@ -478,7 +490,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
          server: {:mod, m},
          func: f,
          site: id,
-         message: "{" <> tag <> ", …}",
+         message: {:tagged, tag},
          source: "monitor"
        ) do
     monitor_call(id: id, func: f)
@@ -491,7 +503,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   end
 
   @doc """
-  The monitor's end does not arrive as `{:DOWN, …}`, or may not: it was taken with a
+  The monitor's end does not arrive as a `:DOWN`, or may not: it was taken with a
   `tag`, or with options that are unknown (`monitor_option`).
   """
   relation retagged(id: instr_id), private: true
@@ -514,12 +526,12 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   relation down_type_at(id: instr_id, type: symbol), private: true
 
   rule down_type_at(id, t) do
-    info_message(site: id, message: "{:DOWN, …}", source: "monitor")
+    info_message(site: id, message: {:tagged, ":DOWN"}, source: "monitor")
     monitor_type(id, t)
   end
 
   rule down_type_at(id, "process") do
-    info_message(site: id, message: "{:DOWN, …}", source: "task")
+    info_message(site: id, message: {:tagged, ":DOWN"}, source: "task")
   end
 
   @doc """
@@ -550,14 +562,20 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   # or only :DOWN on failure. Tasks the program collects are excluded. Library-generated
   # starts belong to that library's protocol; handwritten starts remain checked even with
   # a library-generated handler.
-  rule info_message(server: {:mod, m}, func: f, site: id, message: "{ref, …}", source: "task") do
+  rule info_message(server: {:mod, m}, func: f, site: id, message: {:pinned}, source: "task") do
     mailbox_writer(id, f, "task_nolink")
     runs_in_server(m, f)
     not library_written(f)
     not nolink_settled(id)
   end
 
-  rule info_message(server: {:mod, m}, func: f, site: id, message: "{:DOWN, …}", source: "task") do
+  rule info_message(
+         server: {:mod, m},
+         func: f,
+         site: id,
+         message: {:tagged, ":DOWN"},
+         source: "task"
+       ) do
     mailbox_writer(id, f, "task_nolink")
     runs_in_server(m, f)
     not library_written(f)
@@ -597,18 +615,18 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
 
   rule subscribe_reach.seed(f), do: mailbox_writer(func: f, kind: "pubsub")
 
-  relation late_wait(receive: instr_id, func: func_id, message: symbol), private: true
+  relation late_wait(receive: instr_id, func: func_id, message: message), private: true
 
-  rule late_wait(r, g, "{ref, …}") do
+  rule late_wait(r, g, {:pinned}) do
     receive_start(id: r, caller: g, blocking: 0)
-    receive_shape(r, g, "{ref, …}")
+    receive_shape(r, g, {:pinned})
     spawn_call(caller: g)
   end
 
   rule late_wait(r, g, shape) do
     receive_start(id: r, caller: g, blocking: 0)
     receive_shape(r, g, shape)
-    shape != "any"
+    shape != {:any}
     subscribe_reach.reaches(g)
   end
 
@@ -624,7 +642,13 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   # This rule checks handlers accepting some exits; Argus.Rules.Analyses.Shutdown reports handlers
   # with no :EXIT clause. Link sites come from Argus.Rules.Clientlib.Receive.
 
-  rule info_message(server: {:mod, m}, func: f, site: id, message: "{:EXIT, …}", source: "exit") do
+  rule info_message(
+         server: {:mod, m},
+         func: f,
+         site: id,
+         message: {:tagged, ":EXIT"},
+         source: "exit"
+       ) do
     link_site(id, f)
     runs_in_server(m, f)
     server_traps(m)
@@ -637,9 +661,9 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   flags do not establish a source. Open ports deliver `{port, {:data, data}}`. Exclude
   functions transferring the port or receiving its output locally.
   """
-  relation node_events(id: instr_id, func: func_id, message: symbol), private: true
+  relation node_events(id: instr_id, func: func_id, message: message), private: true
 
-  rule node_events(id, f, "{:nodeup, …}") do
+  rule node_events(id, f, {:tagged, ":nodeup"}) do
     remote_call(id: id, caller: f, mod: ":net_kernel", func: "monitor_nodes")
 
     call_arg(
@@ -656,7 +680,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
       )
   end
 
-  rule node_events(id, f, "{:nodedown, …}") do
+  rule node_events(id, f, {:tagged, ":nodedown"}) do
     remote_call(id: id, caller: f, mod: ":net_kernel", func: "monitor_nodes")
 
     call_arg(
@@ -673,14 +697,14 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
       )
   end
 
-  rule node_events(id, f, "{:nodedown, …}") do
+  rule node_events(id, f, {:tagged, ":nodedown"}) do
     remote_call(id: id, caller: f, mod: ":erlang", func: "monitor_node")
 
     call_arg(caller: f, callee: {:mfa, ":erlang", "monitor_node", 2}, arg_pos: 1, value: "true") or
       call_arg(caller: f, callee: {:mfa, ":erlang", "monitor_node", 3}, arg_pos: 1, value: "true")
   end
 
-  rule node_events(id, f, "{:nodedown, …}") do
+  rule node_events(id, f, {:tagged, ":nodedown"}) do
     remote_call(id: id, caller: f, mod: "Node", func: "monitor")
 
     call_arg(caller: f, callee: {:mfa, "Node", "monitor", 2}, arg_pos: 1, value: "true") or
@@ -726,7 +750,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
          server: {:mod, m},
          func: f,
          site: id,
-         message: "{port, {:data, …}}",
+         message: {:port_data},
          source: "port"
        ) do
     port_opened(id, f)
@@ -792,11 +816,11 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
     runs_in_server(m, f)
   end
 
-  relation socket_close(transport: symbol, message: symbol), private: true
+  relation socket_close(transport: symbol, message: message), private: true
 
-  facts socket_close: [{"tcp", "{:tcp_closed, …}"}, {"ssl", "{:ssl_closed, …}"}]
+  facts socket_close: [{"tcp", {:tagged, ":tcp_closed"}}, {"ssl", {:tagged, ":ssl_closed"}}]
 
-  relation activation_close(func: func_id, site: instr_id, server: module_name, message: symbol),
+  relation activation_close(func: func_id, site: instr_id, server: module_name, message: message),
     private: true
 
   rule activation_close(func: f, site: id, server: m, message: msg) do
@@ -825,38 +849,32 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   end
 
   @doc """
-  Match atoms or tuple-head tags using construction with cat, not string parsing. Timer
-  messages use timer_tag because literal tuples may be stored as whole terms.
+  The tag a clause tells the message apart by: the atom itself, or a tagged tuple's
+  first element. A timer's literal tuple is spelled whole, so its tag is the timer's
+  (timer_tag).
   """
-  relation tag_of(message: symbol, tag: symbol), private: true
+  relation tag_of(message: message, tag: symbol), private: true
+
+  rule tag_of({:atom, tag}, tag), do: info_message(message: {:atom, tag})
+  rule tag_of({:tagged, tag}, tag), do: info_message(message: {:tagged, tag})
 
   rule tag_of(msg, tag) do
     info_message(site: id, message: msg, source: "timer")
+    msg = {:literal, _}
     timer_tag(id: id, tag: tag)
   end
 
-  rule tag_of(msg, tag) do
-    info_message(message: msg)
-    callback_tag(callback: "handle_info", tag: tag)
-    msg = tag
-  end
+  @doc """
+  The message is a tuple, whatever is known of it: a clause that takes any tuple
+  takes it.
+  """
+  relation tuple_sent(message: message), private: true
 
-  rule tag_of(msg, tag) do
+  rule tuple_sent(msg) do
     info_message(message: msg)
-    callback_tag(callback: "handle_info", tag: tag)
-    msg = "{" <> tag <> ", …}"
-  end
 
-  rule tag_of(msg, tag) do
-    info_message(message: msg)
-    statem_info_tag(tag: tag)
-    msg = tag
-  end
-
-  rule tag_of(msg, tag) do
-    info_message(message: msg)
-    statem_info_tag(tag: tag)
-    msg = "{" <> tag <> ", …}"
+    (msg = {:tagged, _}) or (msg = {:literal, _}) or (msg = {:pinned}) or (msg = {:port_data}) or
+      (msg = {:any_tuple})
   end
 
   @doc """
@@ -870,29 +888,30 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   one hand-written wait for a reply does not answer for every message
   the server is sent.
   """
-  relation server_receives(mod: module_name, message: symbol), private: true
+  relation server_receives(mod: module_name, message: message), private: true
 
   rule server_receives(m, msg) do
     info_message(server: {:mod, m}, message: msg)
     server_side(m, g)
-    receive_pattern(func: g, message: msg)
+    receive_pattern(func: g, message: name)
+    msg = {:atom, name}
   end
 
   rule server_receives(m, msg) do
     info_message(server: {:mod, m}, message: msg)
     server_side(m, g)
-    receive_shape(func: g, shape: "any")
+    receive_shape(func: g, shape: {:any})
   end
 
   rule server_receives(m, msg) do
     info_message(server: {:mod, m}, message: msg)
     server_side(m, g)
-    receive_shape(func: g, shape: "tuple")
-    matches?(msg, "[{].*")
+    receive_shape(func: g, shape: {:any_tuple})
+    tuple_sent(msg)
   end
 
-  # A clause's shape is `{:tag, …}`, which is how a tuple message is
-  # spelled where it was built.
+  # A clause's shape is the value a message of that shape has where it
+  # was built.
   rule server_receives(m, msg) do
     info_message(server: {:mod, m}, message: msg)
     server_side(m, g)
@@ -904,13 +923,17 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
     info_message(server: {:mod, m}, site: id, message: msg, source: "timer")
     timer_tag(id: id, tag: tag)
     server_side(m, g)
-    receive_shape(func: g, shape: shape)
-    shape = "{" <> tag <> ", …}"
+    receive_shape(func: g, shape: {:tagged, tag})
   end
 
   @doc "Where the message goes instead of a clause of its own."
-  relation info_fallback(mod: module_name, message: symbol, handler: func_id, fallback: fallback),
-    private: true
+  relation info_fallback(
+             mod: module_name,
+             message: message,
+             handler: func_id,
+             fallback: fallback
+           ),
+           private: true
 
   rule info_fallback(mod: m, message: msg, handler: h, fallback: "crash") do
     info_message(server: {:mod, m}, message: msg)
@@ -937,7 +960,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   A clause may accept the message by comparing its tag or matching a compatible shape
   without a tag restriction.
   """
-  relation info_taken(handler: func_id, message: symbol), private: true
+  relation info_taken(handler: func_id, message: message), private: true
 
   rule info_taken(h, msg) do
     info_fallback(message: msg, handler: h)
@@ -959,22 +982,16 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
     callback_open(func: h, callback: "handle_info", shape: "any")
   end
 
-  # A port's output is told apart by the `{:data, …}` inside it: a clause
+  # A port's output is told apart by the `{:data, data}` inside it: a clause
   # that compares :data anywhere may take it (`{^port, {:data, line}}`).
-  rule info_taken(h, "{port, {:data, …}}") do
-    info_fallback(message: "{port, {:data, …}}", handler: h)
+  rule info_taken(h, {:port_data}) do
+    info_fallback(message: {:port_data}, handler: h)
     callback_tag(h, "handle_info", ":data")
   end
 
   rule info_taken(h, msg) do
     info_fallback(message: msg, handler: h)
-    matches?(msg, "[{].*")
-    callback_open(func: h, callback: "handle_info", shape: "tuple")
-  end
-
-  # A tuple of any tag a timed receive waits for.
-  rule info_taken(h, "tuple") do
-    info_fallback(message: "tuple", handler: h)
+    tuple_sent(msg)
     callback_open(func: h, callback: "handle_info", shape: "tuple")
   end
 
@@ -982,16 +999,16 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   Match monitor and task DOWN messages by a handler accepting every reason ("reason");
   match other messages by tag or shape ("tag").
   """
-  relation taken_by(id: instr_id, message: symbol, how: symbol), private: true
+  relation taken_by(id: instr_id, message: message, how: symbol), private: true
 
   rule taken_by(id, msg, "reason") do
     down_type_at(id: id)
     info_message(site: id, message: msg)
-    msg = "{:DOWN, …}"
+    msg = {:tagged, ":DOWN"}
   end
 
-  rule taken_by(id, "{:EXIT, …}", "exit") do
-    info_message(site: id, message: "{:EXIT, …}", source: "exit")
+  rule taken_by(id, {:tagged, ":EXIT"}, "exit") do
+    info_message(site: id, message: {:tagged, ":EXIT"}, source: "exit")
   end
 
   rule taken_by(id, msg, "tag") do
@@ -1001,8 +1018,8 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
       (source = "port") or (source = "late")
   end
 
-  rule taken_by(id, "{ref, …}", "tag") do
-    info_message(site: id, message: "{ref, …}", source: "task")
+  rule taken_by(id, {:pinned}, "tag") do
+    info_message(site: id, message: {:pinned}, source: "task")
   end
 
   # A monitor's end under a tag of its own is taken by a clause for that tag. Whether
@@ -1016,7 +1033,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   The handler accepts the source's message: all-reason :DOWN handling or open tuples,
   matching tags/shapes for program messages, or reference-headed task replies.
   """
-  relation taken_at(handler: func_id, id: instr_id, message: symbol), private: true
+  relation taken_at(handler: func_id, id: instr_id, message: message), private: true
 
   rule taken_at(h, id, msg) do
     taken_by(id, msg, "reason")
@@ -1057,10 +1074,10 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
       callback_open(func: h, callback: "handle_info", shape: "tuple", arity: 3)
   end
 
-  rule taken_at(h, id, "{ref, …}") do
-    taken_by(id, "{ref, …}", "tag")
-    info_message(server: {:mod, m}, site: id, message: "{ref, …}")
-    info_fallback(mod: m, message: "{ref, …}", handler: h)
+  rule taken_at(h, id, {:pinned}) do
+    taken_by(id, {:pinned}, "tag")
+    info_message(server: {:mod, m}, site: id, message: {:pinned})
+    info_fallback(mod: m, message: {:pinned}, handler: h)
     callback_ref_head(h, "handle_info")
   end
 
@@ -1117,7 +1134,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   because sends may be state-specific. Dropping catch-alls are not classified for state
   machines.
   """
-  relation statem_takes(mod: module_name, message: symbol), private: true
+  relation statem_takes(mod: module_name, message: message), private: true
 
   rule statem_takes(m, msg) do
     info_message(server: {:mod, m}, message: msg)
@@ -1130,19 +1147,14 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
     statem_info_open(mod: m, shape: "any")
   end
 
-  rule statem_takes(m, "tuple") do
-    info_message(server: {:mod, m}, message: "tuple")
-    statem_info_open(mod: m, shape: "tuple")
-  end
-
-  rule statem_takes(m, "{port, {:data, …}}") do
-    info_message(server: {:mod, m}, message: "{port, {:data, …}}", source: "port")
+  rule statem_takes(m, {:port_data}) do
+    info_message(server: {:mod, m}, message: {:port_data}, source: "port")
     statem_info_tag(mod: m, tag: ":data")
   end
 
   rule statem_takes(m, msg) do
     info_message(server: {:mod, m}, message: msg)
-    matches?(msg, "[{].*")
+    tuple_sent(msg)
     statem_info_open(mod: m, shape: "tuple")
   end
 

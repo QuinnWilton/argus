@@ -210,7 +210,7 @@ defmodule Argus.Analyses.Mailbox do
           {:mod, :symbol, "the sending module"},
           {:func, :symbol, "the sending function"},
           {:site, :symbol, "the send"},
-          {:message, :symbol, "the literal atom, or {:tag, …}"},
+          {:message, {:value, :message}, "what is sent: an atom, or a tuple by its tag"},
           {:runs, :symbol, "the function the receiving process runs"},
           {:starter, :symbol, "the function that spawned it"},
           {:spawn, :symbol, "the spawn"},
@@ -229,10 +229,10 @@ defmodule Argus.Analyses.Mailbox do
           {:site, :symbol,
            "the send, the timer, the monitor, the socket's activation, the node " <>
              "monitoring, the port's open, the task's start, the timed receive or the link"},
-          {:message, :symbol,
-           "the literal atom, {:tag, …}, {:DOWN, …}, {:tcp_closed, …}, {:ssl_closed, …}, " <>
-             "{:nodeup, …}, {:nodedown, …}, {port, {:data, …}}, {ref, …}, {:EXIT, …}, " <>
-             "map or tuple"},
+          {:message, {:value, :message},
+           "what arrives: an atom, a tuple by its tag (the runtime's :DOWN, :EXIT, " <>
+             ":tcp_closed, :ssl_closed, :nodeup and :nodedown among them), a timer's " <>
+             "literal tuple, a tuple headed by a ref, a port's output, a map or any tuple"},
           {:source, :symbol,
            "send | timer | monitor | socket | node | port | task | late | exit"},
           {:server, :symbol, "the GenServer module whose handle_info/2 it reaches"},
@@ -453,6 +453,8 @@ defmodule Argus.Analyses.Mailbox do
   end
 
   def finding(:unreceived_message, [mod, func, site, message, runs, starter, spawn, recv]) do
+    message = Findings.message_text(message)
+
     Findings.new(
       :warning,
       "Message sent to a process whose receive never takes it",
@@ -509,14 +511,16 @@ defmodule Argus.Analyses.Mailbox do
              "disconnect in that state is a FunctionClauseError that takes the machine down"}
       end
 
+    shown = Findings.message_text(message)
+
     Findings.new(
       :warning,
       title,
       "#{Findings.call_name(func)} makes #{socket_kind(message)} socket active in " <>
-        "#{server}'s process, so the socket's end arrives there as #{message} whenever " <>
+        "#{server}'s process, so the socket's end arrives there as #{shown} whenever " <>
         "the connection goes, the peer closing or the network dropping: #{what}.",
       at: Findings.at_func(handler),
-      at_label: "no clause here takes #{message}",
+      at_label: "no clause here takes #{shown}",
       related: [Findings.related("the socket is made active here", Findings.at_site(site, mod))],
       help: [
         "add a `handle_info(#{socket_clause(message)}, state)` clause that closes the " <>
@@ -890,59 +894,66 @@ defmodule Argus.Analyses.Mailbox do
 
   defp crash_severity(_sent_or_armed), do: :error
 
-  defp late_message("{ref, …}"), do: "a reply that carries a ref it holds, {ref, …},"
-  defp late_message("map"), do: "a map"
-  defp late_message("tuple"), do: "a tuple"
-  defp late_message(message), do: message
+  defp late_message({:pinned} = message),
+    do: "a reply that carries a ref it holds, #{Findings.message_text(message)},"
 
-  defp late_clause("{ref, …}"), do: "a late `{ref, _}`"
-  defp late_clause("map"), do: "the map"
-  defp late_clause("tuple"), do: "the tuple"
-  defp late_clause(message), do: "a late #{message}"
+  defp late_message({:map}), do: "a map"
+  defp late_message({:any_tuple}), do: "a tuple"
+  defp late_message(message), do: Findings.message_text(message)
 
-  defp socket_kind("{:ssl_closed, …}"), do: "a TLS"
-  defp socket_kind(_tcp), do: "a TCP"
+  defp late_clause({:pinned}), do: "a late `{ref, _}`"
+  defp late_clause({:map}), do: "the map"
+  defp late_clause({:any_tuple}), do: "the tuple"
+  defp late_clause(message), do: "a late #{Findings.message_text(message)}"
 
-  defp socket_clause("{:ssl_closed, …}"), do: "{:ssl_closed, socket}"
-  defp socket_clause(_tcp), do: "{:tcp_closed, socket}"
+  defp socket_kind({:tagged, ":ssl_closed"}), do: "a TLS"
+  defp socket_kind({:tagged, ":tcp_closed"}), do: "a TCP"
+
+  defp socket_clause({:tagged, ":ssl_closed"}), do: "{:ssl_closed, socket}"
+  defp socket_clause({:tagged, ":tcp_closed"}), do: "{:tcp_closed, socket}"
 
   defp sent("monitor", func, _message),
     do:
       "#{Findings.call_name(func)} takes a monitor from a server's callbacks, so its " <>
-        "{:DOWN, …}, with whatever reason the monitored process or port ends with, goes to"
+        "#{Findings.message_text({:tagged, ":DOWN"})}, with whatever reason the monitored " <>
+        "process or port ends with, goes to"
 
   defp sent("timer", func, message),
-    do: "#{Findings.call_name(func)} arms a timer that sends #{message} to"
+    do:
+      "#{Findings.call_name(func)} arms a timer that sends " <>
+        "#{Findings.message_text(message)} to"
 
-  defp sent("task", func, "{ref, …}"),
+  defp sent("task", func, {:pinned}),
     do:
       "#{Findings.call_name(func)} starts a task with Task.Supervisor.async_nolink from a " <>
         "server's callbacks and does not collect it there, so the task's reply, " <>
         "{ref, result}, goes to"
 
-  defp sent("task", func, _down),
+  defp sent("task", func, {:tagged, ":DOWN"} = down),
     do:
       "#{Findings.call_name(func)} starts a task with Task.Supervisor.async_nolink from a " <>
-        "server's callbacks and does not collect it there, so the task's {:DOWN, …}, sent " <>
+        "server's callbacks and does not collect it there, so the task's " <>
+        "#{Findings.message_text(down)}, sent " <>
         "when it ends (after its reply, or in its place when it crashes), goes to"
 
-  defp sent("exit", func, _message),
+  defp sent("exit", func, message),
     do:
       "#{Findings.call_name(func)} links a server that traps exits to a process or a " <>
         "port (a spawn_link, a start_link, a link, a port it opens), so its end arrives " <>
-        "as {:EXIT, …}, with whatever reason it ends with, at"
+        "as #{Findings.message_text(message)}, with whatever reason it ends with, at"
 
   defp sent("node", func, message),
     do:
       "#{Findings.call_name(func)} turns on node monitoring from a server's callbacks, so " <>
-        "the runtime sends #{message} whenever a node joins or leaves, to"
+        "the runtime sends #{Findings.message_text(message)} whenever a node joins or leaves, to"
 
   defp sent("port", func, message),
     do:
       "#{Findings.call_name(func)} opens a port from a server's callbacks, so what the " <>
-        "port's program writes arrives as #{message} at"
+        "port's program writes arrives as #{Findings.message_text(message)} at"
 
-  defp sent(_send, func, message), do: "#{Findings.call_name(func)} sends #{message} to"
+  defp sent(_send, func, message),
+    do: "#{Findings.call_name(func)} sends #{Findings.message_text(message)} to"
 
   defp sent_label("monitor"), do: "the :DOWN of this monitor"
   defp sent_label("timer"), do: "the timer is armed here"
@@ -975,7 +986,7 @@ defmodule Argus.Analyses.Mailbox do
 
   defp unhandled_help("node", _fallback, message),
     do: [
-      "add a handle_info/2 clause for #{message}",
+      "add a handle_info/2 clause for #{Findings.message_text(message)}",
       "or turn node monitoring on in a process that takes the events"
     ]
 
@@ -987,10 +998,13 @@ defmodule Argus.Analyses.Mailbox do
 
   defp unhandled_help(_source, "catch_all", message),
     do: [
-      "add a handle_info/2 clause for #{message}",
+      "add a handle_info/2 clause for #{Findings.message_text(message)}",
       "or, if the catch-all is meant to take it, stop sending it"
     ]
 
   defp unhandled_help(_source, _fallback, message),
-    do: ["add a handle_info/2 clause for #{message}", "or send a message a clause takes"]
+    do: [
+      "add a handle_info/2 clause for #{Findings.message_text(message)}",
+      "or send a message a clause takes"
+    ]
 end

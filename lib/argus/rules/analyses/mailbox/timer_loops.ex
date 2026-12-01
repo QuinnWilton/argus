@@ -261,13 +261,15 @@ defmodule Argus.Rules.Analyses.Mailbox.TimerLoops do
   end
 
   @doc """
-  `site` sends literal lit to self by timer or send. Constructed tuple messages use
-  {:tag, …}, which does not equal a full literal.
+  `site` sends literal lit to self by timer or send. A send's constructed tuple is known
+  by its tag alone, which is no literal: only an atom it sends is one.
   """
   relation self_arm(site: instr_id, func: func_id, literal: symbol), inline: true, private: true
 
   rule self_arm(b, g, lit), do: armed_literal(site: b, func: g, target: "self", message: lit)
-  rule self_arm(b, g, lit), do: process_send_var(id: b, func: g, message: lit, source: {:self})
+
+  rule self_arm(b, g, lit),
+    do: process_send_var(id: b, func: g, message: {:atom, lit}, source: {:self})
 
   # Follow same-module, same-process callback work without re-entering handle_info
   # wholesale. Calls forwarding the loop's literal message are checked separately as

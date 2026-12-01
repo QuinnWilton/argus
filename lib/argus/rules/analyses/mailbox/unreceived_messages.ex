@@ -18,7 +18,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnreceivedMessages do
              mod: module_name,
              func: func_id,
              site: instr_id,
-             message: symbol,
+             message: message,
              runs: symbol,
              starter: func_id,
              spawn: instr_id,
@@ -31,7 +31,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnreceivedMessages do
   A send targets a spawned function with receives, none accepting the message. Check
   each possible root separately when a spawn has multiple targets.
   """
-  relation message_never_received(send: instr_id, spawn: instr_id, runs: runs, message: symbol),
+  relation message_never_received(send: instr_id, spawn: instr_id, runs: runs, message: message),
     private: true
 
   rule message_never_received(send: send, spawn: spawn, runs: runs, message: message) do
@@ -64,12 +64,12 @@ defmodule Argus.Rules.Analyses.Mailbox.UnreceivedMessages do
   The send at `send` sends a literal `message` that points-to
   (`Argus.Rules.Clientlib.Sends`) follows to the process started at `spawn`, running `runs`.
   """
-  relation sends_to_spawned(send: instr_id, spawn: instr_id, runs: runs, message: symbol),
+  relation sends_to_spawned(send: instr_id, spawn: instr_id, runs: runs, message: message),
     private: true
 
   rule sends_to_spawned(send: send, spawn: spawn, runs: runs, message: message) do
     send_target(id: send, message: message, process: p)
-    message != "dynamic"
+    message != {:dynamic}
     not approximated_process(p)
     instance(p, b)
     process_start(id: spawn, process: b, kind: "spawn", runs: runs)
@@ -80,7 +80,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnreceivedMessages do
   # spawn.
   rule sends_to_spawned(send: send, spawn: spawn, runs: runs, message: message) do
     send_target(id: send, message: message, process: p)
-    message != "dynamic"
+    message != {:dynamic}
     approximated_process(p)
     instance(p, b)
     process_start(id: spawn, process: b, kind: "spawn", runs: runs)
@@ -128,11 +128,12 @@ defmodule Argus.Rules.Analyses.Mailbox.UnreceivedMessages do
   rule runs_a_receive(r), do: process_receive(runs: r)
 
   @doc "A clause of a receive the process runs takes the message by name."
-  relation receive_takes(runs: runs, message: symbol), private: true
+  relation receive_takes(runs: runs, message: message), private: true
 
-  rule receive_takes(r, m) do
+  rule receive_takes(r, {:atom, name}) do
     spawned_reach.reaches(r, g)
-    receive_pattern(func: g, message: m)
+    receive_pattern(func: g, message: name)
+    name != "any"
   end
 
   @doc """
@@ -141,7 +142,10 @@ defmodule Argus.Rules.Analyses.Mailbox.UnreceivedMessages do
   """
   relation receive_takes_anything(runs: runs), private: true
 
-  rule receive_takes_anything(r), do: receive_takes(r, "any")
+  rule receive_takes_anything(r) do
+    spawned_reach.reaches(r, g)
+    receive_pattern(func: g, message: "any")
+  end
 
   @doc """
   The process runs code whose receives are not the program's to read

@@ -35,7 +35,10 @@ defmodule Argus.Facts.Format do
   # values are not holds a union's value (`timer_arm`'s `message`, with
   # the parameter and the literal that sat beside it): a directory of
   # format 5 holds the words, and the columns that are gone.
-  @format 6
+  # 7: a message is a union's value (`process_send_var`'s `message`,
+  # `receive_shape`'s `shape`): a directory of format 6 holds the text a
+  # finding showed there.
+  @format 7
 
   @file_name "facts.format"
 
