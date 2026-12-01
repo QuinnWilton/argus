@@ -390,7 +390,9 @@ analyses', and a module has two:
   file's from `at`.
 
 A finding at such a helper's call is reported at the caller, at the
-caller's line.
+caller's line. Where several callers are reported alike for the one
+call, it is one finding, at the first caller, and each other caller is
+a related frame of it.
 
 #### Removed and renamed functions
 
@@ -648,7 +650,8 @@ there was no entry.
   on the call's place (under a `try`, before the acknowledgement, in
   `init/1`, beside the monitor of its answer) is decided at each caller,
   and a finding that stood at such a helper stands at its caller, at the
-  caller's line. "Private helpers read at their callers", under "Upgrading", says
+  caller's line, once for the call however many callers are reported for
+  it. "Private helpers read at their callers", under "Upgrading", says
   what a reader of facts sees.
 - **A request's tag is read off the argument facts too**, so a GenServer
   call whose request the compiler builds first and swaps into place (a

@@ -10,7 +10,9 @@ defmodule Argus.Graph.Findings do
       functions and instructions, never lines: an edit that only moves
       lines leaves them as they were, and nothing past them runs. An
       instruction is found by its ID in the program's tables
-      (`Argus.Graph.Sites`), which hold no line either. Kept
+      (`Argus.Graph.Sites`), which hold no line either. Findings alike
+      at one instruction of a helper read at several callers are one
+      (`Argus.Findings.Inlined`). Kept
       by digest (`store: :blob`): a warm run reads none it does not
       place. They read the analysis's code as a value
       (`Argus.Graph.Code`'s `analysis_code`), whose prose and identity
@@ -29,7 +31,7 @@ defmodule Argus.Graph.Findings do
     code: [exclude: &Argus.Graph.Reads.schema_module?/1],
     around: {Argus.Graph.Reads, :around}
 
-  alias Argus.Findings.{Anchor, Build}
+  alias Argus.Findings.{Anchor, Build, Inlined}
   alias Argus.Graph.{Relations, Sites, Solve}
   alias Roux.Runtime
 
@@ -43,7 +45,7 @@ defmodule Argus.Graph.Findings do
     with {:ok, results} <- results(db, program, solved),
          {module, _digest} <- Runtime.query(db, :analysis_code, code) do
       {findings, failures} = Build.build(module, results, Sites.of_program(db, program))
-      {:ok, findings, failures}
+      {:ok, Inlined.once(findings, Runtime.query(db, :inlined_written, program)), failures}
     else
       :unknown -> {:error, {:unknown_analysis, code}}
       {:error, _} = error -> error
@@ -84,6 +86,14 @@ defmodule Argus.Graph.Findings do
       {:ok, %{values: plan}} -> Argus.FlowLog.Values.decode(plan, rows)
       {:error, _} = error -> error
     end
+  end
+
+  # The instructions of the program that are a helper's, read at a
+  # caller (`Argus.Findings.Inlined`). It moves only with a module that
+  # holds such a helper, so a finding's build is not run again for any
+  # other.
+  defquery :inlined_written, key: program, returns: Inlined.written() do
+    Inlined.written(Relations.raw_rows(db, program, :inlined))
   end
 
   defquery :extraction_errors, key: program do

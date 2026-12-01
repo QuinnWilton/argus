@@ -196,7 +196,8 @@ the file is its index here, less the helper's instructions before it, plus
 one for each call they stand for.
 
 A finding at a helper's instruction points at the caller, at the line the
-call is written on.
+call is written on. Several callers reported alike for one instruction of a
+helper are one finding, whose `related` frames name the other callers.
 
 ## A facts directory
 
