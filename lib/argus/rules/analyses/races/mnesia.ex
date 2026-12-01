@@ -24,7 +24,8 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
              write: instr_id,
              record: MnesiaRecord,
              harm: symbol
-           )
+           ),
+           private: true
 
   rule dirty_read_then_write_race(
          func: func,
@@ -54,7 +55,8 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
              read: instr_id,
              write: instr_id,
              record: MnesiaRecord
-           )
+           ),
+           private: true
 
   rule decides_dirty_write(func: f, read: r, write: w, record: {t, k}) do
     reads_then_writes_record(func: f, read: r, write: w, table: t, key: k)
@@ -89,7 +91,7 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
   Dirty writes are candidate acts. Transactional writes and dirty_update_counter may
   compete or restore table contents, but are not candidate acts.
   """
-  relation dirty_write_operation(operation: mnesia_op)
+  relation dirty_write_operation(operation: mnesia_op), private: true
 
   facts dirty_write_operation: [{"dirty_write"}, {"dirty_delete"}, {"dirty_delete_object"}]
 
@@ -99,7 +101,8 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
              write: instr_id,
              table: symbol,
              key: symbol
-           )
+           ),
+           private: true
 
   # The record's key is the half of its identity a row shows (`key_text`), as the
   # table is its name: two keys that are shown alike are one record here.
@@ -123,7 +126,7 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
   rule shown_key(k), do: records.meets(key: k)
 
   @doc "The table parameters a check/act meeting point or a write names its table by."
-  relation record_table_needed(func: func_id, pos: number)
+  relation record_table_needed(func: func_id, pos: number), private: true
 
   rule record_table_needed(f, p), do: records.meets(func: f, resource: {:param, p})
 
@@ -131,7 +134,7 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
   The tables such a parameter may name: the literals its callers hand it through any
   chain of forwarding callers (the values stage's param_value).
   """
-  relation record_table_at_param(func: func_id, pos: number, name: symbol)
+  relation record_table_at_param(func: func_id, pos: number, name: symbol), private: true
 
   # The values stage spells a position in digits.
   rule record_table_at_param(f, p, name) do
@@ -152,7 +155,8 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
   end
 
   relation table_at_record(func: func_id, pos: number, name: symbol),
-    demand: [:func, :pos]
+    demand: [:func, :pos],
+    private: true
 
   rule table_at_record(f, n, t) do
     call_arg_tuple(callee: f, arg_pos: n, index: 0, value: {:literal, t})
@@ -170,7 +174,7 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
   Another process can write between the pair's read and write, either by running func
   concurrently or through a separate table writer.
   """
-  relation written_by_another_process(table: symbol, func: func_id)
+  relation written_by_another_process(table: symbol, func: func_id), private: true
 
   rule written_by_another_process(t, f) do
     reads_then_writes_record(func: f, table: t)
@@ -191,14 +195,14 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
   calling global.trans may be its body, and different lock identities are not
   distinguished. Both can suppress real races.
   """
-  relation locked_closure(func: func_id)
+  relation locked_closure(func: func_id), private: true
 
   rule locked_closure(c) do
     global_operation(func: f, operation: "trans")
     closure_def(f, c)
   end
 
-  relation called_unlocked(func: func_id)
+  relation called_unlocked(func: func_id), private: true
 
   rule called_unlocked(g) do
     mnesia_write_table(func: g)
@@ -206,7 +210,7 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
     not locked_closure(h)
   end
 
-  relation under_lock(func: func_id)
+  relation under_lock(func: func_id), private: true
 
   rule under_lock(g), do: locked_closure(g)
 
@@ -217,14 +221,14 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
     not called_unlocked(g)
   end
 
-  relation unlocked_writer(table: symbol)
+  relation unlocked_writer(table: symbol), private: true
 
   rule unlocked_writer(t) do
     mnesia_write_table(func: g, table: t)
     not under_lock(g)
   end
 
-  relation serialized_by_lock(func: func_id, table: symbol)
+  relation serialized_by_lock(func: func_id, table: symbol), private: true
 
   rule serialized_by_lock(f, t) do
     reads_then_writes_record(func: f, table: t)
@@ -236,7 +240,7 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
   Resolve Mnesia write tables from literals, caller parameters, or record element 0.
   Transactional writes and atomic counters are also rivals to unlocked dirty pairs.
   """
-  relation mnesia_write_table(write: instr_id, func: func_id, table: symbol)
+  relation mnesia_write_table(write: instr_id, func: func_id, table: symbol), private: true
 
   rule mnesia_write_table(w, f, t) do
     mnesia_operation(id: w, func: f, kind: "write", table: {:literal, t})
@@ -276,7 +280,7 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
   A pair another process can interleave: the race but for its harm,
   what the harms below are asked of.
   """
-  relation racing_record_pair(func: func_id, read: instr_id, write: instr_id)
+  relation racing_record_pair(func: func_id, read: instr_id, write: instr_id), private: true
 
   rule racing_record_pair(f, r, w) do
     reads_then_writes_record(func: f, read: r, write: w, table: t)
@@ -285,7 +289,7 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
   end
 
   @doc "Which dirty operation a Mnesia call is."
-  relation dirty_operation(site: instr_id, operation: mnesia_op)
+  relation dirty_operation(site: instr_id, operation: mnesia_op), private: true
 
   rule dirty_operation(site, op), do: mnesia_operation(id: site, operation: op)
 
@@ -302,7 +306,8 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
              write: instr_id,
              rival_write: instr_id,
              rival_func: func_id
-           )
+           ),
+           private: true
 
   rule record_rival(func: f, read: r, write: w, rival_write: w2, rival_func: g) do
     racing_record_pair(f, r, w)
@@ -331,7 +336,7 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
 
   rule writer_walk.seed(g, g), do: mnesia_write_table(func: g)
 
-  relation records_apart(write: instr_id, rival_write: instr_id)
+  relation records_apart(write: instr_id, rival_write: instr_id), private: true
 
   rule records_apart(w, w2) do
     racing_record_pair(write: w)
@@ -352,7 +357,7 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
   A freshly generated reference, monitor, unique integer or random value, including one
   returned through a project wrapper.
   """
-  relation minted_value(site: instr_id)
+  relation minted_value(site: instr_id), private: true
 
   rule minted_value(made) do
     remote_call(id: made, mod: m, func: n, arity: a)
@@ -371,13 +376,13 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
   end
 
   @doc "A writer that writes the record back from a read, or counts in it."
-  relation record_counts_in(write: instr_id), inline: true
+  relation record_counts_in(write: instr_id), inline: true, private: true
 
   rule record_counts_in(w), do: record_made.stores(w)
   rule record_counts_in(w), do: mnesia_operation(id: w, operation: "dirty_update_counter")
 
   @doc "A writer that removes the record."
-  relation record_removes(write: instr_id)
+  relation record_removes(write: instr_id), private: true
 
   rule record_removes(w) do
     mnesia_operation(id: w, operation: op, kind: "write")
@@ -390,7 +395,7 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
   A writer creates independent record state rather than a cached refill computed from a
   call or another store after a miss.
   """
-  relation record_makes_own(write: instr_id)
+  relation record_makes_own(write: instr_id), private: true
 
   rule record_makes_own(w) do
     mnesia_operation(id: w, operation: op, kind: "write")
@@ -419,7 +424,7 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
   # evidence.
 
   @doc "A read that finds records by something other than their key."
-  relation searches(read: instr_id)
+  relation searches(read: instr_id), private: true
 
   rule searches(r), do: mnesia_operation(id: r, kind: "read", key: {:any})
 
@@ -433,7 +438,7 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
   The decision a pair makes leaves the function, as decision_escapes
   asks of ETS.
   """
-  relation record_decision_returned(meet: func_id, func: func_id, check: instr_id)
+  relation record_decision_returned(meet: func_id, func: func_id, check: instr_id), private: true
 
   rule record_decision_returned(f, f, c) do
     reads_then_writes_record(func: f, read: c)
@@ -447,7 +452,7 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
     returns_depends(g, {:call, h})
   end
 
-  relation record_decision_escapes(meet: func_id, check: instr_id)
+  relation record_decision_escapes(meet: func_id, check: instr_id), private: true
 
   rule record_decision_escapes(f, c) do
     record_decision_returned(f, g, c)
@@ -461,7 +466,7 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
   end
 
   @doc "The pair's own path, as pair_path is for ETS."
-  relation record_path(meet: func_id, check: instr_id, func: func_id)
+  relation record_path(meet: func_id, check: instr_id, func: func_id), private: true
 
   rule record_path(f, c, f), do: reads_then_writes_record(func: f, read: c)
 
@@ -478,7 +483,7 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
     records.carries(func: g, origin: src, check: r)
   end
 
-  relation record_decision_sends(meet: func_id, read: instr_id), inline: true
+  relation record_decision_sends(meet: func_id, read: instr_id), inline: true, private: true
 
   rule record_decision_sends(f, r), do: record_sends.sends(f, r)
 
@@ -486,7 +491,7 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
   A guard compares record data, starting at element 2 after the table and key, against
   a value stored by the write.
   """
-  relation guards_record(meet: func_id, read: instr_id, write: instr_id)
+  relation guards_record(meet: func_id, read: instr_id, write: instr_id), private: true
 
   rule guards_record(f, r, w) do
     reads_then_writes_record(func: f, read: r, write: w)
@@ -513,7 +518,7 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
   Mutually exclusive dirty writes are alternative branches, not additional effects.
   Another write on the same path, such as a charge after a marker, does count.
   """
-  relation other_branch(site: instr_id, write: instr_id)
+  relation other_branch(site: instr_id, write: instr_id), private: true
 
   rule other_branch(s, w) do
     reads_then_writes_record(write: w)
@@ -524,7 +529,7 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
   Two dirty writes of one function that no trip through the function
   makes both of (mnesia_write_order orders neither).
   """
-  relation exclusive_writes(first: instr_id, second: instr_id)
+  relation exclusive_writes(first: instr_id, second: instr_id), private: true
 
   rule exclusive_writes(w1, w2) do
     mnesia_operation(id: w1, func: h, operation: "dirty_write")
@@ -538,7 +543,7 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
   The pair's decision also sends, performs an external effect, or makes another
   same-path write. Evaluate at the meeting function to identify duplicated work.
   """
-  relation decides_more_here(func: func_id, read: instr_id, write: instr_id)
+  relation decides_more_here(func: func_id, read: instr_id, write: instr_id), private: true
 
   rule decides_more_here(f, r, w) do
     racing_record_pair(f, r, w)
@@ -555,7 +560,8 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
     not other_branch(s, w)
   end
 
-  relation record_race_kind(func: func_id, read: instr_id, write: instr_id, kind: symbol)
+  relation record_race_kind(func: func_id, read: instr_id, write: instr_id, kind: symbol),
+    private: true
 
   # A search whose write carries what it read is a lost update, not a
   # unique claim.
@@ -590,7 +596,7 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
   A write reached only where the read found the record, decided by its presence alone,
   overwrites it: not a claim (overwrites_found_row).
   """
-  relation overwrites_found_record(meet: func_id, read: instr_id, write: instr_id)
+  relation overwrites_found_record(meet: func_id, read: instr_id, write: instr_id), private: true
 
   rule overwrites_found_record(f, r, w) do
     racing_record_pair(f, r, w)
@@ -644,7 +650,7 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
   The decision looks at what the record holds, past the table and the
   key (element 2 on).
   """
-  relation tests_record_fields(meet: func_id, read: instr_id)
+  relation tests_record_fields(meet: func_id, read: instr_id), private: true
 
   rule tests_record_fields(f, r) do
     racing_record_pair(func: f, read: r)
@@ -663,7 +669,7 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
     pos >= 2
   end
 
-  relation kind_rank(kind: symbol, rank: number)
+  relation kind_rank(kind: symbol, rank: number), private: true
 
   facts kind_rank: [
           {"unique", 0},
@@ -679,7 +685,7 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
   Group weaker branches under the strongest race for each read and meeting function.
   Shared reads used by different meeting functions remain separate races.
   """
-  relation read_rank(func: func_id, read: instr_id, rank: min(number))
+  relation read_rank(func: func_id, read: instr_id, rank: min(number)), private: true
 
   rule read_rank(f, r, m) do
     dirty_read_then_write_race(func: f, read: r, harm: k)
@@ -690,14 +696,21 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
   Prefer the read local to the write over a farther caller's read. Retain the outer
   read as evidence if its data is also written back.
   """
-  relation read_in_own_function(write: instr_id)
+  relation read_in_own_function(write: instr_id), private: true
 
   rule read_in_own_function(w) do
     reads_then_writes_record(func: h, write: w)
     records.act(site: w, func: h)
   end
 
-  relation ranked_race(func: func_id, read: instr_id, write: instr_id, kind: symbol, rank: number)
+  relation ranked_race(
+             func: func_id,
+             read: instr_id,
+             write: instr_id,
+             kind: symbol,
+             rank: number
+           ),
+           private: true
 
   rule ranked_race(func: f, read: r, write: w, kind: k, rank: n) do
     dirty_read_then_write_race(func: f, read: r, write: w, harm: k)

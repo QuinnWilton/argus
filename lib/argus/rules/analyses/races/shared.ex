@@ -44,7 +44,7 @@ defmodule Argus.Rules.Analyses.Races.Shared do
   Fresh values come from random APIs, unique integers, references, or project wrappers
   returning them.
   """
-  relation unique_api(api: symbol)
+  relation unique_api(api: symbol), private: true
 
   facts unique_api: [
           {"System.unique_integer/0"},

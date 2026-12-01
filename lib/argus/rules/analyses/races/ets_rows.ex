@@ -34,7 +34,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   are excluded. A rival alone is insufficient; the next section requires a harm
   witness.
   """
-  relation rival_table(table: table_ident), inline: true
+  relation rival_table(table: table_ident), inline: true, private: true
 
   rule rival_table(table), do: contended(table: table)
 
@@ -58,7 +58,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   end
 
   @doc "A write of a table some pair touches, in the function holding it."
-  relation table_write(write: instr_id, func: func_id, table: table_ident)
+  relation table_write(write: instr_id, func: func_id, table: table_ident), private: true
 
   rule table_write(w, g, table) do
     ets_operation(id: w, func: g, operation: op, kind: "write")
@@ -68,7 +68,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   end
 
   @doc "Writes of rows. setopts and give_away change a table's options and its owner."
-  relation row_write_operation(operation: symbol)
+  relation row_write_operation(operation: symbol), private: true
 
   rule row_write_operation(op) do
     ets_operation(operation: op, kind: "write")
@@ -84,7 +84,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
          keyed(key: ident) | minted(write: instr_id) | caller_tuple() | caller_element()
 
   @doc "The write's locally constructed key."
-  relation write_key(write: instr_id, key: rival_key)
+  relation write_key(write: instr_id, key: rival_key), private: true
 
   rule write_key(w, {:minted, w}) do
     table_write(write: w)
@@ -117,7 +117,8 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   end
 
   @doc "A parameter key, carried up to every caller that fills it."
-  relation param_write(write: instr_id, func: func_id, table: table_ident, pos: number)
+  relation param_write(write: instr_id, func: func_id, table: table_ident, pos: number),
+    private: true
 
   rule param_write(write: w, func: g, table: table, pos: q) do
     table_write(w, g, table)
@@ -164,7 +165,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
     not param_filled(g, q)
   end
 
-  relation param_filled(func: func_id, pos: number)
+  relation param_filled(func: func_id, pos: number), private: true
 
   rule param_filled(g, n) do
     param_write(func: g)
@@ -242,7 +243,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
     tuple_elements_apart(k, k2)
   end
 
-  relation tuple_elements_apart(k: symbol, k2: symbol)
+  relation tuple_elements_apart(k: symbol, k2: symbol), private: true
 
   rule tuple_elements_apart(k, k2) do
     tuple_key_pair(k, k2)
@@ -278,7 +279,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   end
 
   @doc "A pair's tuple key and a rival's, both with known elements."
-  relation tuple_key_pair(k: symbol, k2: symbol)
+  relation tuple_key_pair(k: symbol, k2: symbol), private: true
 
   rule tuple_key_pair(k, k2) do
     keys_apart_asked({:tuple, k})
@@ -291,7 +292,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   A tuple key's elements, by the key's spelling: one spelling, one shape. A spelling a
   match pattern also has is left out, since there `:_` is a wildcard and not a literal.
   """
-  relation tuple_key_element(key: symbol, pos: number, element: ident)
+  relation tuple_key_element(key: symbol, pos: number, element: ident), private: true
 
   rule tuple_key_element(key: k, pos: p, element: e) do
     ets_key(op, {:tuple, k})
@@ -299,11 +300,11 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
     not pattern_tuple_key(k)
   end
 
-  relation tuple_key_position(key: symbol, pos: number)
+  relation tuple_key_position(key: symbol, pos: number), private: true
 
   rule tuple_key_position(k, p), do: tuple_key_element(key: k, pos: p)
 
-  relation pattern_tuple_key(key: symbol)
+  relation pattern_tuple_key(key: symbol), private: true
 
   rule pattern_tuple_key(k) do
     ets_key(op, {:tuple, k})
@@ -319,7 +320,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   Elements a function computes, as computed_in_view's keys are computed, and the
   calling process, which no literal is.
   """
-  relation computed_element(element: ident)
+  relation computed_element(element: ident), private: true
 
   rule computed_element(e) do
     tuple_key_element(element: e)
@@ -330,7 +331,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   Computed keys include local/dynamic values, map fields, and parameter elements.
   External or unfilled parameters may name any key.
   """
-  relation computed_in_view(rival: rival_key)
+  relation computed_in_view(rival: rival_key), private: true
 
   rule computed_in_view(rival) do
     rival_write(key: rival)
@@ -348,7 +349,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   rule keys_apart_asked(k), do: broad_delete(key: k)
   rule keys_apart_asked(k), do: pair_key_of(key: k)
 
-  relation pair_key_of(func: func_id, read: instr_id, write: instr_id, key: ident)
+  relation pair_key_of(func: func_id, read: instr_id, write: instr_id, key: ident), private: true
 
   rule pair_key_of(func: f, read: r, write: w, key: k) do
     reads_then_writes(func: f, read: r, write: w)
@@ -399,7 +400,8 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
              write: instr_id,
              rival_write: instr_id,
              rival_func: func_id
-           )
+           ),
+           private: true
 
   rule rival(func: f, read: r, write: w, rival_write: w, rival_func: f) do
     reads_then_writes(func: f, read: r, write: w)
@@ -468,14 +470,14 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   rule ets_carried.write_in(w, h), do: ets_operation(id: w, func: h, kind: "write")
 
   @doc "A write of a value, and the writes that make a row."
-  relation value_write(w: instr_id)
+  relation value_write(w: instr_id), private: true
 
   rule value_write(w) do
     ets_operation(id: w, operation: op, kind: "write")
     (op = "insert") or (op = "update_element")
   end
 
-  relation makes_row(write: instr_id)
+  relation makes_row(write: instr_id), private: true
 
   rule makes_row(w), do: ets_operation(id: w, operation: "insert", kind: "write")
   rule makes_row(w), do: ets_operation(id: w, operation: "insert_new", kind: "write")
@@ -485,7 +487,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
     remote_call(id: w, mod: ":ets", func: "update_counter", arity: 4)
   end
 
-  relation removal(write: instr_id)
+  relation removal(write: instr_id), private: true
 
   rule removal(w) do
     ets_operation(id: w, operation: op, kind: "write")
@@ -496,7 +498,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   A write that changes what the row holds: stores a value, counts in it,
   or removes it.
   """
-  relation changes_row(write: instr_id)
+  relation changes_row(write: instr_id), private: true
 
   rule changes_row(w) do
     ets_operation(id: w, operation: op, kind: "write")
@@ -507,7 +509,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   Counting writes include update_counter, read-derived write-backs, and replacement of
   rows holding atomics/counters arrays whose accumulated counts would be lost.
   """
-  relation counts_in(write: instr_id, func: func_id)
+  relation counts_in(write: instr_id, func: func_id), private: true
 
   rule counts_in(w, h) do
     rival_write(write: w, func: h)
@@ -529,7 +531,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   Translate a rival's stored value into the function naming its key, through the same
   lifted caller chain used for the key.
   """
-  relation rival_value(write: instr_id, func: func_id, origin: origin)
+  relation rival_value(write: instr_id, func: func_id, origin: origin), private: true
 
   rule rival_value(write: w, func: g, origin: s) do
     table_write(write: w, func: g)
@@ -559,7 +561,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
     rival_write(write: w, func: h)
   end
 
-  relation stores_counters(write: instr_id)
+  relation stores_counters(write: instr_id), private: true
 
   rule stores_counters(w) do
     ets_operation(id: w, operation: op, kind: "write")
@@ -592,12 +594,12 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   A refill row is a cached value computed on a miss or stale read. Other writes
   establish independent state, such as a pid, caller value, or count.
   """
-  relation refill_row(write: instr_id)
+  relation refill_row(write: instr_id), private: true
 
   rule refill_row(w), do: ets_carried.fills(write: w)
 
   @doc "A rival that makes the row with a value of its own, not a refill."
-  relation makes_own_row(write: instr_id)
+  relation makes_own_row(write: instr_id), private: true
 
   rule makes_own_row(w) do
     makes_row(w)
@@ -608,7 +610,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   A rival that rewrites the row with a value of its own, or removes it:
   what makes a refill stale.
   """
-  relation invalidates(write: instr_id, func: func_id)
+  relation invalidates(write: instr_id, func: func_id), private: true
 
   rule invalidates(w, h) do
     rival_write(write: w, func: h)
@@ -633,7 +635,8 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
              write: instr_id,
              rival_write: instr_id,
              rival_func: func_id
-           )
+           ),
+           private: true
 
   rule decides_too(func: f, read: r, write: w, rival_write: w, rival_func: f) do
     rival(func: f, read: r, write: w, rival_write: w, rival_func: f)
@@ -648,7 +651,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   The write's value is minted by a call the writing function also
   returns, to a caller that uses it or one outside the program.
   """
-  relation mint_handed_out(w: instr_id)
+  relation mint_handed_out(w: instr_id), private: true
 
   rule mint_handed_out(w) do
     rows.act(site: w, func: h)
@@ -658,7 +661,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
     result_leaves(h)
   end
 
-  relation result_leaves(func: func_id)
+  relation result_leaves(func: func_id), private: true
 
   rule result_leaves(h) do
     rows.act(func: h)
@@ -689,7 +692,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   The pair's decision escapes through a returned result to a branching caller or an
   external export. A constant-return spec rules out a returned decision.
   """
-  relation decision_returned(meet: func_id, func: func_id, check: instr_id)
+  relation decision_returned(meet: func_id, func: func_id, check: instr_id), private: true
 
   rule decision_returned(f, f, c) do
     reads_then_writes(func: f, read: c)
@@ -703,7 +706,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
     returns_depends(g, {:call, h})
   end
 
-  relation decision_escapes(meet: func_id, check: instr_id)
+  relation decision_escapes(meet: func_id, check: instr_id), private: true
 
   rule decision_escapes(f, c) do
     decision_returned(f, g, c)
@@ -720,7 +723,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   A verdict escapes when the function returns a control-selected result without
   read-derived data. Returning a row or cached value alone is not a claim.
   """
-  relation verdict_escapes(func: func_id, check: instr_id)
+  relation verdict_escapes(func: func_id, check: instr_id), private: true
 
   rule verdict_escapes(f, c) do
     decision_escapes(f, c)
@@ -732,7 +735,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   its meeting function. Shared accessors can belong to separate pairs with different
   decisions.
   """
-  relation pair_path(meet: func_id, check: instr_id, func: func_id)
+  relation pair_path(meet: func_id, check: instr_id, func: func_id), private: true
 
   rule pair_path(f, c, f), do: reads_then_writes(func: f, read: c)
 
@@ -746,7 +749,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   Presence checks and key comparisons alone do not establish a content-dependent
   decision.
   """
-  relation tests_row_fields(meet: func_id, read: instr_id)
+  relation tests_row_fields(meet: func_id, read: instr_id), private: true
 
   rule tests_row_fields(f, r) do
     pair_path(f, r, g)
@@ -767,7 +770,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   A guard compares a non-key row field with the value later stored, along this pair's
   data path or in a receiving helper.
   """
-  relation guards_row(meet: func_id, read: instr_id, write: instr_id)
+  relation guards_row(meet: func_id, read: instr_id, write: instr_id), private: true
 
   rule guards_row(f, r, w) do
     reads_then_writes(func: f, read: r, write: w)
@@ -805,7 +808,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   The read controls additional effects beyond the paired write: sends, external
   effects, other shared-state writes, or messages passed through one helper.
   """
-  relation decides_more(meet: func_id, read: instr_id, write: instr_id)
+  relation decides_more(meet: func_id, read: instr_id, write: instr_id), private: true
 
   rule decides_more(f, r, w) do
     reads_then_writes(func: f, read: r, write: w)
@@ -849,7 +852,8 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   The helpers a pair's decision hands a value that carries the read, on
   the pair's path, by data (call_arg_reads).
   """
-  relation decision_hands(meet: func_id, read: instr_id, write: instr_id, helper: func_id)
+  relation decision_hands(meet: func_id, read: instr_id, write: instr_id, helper: func_id),
+    private: true
 
   rule decision_hands(meet: f, read: r, write: w, helper: h) do
     reads_then_writes(func: f, read: r, write: w)
@@ -869,7 +873,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   rule decision_reach.root(h, h), do: decision_hands(helper: h)
 
   @doc "changes_table(func, table): func writes the ETS table `table`."
-  relation changes_table(func: func_id, table: table_ident)
+  relation changes_table(func: func_id, table: table_ident), private: true
 
   rule changes_table(k, table) do
     ets_operation(id: s, func: k, kind: "write")
@@ -880,7 +884,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   Other state changes include shared stores, registration, sends, peer calls/casts, and
   external runtime writes to processes, ports, files, networks, or nodes.
   """
-  relation changes_other_state(func: func_id)
+  relation changes_other_state(func: func_id), private: true
 
   rule changes_other_state(k) do
     shared_write(s)
@@ -903,7 +907,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   A decision-controlled write to another shared store. Further writes to the pair's own
   table belong to the same race.
   """
-  relation other_state_write(site: instr_id, table: table_ident)
+  relation other_state_write(site: instr_id, table: table_ident), private: true
 
   rule other_state_write(s, table) do
     rival_table(table)
@@ -931,7 +935,8 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   A rival is a different write or a separate invocation of the paired write, possibly
   with a caller-supplied key.
   """
-  relation other_site(func: func_id, write: instr_id, rival_write: instr_id, rival_func: func_id)
+  relation other_site(func: func_id, write: instr_id, rival_write: instr_id, rival_func: func_id),
+    private: true
 
   rule other_site(func: f, write: w, rival_write: w2, rival_func: h) do
     rival(func: f, write: w, rival_write: w2, rival_func: h)
@@ -948,14 +953,14 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   Pure key-derived values cannot become stale between computation and insertion;
   unknown effects remain potentially changing sources.
   """
-  relation fills_from_source(func: func_id, read: instr_id, write: instr_id)
+  relation fills_from_source(func: func_id, read: instr_id, write: instr_id), private: true
 
   rule fills_from_source(f, r, w) do
     ets_carried.fresh_used(func: f, read: r, write: w, origin: src)
     changing_source(src)
   end
 
-  relation changing_source(origin: origin)
+  relation changing_source(origin: origin), private: true
 
   rule changing_source({:site, s}), do: fill_source({:site, s})
 
@@ -968,7 +973,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   A function, or a call site's callee outside the program, whose answer
   may depend on state that changes.
   """
-  relation reads_state(func: func_id)
+  relation reads_state(func: func_id), private: true
 
   rule reads_state(g) do
     fill_source({:call, g})
@@ -994,7 +999,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   rule reads_state(g), do: state_reader(g)
 
   @doc "A program function that reads changing state on its own stack."
-  relation state_reader(func: func_id)
+  relation state_reader(func: func_id), private: true
 
   rule state_reader(g) do
     function_def(func: g)
@@ -1038,7 +1043,8 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
              kind: symbol,
              rival_write: instr_id,
              rival_func: func_id
-           )
+           ),
+           private: true
 
   rule ets_harm_by(
          func: f,
@@ -1142,7 +1148,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   decided by its presence alone, overwrites the row, whatever the caller is told: an
   upsert refused while the table is full and the key is new.
   """
-  relation overwrites_found_row(meet: func_id, read: instr_id, write: instr_id)
+  relation overwrites_found_row(meet: func_id, read: instr_id, write: instr_id), private: true
 
   rule overwrites_found_row(f, r, w) do
     reads_then_writes(func: f, read: r, write: w)
@@ -1191,7 +1197,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   The pair is then not its own rival. Known limit: facts do not track sharing one
   minted key among several processes.
   """
-  relation minted_key(write: instr_id)
+  relation minted_key(write: instr_id), private: true
 
   rule minted_key(w) do
     makes_row(w)
@@ -1204,8 +1210,8 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   The table's row-creating writes all use freshly minted keys. Require at least one
   such write and no other key source.
   """
-  relation mints_rows(table: table_ident)
-  relation names_rows(table: table_ident)
+  relation mints_rows(table: table_ident), private: true
+  relation names_rows(table: table_ident), private: true
 
   rule mints_rows(t) do
     race_table(w, t)
@@ -1222,7 +1228,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   Every row uses a minted key, so only its creator can name it. Holding the table alone
   does not establish access to a specific row.
   """
-  relation mints_every_row(table: table_ident)
+  relation mints_every_row(table: table_ident), private: true
 
   rule mints_every_row(t) do
     mints_rows(t)
@@ -1233,7 +1239,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   The table may contain rows keyed by supplied or computed values. held_row tests the
   opposite case.
   """
-  relation on_table_not_all_minted(write: instr_id)
+  relation on_table_not_all_minted(write: instr_id), private: true
 
   rule on_table_not_all_minted(w) do
     reads_then_writes(write: w)
@@ -1241,7 +1247,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
     not mints_every_row(t)
   end
 
-  relation held_row(write: instr_id)
+  relation held_row(write: instr_id), private: true
 
   rule held_row(w) do
     reads_then_writes(write: w)
@@ -1258,7 +1264,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   The table is public or supplied by external callers, allowing writes from multiple
   caller processes.
   """
-  relation on_public_table(row: EtsRow)
+  relation on_public_table(row: EtsRow), private: true
 
   rule on_public_table(row) do
     decides_write(row: row)
@@ -1275,7 +1281,8 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   A competing process can write the same row between the paired read and write, either
   by running the pair again or executing another write.
   """
-  relation lands_between(rival: RivalWrite, read: instr_id, write: instr_id, func: func_id)
+  relation lands_between(rival: RivalWrite, read: instr_id, write: instr_id, func: func_id),
+    private: true
 
   rule lands_between(rival: {w2, h}, read: r, write: w, func: f) do
     rival(func: f, read: r, write: w, rival_write: w2, rival_func: h)
@@ -1285,7 +1292,8 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   The rival's interleaving causes harm that neither serial ordering produces.
   ets_harm_by supplies the witness.
   """
-  relation harms(rival: RivalWrite, read: instr_id, write: instr_id, func: func_id, harm: symbol)
+  relation harms(rival: RivalWrite, read: instr_id, write: instr_id, func: func_id, harm: symbol),
+    private: true
 
   rule harms(rival: {w2, h}, read: r, write: w, func: f, harm: k) do
     ets_harm_by(func: f, read: r, write: w, kind: k, rival_write: w2, rival_func: h)
@@ -1301,7 +1309,8 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
              write: instr_id,
              row: EtsRow,
              harm: symbol
-           )
+           ),
+           private: true
 
   rule read_then_write_race(func: func, read: read, write: write, row: row, harm: harm) do
     decides_write(func: func, read: read, write: write, row: row)
@@ -1322,7 +1331,8 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
              read: instr_id,
              write: instr_id,
              kind: symbol
-           )
+           ),
+           private: true
 
   rule ets_race(
          mod: mod,
@@ -1346,7 +1356,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   Display tables by registered name, allocation name, field-site names, or the
   receiving zero-based parameter for externally supplied tables.
   """
-  relation table_shown_as(func: func_id, table: table_ident, name: table_shown)
+  relation table_shown_as(func: func_id, table: table_ident, name: table_shown), private: true
 
   rule table_shown_as(f, {:named, t}, {:by_name, t}) do
     decides_write(func: f, row: {{:named, t}, _})
@@ -1375,7 +1385,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   How much an interleaving costs, strongest first: the finding is
   reported at its strongest harm.
   """
-  relation ets_harm_rank(kind: symbol, rank: number)
+  relation ets_harm_rank(kind: symbol, rank: number), private: true
 
   facts ets_harm_rank: [
           {"lost_update", 0},
@@ -1394,7 +1404,8 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   function (`OnePerWrite`). Group writes decided by the same read in one function as
   branches of one race; keep the strongest finding and attach other sites as evidence.
   """
-  relation ets_best_rank(func: func_id, read: instr_id, write: instr_id, rank: min(number))
+  relation ets_best_rank(func: func_id, read: instr_id, write: instr_id, rank: min(number)),
+    private: true
 
   rule ets_best_rank(func: f, read: r, write: w, rank: m) do
     ets_race(func: f, read: r, write: w, kind: k)
@@ -1441,14 +1452,15 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   Group later writes with the reported write. Anchor at the first write and report the
   strongest harm across the group.
   """
-  relation same_race(func: func_id, write: instr_id, other: instr_id), inline: true
+  relation same_race(func: func_id, write: instr_id, other: instr_id), inline: true, private: true
 
   rule same_race(f, w, w), do: ets_writes.reported(func: f, write: w)
   rule same_race(f, w, w2), do: ets_writes.also_writes(w, w2, f)
 
-  relation race_rank(func: func_id, read: instr_id, write: instr_id, rank: number)
+  relation race_rank(func: func_id, read: instr_id, write: instr_id, rank: number), private: true
 
-  relation same_race_rank(func: func_id, read: instr_id, write: instr_id, rank: min(number))
+  relation same_race_rank(func: func_id, read: instr_id, write: instr_id, rank: min(number)),
+    private: true
 
   rule same_race_rank(func: f, read: r, write: w, rank: m) do
     same_race(f, w, w2)

@@ -11,7 +11,7 @@ defmodule Argus.Rules.Analyses.Races.EtsTables do
 
   instance rows = CheckThenActOnNamed
 
-  relation deciding_read_operation(operation: symbol)
+  relation deciding_read_operation(operation: symbol), private: true
 
   facts deciding_read_operation: [{"lookup"}, {"lookup_element"}, {"member"}]
 
@@ -19,7 +19,7 @@ defmodule Argus.Rules.Analyses.Races.EtsTables do
   # because their keys are not extracted.
   facts deciding_read_operation: [{"match"}, {"match_object"}]
 
-  relation plain_write_operation(operation: symbol)
+  relation plain_write_operation(operation: symbol), private: true
 
   facts plain_write_operation: [{"insert"}, {"delete"}, {"delete_object"}, {"update_element"}]
 
@@ -28,7 +28,7 @@ defmodule Argus.Rules.Analyses.Races.EtsTables do
   possible table identities are (`table_resource`). Translate parameters at each call
   to preserve caller-specific tables.
   """
-  relation ets_table_ident(id: instr_id, resource: ident)
+  relation ets_table_ident(id: instr_id, resource: ident), private: true
 
   rule ets_table_ident(id, {:param, p}) do
     ets_operation(id: id, table_ref: "dynamic")
@@ -51,7 +51,7 @@ defmodule Argus.Rules.Analyses.Races.EtsTables do
     ets_table_ident(id, r)
   end
 
-  relation handed_table(id: instr_id)
+  relation handed_table(id: instr_id), private: true
 
   rule handed_table(id) do
     ets_operation(id: id, table_ref: "dynamic")
@@ -110,7 +110,7 @@ defmodule Argus.Rules.Analyses.Races.EtsTables do
   field is the site's where its module is one of them. Elsewhere the two share a
   field's name and nothing else, and the table stays the field it was read from.
   """
-  relation slice_kept_in(site: instr_id, field: symbol, mod: module_name)
+  relation slice_kept_in(site: instr_id, field: symbol, mod: module_name), private: true
 
   rule slice_kept_in(n, s, mod) do
     sliced_table(n, s)
@@ -126,7 +126,7 @@ defmodule Argus.Rules.Analyses.Races.EtsTables do
     function_def(func: f, mod: mod)
   end
 
-  relation table_per_element(site: instr_id)
+  relation table_per_element(site: instr_id), private: true
 
   rule table_per_element(n) do
     ets_new(id: n, func: f)
@@ -140,7 +140,7 @@ defmodule Argus.Rules.Analyses.Races.EtsTables do
   end
 
   @doc "The fields operations read a per-element site's tables from."
-  relation site_field(site: instr_id, field: symbol)
+  relation site_field(site: instr_id, field: symbol), private: true
 
   rule site_field(n, s) do
     ets_table(id, {:new, n})
@@ -148,7 +148,7 @@ defmodule Argus.Rules.Analyses.Races.EtsTables do
     ets_table_field(id, s)
   end
 
-  relation sliced_site(site: instr_id)
+  relation sliced_site(site: instr_id), private: true
 
   rule sliced_site(n) do
     site_field(n, s)
@@ -157,7 +157,7 @@ defmodule Argus.Rules.Analyses.Races.EtsTables do
   end
 
   @doc "A sliced site and a field it keeps a table under: the table `slice(site, field)`."
-  relation sliced_table(site: instr_id, field: symbol)
+  relation sliced_table(site: instr_id, field: symbol), private: true
 
   rule sliced_table(n, s) do
     sliced_site(n)
@@ -168,7 +168,7 @@ defmodule Argus.Rules.Analyses.Races.EtsTables do
   The fields an operation's table is read from: its own path's, or, for a table that is
   a parameter itself, the fields its callers read it from.
   """
-  relation operation_field(id: instr_id, field: symbol)
+  relation operation_field(id: instr_id, field: symbol), private: true
 
   rule operation_field(id, s), do: ets_table_field(id, s)
 
@@ -180,7 +180,7 @@ defmodule Argus.Rules.Analyses.Races.EtsTables do
   end
 
   @doc "An operation one of whose tables no field names."
-  relation open_field(id: instr_id)
+  relation open_field(id: instr_id), private: true
 
   rule open_field(id) do
     ets_operation(id: id)
@@ -199,7 +199,7 @@ defmodule Argus.Rules.Analyses.Races.EtsTables do
     param_open(g, p)
   end
 
-  relation has_table_path(id: instr_id)
+  relation has_table_path(id: instr_id), private: true
 
   rule has_table_path(id), do: ets_table_path(id: id)
 
@@ -224,7 +224,7 @@ defmodule Argus.Rules.Analyses.Races.EtsTables do
   A caller hands the parameter something no field names, or the parameter has callers
   out of view.
   """
-  relation param_open(func: func_id, pos: number), demand: [:func, :pos]
+  relation param_open(func: func_id, pos: number), demand: [:func, :pos], private: true
 
   rule param_open(g, n) do
     call_arg(caller: c, callee: g, arg_pos: n)
@@ -245,7 +245,7 @@ defmodule Argus.Rules.Analyses.Races.EtsTables do
     not field_param_filled(g, p)
   end
 
-  relation field_param_filled(func: func_id, pos: number), demand: [:func, :pos]
+  relation field_param_filled(func: func_id, pos: number), demand: [:func, :pos], private: true
 
   # `field_param_filled` is asked for wherever `param_open` is.
   rule field_param_filled_asked(func, pos), do: param_open_asked(func, pos)
@@ -279,7 +279,7 @@ defmodule Argus.Rules.Analyses.Races.EtsTables do
   one of the atomic forms.
   """
   relation deciding_read(read: instr_id, func: func_id)
-  relation plain_write(write: instr_id, func: func_id)
+  relation plain_write(write: instr_id, func: func_id), private: true
 
   rule deciding_read(r, f) do
     ets_operation(id: r, func: f, operation: op, kind: "read")
@@ -295,7 +295,7 @@ defmodule Argus.Rules.Analyses.Races.EtsTables do
   An operation's table and key, the table in its own function's terms
   (ets_table_ident) or as `Argus.Rules.Clientlib.Tables` knows it (ets_table).
   """
-  relation local_table_and_key(operation: instr_id, table: ident, key: ident)
+  relation local_table_and_key(operation: instr_id, table: ident, key: ident), private: true
   relation table_and_key(operation: instr_id, table: table_ident, key: ident)
 
   rule local_table_and_key(op, r, k) do
@@ -325,7 +325,7 @@ defmodule Argus.Rules.Analyses.Races.EtsTables do
     to_string(pos + 1) == v
   end
 
-  relation keyed_past_zero(operation: instr_id, keypos: symbol)
+  relation keyed_past_zero(operation: instr_id, keypos: symbol), private: true
 
   rule keyed_past_zero(op, v) do
     ets_operation(id: op, operation: o, kind: "write")
@@ -344,7 +344,7 @@ defmodule Argus.Rules.Analyses.Races.EtsTables do
   otherwise at the operation. Accessors retain normal key and harm checks; writing a
   constant without a conflicting rival is not a race.
   """
-  relation ets_accessor(func: func_id, operation: instr_id, key_kind: symbol)
+  relation ets_accessor(func: func_id, operation: instr_id, key_kind: symbol), private: true
 
   rule ets_accessor(g, w, "param") do
     lone_ets_operation(g, w)
@@ -358,7 +358,7 @@ defmodule Argus.Rules.Analyses.Races.EtsTables do
     operation_key(w, {:literal, _})
   end
 
-  relation lone_ets_operation(func: func_id, operation: instr_id)
+  relation lone_ets_operation(func: func_id, operation: instr_id), private: true
 
   rule lone_ets_operation(g, w) do
     ets_operation(id: w, func: g, table_ref: name)
@@ -367,7 +367,7 @@ defmodule Argus.Rules.Analyses.Races.EtsTables do
     not other_shared_operation(g)
   end
 
-  relation other_shared_operation(func: func_id)
+  relation other_shared_operation(func: func_id), private: true
 
   rule other_shared_operation(g), do: mnesia_operation(func: g)
   rule other_shared_operation(g), do: name_lookup(func: g)
@@ -378,7 +378,7 @@ defmodule Argus.Rules.Analyses.Races.EtsTables do
   Where `func` calls the accessor holding `op`: the site a lifted
   operation is reported at.
   """
-  relation accessor_call(func: func_id, operation: instr_id, site: instr_id)
+  relation accessor_call(func: func_id, operation: instr_id, site: instr_id), private: true
 
   rule accessor_call(f, w, c) do
     rows.meets(func: f, act: w)
@@ -422,7 +422,7 @@ defmodule Argus.Rules.Analyses.Races.EtsTables do
   end
 
   @doc "The table a pair meets on in `func`, from how func's terms name it."
-  relation table_in(func: func_id, resource: ident, table: table_ident)
+  relation table_in(func: func_id, resource: ident, table: table_ident), private: true
 
   rule table_in(f, resource, table) do
     rows.meets(func: f, resource: resource)
@@ -462,7 +462,7 @@ defmodule Argus.Rules.Analyses.Races.EtsTables do
   end
 
   @doc "A sliced site's table as points-to knows it: the one site, whatever the field."
-  relation sliced_whole(table: table_ident)
+  relation sliced_whole(table: table_ident), private: true
 
   rule sliced_whole({:new, n}), do: sliced_site(n)
 

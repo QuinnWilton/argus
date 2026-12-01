@@ -36,7 +36,7 @@ defmodule Argus.Rules.Analyses.Races.MissingRows do
   # identity as one value, keeping what kind of table it is inside the helpers.
 
   @doc "A read that decides whether a row is there."
-  relation checks_row_exists(check: instr_id)
+  relation checks_row_exists(check: instr_id), private: true
 
   rule checks_row_exists(check), do: deciding_read(read: check)
 
@@ -73,7 +73,7 @@ defmodule Argus.Rules.Analyses.Races.MissingRows do
   A publication-order race reader: a read that raises on a missing row in a table
   completed after early publication.
   """
-  relation reads_completed_row(reader: instr_id, reader_func: func_id)
+  relation reads_completed_row(reader: instr_id, reader_func: func_id), private: true
 
   rule reads_completed_row(r, g) do
     publishes_early(complete: complete)
@@ -86,7 +86,7 @@ defmodule Argus.Rules.Analyses.Races.MissingRows do
   unresolved names, or supplied externally are assumed shared; no visible allocation
   proves them private.
   """
-  relation shared_table(act: instr_id, table: table_ident)
+  relation shared_table(act: instr_id, table: table_ident), private: true
 
   rule shared_table(act, t), do: readable_elsewhere(act, t)
 
@@ -99,7 +99,7 @@ defmodule Argus.Rules.Analyses.Races.MissingRows do
   An operation that deletes rows of the table: take, delete,
   delete_object, select_delete, match_delete, or deleting them all.
   """
-  relation removes_rows(remover: instr_id, table: table_ident)
+  relation removes_rows(remover: instr_id, table: table_ident), private: true
 
   rule removes_rows(d, t) do
     ets_operation(id: d, operation: op)
@@ -108,7 +108,7 @@ defmodule Argus.Rules.Analyses.Races.MissingRows do
   end
 
   @doc "The pairs the rule asks about, for the questions it asks of processes."
-  relation found_row_act(func: func_id, table: table_ident)
+  relation found_row_act(func: func_id, table: table_ident), private: true
 
   rule found_row_act(func, table) do
     decides(func: func, use: act, row: row)
@@ -118,7 +118,7 @@ defmodule Argus.Rules.Analyses.Races.MissingRows do
   end
 
   @doc "The keys of those pairs, the only keys a removal's key is compared with."
-  relation found_key(key: ident)
+  relation found_key(key: ident), private: true
 
   rule found_key(k) do
     decides(func: func, use: act, row: row)
@@ -127,7 +127,7 @@ defmodule Argus.Rules.Analyses.Races.MissingRows do
     shared_table(act, table)
   end
 
-  relation remover_in(remover: instr_id, func: func_id)
+  relation remover_in(remover: instr_id, func: func_id), private: true
 
   rule remover_in(d, h) do
     found_row_act(table: table)
@@ -139,7 +139,7 @@ defmodule Argus.Rules.Analyses.Races.MissingRows do
   rule runs.seed(h), do: remover_in(func: h)
 
   @doc "The remover's key can never be the pair's key."
-  relation keyed_apart(remover: instr_id, key: ident)
+  relation keyed_apart(remover: instr_id, key: ident), private: true
 
   rule keyed_apart(d, {:self}) do
     remover_in(remover: d)
@@ -179,7 +179,7 @@ defmodule Argus.Rules.Analyses.Races.MissingRows do
   In `func`, the check's result decides whether the use runs, on one row
   (CheckThenAct's meets, followed across calls).
   """
-  relation decides(func: func_id, check: instr_id, use: instr_id, row: EtsRow)
+  relation decides(func: func_id, check: instr_id, use: instr_id, row: EtsRow), private: true
 
   rule decides(func: func, check: check, use: use, row: {table, k}) do
     missing.meets(func: func, check: check, act: use, resource: resource, key: k)
@@ -187,7 +187,7 @@ defmodule Argus.Rules.Analyses.Races.MissingRows do
   end
 
   @doc "The use's table is one other processes can reach."
-  relation on_shared_table(use: instr_id)
+  relation on_shared_table(use: instr_id), private: true
 
   rule on_shared_table(use) do
     ets_table(use, t)
@@ -195,7 +195,7 @@ defmodule Argus.Rules.Analyses.Races.MissingRows do
   end
 
   @doc "A removal on the row's table whose key can be the row's key."
-  relation removes_row(remove: instr_id, row: EtsRow)
+  relation removes_row(remove: instr_id, row: EtsRow), private: true
 
   rule removes_row(remove, row) do
     decided_row(row: row, table: table, key: k)
@@ -207,7 +207,7 @@ defmodule Argus.Rules.Analyses.Races.MissingRows do
   A row some check decides, with its table and key as columns of their own, so a
   negation can read them.
   """
-  relation decided_row(row: EtsRow, table: table_ident, key: ident)
+  relation decided_row(row: EtsRow, table: table_ident, key: ident), private: true
 
   rule decided_row(row: row, table: table, key: k) do
     decides(row: row)
@@ -218,7 +218,7 @@ defmodule Argus.Rules.Analyses.Races.MissingRows do
   The removal may run in another process: the pair is multi-process, or a separate
   process reaches the remover. Without ordering, it can occur between check and use.
   """
-  relation runs_in_another_process(remove: instr_id, func: func_id)
+  relation runs_in_another_process(remove: instr_id, func: func_id), private: true
 
   rule runs_in_another_process(d, f) do
     found_row_act(f, table)
@@ -243,7 +243,8 @@ defmodule Argus.Rules.Analyses.Races.MissingRows do
              use: instr_id,
              remove: instr_id,
              row: EtsRow
-           )
+           ),
+           private: true
 
   rule missing_row_race(func: func, check: check, use: use, remove: remove, row: row) do
     checks_row_exists(check)

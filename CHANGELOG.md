@@ -359,9 +359,10 @@ supervisor_site(m, {:at, site})
   does not compile.
 - A relation argus marks `private: true` cannot be read from another
   module, and a package may declare a relation of the same name.
-  The helpers of the mailbox families are private: each family is a
-  module under `Argus.Rules.Analyses.Mailbox`, and a relation only its
-  own module reads is that module's. The outputs, and the relations one
+  The helpers of the mailbox and races families are private: each
+  family is a module under `Argus.Rules.Analyses.Mailbox` or
+  `Argus.Rules.Analyses.Races`, and a relation only its own module
+  reads is that module's. The outputs, and the relations one
   family reads of another, are named as they were.
 - The reach components take type parameters: `instance holds =
   Backward[target: func_id], edge: holding_edge`

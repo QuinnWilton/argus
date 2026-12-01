@@ -20,7 +20,7 @@ defmodule Argus.Rules.Analyses.Races.BroadDeletes do
   include Argus.Rules.Analyses.Races.EtsRows
 
   @doc "A delete by key, as opposed to deleting the table or one object."
-  relation key_delete(delete: instr_id, func: func_id)
+  relation key_delete(delete: instr_id, func: func_id), private: true
 
   rule key_delete(d, f) do
     ets_operation(id: d, func: f, operation: "delete", kind: "write")
@@ -28,7 +28,7 @@ defmodule Argus.Rules.Analyses.Races.BroadDeletes do
   end
 
   @doc "An exit signal that may stop another process (stopping_exit: not `:normal`)."
-  relation kills(site: instr_id, func: func_id)
+  relation kills(site: instr_id, func: func_id), private: true
 
   rule kills(e, f) do
     stopping_exit(id: e, func: f)
@@ -36,7 +36,7 @@ defmodule Argus.Rules.Analyses.Races.BroadDeletes do
   end
 
   @doc "Reads answering a key's rows."
-  relation row_read_operation(operation: symbol)
+  relation row_read_operation(operation: symbol), private: true
 
   facts row_read_operation: [{"lookup"}, {"lookup_element"}, {"match"}, {"match_object"}]
 
@@ -87,7 +87,7 @@ defmodule Argus.Rules.Analyses.Races.BroadDeletes do
   end
 
   @doc "An insert of a row holding the process making it: its own entry under the key."
-  relation own_row_write(write: instr_id, operation: ets_insert)
+  relation own_row_write(write: instr_id, operation: ets_insert), private: true
 
   rule own_row_write(w, op) do
     ets_operation(id: w, operation: op, kind: "write")
@@ -102,7 +102,8 @@ defmodule Argus.Rules.Analyses.Races.BroadDeletes do
              delete: instr_id,
              rival_write: instr_id,
              rival_func: func_id
-           )
+           ),
+           private: true
 
   rule takes_own_row(func: f, before: b, delete: d, rival_write: w2, rival_func: h) do
     broad_delete(func: f, before: b, delete: d, table: table, key: k, kind: kind)
@@ -114,7 +115,7 @@ defmodule Argus.Rules.Analyses.Races.BroadDeletes do
   end
 
   @doc "A table another process can write: public, or handed in by the program's users."
-  relation writable_elsewhere(table: table_ident)
+  relation writable_elsewhere(table: table_ident), private: true
 
   rule writable_elsewhere(table) do
     contended(table: table)
@@ -131,7 +132,8 @@ defmodule Argus.Rules.Analyses.Races.BroadDeletes do
   the function never read or which came after the kill. A delete ets_check_then_act reports
   is left to it.
   """
-  relation broad_delete_race(func: func_id, before: instr_id, delete: instr_id, kind: symbol)
+  relation broad_delete_race(func: func_id, before: instr_id, delete: instr_id, kind: symbol),
+    private: true
 
   rule broad_delete_race(func: f, before: b, delete: d, kind: kind) do
     broad_delete(func: f, before: b, delete: d, table: table, kind: kind)
@@ -170,7 +172,7 @@ defmodule Argus.Rules.Analyses.Races.BroadDeletes do
     in_module(f, mod)
   end
 
-  relation deleted_table_shown_as(table: table_ident, name: table_shown)
+  relation deleted_table_shown_as(table: table_ident, name: table_shown), private: true
 
   rule deleted_table_shown_as({:named, t}, {:by_name, t}) do
     contended(table: {:named, t})

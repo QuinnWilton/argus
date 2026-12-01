@@ -27,7 +27,8 @@ defmodule Argus.Rules.Analyses.Races.Names do
              lookup: instr_id,
              claim: instr_id,
              name: ident
-           )
+           ),
+           private: true
 
   rule lookup_then_claim_race(func: func, lookup: lookup, claim: claim, name: name) do
     decides_claim(func: func, lookup: lookup, claim: claim, name: name)
@@ -40,7 +41,8 @@ defmodule Argus.Rules.Analyses.Races.Names do
   The lookup's absence result controls the claim, possibly across helpers. For
   start_child's hidden name, require an explicit nil check.
   """
-  relation decides_claim(func: func_id, lookup: instr_id, claim: instr_id, name: ident)
+  relation decides_claim(func: func_id, lookup: instr_id, claim: instr_id, name: ident),
+    private: true
 
   rule decides_claim(func: f, lookup: c, claim: a, name: k) do
     names.meets(func: f, check: c, act: a, key: k)
@@ -82,7 +84,7 @@ defmodule Argus.Rules.Analyses.Races.Names do
     name_release(id: a, func: f, key: k)
   end
 
-  relation name_act(act: instr_id, func: func_id, api: name_api), inline: true
+  relation name_act(act: instr_id, func: func_id, api: name_api), inline: true, private: true
 
   rule name_act(a, f, api), do: creating_operation(id: a, func: f, api: api)
   rule name_act(a, f, api), do: name_release(id: a, func: f, api: api)
@@ -91,7 +93,7 @@ defmodule Argus.Rules.Analyses.Races.Names do
   The losing start result is compared, or its badarg is caught, at the meeting function
   or a caller receiving the result.
   """
-  relation start_error_handled(func: func_id)
+  relation start_error_handled(func: func_id), private: true
 
   rule start_error_handled(f), do: start_error_compared(func: f)
 
@@ -108,7 +110,7 @@ defmodule Argus.Rules.Analyses.Races.Names do
   end
 
   @doc "The loser's outcome is taken where the pair meets or where the act is."
-  relation loser_taken(meet: func_id, act: instr_id)
+  relation loser_taken(meet: func_id, act: instr_id), private: true
 
   rule loser_taken(f, a) do
     names.meets(func: f, act: a)
@@ -142,14 +144,14 @@ defmodule Argus.Rules.Analyses.Races.Names do
   Require unused results along every forwarding step. Exclude start_child,
   Registry.register, and raising APIs, whose losing outcomes have different effects.
   """
-  relation act_callee(act: instr_id, callee: func_id)
+  relation act_callee(act: instr_id, callee: func_id), private: true
 
   rule act_callee(a, {:mfa, m, n, ar}) do
     name_act(act: a)
     remote_call(id: a, mod: m, func: n, arity: ar)
   end
 
-  relation act_result_read(act: instr_id)
+  relation act_result_read(act: instr_id), private: true
 
   rule act_result_read(a) do
     name_act(act: a)
@@ -166,7 +168,7 @@ defmodule Argus.Rules.Analyses.Races.Names do
     call_arg_depends(origin: {:site, a})
   end
 
-  relation act_returned_by(act: instr_id, func: func_id)
+  relation act_returned_by(act: instr_id, func: func_id), private: true
 
   rule act_returned_by(a, g) do
     name_act(act: a)
@@ -178,7 +180,7 @@ defmodule Argus.Rules.Analyses.Races.Names do
     returns_depends(h, {:call, g})
   end
 
-  relation result_used(func: func_id)
+  relation result_used(func: func_id), private: true
 
   rule result_used(g) do
     act_returned_by(func: g)
@@ -199,7 +201,7 @@ defmodule Argus.Rules.Analyses.Races.Names do
   A named start's loser answer is dropped on its way back to the
   meeting function, and the program goes on by the name (above).
   """
-  relation loser_dropped(meet: func_id, act: instr_id)
+  relation loser_dropped(meet: func_id, act: instr_id), private: true
 
   rule loser_dropped(f, a) do
     names.meets(func: f, act: a)
@@ -212,7 +214,7 @@ defmodule Argus.Rules.Analyses.Races.Names do
     not returned_and_used(a)
   end
 
-  relation returned_and_used(act: instr_id)
+  relation returned_and_used(act: instr_id), private: true
 
   rule returned_and_used(a) do
     act_returned_by(a, g)
@@ -228,7 +230,7 @@ defmodule Argus.Rules.Analyses.Races.Names do
   literal name in the same registry. Resolve names at the operation or at callers
   handing literals to helpers.
   """
-  relation claims_name(act: instr_id, func: func_id, scope: symbol, key: symbol)
+  relation claims_name(act: instr_id, func: func_id, scope: symbol, key: symbol), private: true
 
   rule claims_name(act: a, func: g, scope: scope, key: k) do
     creating_operation(id: a, func: g, api: api, scope: scope, key: {:literal, k})
@@ -251,7 +253,7 @@ defmodule Argus.Rules.Analyses.Races.Names do
 
   rule runs.seed(g), do: claims_name(func: g)
 
-  relation pair_scope(func: func_id, act: instr_id, scope: symbol), inline: true
+  relation pair_scope(func: func_id, act: instr_id, scope: symbol), inline: true, private: true
 
   rule pair_scope(f, a, scope), do: names.meets(func: f, act: a, resource: {:literal, scope})
 
@@ -259,7 +261,7 @@ defmodule Argus.Rules.Analyses.Races.Names do
   Another process claims the pair's name while the pair's own process is
   between its lookup and its act.
   """
-  relation other_claimant(func: func_id, act: instr_id)
+  relation other_claimant(func: func_id, act: instr_id), private: true
 
   rule other_claimant(f, a) do
     names.meets(func: f, act: a, key: {:literal, k})
@@ -273,7 +275,7 @@ defmodule Argus.Rules.Analyses.Races.Names do
   A rival can claim the name: another execution of this multi-process function, or a
   separate process claiming the same literal name.
   """
-  relation claimed_by_another_process(claim: instr_id, func: func_id)
+  relation claimed_by_another_process(claim: instr_id, func: func_id), private: true
 
   rule claimed_by_another_process(a, f) do
     names.meets(func: f, act: a)

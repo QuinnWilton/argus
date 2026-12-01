@@ -24,7 +24,8 @@ defmodule Argus.Rules.Analyses.Races.PublishOrder do
              complete: instr_id,
              reader: instr_id,
              reader_func: func_id
-           )
+           ),
+           private: true
 
   rule publish_order_race(
          writer: writer,
@@ -55,7 +56,7 @@ defmodule Argus.Rules.Analyses.Races.PublishOrder do
   A read of the published table hands its values out, and the reader's
   key may be one of them (key_may_come_from, below).
   """
-  relation finds_published_value(reader: instr_id, publish: instr_id)
+  relation finds_published_value(reader: instr_id, publish: instr_id), private: true
 
   rule finds_published_value(r, w1) do
     ets_table(w1, a)
@@ -64,7 +65,7 @@ defmodule Argus.Rules.Analyses.Races.PublishOrder do
   end
 
   @doc "A table some read hands a value out of (hands_out, below)."
-  relation handed_out_from(table: table_ident)
+  relation handed_out_from(table: table_ident), private: true
 
   rule handed_out_from(a) do
     ets_operation(id: ra, kind: "read")
@@ -76,7 +77,7 @@ defmodule Argus.Rules.Analyses.Races.PublishOrder do
   An explicit call instruction runs the callee on its caller's stack. runs_elsewhere
   applies only to execution edges lacking that direct call.
   """
-  relation same_stack_site(site: instr_id, caller: func_id, callee: func_id)
+  relation same_stack_site(site: instr_id, caller: func_id, callee: func_id), private: true
 
   rule same_stack_site(c, f, g), do: local_call(id: c, caller: f, target: g)
 
@@ -86,7 +87,7 @@ defmodule Argus.Rules.Analyses.Races.PublishOrder do
     function_def(func: g)
   end
 
-  relation object_insert(w: instr_id, func: func_id), inline: true
+  relation object_insert(w: instr_id, func: func_id), inline: true, private: true
 
   rule object_insert(w, f), do: ets_operation(id: w, func: f, operation: "insert", kind: "write")
 
@@ -94,7 +95,7 @@ defmodule Argus.Rules.Analyses.Races.PublishOrder do
     ets_operation(id: w, func: f, operation: "insert_new", kind: "write")
   end
 
-  relation reaches_insert(func: func_id)
+  relation reaches_insert(func: func_id), private: true
 
   rule reaches_insert(f), do: object_insert(func: f)
 
@@ -112,7 +113,7 @@ defmodule Argus.Rules.Analyses.Races.PublishOrder do
   end
 
   @doc "`func` runs the insert `w` at `at`: w itself, or a call leading to it."
-  relation insert_at(func: func_id, at: instr_id, w: instr_id), demand: [:func]
+  relation insert_at(func: func_id, at: instr_id, w: instr_id), demand: [:func], private: true
 
   rule insert_at(f, w, w) do
     object_insert(w, f)
@@ -128,7 +129,7 @@ defmodule Argus.Rules.Analyses.Races.PublishOrder do
   The insert's key and the values past it, in `func`'s terms. A literal
   means the same everywhere; a parameter is what the call passes.
   """
-  relation key_in(func: func_id, at: instr_id, w: instr_id, key: ident)
+  relation key_in(func: func_id, at: instr_id, w: instr_id, key: ident), private: true
 
   rule key_in(func: f, at: w, w: w, key: k) do
     insert_at(f, w, w)
@@ -150,7 +151,8 @@ defmodule Argus.Rules.Analyses.Races.PublishOrder do
     ets_call_arg(id: c, callee: g, pos: p, value: k)
   end
 
-  relation value_in(func: func_id, at: instr_id, w: instr_id, pos: number, value: ident)
+  relation value_in(func: func_id, at: instr_id, w: instr_id, pos: number, value: ident),
+    private: true
 
   rule value_in(func: f, at: w, w: w, pos: pos, value: v) do
     insert_at(f, w, w)
@@ -176,7 +178,7 @@ defmodule Argus.Rules.Analyses.Races.PublishOrder do
   W1 stores V in table A; W2 stores a row keyed by V in table B. Literal V needs no
   read from A.
   """
-  relation publish_candidate(func: func_id, publish: instr_id, complete: instr_id)
+  relation publish_candidate(func: func_id, publish: instr_id, complete: instr_id), private: true
 
   rule publish_candidate(f, w1, w2) do
     ets_effect_order(f, a1, a2)
@@ -219,7 +221,7 @@ defmodule Argus.Rules.Analyses.Races.PublishOrder do
   end
 
   @doc "A read of A that hands out what it found: the way V reaches a reader."
-  relation hands_out(r: instr_id)
+  relation hands_out(r: instr_id), private: true
 
   rule hands_out(r) do
     ets_operation(id: r, operation: "lookup")
@@ -258,7 +260,8 @@ defmodule Argus.Rules.Analyses.Races.PublishOrder do
   Candidate readers raise on missing rows in a completing table. Exclude literal keys,
   which cannot have been obtained from the published value.
   """
-  relation gap_reader(reader: instr_id, reader_func: func_id, published: table_ident)
+  relation gap_reader(reader: instr_id, reader_func: func_id, published: table_ident),
+    private: true
 
   rule gap_reader(reader: r, reader_func: g, published: a) do
     publishes_early(publish: w1, complete: w2)
@@ -299,7 +302,8 @@ defmodule Argus.Rules.Analyses.Races.PublishOrder do
   end
 
   relation from_table(func: func_id, origin: origin, table: table_ident),
-    demand: [:func, :origin]
+    demand: [:func, :origin],
+    private: true
 
   rule from_table(func: g, origin: {:site, ra}, table: t) do
     ets_operation(id: ra, func: g, kind: "read")
@@ -317,7 +321,7 @@ defmodule Argus.Rules.Analyses.Races.PublishOrder do
   end
 
   @doc "Sources whose origin the program does not show."
-  relation open_source(func: func_id, origin: origin)
+  relation open_source(func: func_id, origin: origin), private: true
 
   rule open_source(g, {:param, p}) do
     from_table_asked(g, {:param, p})
@@ -347,7 +351,7 @@ defmodule Argus.Rules.Analyses.Races.PublishOrder do
   end
 
   @doc "A function returns_depends has a row of."
-  relation returns_tracked(called: func_id)
+  relation returns_tracked(called: func_id), private: true
 
   rule returns_tracked(h), do: returns_depends(func: h)
 
@@ -356,7 +360,7 @@ defmodule Argus.Rules.Analyses.Races.PublishOrder do
   both mappings share one table, require evidence that the reader extracted V there;
   otherwise it might be reading the already-published row itself.
   """
-  relation key_may_come_from(r: instr_id, table: table_ident)
+  relation key_may_come_from(r: instr_id, table: table_ident), private: true
 
   rule key_may_come_from(r, t) do
     gap_reader(reader: r, reader_func: g, published: t)
@@ -392,7 +396,7 @@ defmodule Argus.Rules.Analyses.Races.PublishOrder do
   The writers and readers whose processes are asked about: the race
   but for the processes.
   """
-  relation gap_read(writer: func_id, reader_func: func_id)
+  relation gap_read(writer: func_id, reader_func: func_id), private: true
 
   rule gap_read(writer, reader_func) do
     publishes_early(writer, publish, complete)
@@ -408,7 +412,7 @@ defmodule Argus.Rules.Analyses.Races.PublishOrder do
   The reader can run between the writes, either through concurrent instances or in a
   process distinct from the writer.
   """
-  relation can_read_in_the_gap(writer: func_id, reader_func: func_id)
+  relation can_read_in_the_gap(writer: func_id, reader_func: func_id), private: true
 
   rule can_read_in_the_gap(f, g) do
     gap_read(f, g)
