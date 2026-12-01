@@ -51,18 +51,6 @@ defmodule Argus.Rules.Clientlib.Imports do
   # analysis that reads one waits on the stage.
   include Argus.Rules.Staged.Values
 
-  @doc """
-  The staged instruction where func calls project function callee. Use it to anchor
-  function-level findings without reading remote_call.
-  """
-  relation call_instr(func: func_id, callee: func_id, id: instr_id)
-
-  rule call_instr(f, g, id) do
-    call_site(id: id, caller: f, callee_mod: mod, callee_func: name, arity: arity)
-    g = {:mfa, mod, name, arity}
-    function_def(func: g)
-  end
-
   @doc "A function and the module it is defined in."
   relation in_module(func: func_id, mod: module_name)
 

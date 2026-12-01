@@ -57,6 +57,7 @@ defmodule Argus.Rules.Values do
   include Argus.Rules.Staged.Values
 
   include Argus.Rules.Clientlib.Passes
+  include Argus.Rules.Clientlib.Functions
 
   # What the values stage follows: everything, or everything but values
   # of unknown origin, which is its fallback.
@@ -119,15 +120,6 @@ defmodule Argus.Rules.Values do
     hands(site: r, caller: f, callee: h, pos: i, source: {:param, m})
   end
 
-  @doc "The call at `site` in `caller` to the program's function `callee`."
-  relation call_into(site: instr_id, caller: func_id, callee: func_id), private: true
-
-  rule call_into(c, f, g) do
-    call_site(id: c, caller: f, callee_mod: mod, callee_func: name, arity: arity)
-    g = {:mfa, mod, name, arity}
-    function_def(func: g)
-  end
-
   @doc "The parameter positions of the program's function `func`."
   relation param_of(func: func_id, pos: number), private: true
 
@@ -167,7 +159,7 @@ defmodule Argus.Rules.Values do
     call_edge(f, g)
     function_def(func: g, arity: arity)
     arity > 0
-    not call_into(caller: f, callee: g)
+    not call_instr(func: f, callee: g)
     not hands(caller: f, callee: g)
   end
 
@@ -307,7 +299,7 @@ defmodule Argus.Rules.Values do
 
   # No variable term-flow follows: a computed value, a fun.
   rule arg_unknown(f, g, k) do
-    call_into(c, f, g)
+    call_instr(f, g, c)
     param_of(g, k)
     not hands(site: c, caller: f, callee: g, pos: k)
   end

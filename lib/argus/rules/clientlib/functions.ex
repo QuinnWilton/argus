@@ -1,6 +1,9 @@
 defmodule Argus.Rules.Clientlib.Functions do
   @moduledoc """
-  A function's ID as text, for the columns that hold text.
+  What a rule asks of a function, a module or an atom by itself: a
+  function's ID as text for the columns that hold text, the instruction
+  where one function calls another, a function a compiler lifted out of
+  another, and a text that spells an Erlang atom.
 
   A function is the value `mfa(mod, name, arity)` (`func_id`), and a rule that wants
   its module, its name or its arity matches the term. A few columns hold a function
@@ -10,6 +13,9 @@ defmodule Argus.Rules.Clientlib.Functions do
   """
 
   use Herbrand.Rules, library: true
+
+  # `call_instr` reads the call sites stage 0 publishes.
+  include Argus.Rules.Staged.Stage0
 
   @doc """
   The text a function is spelled as where a column holds text. Inline: a rule that
@@ -118,6 +124,18 @@ defmodule Argus.Rules.Clientlib.Functions do
   relation runs_defined(runs: runs)
 
   rule runs_defined({:function, f}), do: function_def(func: f)
+
+  @doc """
+  The staged instruction where func calls project function callee. Use it to anchor
+  function-level findings without reading remote_call.
+  """
+  relation call_instr(func: func_id, callee: func_id, id: instr_id)
+
+  rule call_instr(f, g, id) do
+    call_site(id: id, caller: f, callee_mod: mod, callee_func: name, arity: arity)
+    g = {:mfa, mod, name, arity}
+    function_def(func: g)
+  end
 
   @doc """
   A text that spells an Erlang atom as `inspect/1` does, with a colon: no

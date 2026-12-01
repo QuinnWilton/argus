@@ -529,6 +529,8 @@ supervisor_site(m, {:at, site})
   written inside. `lifted_function(func)` is the first three kinds, and
   `erlang_atom(text)` the test for a text that spells an Erlang atom
   (both inline, in `Argus.Rules.Clientlib.Functions`).
+- `call_instr` is declared in `Argus.Rules.Clientlib.Functions`, which
+  `Imports` includes as before.
 
 #### Labels
 
