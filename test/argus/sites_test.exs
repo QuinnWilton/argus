@@ -32,7 +32,9 @@ defmodule Argus.SitesTest do
   end
 
   defp modules do
-    uniq_list_of(module_name(), min_length: 1, max_length: 4)
+    # Six names to draw up to four different ones from: with the default
+    # ten tries a run of repeats gives up now and then, at some seed.
+    uniq_list_of(module_name(), min_length: 1, max_length: 4, max_tries: 1_000)
     |> bind(fn names ->
       names |> Enum.map(&tuple({constant(&1), functions()})) |> fixed_list()
     end)
