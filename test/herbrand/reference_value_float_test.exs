@@ -10,6 +10,7 @@ defmodule Herbrand.Reference.ValueFloatTest do
   use ExUnitProperties
 
   alias Herbrand.Reference.Value
+  alias Herbrand.Test.Property
 
   # A finite `f64` of any magnitude, from its bits.
   defp finite do
@@ -37,7 +38,7 @@ defmodule Herbrand.Reference.ValueFloatTest do
   end
 
   property "an f64's text has the digits of Erlang's shortest, and reads back as the float" do
-    check all(value <- finite(), value != 0, max_runs: Herbrand.Test.Property.runs(2000)) do
+    check all(value <- finite(), value != 0, max_runs: Property.runs(2000)) do
       text = Value.float_to_text(value, :f64)
       [mantissa | _exponent] = String.split(:erlang.float_to_binary(value, [:short]), "e")
       assert digits(text) == digits(mantissa)
@@ -47,7 +48,7 @@ defmodule Herbrand.Reference.ValueFloatTest do
   end
 
   property "a decimal reads as the float Erlang printed it from" do
-    check all(value <- finite(), max_runs: Herbrand.Test.Property.runs(2000)) do
+    check all(value <- finite(), max_runs: Property.runs(2000)) do
       # Seventeen digits say any `f64` exactly enough to read back.
       text = :erlang.float_to_binary(value, [{:scientific, 16}])
       assert Value.float_of_decimal(text, :f64) == {:ok, Value.float(value, :f64)}
@@ -55,7 +56,7 @@ defmodule Herbrand.Reference.ValueFloatTest do
   end
 
   property "an f32's text reads back as the float, in nine digits or fewer" do
-    check all(value <- narrow(), value != 0, max_runs: Herbrand.Test.Property.runs(2000)) do
+    check all(value <- narrow(), value != 0, max_runs: Property.runs(2000)) do
       text = Value.float_to_text(value, :f32)
       assert Value.float_of_decimal(text, :f32) == {:ok, value}
       assert byte_size(digits(text)) <= 9

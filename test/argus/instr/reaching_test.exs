@@ -6,6 +6,7 @@ defmodule Argus.Instr.ReachingTest do
   alias Argus.Instr.Reaching
   alias Argus.InstrId
   alias Argus.Pipeline.{Disassemble, Normalize}
+  alias Argus.Test.Runs
 
   test "cached instruction lists distinguish integer and float literals" do
     instructions = fn value ->
@@ -47,7 +48,7 @@ defmodule Argus.Instr.ReachingTest do
       check all(
               calls <- integer(1..200),
               queries <- list_of(integer(0..(2 * calls + 3)), min_length: 1, max_length: 30),
-              max_runs: Argus.Test.Runs.runs(25)
+              max_runs: Runs.runs(25)
             ) do
         forget()
         instrs = function_of(calls)
@@ -190,7 +191,7 @@ defmodule Argus.Instr.ReachingTest do
 
       check all(
               {mod, {:function, _, _, _, raw} = function, reads} <- member_of(functions),
-              max_runs: Argus.Test.Runs.runs(50)
+              max_runs: Runs.runs(50)
             ) do
         normalized = mod |> Normalize.normalize_function(function) |> Enum.map(&elem(&1, 1))
 
