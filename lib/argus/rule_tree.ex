@@ -83,7 +83,7 @@ defmodule Argus.RuleTree do
         raise Toolchain.TrustError, path: path, detail: detail
 
       {:error, {:unwritable_root, _path, _detail}} ->
-        dir = Path.join([System.tmp_dir!(), "argus-#{Argus.Dirs.uid()}", "dl"])
+        dir = Path.join([System.tmp_dir!(), "argus-#{Argus.Store.uid()}", "dl"])
         File.mkdir_p!(dir)
 
         for made <- [Path.dirname(dir), dir] do

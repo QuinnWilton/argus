@@ -399,7 +399,7 @@ defmodule Argus.FlowLog.PrebuiltTest do
 
       assert {:error, {:download_failed, _, :enoent}} = Prebuilt.fetch(progress: false)
       File.write!(other, "another release's")
-      assert Prebuilt.stale() == [other]
+      assert Prebuilt.stale(root) == [other]
 
       File.cp!(archive, later)
       assert :ok = Prebuilt.forget_failures()
@@ -408,7 +408,7 @@ defmodule Argus.FlowLog.PrebuiltTest do
     end)
   end
 
-  test "what a stopped download left goes an hour on, with the next download or clean",
+  test "what a stopped download left goes an hour on, with the next download or collection",
        %{peer: peer, root: root} = context do
     offer = offered(context)
     prebuilt = Path.join(root, "prebuilt")
@@ -428,7 +428,7 @@ defmodule Argus.FlowLog.PrebuiltTest do
       System.put_env("ARGUS_FLOWLOG_DIR", root)
       Application.put_env(:argus_beam, :flowlog_prebuilt, offer)
 
-      assert Prebuilt.stale() == [
+      assert Prebuilt.stale(root) == [
                Path.join(prebuilt, ".fetch-1-2"),
                Path.join(prebuilt, ".fetch-1-2.tar.gz")
              ]

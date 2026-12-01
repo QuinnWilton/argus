@@ -1,6 +1,6 @@
 defmodule Argus.FlowLog.ToolchainTest do
   @moduledoc """
-  What `mix argus.flowlog clean` removes (`Argus.FlowLog.Toolchain.stale/1`):
+  What a collection removes of the toolchains (`Argus.FlowLog.Toolchain.stale/2`):
   toolchains of other sources or another Rust, never the current one, and
   nothing else a cache root holds, wherever `ARGUS_FLOWLOG_DIR` points. And
   that a build stops with the VM running it.
@@ -41,15 +41,15 @@ defmodule Argus.FlowLog.ToolchainTest do
 
     Peer.run(peer, fn ->
       System.put_env("ARGUS_FLOWLOG_DIR", tmp)
-      assert Toolchain.stale(current) == [old, older]
-      assert Toolchain.stale(nil) == [old, older, Path.join(tmp, current)]
+      assert Toolchain.stale(Toolchain.root(), current) == [old, older]
+      assert Toolchain.stale(Toolchain.root(), nil) == [old, older, Path.join(tmp, current)]
     end)
   end
 
   test "a root that does not exist holds no toolchain", %{peer: peer, tmp_dir: tmp} do
     Peer.run(peer, fn ->
       System.put_env("ARGUS_FLOWLOG_DIR", Path.join(tmp, "absent"))
-      assert Toolchain.stale(nil) == []
+      assert Toolchain.stale(Toolchain.root(), nil) == []
     end)
   end
 

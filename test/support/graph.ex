@@ -87,7 +87,7 @@ defmodule Argus.Test.Graph do
   """
   @spec store() :: Roux.Blob.t()
   def store do
-    if Argus.Dirs.keep?(),
+    if Argus.Store.keep?(),
       do: Roux.Blob.open!(Argus.Test.Store.root()),
       else: Roux.Blob.temporary()
   end

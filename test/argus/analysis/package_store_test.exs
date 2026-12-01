@@ -32,7 +32,7 @@ defmodule Argus.Analysis.PackageStoreTest do
     peer = Peer.start!(store: :own)
 
     Peer.run(peer, fn ->
-      default = Argus.Graph.store_root()
+      default = Argus.Store.root()
       control = Path.join(default, "control")
 
       {result, calls, _seen} =
@@ -105,7 +105,7 @@ defmodule Argus.Analysis.PackageStoreTest do
     {default, tmp, found} =
       Peer.run(peer, fn ->
         {:ok, found} = Argus.run_analyses(modules, analyses: [Package.Shapes])
-        {Argus.Graph.store_root(), System.tmp_dir!(), found}
+        {Argus.Store.root(), System.tmp_dir!(), found}
       end)
 
     assert Enum.any?(found.findings, &(&1.analysis == :shapes))
@@ -127,7 +127,7 @@ defmodule Argus.Analysis.PackageStoreTest do
         solved = Argus.Analysis.run_rules(facts, rules, inputs: %{at_least: [[2]]})
         read = Argus.Analysis.input_relations(rules)
         File.rm_rf!(Path.dirname(facts))
-        {Argus.Graph.store_root(), System.tmp_dir!(), solved, read}
+        {Argus.Store.root(), System.tmp_dir!(), solved, read}
       end)
 
     assert {:ok, %{"shape" => [_ | _]}} = solved
@@ -145,7 +145,7 @@ defmodule Argus.Analysis.PackageStoreTest do
         rules = {:rules, Package.Rules}
         {:ok, {:dl, path}} = Catalog.written(rules)
         {:ok, again} = Catalog.rules_path(rules)
-        {Argus.Graph.store_root(), path, again, File.regular?(path)}
+        {Argus.Store.root(), path, again, File.regular?(path)}
       end)
 
     # Still a file its caller can read, and the same one each time.
@@ -183,7 +183,7 @@ defmodule Argus.Analysis.PackageStoreTest do
         result = Argus.Driver.run(config, project: project)
 
         {Map.new(result.located, fn {name, {status, _}} -> {name, status} end), result.changed?,
-         Argus.Driver.manifest_file(project), Argus.Graph.store_root(), System.tmp_dir!()}
+         Argus.Driver.manifest_file(project), Argus.Store.root(), System.tmp_dir!()}
       end)
 
     assert statuses == %{failure: :ok}

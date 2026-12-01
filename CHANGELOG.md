@@ -432,6 +432,9 @@ a related frame of it.
 | `mix argus.pins`, the pinned analysis inputs | gone; `mix argus.changes` reports what moved in a program |
 | `Argus.Extractors.ApiCalls`, `Sockets`, `CallArgs`, `Purity` | `Argus.Extractors.Arguments`, `Argus.Extractors.CallVerdicts` and the arguments stage |
 | a finding's `concern` | its `analysis`, which it has equalled since 0.20 |
+| `Argus.Dirs`, `Argus.Graph.store/0`, `Argus.Graph.store_root/0` | `Argus.Store`: `keep?/0`, `home/0`, `root/0`, `default/0`, `open/0`, `dir/1` |
+| `mix argus.flowlog clean` | `mix argus.gc`, which collects the toolchains of other versions with the store |
+| `Argus.FlowLog.Toolchain.stale/1`, `Argus.FlowLog.Prebuilt.stale/0` | `stale/2` and `stale/1`, each given the toolchain root it reads |
 
 An option a call does not take (`Argus.run_analyses/2`, `analyze/3`,
 `locate/3`, `facts/3`, `Argus.Analysis.extract_facts/3`) raises
@@ -441,6 +444,31 @@ each, and neither is a name argus retired in 0.17 in `analyses:`, a
 `@pure` check's name or a `souffle:` key: each is an unknown name or
 key, as any other. Configuration under scry's name (`scry:`, the
 `:scry` compiler) is not looked for.
+
+#### Where argus keeps things, and collecting them
+
+- **No run collects the store.** `mix compile` (the `:argus`
+  compiler), `mix argus` and the escript used to collect it once a
+  day, in the run, silently. Now `mix argus.gc` and `argus gc` do, and
+  nothing else: add one to whatever cleans a machine up (a CI cache
+  step, a weekly job). A run over a store not collected for a month
+  reports it (`:uncollected`, an info notice).
+- `argus gc` and `mix argus.gc` collect the store the project they are
+  run in names (`store:`), where they collected the environment's
+  alone; they take the store's lock (`collect.lock`), stamp it, and
+  also remove the toolchains and rule trees of other versions, the
+  plans and logs of programs unsolved for a week, and the scratch
+  directories of runs that were killed.
+- `ARGUS_HOME` moves everything argus keeps; unset, it is
+  `$XDG_CACHE_HOME/argus`, else `~/.cache/argus`, where the store and
+  the toolchain were. The priors' answers and the corpus's checkouts
+  now follow `XDG_CACHE_HOME` as those do (they were under `~/.cache`
+  whatever it said): move `~/.cache/argus/priors` there, or set
+  `ARGUS_PRIORS_DIR`. An empty variable is an unset one, for every
+  variable (`Argus.Env` lists them).
+- A tree of rules an argus before 0.25 unpacked inside the store
+  (`<store>/dl/<digest>/`) is no longer removed by a collection:
+  delete it by hand.
 
 #### roux
 

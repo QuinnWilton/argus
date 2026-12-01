@@ -152,7 +152,7 @@ defmodule Argus.FlowLog.Prebuilt do
   end
 
   defp enabled do
-    if System.get_env("ARGUS_FLOWLOG_PREBUILT") == "0", do: {:error, :disabled}, else: :ok
+    if Argus.Env.get(:flowlog_prebuilt) == "0", do: {:error, :disabled}, else: :ok
   end
 
   # The package's offer, or a test's (application env), which never
@@ -306,20 +306,20 @@ defmodule Argus.FlowLog.Prebuilt do
   end
 
   @doc """
-  The unpacked bundles under the cache root other than the one this
+  The unpacked bundles under the toolchain root `root` other than the one this
   package offers, and their failed downloads: those of other releases,
   which nothing here uses again. And what a download stopped in the
   middle (a VM killed) left, an hour on.
   """
-  @spec stale() :: [Path.t()]
-  def stale do
+  @spec stale(Path.t()) :: [Path.t()]
+  def stale(root) do
     keep =
       case offer() do
         {:ok, offer} -> offer.sha256
         {:error, _} -> nil
       end
 
-    dir = Path.join(Toolchain.root(), "prebuilt")
+    dir = Path.join(root, "prebuilt")
 
     case File.ls(dir) do
       {:ok, names} ->

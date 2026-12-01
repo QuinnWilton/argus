@@ -289,7 +289,7 @@ defmodule Argus.Findings do
     `{:error, {:unknown_analysis, entry}}`, a selection that is neither
     a set nor a list `{:error, {:invalid_analyses, value}}`.
   - `:store` — the blob store the facts and solves are kept in (a
-    `Roux.Blob`, or its root; default `Argus.Graph.store/0`): a run
+    `Roux.Blob`, or its root; default `Argus.Store.default/0`): a run
     extracts only what no earlier run kept for the same code, and
     solves only what no earlier run solved over the same inputs.
   - `:manifest` — where the graph is kept between calls: a call after

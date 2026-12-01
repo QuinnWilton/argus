@@ -22,7 +22,7 @@ defmodule Argus.Test.Batch do
   family solved alone and among the others
   (`test/kinds/isolation_test.exs`).
 
-  The solve goes through the suite's blob store (`Argus.Graph.store/0`),
+  The solve goes through the suite's blob store (`Argus.Store.default/0`),
   so a run after an edit solves again only what the edit invalidated.
   """
 

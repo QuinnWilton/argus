@@ -10,9 +10,10 @@ defmodule Argus.Driver do
   run with nothing moved validates the graph and writes nothing (and
   under `ARGUS_NO_CACHE` there is no manifest and nothing is kept). What a
   run computes lives in the blob store the manifest names by digest
-  (`Argus.Graph.store/0`), shared by every project and worktree on the
+  (`Argus.Store.default/0`), shared by every project and worktree on the
   machine, unless the project's configuration names one of its own
-  (`store:`, `Argus.Config`).
+  (`store:`, `Argus.Config`). A run removes nothing from it: `mix
+  argus.gc` and `argus gc` collect it (`Argus.Store`).
 
   The beams are synced with `Roux.Sources`: a beam whose size and
   modification time match the last run's is not read, unless it was
@@ -82,11 +83,11 @@ defmodule Argus.Driver do
       `manifest_file/1`;
     * `:store` — the blob store, default the configuration's (`store:`,
       a directory taken from the project's root), else
-      `Argus.Graph.store/0`;
+      `Argus.Store.default/0`;
     * `:force` — start cold, ignoring the manifest (it is written
       afresh).
 
-  Under `ARGUS_NO_CACHE` (`Argus.Dirs.keep?/0`) the defaults keep
+  Under `ARGUS_NO_CACHE` (`Argus.Store.keep?/0`) the defaults keep
   nothing: no manifest, and a temporary store that goes with the run,
   whatever the configuration's `store:` says. A `:manifest` or a
   `:store` given here is still the one used.
@@ -101,7 +102,7 @@ defmodule Argus.Driver do
     # project's configuration names. A manifest would name entries of a
     # store that is gone when the run ends.
     {default_manifest, default_store} =
-      if Argus.Dirs.keep?(),
+      if Argus.Store.keep?(),
         do: {manifest_file(project), configured_store(config, project)},
         else: {nil, nil}
 
@@ -171,11 +172,10 @@ defmodule Argus.Driver do
 
       changed? = force? or moved?(session)
       {_status, _session} = Roux.Session.commit(session, meta)
-      _ = collect(session.blob)
 
       %Result{
         located: located,
-        notices: notices ++ Enum.map(duplicates, &{:duplicate, &1}),
+        notices: notices ++ Enum.map(duplicates, &{:duplicate, &1}) ++ uncollected(session.blob),
         changed?: changed?,
         timings: timings
       }
@@ -275,12 +275,12 @@ defmodule Argus.Driver do
     end
   end
 
-  # The store, collected when a day has passed since its last collection
-  # and no other run is collecting it (`Roux.Blob.maybe_gc/2`): what no
-  # manifest retains, untouched for a day, and traces and kept solves
-  # unused for a week. Every frontend runs here, so a store in use is
-  # collected by the runs that use it; a temporary one goes as it
-  # closes.
-  defp collect(%Roux.Blob{temporary?: true}), do: :skipped
-  defp collect(%Roux.Blob{} = store), do: Roux.Blob.maybe_gc(store)
+  # A run collects nothing: a collection can take minutes, and a compile
+  # is no place to find that out. One over a store not collected for a
+  # month says so (`Argus.Store.collect/2`); a temporary store goes as
+  # it closes.
+  defp uncollected(%Roux.Blob{temporary?: true}), do: []
+
+  defp uncollected(%Roux.Blob{root: root}),
+    do: if(Argus.Store.overdue?(root), do: [{:uncollected, root}], else: [])
 end

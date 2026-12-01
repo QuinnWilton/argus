@@ -4,7 +4,7 @@ defmodule Argus.Run do
   over the query graph (`Argus.Graph`).
 
   Each call opens a session of its own over the blob store
-  (`Argus.Graph.store/0`, or `store:`), sets the modules as one program
+  (`Argus.Store.default/0`, or `store:`), sets the modules as one program
   (`:batch`), demands what it answers and closes it: without a
   `manifest:` nothing is kept but the store, which is what the next
   call finds again — each module's facts by its content and the code
@@ -173,7 +173,7 @@ defmodule Argus.Run do
 
     store =
       case given do
-        nil -> Graph.store()
+        nil -> Argus.Store.default()
         %Roux.Blob{} = store -> store
         root when is_binary(root) -> Roux.Blob.open!(root)
       end
@@ -658,7 +658,10 @@ defmodule Argus.Run do
     with {:ok, work} <- work_dir() do
       dir = Path.join(work, "facts")
 
-      filled =
+      # The caller removes the directory it is answered. One that a
+      # step left half written, by failing or by raising, is nobody's,
+      # and goes here.
+      try do
         with :ok <- File.mkdir_p(dir),
              {:ok, files} <-
                Graph.Relations.files(db, @program, Enum.reverse(relations), producers),
@@ -667,14 +670,16 @@ defmodule Argus.Run do
              :ok <- Argus.Facts.Format.mark(dir),
              :ok <- stage(db, :stage0, dir),
              :ok <- stage(db, :arguments, dir),
-             :ok <- points_to(db, analyses, dir, opts) do
-          values(db, analyses, dir)
+             :ok <- points_to(db, analyses, dir, opts),
+             :ok <- values(db, analyses, dir) do
+          {:ok, dir}
         end
-
-      # The caller removes the directory it is answered. One that a
-      # failed step left half written is nobody's, and goes here.
-      case filled do
-        :ok ->
+      rescue
+        exception ->
+          _ = File.rm_rf(work)
+          reraise exception, __STACKTRACE__
+      else
+        {:ok, dir} ->
           {:ok, dir}
 
         {:error, _} = error ->

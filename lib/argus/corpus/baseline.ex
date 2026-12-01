@@ -257,7 +257,7 @@ defmodule Argus.Corpus.Baseline do
   """
   @spec commit(Path.t()) :: {:ok, String.t()} | {:dirty, String.t()}
   def commit(root \\ Corpus.source_root()) do
-    with nil <- System.get_env("ARGUS_ROUX_PATH"),
+    with nil <- Argus.Env.get(:roux_path),
          {:ok, ""} <- git(root, ["status", "--porcelain"]),
          {:ok, sha} <- git(root, ["rev-parse", "HEAD"]) do
       {:ok, sha}

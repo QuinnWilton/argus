@@ -1,5 +1,5 @@
 defmodule Mix.Tasks.Argus.Flowlog do
-  @shortdoc "Builds, inspects or cleans argus's FlowLog engines"
+  @shortdoc "Builds or inspects argus's FlowLog engines"
 
   @moduledoc """
   argus solves its analyses on FlowLog engines (`Argus.FlowLog.engine/2`):
@@ -20,7 +20,6 @@ defmodule Mix.Tasks.Argus.Flowlog do
                               [--save FILE] [--against FILE] [--engine generic|compiled]
                               [--renaming FILE]
                                          # time, memory and outputs of solves over FACTS_DIR
-      mix argus.flowlog clean            # remove the toolchains and bundles this argus no longer uses
       mix argus.flowlog bundle OUT_DIR   # this platform's prebuilt engines, for a release
       mix argus.flowlog prebuilt BASE_URL OFFER.json...
                                          # write priv/flowlog/prebuilt.json from bundles' offers
@@ -162,23 +161,11 @@ defmodule Mix.Tasks.Argus.Flowlog do
     end
   end
 
-  defp command(["clean"]) do
-    load_argus()
-    stale = Toolchain.stale(Toolchain.current_key()) ++ Prebuilt.stale()
-    freed = megabytes(stale)
-    Enum.each(stale, &File.rm_rf!/1)
-
-    Mix.shell().info(
-      "argus: removed #{length(stale)} unused toolchain(s) and bundle(s) (#{freed} MB) " <>
-        "from #{Toolchain.root()}"
-    )
-  end
-
   defp command(["bundle", out_dir]) do
     Mix.Task.run("app.config")
     # A bundle is what this machine builds, never what another release
     # bundled.
-    System.put_env("ARGUS_FLOWLOG_PREBUILT", "0")
+    Argus.Env.put(:flowlog_prebuilt, "0")
     programs = FlowLog.builtin_programs()
 
     with :ok <- Prebuilt.bundles_here(),
@@ -251,7 +238,7 @@ defmodule Mix.Tasks.Argus.Flowlog do
       "| facts OUT_DIR (--checkout NAME | --ebin DIR... | --beam FILE...) " <>
       "| bench FACTS_DIR [PROGRAM...] [--runs N] [--edits N] [--save FILE] [--against FILE] " <>
       "[--engine generic|compiled] " <>
-      "| clean | bundle OUT_DIR | prebuilt BASE_URL OFFER.json..."
+      "| bundle OUT_DIR | prebuilt BASE_URL OFFER.json..."
   end
 
   defp solve(program, facts, out, profile?) do
@@ -562,14 +549,14 @@ defmodule Mix.Tasks.Argus.Flowlog do
     info("cache:     #{Toolchain.root()}")
     info("prebuilt:  " <> prebuilt_status())
 
-    case Toolchain.stale(Toolchain.current_key()) do
+    case Toolchain.stale(Toolchain.root(), Toolchain.current_key()) do
       [] ->
         :ok
 
       stale ->
         info(
           "stale:     #{length(stale)} toolchain(s) of other sources or another Rust " <>
-            "(#{megabytes(stale)} MB); `mix argus.flowlog clean` removes them"
+            "(#{megabytes(stale)} MB); `mix argus.gc` removes them"
         )
     end
 

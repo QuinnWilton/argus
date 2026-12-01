@@ -647,7 +647,7 @@ defmodule Argus.Analysis do
   # run's does. Nothing else is written, so only a rule module needs
   # one.
   defp with_program_store({:rules, _module}, nil, fun) do
-    if Argus.Dirs.keep?() do
+    if Argus.Store.keep?() do
       fun.(nil)
     else
       store = Roux.Blob.temporary()

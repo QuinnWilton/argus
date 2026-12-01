@@ -51,9 +51,9 @@ defmodule Argus.FlowLog do
   end
 
   defp env_workers do
-    case Integer.parse(System.get_env("ARGUS_FLOWLOG_WORKERS", "")) do
-      {n, ""} when n > 0 -> {:ok, n}
-      _ -> :none
+    case Argus.Env.positive(:flowlog_workers) do
+      nil -> :none
+      n -> {:ok, n}
     end
   end
 
@@ -536,8 +536,8 @@ defmodule Argus.FlowLog do
   end
 
   defp env_engine_mode do
-    case System.get_env("ARGUS_FLOWLOG_ENGINE", "") do
-      value when value in ["", "auto"] ->
+    case Argus.Env.get(:flowlog_engine) do
+      value when value in [nil, "auto"] ->
         :auto
 
       "compiled" ->

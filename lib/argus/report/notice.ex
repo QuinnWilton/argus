@@ -23,6 +23,8 @@ defmodule Argus.Report.Notice do
       too, and ran field-insensitive;
     * `:values_unknown` — the values stage outgrew its budget and ran
       knowing no value;
+    * `:uncollected` — the blob store has not been collected for a
+      month;
     * `:stale` — sources newer than their beams (the escript, which
       never builds): the findings are about the code as last built;
     * `:unused_ignore` — an `ignore: [findings: ...]` entry that left
@@ -43,6 +45,7 @@ defmodule Argus.Report.Notice do
           | :points_to_selective
           | :points_to_field_insensitive
           | :values_unknown
+          | :uncollected
           | :stale
           | :unused_ignore
 
@@ -92,6 +95,7 @@ defmodule Argus.Report.Notice do
     do: points_to_field_insensitive(objects)
 
   defp of(:values_unknown, _cwd), do: values_unknown()
+  defp of({:uncollected, root}, _cwd), do: uncollected(root)
 
   @doc """
   The engines cannot be built here (`Argus.FlowLog.Toolchain`). Under
@@ -244,6 +248,21 @@ defmodule Argus.Report.Notice do
       "ignore findings entry #{Argus.ConfigError.show(ctx, entry)} left nothing out: no " <>
         "#{analysis} finding is reported there now. Remove it, or name the module or " <>
         "function the finding is reported in, which its help shows"
+    )
+  end
+
+  @doc """
+  The blob store at `root` has not been collected for a month. No run
+  collects it (`Argus.Store`), so it holds what no run will read again
+  until someone asks.
+  """
+  @spec uncollected(Path.t()) :: t()
+  def uncollected(root) do
+    notice(
+      :uncollected,
+      :info,
+      "argus's store (#{root}) has not been collected for a month: `mix argus.gc` " <>
+        "(`argus gc` outside Mix) removes what no run will read again"
     )
   end
 

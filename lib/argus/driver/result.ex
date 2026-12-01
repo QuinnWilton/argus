@@ -37,8 +37,10 @@ defmodule Argus.Driver.Result do
       every object (`objects`) resolved that way.
     * `:values_unknown` — the values stage outgrew its budget and ran
       knowing no value.
+    * `{:uncollected, root}` — the store at `root` has not been
+      collected for a month (`Argus.Store.collect/2`).
 
-  The last three are what a stage the analyses read ran as
+  The three before it are what a stage the analyses read ran as
   (`t:Argus.Findings.notice/0`), and `Argus.run_analyses/2` answers the
   same ones in its result's `notices`.
   """
@@ -61,6 +63,7 @@ defmodule Argus.Driver.Result do
           :engine_unavailable
           | {:extraction_error, extraction_error()}
           | {:duplicate, duplicate()}
+          | {:uncollected, Path.t()}
           | Argus.Findings.notice()
 
   @type t :: %__MODULE__{

@@ -345,7 +345,7 @@ defmodule Argus.Changes do
 
   @doc "The directory recorded states are kept in."
   @spec dir() :: Path.t()
-  def dir, do: Path.join([Argus.Dirs.cache_home(), "argus", "changes"])
+  def dir, do: Argus.Store.dir(:changes)
 
   @doc "Records `state` as the commit `sha`'s."
   @spec record!(String.t(), state()) :: :ok

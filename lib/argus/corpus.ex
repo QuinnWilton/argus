@@ -42,7 +42,7 @@ defmodule Argus.Corpus do
   manifest beside it, `.argus/manifest-<worktree>`, one per argus
   worktree (`worktree/0`: the code that computed a manifest's entries is
   that worktree's), its facts and solves in the shared blob store
-  (`Argus.Graph.store/0`). A worktree with no manifest for a checkout
+  (`Argus.Store.default/0`). A worktree with no manifest for a checkout
   starts from the newest another worktree kept there: roux drops the
   entries of every query whose code differs, and the rest hold. A warm
   run executes nothing but its reads; after an edit to one extractor,
@@ -156,10 +156,7 @@ defmodule Argus.Corpus do
   @doc "Where checkouts live."
   @spec root() :: String.t()
   def root do
-    case System.get_env("ARGUS_CORPUS_DIR") do
-      nil -> Path.expand("~/.cache/argus/corpus")
-      dir -> Path.expand(dir)
-    end
+    Argus.Store.dir(:corpus)
   end
 
   @milestone_file Path.expand("../../test/corpus/milestone.exs", __DIR__)
@@ -198,7 +195,7 @@ defmodule Argus.Corpus do
   """
   @spec only() :: [String.t()] | nil
   def only do
-    case System.get_env("ARGUS_CORPUS_ONLY") do
+    case Argus.Env.get(:corpus_only) do
       nil -> nil
       s -> s |> String.split(",", trim: true) |> Enum.map(&String.trim/1)
     end
@@ -224,9 +221,8 @@ defmodule Argus.Corpus do
   """
   @spec sets() :: [checkout()]
   def sets do
-    case System.get_env("ARGUS_CORPUS_SETS") do
+    case Argus.Env.get(:corpus_sets) do
       nil -> []
-      "" -> []
       path -> path |> Path.expand() |> load_sets!() |> narrow_sets(only())
     end
   end
@@ -509,7 +505,7 @@ defmodule Argus.Corpus do
   # caller's to name (`analyze_all/2`).
   defp graph_opts(co, opts) do
     kept =
-      if Argus.Dirs.keep?(),
+      if Argus.Store.keep?(),
         do: [manifest: seed_manifest(manifest(co))] ++ Keyword.take(opts, [:stamps]),
         else: []
 
@@ -589,7 +585,7 @@ defmodule Argus.Corpus do
   """
   @spec jobs() :: pos_integer()
   def jobs do
-    case System.get_env("ARGUS_CORPUS_JOBS") do
+    case Argus.Env.get(:corpus_jobs) do
       nil ->
         min(4, System.schedulers_online())
 
@@ -640,7 +636,7 @@ defmodule Argus.Corpus do
 
       %{name: name} ->
         raise SetsError,
-          path: System.get_env("ARGUS_CORPUS_SETS"),
+          path: Argus.Env.get(:corpus_sets),
           reason: "the set #{name} has the name of a corpus checkout"
     end
   end
@@ -708,8 +704,8 @@ defmodule Argus.Corpus do
   """
   @spec engine_workers(non_neg_integer()) :: [workers: pos_integer()]
   def engine_workers(side_by_side) when is_integer(side_by_side) and side_by_side >= 0 do
-    case System.get_env("ARGUS_FLOWLOG_WORKERS") do
-      unset when unset in [nil, ""] and side_by_side > 1 -> [workers: 1]
+    case Argus.Env.get(:flowlog_workers) do
+      nil when side_by_side > 1 -> [workers: 1]
       _ -> []
     end
   end

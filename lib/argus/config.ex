@@ -107,8 +107,8 @@ defmodule Argus.Config do
   `store:` names the blob store the project's runs keep their facts,
   solves and written programs in: a directory, taken from the project's
   root when it is relative. Without it a run uses the one every project
-  of the user shares (`$ARGUS_CACHE_DIR`, else `~/.cache/argus/store`:
-  `Argus.Graph.store_root/0`). "What a run writes, and where" in
+  of the user shares (`$ARGUS_CACHE_DIR`, else `store` under `$ARGUS_HOME`:
+  `Argus.Store.root/0`). "What a run writes, and where" in
   `Argus.Run` says what else a run writes.
   """
 

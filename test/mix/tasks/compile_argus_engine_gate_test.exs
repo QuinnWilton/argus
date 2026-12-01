@@ -89,7 +89,7 @@ defmodule Mix.Tasks.Compile.ArgusEngineGateTest do
 
     defp manifest_entries do
       {:ok, manifest} = Manifest.load(Argus.Driver.manifest_file())
-      Manifest.memo_entries(manifest, Argus.Graph.store())
+      Manifest.memo_entries(manifest, Argus.Store.default())
     end
 
     # An entry kept by digest in another store reads as missing here: no

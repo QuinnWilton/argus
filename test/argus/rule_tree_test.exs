@@ -19,7 +19,7 @@ defmodule Argus.RuleTreeTest do
   test "the rules are the tree the code carries, unpacked beside the toolchain" do
     assert Argus.RuleTree.unpacked() == Path.join(Argus.FlowLog.Toolchain.root(), "dl")
     assert Argus.RuleTree.shipped() == Path.join(Argus.RuleTree.unpacked(), Embedded.digest())
-    refute String.starts_with?(Argus.RuleTree.shipped(), Argus.Graph.store_root() <> "/")
+    refute String.starts_with?(Argus.RuleTree.shipped(), Argus.Store.root() <> "/")
     assert File.regular?(Path.join(Argus.RuleTree.root(), @program))
     assert Argus.RuleTree.path(@program) == Path.join(Argus.RuleTree.root(), @program)
 

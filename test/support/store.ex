@@ -1,7 +1,7 @@
 defmodule Argus.Test.Store do
   @moduledoc """
   Where the suite keeps its blob store: under the user's cache
-  (`Argus.Dirs.cache_home/0`), in a directory of the checkout's own,
+  (`Argus.Store.home/0`), in a directory of the checkout's own,
   never in the checkout. The suite writes hundreds of thousands of
   entries a day, and a store inside the working tree had every editor
   and file watcher over the tree (and the file system's event log
@@ -91,7 +91,7 @@ defmodule Argus.Test.Store do
     end
   end
 
-  defp base, do: Path.join([Argus.Dirs.cache_home(), "argus", "test"])
+  defp base, do: Path.join(Argus.Store.home(), "test")
 
   defp hash(build),
     do: :sha256 |> :crypto.hash(build) |> Base.encode16(case: :lower) |> binary_part(0, 12)

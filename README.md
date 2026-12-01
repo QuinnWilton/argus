@@ -46,8 +46,7 @@ Build or fetch the engines ahead of time, in CI for instance, with
 `ARGUS_FLOWLOG_ENGINE=generic` runs every program in the generic engine, and
 `compiled` builds an engine for every program, rule modules of your own included.
 They live in `~/.cache/argus/flowlog` (`ARGUS_FLOWLOG_DIR` names another directory,
-`ARGUS_CARGO` another `cargo`); `mix argus.flowlog clean` removes those of earlier
-releases.
+`ARGUS_CARGO` another `cargo`).
 
 What a run computes (each module's facts, each solve, a rule module of your own as
 it is written for the engine) is kept in a blob store, `~/.cache/argus/store`, shared
@@ -58,6 +57,12 @@ and writes no other, which is how a CI job or a package's tests keep to themselv
 `ARGUS_NO_CACHE=1` keeps nothing. The toolchain directory above is apart from the
 store on purpose: it is a build cache (the engines, and argus's own rules as files),
 keyed by the text of each program and holding nothing of the code analyzed.
+
+Both are under one directory, `~/.cache/argus` (`$XDG_CACHE_HOME/argus`), which
+`ARGUS_HOME` moves whole. No run removes anything from it: `mix argus.gc` (`argus gc`
+outside Mix) collects the store a project's runs use, the toolchains of earlier
+releases and what runs that were killed left behind, and a run over a store not
+collected for a month says so. `Argus.Env` lists every variable argus reads.
 
 ### Mix
 

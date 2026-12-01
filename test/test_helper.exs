@@ -33,8 +33,8 @@ Argus.Test.Memo.start()
 # costs every collection after it a read. It says it is collecting and
 # what it took, so the wait for it is never silent. The stores of
 # checkouts whose build is gone go then too (`Argus.Test.Store`).
-if Argus.Dirs.keep?() do
-  store = Argus.Graph.store()
+if Argus.Store.keep?() do
+  store = Argus.Store.default()
   stamp = Path.join(store.root, "gc.stamp")
   day = 24 * 60 * 60
 
@@ -82,7 +82,7 @@ end
 # the real rebar3 and gleam (`:rebar3`, `:gleam`) run in CI's escript job
 # and on request: `mix test --include escript --include rebar3 --include
 # gleam`.
-exclude = if Argus.Dirs.keep?(), do: [:identity_verify], else: [:cache, :identity_verify]
+exclude = if Argus.Store.keep?(), do: [:identity_verify], else: [:cache, :identity_verify]
 
 # A test that solves (`@tag :flowlog`, or its `@describetag` and
 # `@moduletag`) needs FlowLog engines, which argus builds with Rust

@@ -115,7 +115,7 @@ defmodule Argus.Analysis.Catalog do
   `store:` is the blob store the program is written under (a
   `Roux.Blob`, or the root of one): the store of the run that solves
   it, so that a run over a store of its own writes nothing in another.
-  Without one it is the default store (`Argus.Graph.store_root/0`), and
+  Without one it is the default store (`Argus.Store.root/0`), and
   under `ARGUS_NO_CACHE`, which keeps nothing there, a temporary store
   that lasts as long as the VM's script.
   """
@@ -252,7 +252,7 @@ defmodule Argus.Analysis.Catalog do
   # The store a program is written under. A root is opened as a store
   # first, so that it is made, and judged, as one, and so is the
   # default.
-  defp store(nil), do: if(Argus.Dirs.keep?(), do: Argus.Dirs.open_store(), else: unkept_store())
+  defp store(nil), do: if(Argus.Store.keep?(), do: Argus.Store.open(), else: unkept_store())
   defp store(%Roux.Blob{} = store), do: store
   defp store(root) when is_binary(root), do: Roux.Blob.open!(root)
 

@@ -42,7 +42,7 @@ defmodule Argus.PriorsTest do
   end
 
   # The fixtures' facts and the solves come from the suite's blob store
-  # (`Argus.Graph.store/0`); the priors are asked every run, which is
+  # (`Argus.Store.default/0`); the priors are asked every run, which is
   # what these tests test.
   defp through_store(opts, analyses), do: Keyword.put(opts, :analyses, analyses)
 

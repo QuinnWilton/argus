@@ -132,15 +132,8 @@ defmodule Argus.FlowLog.Pool do
        owners: %{},
        # The owners that keep no engine, each to its monitor.
        unkept: %{},
-       max: env_int("ARGUS_FLOWLOG_ENGINES", @default_max)
+       max: Argus.Env.positive(:flowlog_engines) || @default_max
      }}
-  end
-
-  defp env_int(name, default) do
-    case Integer.parse(System.get_env(name, "")) do
-      {n, ""} when n > 0 -> n
-      _ -> default
-    end
   end
 
   @impl GenServer

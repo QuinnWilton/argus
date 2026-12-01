@@ -16,6 +16,8 @@ defmodule Argus.CLI do
   """
 
   alias Argus.CLI.Options
+  alias Argus.Config.Source
+  alias Argus.FlowLog.Toolchain
   alias Argus.Report
   alias Argus.Report.Notice
 
@@ -164,7 +166,7 @@ defmodule Argus.CLI do
   defp nonempty(list), do: list
 
   defp config(root, kind, options) do
-    {raw, origin} = Argus.Config.Source.for_project(root, kind, options.config)
+    {raw, origin} = Source.for_project(root, kind, options.config)
     {:ok, override(Argus.Config.load(raw, origin), options)}
   rescue
     error in Argus.ConfigError -> {:error, 2, String.replace_prefix(error.message, "argus: ", "")}
@@ -365,114 +367,85 @@ defmodule Argus.CLI do
       "(* = run when none is named):\n\n#{rows}\n"
   end
 
+  # The store a collection is of: the one the project here names
+  # (`store:` in its configuration, as a run of it would use), else the
+  # environment's.
   defp gc(options) do
-    dir = Argus.Dirs.store()
-
-    if File.dir?(dir) do
-      opts = Enum.reject([grace: options.grace, keep: options.keep], &is_nil(elem(&1, 1)))
-      collect(dir, Argus.RuleTree.unpacked(), opts)
+    with {:ok, root} <- root(options),
+         {:ok, store} <- configured_store(root, options) do
+      collect(
+        [
+          store: store || Argus.Store.root(),
+          flowlog: Toolchain.root(),
+          scratch: System.tmp_dir!()
+        ],
+        Enum.reject([grace: options.grace, keep: options.keep], &is_nil(elem(&1, 1)))
+      )
     else
-      IO.puts("argus gc: #{dir}: nothing to collect")
-      0
+      {:error, status, message} -> error(status, message)
+    end
+  end
+
+  defp configured_store(root, options) do
+    case Argus.Project.detect(root) do
+      {:ok, kind} when kind != :mix ->
+        {raw, _origin} = Source.for_project(root, kind, options.config)
+        {:ok, store_of(raw, root)}
+
+      _none ->
+        {:ok, nil}
+    end
+  rescue
+    error in Argus.ConfigError -> {:error, 2, String.replace_prefix(error.message, "argus: ", "")}
+  end
+
+  @doc """
+  The store a raw configuration names (`store:`), taken from the
+  project's root, or `nil` where it names none: what a collection of
+  the project's store reads of its configuration, which it does not
+  otherwise check.
+  """
+  @spec store_of(term(), Path.t()) :: Path.t() | nil
+  def store_of(raw, root) do
+    case Keyword.keyword?(raw) && Keyword.get(raw, :store) do
+      dir when is_binary(dir) -> Path.expand(dir, root)
+      _ -> nil
     end
   end
 
   @doc """
-  What `argus gc` does to the roots it is given, saying what it removed:
-  the blob store at `dir` (`Roux.Blob.gc/2` with `opts`, its `:grace`
-  and `:keep`), the rule trees other builds of argus unpacked under
-  `unpacked` and under the store, and the written rule modules no run
-  used for a week. Answers the command's exit status.
+  What `argus gc` and `mix argus.gc` do to the roots they are given
+  (`Argus.Store.collect/2`), saying what went. Answers the command's
+  exit status: 0 collected or nothing to collect, 3 a store that could
+  not be collected (another user could have written it, or another
+  collection holds it).
 
-  The command gives its own roots (`Argus.Dirs.store/0`,
-  `Argus.RuleTree.unpacked/0`, which every checkout on a machine shares). They
-  are arguments so that anything else that collects, a test among them,
-  names roots of its own and touches no one else's.
+  The commands give the machine's roots, which every checkout on it
+  shares. They are arguments so that anything else that collects, a
+  test among them, names roots of its own and touches no one else's.
   """
-  @spec collect(Path.t(), Path.t(), keyword()) :: non_neg_integer()
-  def collect(dir, unpacked, opts \\ []) do
-    case Roux.Blob.open(dir) do
-      {:ok, store} ->
-        stats = Roux.Blob.gc(store, opts)
-        # argus's own rules, unpacked beside the toolchain, and the
-        # trees an earlier argus unpacked in the store.
-        rules = gc_rules(unpacked) + gc_rules(Path.join(dir, "dl"))
-        programs = gc_programs(Path.join([dir, "dl", "rules"]))
+  @spec collect(keyword(), keyword()) :: non_neg_integer()
+  def collect(roots, opts \\ []) do
+    dir = Keyword.fetch!(roots, :store)
 
-        IO.puts(
-          "argus gc: #{dir}: removed #{stats.removed} " <>
-            "(#{stats.bytes} bytes), kept #{stats.kept}" <>
-            if(rules > 0,
-              do: "; removed #{rules} unpacked rule trees of other versions",
-              else: ""
-            ) <>
-            if(programs > 0,
-              do: "; removed #{programs} written rule modules unused for a week",
-              else: ""
-            ) <>
-            if(stats.partial,
-              do:
-                "; a root or trace changed as it was read, so no stored entry was " <>
-                  "removed: run argus gc again when no other run is using the store",
-              else: ""
-            )
-        )
+    if File.dir?(dir) do
+      case Argus.Store.collect(roots, opts) do
+        {:ok, collected} ->
+          IO.puts("argus gc: " <> Enum.join(Argus.Store.describe(collected), "; "))
+          0
 
-        0
+        {:error, {:locked, pid}} ->
+          error(3, "#{dir} is being collected by another process (#{pid})")
 
-      {:error, %Roux.Blob.TrustError{} = trust} ->
-        error(3, Exception.message(trust))
+        {:error, %Roux.Blob.TrustError{} = trust} ->
+          error(3, Exception.message(trust))
 
-      {:error, reason} ->
-        error(3, "#{dir} is not a store argus can collect: #{inspect(reason)}")
-    end
-  end
-
-  # The rules other escripts unpacked (`Argus.RuleTree`), untouched for a day:
-  # another version's tree is never read again by this one.
-  defp gc_rules(dir) do
-    current = Argus.RuleTree.Embedded.digest()
-    day_ago = System.os_time(:second) - 24 * 60 * 60
-
-    for name <- ls(dir),
-        name != current,
-        Regex.match?(~r/\A[0-9a-f]{64}\z/, name),
-        path = Path.join(dir, name),
-        match?(
-          {:ok, %File.Stat{mtime: mtime}} when mtime < day_ago,
-          File.stat(path, time: :posix)
-        ),
-        reduce: 0 do
-      removed ->
-        File.rm_rf(path)
-        removed + 1
-    end
-  end
-
-  # The programs rule modules were written as under the store
-  # (`Argus.Analysis.Catalog.written/3`), each in a directory its text
-  # names, touched when a run finds it again: those no run used for a
-  # week, as a kept solve is collected.
-  defp gc_programs(dir) do
-    week_ago = System.os_time(:second) - 7 * 24 * 60 * 60
-
-    for name <- ls(dir),
-        path = Path.join(dir, name),
-        match?(
-          {:ok, %File.Stat{mtime: mtime}} when mtime < week_ago,
-          File.stat(path, time: :posix)
-        ),
-        reduce: 0 do
-      removed ->
-        File.rm_rf(path)
-        removed + 1
-    end
-  end
-
-  defp ls(dir) do
-    case File.ls(dir) do
-      {:ok, names} -> Enum.sort(names)
-      {:error, _} -> []
+        {:error, reason} ->
+          error(3, "#{dir} is not a store argus can collect: #{inspect(reason)}")
+      end
+    else
+      IO.puts("argus gc: #{dir}: nothing to collect")
+      0
     end
   end
 
@@ -484,7 +457,7 @@ defmodule Argus.CLI do
     flowlog = "FlowLog #{binary_part(Argus.FlowLog.Native.flowlog_revision(), 0, 12)}"
 
     rust =
-      case Argus.FlowLog.Toolchain.rust() do
+      case Toolchain.rust() do
         {:ok, %{rustc_version: version}} ->
           case Regex.run(~r/^rustc (\S+)/m, version) do
             [_, release] -> "rustc #{release}"

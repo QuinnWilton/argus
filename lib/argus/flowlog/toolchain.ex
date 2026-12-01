@@ -89,13 +89,7 @@ defmodule Argus.FlowLog.Toolchain do
   """
   @spec root() :: Path.t()
   def root do
-    case System.get_env("ARGUS_FLOWLOG_DIR") do
-      dir when dir not in [nil, ""] ->
-        Path.expand(dir)
-
-      _ ->
-        Path.join([Argus.Dirs.cache_home(), "argus", "flowlog"])
-    end
+    Argus.Store.dir(:flowlog)
   end
 
   @doc """
@@ -110,7 +104,7 @@ defmodule Argus.FlowLog.Toolchain do
   @spec ensure(keyword()) :: {:ok, t()} | {:error, reason()}
   def ensure(opts \\ []) do
     memo =
-      {__MODULE__, :ensured, root(), System.get_env("PATH"), System.get_env("ARGUS_CARGO"),
+      {__MODULE__, :ensured, root(), System.get_env("PATH"), Argus.Env.get(:cargo),
        build_target()}
 
     case :persistent_term.get(memo, nil) do
@@ -379,8 +373,7 @@ defmodule Argus.FlowLog.Toolchain do
   @spec rust() :: {:ok, rust()} | {:error, reason()}
   def rust do
     memo =
-      {__MODULE__, :rust, System.get_env("PATH"), System.get_env("ARGUS_CARGO"),
-       System.user_home()}
+      {__MODULE__, :rust, System.get_env("PATH"), Argus.Env.get(:cargo), System.user_home()}
 
     case :persistent_term.get(memo, nil) do
       {:ok, _rust} = found ->
@@ -406,8 +399,8 @@ defmodule Argus.FlowLog.Toolchain do
   # named and argus could not run is an error, never a reason to build
   # with another.
   defp find_cargo do
-    case System.get_env("ARGUS_CARGO") do
-      named when named not in [nil, ""] ->
+    case Argus.Env.get(:cargo) do
+      named when named != nil ->
         if executable?(named),
           do: {:ok, named},
           else:
@@ -525,22 +518,17 @@ defmodule Argus.FlowLog.Toolchain do
   """
   @spec build_target() :: String.t() | nil
   def build_target do
-    case System.get_env("ARGUS_FLOWLOG_TARGET") do
-      target when target not in [nil, ""] -> target
-      _ -> nil
-    end
+    Argus.Env.get(:flowlog_target)
   end
 
   @doc """
-  The toolchain directories under `root/0` other than `current`'s (a
+  The toolchain directories under `root` other than `current`'s (a
   key, or `nil` for all of them): those built for other sources or
   another Rust, which nothing here uses again. Only a directory shaped
   as this module makes one is listed, whatever else the root holds.
   """
-  @spec stale(String.t() | nil) :: [Path.t()]
-  def stale(current) do
-    root = root()
-
+  @spec stale(Path.t(), String.t() | nil) :: [Path.t()]
+  def stale(root, current) do
     case File.ls(root) do
       {:ok, names} ->
         for name <- Enum.sort(names),
@@ -603,7 +591,7 @@ defmodule Argus.FlowLog.Toolchain do
     case File.lstat(dir) do
       {:ok, %File.Stat{type: :directory, mode: mode, uid: uid}} ->
         cond do
-          uid != Argus.Dirs.uid() ->
+          uid != Argus.Store.uid() ->
             {:error, "it belongs to another user (uid #{uid})"}
 
           Bitwise.band(mode, 0o022) != 0 ->
@@ -822,11 +810,11 @@ defmodule Argus.FlowLog.Toolchain do
   """
   @spec build_jobs() :: pos_integer()
   def build_jobs do
-    case Integer.parse(System.get_env("ARGUS_FLOWLOG_BUILD_JOBS", "")) do
-      {n, ""} when n > 0 ->
+    case Argus.Env.positive(:flowlog_build_jobs) do
+      n when is_integer(n) ->
         n
 
-      _ ->
+      nil ->
         cores = System.schedulers_online()
 
         case memory_bytes() do

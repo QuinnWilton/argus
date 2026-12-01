@@ -317,7 +317,7 @@ defmodule Mix.Tasks.Compile.ArgusManifestTest do
       {:ok, data} = Manifest.load(Argus.Driver.manifest_file())
 
       refute Enum.any?(
-               Manifest.memo_entries(data, Argus.Graph.store()),
+               Manifest.memo_entries(data, Argus.Store.default()),
                &match?({{:producer_extraction, _}, _}, &1)
              )
 

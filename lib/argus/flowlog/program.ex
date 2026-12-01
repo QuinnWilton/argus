@@ -148,8 +148,8 @@ defmodule Argus.FlowLog.Program do
   end
 
   defp requested_profile do
-    case System.get_env("ARGUS_FLOWLOG_BUILD_PROFILE", "") do
-      value when value in ["", "release"] ->
+    case Argus.Env.get(:flowlog_build_profile) do
+      value when value in [nil, "release"] ->
         :release
 
       "quick" ->

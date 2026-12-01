@@ -14,7 +14,7 @@ defmodule Mix.Tasks.Argus.FlowlogTaskTest do
 
   @moduletag :tmp_dir
 
-  test "status and clean leave the project uncompiled and unanalyzed", %{tmp_dir: tmp} do
+  test "status leaves the project uncompiled and unanalyzed", %{tmp_dir: tmp} do
     copy = Fixture.checkout!(Path.join(tmp, "project"), [], :depot_flowlog_task)
     root = Path.join(tmp, "cache")
     failure = Path.join([root, "prebuilt", String.duplicate("a", 64) <> ".failed"])
@@ -28,7 +28,6 @@ defmodule Mix.Tasks.Argus.FlowlogTaskTest do
         output =
           ExUnit.CaptureIO.capture_io(fn ->
             Mix.Task.run("argus.flowlog", ["status"])
-            Mix.Task.rerun("argus.flowlog", ["clean"])
           end)
 
         refute File.exists?(Mix.Project.compile_path())
@@ -38,8 +37,6 @@ defmodule Mix.Tasks.Argus.FlowlogTaskTest do
 
     assert output =~ "cache:     #{root}"
     assert output =~ ~r/^prebuilt:  /m
-    assert output =~ "removed 1 unused toolchain(s) and bundle(s)"
-    refute File.exists?(failure)
   end
 
   describe "the directory `facts` writes into" do

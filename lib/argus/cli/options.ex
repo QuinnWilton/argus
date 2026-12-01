@@ -325,9 +325,11 @@ defmodule Argus.CLI.Options do
     (no Rust to build the engines with, an analysis that degraded).
 
     The blob store is the configuration's `store`, else $ARGUS_CACHE_DIR, else
-    $XDG_CACHE_HOME/argus/store, else ~/.cache/argus/store; `argus gc` collects
-    the one the environment names. The engine toolchain and argus's own rules
-    are kept apart from it, in $ARGUS_FLOWLOG_DIR (~/.cache/argus/flowlog).
+    $ARGUS_HOME/store ($XDG_CACHE_HOME/argus/store, else ~/.cache/argus/store).
+    The engine toolchain and argus's own rules are kept apart from it, in
+    $ARGUS_FLOWLOG_DIR ($ARGUS_HOME/flowlog). No run removes anything from
+    either: `argus gc` collects the store a run here would use, the toolchains
+    of other versions and what runs that were killed left behind.
     """
   end
 end

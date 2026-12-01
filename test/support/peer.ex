@@ -60,7 +60,7 @@ defmodule Argus.Test.Peer do
     store =
       case Keyword.get(opts, :store) do
         :own -> Path.join(tmp, "store")
-        nil -> Argus.Graph.store_root()
+        nil -> Argus.Store.root()
       end
 
     # No scheduler busy-waiting: a peer mostly waits on its engines, and a

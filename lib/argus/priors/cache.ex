@@ -27,10 +27,7 @@ defmodule Argus.Priors.Cache do
   @doc "Where entries live."
   @spec root() :: Path.t()
   def root do
-    case System.get_env("ARGUS_PRIORS_DIR") do
-      dir when dir not in [nil, ""] -> Path.expand(dir)
-      _ -> Path.join([Argus.Dirs.home_cache(), "argus", "priors"])
-    end
+    Argus.Store.dir(:priors)
   end
 
   @doc """

@@ -29,7 +29,7 @@ defmodule Argus.Priors.Jev do
 
   @endpoint "https://api.typesafe.ai/v1/systemone"
   @model "jev-1.13.0"
-  @env_var "TYPESAFE_API_KEY"
+  @env_var Argus.Env.name(:typesafe_api_key)
   @profile :argus_priors
   @profile_options [max_sessions: 64, max_keep_alive_length: 0, keep_alive_timeout: 120_000]
 
@@ -45,7 +45,7 @@ defmodule Argus.Priors.Jev do
   """
   @spec api_key(keyword()) :: {:ok, String.t()} | :error
   def api_key(opts \\ []) do
-    case Keyword.get(opts, :api_key) || System.get_env(@env_var) do
+    case Keyword.get(opts, :api_key) || Argus.Env.get(:typesafe_api_key) do
       key when is_binary(key) and key != "" -> {:ok, key}
       _ -> :error
     end

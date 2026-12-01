@@ -103,7 +103,7 @@ defmodule Argus.Graph do
   ## Options
 
     * `:store` — the blob store: a `Roux.Blob`, the root of one, or nil
-      for `store/0`'s;
+      for `Argus.Store.default/0`'s;
     * `:manifest` — where the graph is kept between runs, or nil (the
       default) to keep nothing but the store;
     * `:force` — start cold, ignoring the manifest;
@@ -132,34 +132,12 @@ defmodule Argus.Graph do
 
     session_opts = [
       modules: modules,
-      blob: opts[:store] || store(),
+      blob: opts[:store] || Argus.Store.default(),
       manifest: opts[:manifest],
       force: opts[:force]
     ]
 
     Roux.Session.open(session_opts)
-  end
-
-  @doc """
-  The blob store a run keeps its facts and solves in: a temporary one
-  under `ARGUS_NO_CACHE`, removed when its session closes; else the one
-  `ARGUS_CACHE_DIR` names, else `$XDG_CACHE_HOME/argus/store`, else
-  `~/.cache/argus/store` (`Argus.Dirs.open_store/0`: a temporary one
-  when that cannot be made). Shared by every run on the machine, every
-  worktree and every VM: entries are immutable and named by content.
-  """
-  @spec store() :: Blob.t()
-  def store do
-    if Argus.Dirs.keep?(), do: Argus.Dirs.open_store(), else: Blob.temporary()
-  end
-
-  @doc "The root of `store/0`'s store (see there)."
-  @spec store_root() :: Path.t()
-  def store_root do
-    case System.get_env("ARGUS_CACHE_DIR") do
-      dir when dir not in [nil, ""] -> Path.expand(dir)
-      _ -> Path.join([Argus.Dirs.cache_home(), "argus", "store"])
-    end
   end
 
   @doc """

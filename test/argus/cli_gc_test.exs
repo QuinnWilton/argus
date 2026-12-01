@@ -1,14 +1,16 @@
 defmodule Argus.CLIGcTest do
   @moduledoc """
-  `argus gc` collects the blob store the environment names, the rule
-  trees other builds unpacked, and the written rule modules no run used
-  for a week; a store another user could have written is refused, and a
-  rule module is never written into a root the store did not make.
+  `argus gc` collects the blob store, the rule trees other builds
+  unpacked, and the written rule modules no run used for a week
+  (`Argus.Store.collect/2`, whose own tests hold the lock, the stamp
+  and the toolchain directory); a store another user could have written
+  is refused, and a rule module is never written into a root the store
+  did not make.
 
-  A collection that reaches the unpacked rule trees is run over roots of
-  the test's own (`Argus.CLI.collect/3`): the command's are the
-  machine's, which every checkout shares, and a test that counted or
-  removed what stood there answered for what other builds had left.
+  A collection is run over roots of the test's own
+  (`Argus.CLI.collect/2`): the command's are the machine's, which every
+  checkout shares, and a test that counted or removed what stood there
+  answered for what other builds had left.
   """
 
   # ARGUS_CACHE_DIR is VM-wide.
@@ -22,20 +24,27 @@ defmodule Argus.CLIGcTest do
 
   @moduletag :tmp_dir
 
+  # The command's roots are the environment's: every one it could reach
+  # is the test's own for as long as the test runs.
   setup %{tmp_dir: dir} do
-    previous = System.get_env("ARGUS_CACHE_DIR")
     store = Path.join(dir, "store")
-    System.put_env("ARGUS_CACHE_DIR", store)
+    flowlog = Path.join(dir, "flowlog")
+    File.mkdir_p!(Path.join(flowlog, "dl"))
+
+    previous =
+      for {name, value} <- [{"ARGUS_CACHE_DIR", store}, {"ARGUS_FLOWLOG_DIR", flowlog}] do
+        was = System.get_env(name)
+        System.put_env(name, value)
+        {name, was}
+      end
 
     on_exit(fn ->
-      if previous,
-        do: System.put_env("ARGUS_CACHE_DIR", previous),
-        else: System.delete_env("ARGUS_CACHE_DIR")
+      for {name, was} <- previous do
+        if was, do: System.put_env(name, was), else: System.delete_env(name)
+      end
     end)
 
-    unpacked = Path.join(dir, "unpacked")
-    File.mkdir_p!(unpacked)
-    %{store: store, unpacked: unpacked}
+    %{store: store, flowlog: flowlog}
   end
 
   test "no store is nothing to collect", %{store: store} do
@@ -45,8 +54,9 @@ defmodule Argus.CLIGcTest do
 
   test "an unretained entry past its grace goes; another build's rules go", %{
     store: store,
-    unpacked: unpacked
+    flowlog: flowlog
   } do
+    unpacked = Path.join(flowlog, "dl")
     {:ok, blob} = Roux.Blob.open(store)
     {:ok, digest} = Roux.Blob.put(blob, "an entry nothing retains")
     # Past the store's window (twice its refresh interval), which a
@@ -54,16 +64,8 @@ defmodule Argus.CLIGcTest do
     past = System.os_time(:second) - Roux.Blob.window(blob) - 60
     File.touch!(Roux.Blob.path(blob, digest), past)
 
-    # A tree an earlier argus unpacked in the store, and a rule module
-    # written there that no run has used for a week beside one used
-    # today.
-    old = Path.join([store, "dl", String.duplicate("0", 64)])
-    File.mkdir_p!(old)
-    File.touch!(old, System.os_time(:second) - 2 * 24 * 60 * 60)
-    current = Embedded.unpack!(Path.join(store, "dl"))
-
-    # The same beside the toolchain, where a build unpacks its own: one
-    # of another version, a day old, and one of this version.
+    # Beside the toolchain, where a build unpacks its rules: a tree of
+    # another version, a day old, and this version's.
     stale = Path.join(unpacked, String.duplicate("1", 64))
     File.mkdir_p!(stale)
     File.touch!(stale, System.os_time(:second) - 2 * 24 * 60 * 60)
@@ -74,34 +76,40 @@ defmodule Argus.CLIGcTest do
     assert String.starts_with?(used, Path.join([store, "dl", "rules"]) <> "/")
     File.touch!(Path.dirname(unused), System.os_time(:second) - 8 * 24 * 60 * 60)
 
-    output = capture_io(fn -> assert Argus.CLI.collect(store, unpacked, grace: 0) == 0 end)
+    roots = [store: store, flowlog: flowlog]
+    output = capture_io(fn -> assert Argus.CLI.collect(roots, grace: 0) == 0 end)
 
-    assert output =~ "removed 1 ("
-    assert output =~ "removed 2 unpacked rule trees of other versions"
+    assert output =~ "argus gc: #{store}: removed 1 ("
+    assert output =~ "removed 1 unpacked rule trees of other versions"
     assert output =~ "removed 1 written rule modules unused for a week"
     refute Roux.Blob.member?(blob, digest)
-    refute File.exists?(old)
     refute File.exists?(stale)
-    assert File.dir?(current)
     assert File.dir?(own)
     assert File.regular?(used)
     refute File.exists?(unused)
   end
 
-  test "a collection that could not read a root says it removed no entry", %{
-    store: store,
-    unpacked: unpacked
-  } do
+  test "a collection that could not read a root says it removed no entry", %{store: store} do
     {:ok, blob} = Roux.Blob.open(store)
     {:ok, digest} = Roux.Blob.put(blob, "an entry nothing retains")
     File.touch!(Roux.Blob.path(blob, digest), System.os_time(:second) - 2 * 24 * 60 * 60)
     File.mkdir_p!(Path.join(store, "roots"))
     File.write!(Path.join([store, "roots", "unreadable"]), "not a root")
 
-    output = capture_io(fn -> assert Argus.CLI.collect(store, unpacked) == 0 end)
+    output = capture_io(fn -> assert Argus.CLI.collect(store: store) == 0 end)
 
-    assert output =~ "so no stored entry was removed: run argus gc again"
+    assert output =~ "so no stored entry was removed: collect again"
     assert Roux.Blob.member?(blob, digest)
+  end
+
+  test "a collection another process holds the lock of stops, and says whose", %{store: store} do
+    {:ok, _blob} = Roux.Blob.open(store)
+    lock = Path.join(store, "collect.lock")
+    File.mkdir_p!(lock)
+    File.write!(Path.join(lock, "pid"), System.pid())
+
+    stderr = capture_io(:stderr, fn -> assert Argus.CLI.collect(store: store) == 3 end)
+    assert stderr =~ "#{store} is being collected by another process (#{System.pid()})"
   end
 
   test "a store its group can write is refused, saying how to fix it", %{store: store} do

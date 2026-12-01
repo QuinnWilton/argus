@@ -14,11 +14,9 @@ defmodule Argus.Offline do
   The `:argus` Mix compiler reads `ARGUS_OFFLINE`, as it takes no flags.
   """
 
-  @env "ARGUS_OFFLINE"
-
   @doc "Whether argus is offline: `ARGUS_OFFLINE` is set, and not to `0` or `false`."
   @spec offline?() :: boolean()
-  def offline?, do: System.get_env(@env, "") not in ["", "0", "false"]
+  def offline?, do: Argus.Env.set?(:offline)
 
   @doc """
   Makes the rest of this VM's run offline, as a command's `--offline`
@@ -26,9 +24,9 @@ defmodule Argus.Offline do
   see it too.
   """
   @spec enable() :: :ok
-  def enable, do: System.put_env(@env, "1")
+  def enable, do: Argus.Env.put(:offline, "1")
 
   @doc "The environment variable that turns offline mode on."
   @spec env_var() :: String.t()
-  def env_var, do: @env
+  def env_var, do: Argus.Env.name(:offline)
 end
