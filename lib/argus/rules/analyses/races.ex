@@ -71,42 +71,42 @@ defmodule Argus.Rules.Analyses.Races do
   relation decides_claim(func: func_id, lookup: instr_id, claim: instr_id, name: ident)
 
   rule decides_claim(func: f, lookup: c, claim: a, name: k) do
-    names.meets(f: f, c: c, a: a, k: k)
+    names.meets(func: f, check: c, act: a, key: k)
     name_act(act: a, api: api)
     api != "start_child"
   end
 
   rule decides_claim(func: f, lookup: c, claim: a, name: k) do
-    names.meets(f: f, c: c, a: a, k: k)
+    names.meets(func: f, check: c, act: a, key: k)
     name_lookup(id: c, checked: "checked")
   end
 
   # The resource is the registry: the local one (empty) or a Registry.
-  rule names.check(site: c, func: f, r: {:literal, scope}, k: k) do
+  rule names.check(site: c, func: f, resource: {:literal, scope}, key: k) do
     name_lookup(id: c, func: f, scope: scope, key: k)
     scope != "dynamic"
   end
 
-  rule names.check(site: c, func: f, r: {:dynamic}, k: k) do
+  rule names.check(site: c, func: f, resource: {:dynamic}, key: k) do
     name_lookup(id: c, func: f, scope: "dynamic", key: k)
   end
 
-  rule names.act(site: a, func: f, r: {:any}, k: {:any}) do
+  rule names.act(site: a, func: f, resource: {:any}, key: {:any}) do
     creating_operation(id: a, func: f, api: "start_child")
   end
 
-  rule names.act(site: a, func: f, r: {:literal, scope}, k: k) do
+  rule names.act(site: a, func: f, resource: {:literal, scope}, key: k) do
     creating_operation(id: a, func: f, api: api, scope: scope, key: k)
     api != "start_child"
     scope != "dynamic"
   end
 
-  rule names.act(site: a, func: f, r: {:dynamic}, k: k) do
+  rule names.act(site: a, func: f, resource: {:dynamic}, key: k) do
     creating_operation(id: a, func: f, api: api, scope: "dynamic", key: k)
     api != "start_child"
   end
 
-  rule names.act(site: a, func: f, r: {:literal, ""}, k: k) do
+  rule names.act(site: a, func: f, resource: {:literal, ""}, key: k) do
     name_release(id: a, func: f, key: k)
   end
 
@@ -139,27 +139,27 @@ defmodule Argus.Rules.Analyses.Races do
   relation loser_taken(meet: func_id, act: instr_id)
 
   rule loser_taken(f, a) do
-    names.meets(f: f, a: a)
+    names.meets(func: f, act: a)
     name_act(act: a, api: api)
     api != "unregister"
     start_error_handled(f)
   end
 
   rule loser_taken(f, a) do
-    names.meets(f: f, a: a)
+    names.meets(func: f, act: a)
     name_act(a, g, api)
     api != "unregister"
     start_error_handled(g)
   end
 
   rule loser_taken(f, a) do
-    names.meets(f: f, a: a)
+    names.meets(func: f, act: a)
     name_act(act: a, api: "unregister")
     rescues_argument_error(f)
   end
 
   rule loser_taken(f, a) do
-    names.meets(f: f, a: a)
+    names.meets(func: f, act: a)
     name_act(a, g, "unregister")
     rescues_argument_error(g)
   end
@@ -230,7 +230,7 @@ defmodule Argus.Rules.Analyses.Races do
   relation loser_dropped(meet: func_id, act: instr_id)
 
   rule loser_dropped(f, a) do
-    names.meets(f: f, a: a)
+    names.meets(func: f, act: a)
     name_act(act: a, api: api)
     (api = "start") or (api = "start_link") or (api = "start_via")
     act_callee(a, callee)
@@ -247,7 +247,7 @@ defmodule Argus.Rules.Analyses.Races do
     result_used(g)
   end
 
-  rule runs.seed(f), do: names.meets(f: f)
+  rule runs.seed(f), do: names.meets(func: f)
 
   @doc """
   Competing name operations
@@ -281,7 +281,7 @@ defmodule Argus.Rules.Analyses.Races do
 
   relation pair_scope(func: func_id, act: instr_id, scope: symbol), inline: true
 
-  rule pair_scope(f, a, scope), do: names.meets(f: f, a: a, r: {:literal, scope})
+  rule pair_scope(f, a, scope), do: names.meets(func: f, act: a, resource: {:literal, scope})
 
   @doc """
   Another process claims the pair's name while the pair's own process is
@@ -290,7 +290,7 @@ defmodule Argus.Rules.Analyses.Races do
   relation other_claimant(func: func_id, act: instr_id)
 
   rule other_claimant(f, a) do
-    names.meets(f: f, a: a, k: {:literal, k})
+    names.meets(func: f, act: a, key: {:literal, k})
     pair_scope(f, a, scope)
     claims_name(act: a2, func: g, scope: scope, key: k)
     a2 != a
@@ -304,7 +304,7 @@ defmodule Argus.Rules.Analyses.Races do
   relation claimed_by_another_process(claim: instr_id, func: func_id)
 
   rule claimed_by_another_process(a, f) do
-    names.meets(f: f, a: a)
+    names.meets(func: f, act: a)
     not runs.single_process(f)
   end
 
@@ -599,12 +599,12 @@ defmodule Argus.Rules.Analyses.Races do
     table_public({:new, n})
   end
 
-  rule rows.check(site: read, func: func, r: table, k: key) do
+  rule rows.check(site: read, func: func, resource: table, key: key) do
     deciding_read(read, func)
     local_table_and_key(read, table, key)
   end
 
-  rule rows.act(site: write, func: func, r: table, k: key) do
+  rule rows.act(site: write, func: func, resource: table, key: key) do
     plain_write(write, func)
     local_table_and_key(write, table, key)
   end
@@ -716,7 +716,7 @@ defmodule Argus.Rules.Analyses.Races do
   relation accessor_call(func: func_id, operation: instr_id, site: instr_id)
 
   rule accessor_call(f, w, c) do
-    rows.meets(f: f, a: w)
+    rows.meets(func: f, act: w)
     ets_accessor(func: g, operation: w)
     g != f
     function_def(func: g, mod: m, name: n, arity: a)
@@ -724,7 +724,7 @@ defmodule Argus.Rules.Analyses.Races do
   end
 
   rule accessor_call(f, r, c) do
-    rows.meets(f: f, c: r)
+    rows.meets(func: f, check: r)
     ets_accessor(func: g, operation: r)
     g != f
     function_def(func: g, mod: m, name: n, arity: a)
@@ -739,8 +739,8 @@ defmodule Argus.Rules.Analyses.Races do
     prefer: [by: [:func, :operation]]
 
   rule reported_at(f, op, c), do: accessor_call(f, op, c)
-  rule reported_at(f, op, op), tier: 1, do: rows.meets(f: f, c: op)
-  rule reported_at(f, op, op), tier: 1, do: rows.meets(f: f, a: op)
+  rule reported_at(f, op, op), tier: 1, do: rows.meets(func: f, check: op)
+  rule reported_at(f, op, op), tier: 1, do: rows.meets(func: f, act: op)
 
   @doc """
   The read controls or supplies the write on one row in `func`. Use the shared table
@@ -750,7 +750,7 @@ defmodule Argus.Rules.Analyses.Races do
   relation decides_write(func: func_id, read: instr_id, write: instr_id, row: EtsRow)
 
   rule decides_write(func: f, read: r, write: w, row: {table, k}) do
-    rows.meets(f: f, c: r, a: w, r: resource, k: k)
+    rows.meets(func: f, check: r, act: w, resource: resource, key: k)
     table_in(f, resource, table)
     not skips_default(f, r, table)
     not skips_default(f, w, table)
@@ -760,12 +760,12 @@ defmodule Argus.Rules.Analyses.Races do
   relation table_in(func: func_id, resource: ident, table: table_ident)
 
   rule table_in(f, resource, table) do
-    rows.meets(f: f, r: resource)
+    rows.meets(func: f, resource: resource)
     table_resource(table, resource)
   end
 
   rule table_in(f, {:param, p}, table) do
-    rows.meets(f: f, r: {:param, p})
+    rows.meets(func: f, resource: {:param, p})
     param_table(f, p, table)
     not sliced_whole(table)
   end
@@ -775,7 +775,7 @@ defmodule Argus.Rules.Analyses.Races do
   # function's own names the table: it is a table both operations may touch, and of a
   # sliced site's the one under that field.
   rule table_in(f, {:field, key}, table) do
-    rows.meets(f: f, c: c, a: a, r: {:field, key})
+    rows.meets(func: f, check: c, act: a, resource: {:field, key})
     race_table(c, table)
     race_table(a, table)
 
@@ -784,14 +784,14 @@ defmodule Argus.Rules.Analyses.Races do
   end
 
   rule table_in(f, {:field, key}, {:slice, n, key}) do
-    rows.meets(f: f, c: c, a: a, r: {:field, key})
+    rows.meets(func: f, check: c, act: a, resource: {:field, key})
     race_table(c, {:slice, n, key})
     race_table(a, {:slice, n, key})
   end
 
   # A sliced site's table handed in as a parameter: any of its fields' tables.
   rule table_in(f, {:param, p}, {:slice, n, s}) do
-    rows.meets(f: f, r: {:param, p})
+    rows.meets(func: f, resource: {:param, p})
     param_table(f, p, {:new, n})
     sliced_table(n, s)
   end
@@ -1153,7 +1153,7 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule pair_key_of(func: f, read: r, write: w, key: k) do
     reads_then_writes(func: f, read: r, write: w)
-    rows.meets(f: f, c: r, a: w, k: k)
+    rows.meets(func: f, check: r, act: w, key: k)
   end
 
   rule runs.seed(h), do: rival_write(func: h)
@@ -1472,7 +1472,7 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule decides_too(func: f, read: r, write: w, rival_write: w2, rival_func: h) do
     rival(func: f, read: r, write: w, rival_write: w2, rival_func: h)
-    rows.meets(a: w2)
+    rows.meets(act: w2)
   end
 
   @doc """
@@ -1564,13 +1564,13 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule decision_returned(f, f, c) do
     reads_then_writes(func: f, read: c)
-    rows.carries(f: f, origin: src, c: c)
+    rows.carries(func: f, origin: src, check: c)
     returns_depends(f, src)
   end
 
   rule decision_returned(f, g, c) do
     decision_returned(f, h, c)
-    rows.carries(f: g, origin: {:call, h}, c: c)
+    rows.carries(func: g, origin: {:call, h}, check: c)
     returns_depends(g, {:call, h})
   end
 
@@ -1621,14 +1621,14 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule tests_row_fields(f, r) do
     pair_path(f, r, g)
-    rows.carries(f: g, origin: src, c: r)
+    rows.carries(func: g, origin: src, check: r)
     field_decides(func: g, origin: src, pos: pos)
     pos >= 1
   end
 
   rule tests_row_fields(f, r) do
     pair_path(f, r, g)
-    rows.carries(f: g, origin: src, c: r)
+    rows.carries(func: g, origin: src, check: r)
     call_arg_depends(caller: g, callee: h, arg_pos: n, origin: src)
     field_decides(func: h, origin: {:param, n}, pos: pos)
     pos >= 1
@@ -1643,7 +1643,7 @@ defmodule Argus.Rules.Analyses.Races do
   rule guards_row(f, r, w) do
     reads_then_writes(func: f, read: r, write: w)
     pair_path(f, r, g)
-    rows.carries(f: g, origin: src, c: r)
+    rows.carries(func: g, origin: src, check: r)
     field_compared(func: g, origin: src, pos: pos, other: os)
     pos >= 1
     rows.act(site: w, func: g)
@@ -1653,7 +1653,7 @@ defmodule Argus.Rules.Analyses.Races do
   rule guards_row(f, r, w) do
     reads_then_writes(func: f, read: r, write: w)
     pair_path(f, r, g)
-    rows.carries(f: g, origin: src, c: r)
+    rows.carries(func: g, origin: src, check: r)
     field_compared(func: g, origin: src, pos: pos, other: os)
     pos >= 1
     rows.act(site: w, func: h)
@@ -1664,7 +1664,7 @@ defmodule Argus.Rules.Analyses.Races do
   rule guards_row(f, r, w) do
     reads_then_writes(func: f, read: r, write: w)
     pair_path(f, r, g)
-    rows.carries(f: g, origin: src, c: r)
+    rows.carries(func: g, origin: src, check: r)
     call_arg_depends(caller: g, callee: h, arg_pos: n, origin: src)
     field_compared(func: h, origin: {:param, n}, pos: pos, other: os)
     pos >= 1
@@ -1681,14 +1681,14 @@ defmodule Argus.Rules.Analyses.Races do
   rule decides_more(f, r, w) do
     reads_then_writes(func: f, read: r, write: w)
     pair_path(f, r, g)
-    rows.carries(f: g, origin: src, c: r)
+    rows.carries(func: g, origin: src, check: r)
     effect_decided(g, src)
   end
 
   rule decides_more(f, r, w) do
     reads_then_writes(func: f, read: r, write: w, table: table)
     pair_path(f, r, g)
-    rows.carries(f: g, origin: src, c: r)
+    rows.carries(func: g, origin: src, check: r)
     site_depends(site: s, func: g, origin: src)
     s != w
     other_state_write(s, table)
@@ -1725,7 +1725,7 @@ defmodule Argus.Rules.Analyses.Races do
   rule decision_hands(meet: f, read: r, write: w, helper: h) do
     reads_then_writes(func: f, read: r, write: w)
     pair_path(f, r, g)
-    rows.carries(f: g, origin: src, c: r)
+    rows.carries(func: g, origin: src, check: r)
     call_arg_reads(caller: g, callee: h, origin: src)
   end
 
@@ -1802,7 +1802,7 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule row_sends.carried(meet: f, func: g, origin: src, read: r) do
     pair_path(f, r, g)
-    rows.carries(f: g, origin: src, c: r)
+    rows.carries(func: g, origin: src, check: r)
   end
 
   @doc """
@@ -3032,13 +3032,13 @@ defmodule Argus.Rules.Analyses.Races do
   # Use each table as a resource (`table_resource`) on both sides. Names, allocation
   # sites and handed-in tables retain identity across functions; fields retain it
   # within their module.
-  rule missing.check(site: read, func: func, r: resource, k: key) do
+  rule missing.check(site: read, func: func, resource: resource, key: key) do
     deciding_read(read, func)
     table_and_key(read, table, key)
     table_resource(table, resource)
   end
 
-  rule missing.act(site: act, func: func, r: resource, k: key) do
+  rule missing.act(site: act, func: func, resource: resource, key: key) do
     raises_if_row_missing(act, func)
     table_and_key(act, table, key)
     table_resource(table, resource)
@@ -3059,7 +3059,7 @@ defmodule Argus.Rules.Analyses.Races do
   relation fails_if_row_missing(act: instr_id, func: func_id)
 
   rule fails_if_row_missing(act, func) do
-    missing.meets(f: func, a: act)
+    missing.meets(func: func, act: act)
     row_miss.escapes(act, func, "badarg")
   end
 
@@ -3073,7 +3073,7 @@ defmodule Argus.Rules.Analyses.Races do
   instance row_miss = Escape
 
   rule row_miss.asked(site: act, site_func: g, func: f, raise: "badarg") do
-    missing.meets(f: f, a: act)
+    missing.meets(func: f, act: act)
     raises_if_row_missing(act, g)
   end
 
@@ -3194,7 +3194,7 @@ defmodule Argus.Rules.Analyses.Races do
   relation decides(func: func_id, check: instr_id, use: instr_id, row: EtsRow)
 
   rule decides(func: func, check: check, use: use, row: {table, k}) do
-    missing.meets(f: func, c: check, a: use, r: resource, k: k)
+    missing.meets(func: func, check: check, act: use, resource: resource, key: k)
     table_resource(table, resource)
   end
 
@@ -3347,7 +3347,7 @@ defmodule Argus.Rules.Analyses.Races do
 
   instance records = CheckThenAct
 
-  rule records.check(site: read, func: func, r: table, k: key) do
+  rule records.check(site: read, func: func, resource: table, key: key) do
     mnesia_operation(
       id: read,
       func: func,
@@ -3357,7 +3357,7 @@ defmodule Argus.Rules.Analyses.Races do
     )
   end
 
-  rule records.act(site: write, func: func, r: table, k: key) do
+  rule records.act(site: write, func: func, resource: table, key: key) do
     mnesia_operation(
       id: write,
       func: func,
@@ -3389,28 +3389,28 @@ defmodule Argus.Rules.Analyses.Races do
   # The record's key is the half of its identity a row shows (`key_text`), as the
   # table is its name: two keys that are shown alike are one record here.
   rule reads_then_writes_record(func: f, read: r, write: w, table: t, key: key) do
-    records.meets(f: f, c: r, a: w, r: {:literal, t}, k: k)
+    records.meets(func: f, check: r, act: w, resource: {:literal, t}, key: k)
     key_text(k, key)
   end
 
   rule reads_then_writes_record(func: f, read: r, write: w, table: t, key: key) do
-    records.meets(f: f, c: r, a: w, r: {:param, p}, k: k)
+    records.meets(func: f, check: r, act: w, resource: {:param, p}, key: k)
     key_text(k, key)
     record_table_at_param(f, p, t)
   end
 
   rule reads_then_writes_record(func: f, read: r, write: w, table: t, key: key) do
-    records.meets(f: f, c: r, a: w, r: {:element, 0, p}, k: k)
+    records.meets(func: f, check: r, act: w, resource: {:element, 0, p}, key: k)
     key_text(k, key)
     table_at_record(f, p, t)
   end
 
-  rule shown_key(k), do: records.meets(k: k)
+  rule shown_key(k), do: records.meets(key: k)
 
   @doc "The table parameters a check/act meeting point or a write names its table by."
   relation record_table_needed(func: func_id, pos: number)
 
-  rule record_table_needed(f, p), do: records.meets(f: f, r: {:param, p})
+  rule record_table_needed(f, p), do: records.meets(func: f, resource: {:param, p})
 
   @doc """
   The tables such a parameter may name: the literals its callers hand it through any
@@ -3429,7 +3429,7 @@ defmodule Argus.Rules.Analyses.Races do
   # through forwarding callers.
   #
 
-  rule table_at_record_asked(f, p), do: records.meets(f: f, r: {:element, 0, p})
+  rule table_at_record_asked(f, p), do: records.meets(func: f, resource: {:element, 0, p})
 
   rule table_at_record_asked(c, m) do
     table_at_record_asked(f, n)
@@ -3722,13 +3722,13 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule record_decision_returned(f, f, c) do
     reads_then_writes_record(func: f, read: c)
-    records.carries(f: f, origin: src, c: c)
+    records.carries(func: f, origin: src, check: c)
     returns_depends(f, src)
   end
 
   rule record_decision_returned(f, g, c) do
     record_decision_returned(f, h, c)
-    records.carries(f: g, origin: {:call, h}, c: c)
+    records.carries(func: g, origin: {:call, h}, check: c)
     returns_depends(g, {:call, h})
   end
 
@@ -3760,7 +3760,7 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule record_sends.carried(meet: f, func: g, origin: src, read: r) do
     record_path(f, r, g)
-    records.carries(f: g, origin: src, c: r)
+    records.carries(func: g, origin: src, check: r)
   end
 
   relation record_decision_sends(meet: func_id, read: instr_id), inline: true
@@ -3776,7 +3776,7 @@ defmodule Argus.Rules.Analyses.Races do
   rule guards_record(f, r, w) do
     reads_then_writes_record(func: f, read: r, write: w)
     record_path(f, r, g)
-    records.carries(f: g, origin: src, c: r)
+    records.carries(func: g, origin: src, check: r)
     field_compared(func: g, origin: src, pos: pos, other: os)
     pos >= 2
     records.act(site: w, func: g)
@@ -3786,7 +3786,7 @@ defmodule Argus.Rules.Analyses.Races do
   rule guards_record(f, r, w) do
     reads_then_writes_record(func: f, read: r, write: w)
     record_path(f, r, g)
-    records.carries(f: g, origin: src, c: r)
+    records.carries(func: g, origin: src, check: r)
     field_compared(func: g, origin: src, pos: pos, other: os)
     pos >= 2
     records.act(site: w, func: h)
@@ -3827,13 +3827,13 @@ defmodule Argus.Rules.Analyses.Races do
 
   rule decides_more_here(f, r, w) do
     racing_record_pair(f, r, w)
-    records.carries(f: f, origin: src, c: r)
+    records.carries(func: f, origin: src, check: r)
     effect_decided(f, src)
   end
 
   rule decides_more_here(f, r, w) do
     racing_record_pair(f, r, w)
-    records.carries(f: f, origin: src, c: r)
+    records.carries(func: f, origin: src, check: r)
     site_depends(site: s, func: f, origin: src)
     s != w
     shared_write(s)
@@ -3934,7 +3934,7 @@ defmodule Argus.Rules.Analyses.Races do
   rule tests_record_fields(f, r) do
     racing_record_pair(func: f, read: r)
     record_path(f, r, g)
-    records.carries(f: g, origin: src, c: r)
+    records.carries(func: g, origin: src, check: r)
     field_decides(func: g, origin: src, pos: pos)
     pos >= 2
   end
@@ -3942,7 +3942,7 @@ defmodule Argus.Rules.Analyses.Races do
   rule tests_record_fields(f, r) do
     racing_record_pair(func: f, read: r)
     record_path(f, r, g)
-    records.carries(f: g, origin: src, c: r)
+    records.carries(func: g, origin: src, check: r)
     call_arg_depends(caller: g, callee: h, arg_pos: n, origin: src)
     field_decides(func: h, origin: {:param, n}, pos: pos)
     pos >= 2

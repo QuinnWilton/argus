@@ -376,6 +376,15 @@ supervisor_site(m, {:at, site})
 
   0.21's `Backward` and `Forward` were the walks with no edge at all,
   which the others extended. They are the walks themselves now.
+- `CheckThenAct`'s members (and `CheckThenActOnNamed`'s) name their
+  columns in words, the same word for the same thing in each: `func`,
+  `check`, `act`, `resource`, `key` (`meets`, `met`, `carries`,
+  `returns_check`, `acts_if`, `decides`), `act_resource` and `act_key`
+  for the act's side of a pair not yet known to be one (`joined`,
+  `deferred`, `lifted`), `caller`, `callee`, `ident`, `lifted` (`lift`),
+  `func`, `ident` (`needs`), and `func`, `field`, `resource`
+  (`under_field`). A rule of an instance that named `r:`, `k:`, `f:`,
+  `c:`, `a:`, `g:`, `h:`, `s:` or `s2:` names the word.
 
 #### Labels
 

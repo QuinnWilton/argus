@@ -12,8 +12,8 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
   function: there a parameter the caller fills from a field is also what the instance
   says the field holds in the caller.
   Captured closure arguments and unknown higher-order calls are not followed.
-  `meets(f, check, act, r, k)` identifies a dependent pair sharing a known
-  identity, or `any()`, in f's terms. Pairs may first match in a caller that unifies
+  `meets(func, check, act, resource, key)` identifies a dependent pair sharing a known
+  identity, or `any()`, in `func`'s terms. Pairs may first match in a caller that unifies
   distinct parameter identities.
   Requires `Argus.Rules.Clientlib.Imports` and the dependence, argument-value, forwarding, field,
   element, and tuple relations used below. See Christakis and Sagonas, PADL 2010.
@@ -22,12 +22,14 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
   use Herbrand.Rules
 
   @doc """
-  Derive parameter-fed arguments once for all component instances: `h` hands `g`, at
-  position `q`, a value that depends on its own parameter `p`.
+  Derive parameter-fed arguments once for all component instances: `caller` hands
+  `callee`, at position `arg_pos`, a value that depends on its own parameter
+  `param_pos`.
   """
-  relation param_arg(h: func_id, g: func_id, q: number, p: number), private: true
+  relation param_arg(caller: func_id, callee: func_id, arg_pos: number, param_pos: number),
+    private: true
 
-  rule param_arg(h: h, g: g, q: q, p: p) do
+  rule param_arg(caller: h, callee: g, arg_pos: q, param_pos: p) do
     call_arg_depends(caller: h, callee: g, arg_pos: q, origin: {:param, p})
   end
 
@@ -46,7 +48,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
   type ident_shape :: one_of("any", "liftable", "literal", "other")
 
   @doc "Shapes that agree whatever the identities are: either is `any()`."
-  relation shapes_agree(a: ident_shape, b: ident_shape), private: true
+  relation shapes_agree(left: ident_shape, right: ident_shape), private: true
 
   facts shapes_agree: [
           {"any", "any"},
@@ -62,7 +64,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
   Shapes that may agree once a caller's arguments are written in: those that agree, two
   renamable identities, and a renamable one with a literal.
   """
-  relation shapes_may_agree(a: ident_shape, b: ident_shape), private: true
+  relation shapes_may_agree(left: ident_shape, right: ident_shape), private: true
 
   rule shapes_may_agree(a, b), do: shapes_agree(a, b)
 
@@ -76,7 +78,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
   Identities crossing calls unchanged: literals, `any()`, and the tables an allocation
   site makes or the program's users hand in (`table_resource`).
   """
-  relation crosses_calls(s: ident), private: true, inline: true
+  relation crosses_calls(ident: ident), private: true, inline: true
 
   rule crosses_calls(s) do
     (s = {:literal, _}) or (s = {:any}) or (s = {:table, {:new, _}}) or
@@ -126,24 +128,47 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
   type act_when :: always() | when_param(pos: number)
 
   component CheckThenAct do
-    relation check(site: instr_id, func: func_id, r: ident, k: ident)
-    relation act(site: instr_id, func: func_id, r: ident, k: ident)
+    # The columns' vocabulary, the same word for the same thing in every member:
+    #
+    #   func            the function a row is stated in, its identities in that
+    #                   function's terms
+    #   caller, callee  the two ends of a call an identity is translated across
+    #   check, act      the instruction of a check and of an act
+    #   resource, key   what a site is on: the check's, where a row holds a pair
+    #                   whose identities are not yet known to be one
+    #   act_resource,   the act's, in such a row
+    #   act_key
+    #   ident, lifted   an identity in a callee's terms, and what it is in the
+    #                   caller's
+    #   left, right     two identities compared
+    #   origin          the value in `func` that carries a check
 
-    # lift(f, g, s, s2) translates callee identity s into caller identity s2.
-    # Translate only identities used by g's summaries.
+    @doc "The instance's checks: `site`, in `func`, tests `key` of `resource`."
+    relation check(site: instr_id, func: func_id, resource: ident, key: ident)
 
-    relation needs(g: func_id, s: ident)
+    @doc "The instance's acts: `site`, in `func`, changes `key` of `resource`."
+    relation act(site: instr_id, func: func_id, resource: ident, key: ident)
 
-    rule [needs(g, r), needs(g, k)], do: returns_check(g: g, r: r, k: k)
-    rule [needs(g, r), needs(g, k)], do: acts_if(h: g, r: r, k: k)
+    @doc """
+    An identity one of `func`'s summaries holds: the only ones a call to `func` is
+    translated for (`lift`).
+    """
+    relation needs(func: func_id, ident: ident)
+
+    rule [needs(g, r), needs(g, k)], do: returns_check(func: g, resource: r, key: k)
+    rule [needs(g, r), needs(g, k)], do: acts_if(func: g, resource: r, key: k)
 
     rule [needs(g, r), needs(g, k), needs(g, r2), needs(g, k2)] do
-      deferred(f: g, r: r, k: k, r2: r2, k2: k2)
+      deferred(func: g, resource: r, key: k, act_resource: r2, act_key: k2)
     end
 
-    relation lift(f: func_id, g: func_id, s: ident, s2: ident)
+    @doc """
+    Across a call of `callee` by `caller`, the callee's identity `ident` is `lifted` in
+    the caller's terms.
+    """
+    relation lift(caller: func_id, callee: func_id, ident: ident, lifted: ident)
 
-    rule lift(f: f, g: g, s: s, s2: s) do
+    rule lift(caller: f, callee: g, ident: s, lifted: s) do
       needs(g, s)
       crosses_calls(s)
       call_edge(f, g)
@@ -151,7 +176,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
 
     # A module's field table crosses same-module calls only. An ordinary map-field
     # key is function-local and does not cross.
-    rule lift(f: f, g: g, s: s, s2: s) do
+    rule lift(caller: f, callee: g, ident: s, lifted: s) do
       needs(g, s)
       s = {:table, {:field, _, _}}
       call_edge(f, g)
@@ -159,88 +184,91 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
       function_def(func: g, mod: m)
     end
 
-    rule lift(f: f, g: g, s: {:param, n}, s2: {:param, p}) do
+    rule lift(caller: f, callee: g, ident: {:param, n}, lifted: {:param, p}) do
       needs(g, {:param, n})
       call_arg_forward(caller: f, callee: g, arg_pos: n, forward_pos: p)
     end
 
-    rule lift(f: f, g: g, s: {:param, n}, s2: {:literal, v}) do
+    rule lift(caller: f, callee: g, ident: {:param, n}, lifted: {:literal, v}) do
       needs(g, {:param, n})
       call_arg(caller: f, callee: g, arg_pos: n, value: v)
       v != "dynamic"
     end
 
-    rule lift(f: f, g: g, s: {:param, n}, s2: {:field, key}) do
+    rule lift(caller: f, callee: g, ident: {:param, n}, lifted: {:field, key}) do
       needs(g, {:param, n})
       call_arg_field(caller: f, callee: g, arg_pos: n, key: key)
     end
 
     # An element of what the caller passes: `elem(record, 1)` handed on.
-    rule lift(f: f, g: g, s: {:param, n}, s2: {:element, i, p}) do
+    rule lift(caller: f, callee: g, ident: {:param, n}, lifted: {:element, i, p}) do
       needs(g, {:param, n})
       call_arg_element(caller: f, callee: g, arg_pos: n, param_pos: p, index: i)
     end
 
     # A forwarded parameter element keeps its index; a constructed tuple element resolves
     # to the value the caller placed there.
-    rule lift(f: f, g: g, s: {:element, i, n}, s2: {:element, i, p}) do
+    rule lift(caller: f, callee: g, ident: {:element, i, n}, lifted: {:element, i, p}) do
       needs(g, {:element, i, n})
       liftable_index(i)
       call_arg_forward(caller: f, callee: g, arg_pos: n, forward_pos: p)
     end
 
-    rule lift(f: f, g: g, s: {:element, i, n}, s2: s2) do
+    rule lift(caller: f, callee: g, ident: {:element, i, n}, lifted: s2) do
       needs(g, {:element, i, n})
       call_arg_tuple(caller: f, callee: g, arg_pos: n, index: i, value: s2)
     end
 
     # Check carriers
-    #
-    # `carries` associates a value source with a check and its local resource/key
-    # identity. Parameters are not carriers here; their caller determines the check and
-    # meeting point.
 
-    relation carries(f: func_id, origin: origin, c: instr_id, r: ident, k: ident)
+    @doc """
+    In `func`, the value `origin` is `check`'s result or made from it, the check being
+    on `key` of `resource` in `func`'s terms. Parameters are not carriers here; their
+    caller determines the check and meeting point.
+    """
+    relation carries(func: func_id, origin: origin, check: instr_id, resource: ident, key: ident)
 
-    rule carries(f: f, origin: {:site, c}, c: c, r: r, k: k) do
-      check(site: c, func: f, r: r, k: k)
+    rule carries(func: f, origin: {:site, c}, check: c, resource: r, key: k) do
+      check(site: c, func: f, resource: r, key: k)
     end
 
     # A helper returns the check, or something decided by or made from it.
-    rule carries(f: f, origin: {:call, g}, c: c, r: r2, k: k2) do
-      returns_check(g: g, c: c, r: r, k: k)
-      lift(f: f, g: g, s: r, s2: r2)
-      lift(f: f, g: g, s: k, s2: k2)
+    rule carries(func: f, origin: {:call, g}, check: c, resource: r2, key: k2) do
+      returns_check(func: g, check: c, resource: r, key: k)
+      lift(caller: f, callee: g, ident: r, lifted: r2)
+      lift(caller: f, callee: g, ident: k, lifted: k2)
     end
 
     # A helper is handed the check and returns something made from it.
-    rule carries(f: f, origin: {:call, g}, c: c, r: r, k: k) do
-      carries(f: f, origin: src, c: c, r: r, k: k)
+    rule carries(func: f, origin: {:call, g}, check: c, resource: r, key: k) do
+      carries(func: f, origin: src, check: c, resource: r, key: k)
       call_arg_depends(caller: f, callee: g, arg_pos: n, origin: src)
       returns_depends(g, {:param, n})
     end
 
-    relation returns_check(g: func_id, c: instr_id, r: ident, k: ident)
+    @doc "`func` returns `check`'s result or a value made from it, in `func`'s terms."
+    relation returns_check(func: func_id, check: instr_id, resource: ident, key: ident)
 
-    rule returns_check(g: g, c: c, r: r, k: k) do
+    rule returns_check(func: g, check: c, resource: r, key: k) do
       returns_depends(g, src)
-      carries(f: g, origin: src, c: c, r: r, k: k)
+      carries(func: g, origin: src, check: c, resource: r, key: k)
     end
 
     # Reachable acts
-    #
-    # `acts_if` records an act in a callee's terms, optionally dependent on a parameter.
-    # Derive it only below calls controlled or fed by a check carrier.
 
-    relation reach_needed(h: func_id)
+    @doc """
+    A function a check carrier decides a call of or is handed to, or one such a function
+    calls: the only functions whose acts are summarized (`acts_if`).
+    """
+    relation reach_needed(func: func_id)
 
     rule reach_needed(g) do
-      carries(f: f, origin: src)
+      carries(func: f, origin: src)
       call_decided(caller: f, callee: g, origin: src)
     end
 
     rule reach_needed(g) do
-      carries(f: f, origin: src)
+      carries(func: f, origin: src)
       call_arg_depends(caller: f, callee: g, origin: src)
     end
 
@@ -249,58 +277,62 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
       call_edge(h, g)
     end
 
-    relation acts_if(h: func_id, a: instr_id, cond: act_when, r: ident, k: ident)
+    @doc """
+    Running `func` reaches `act`, on `key` of `resource` in `func`'s terms: whenever it
+    runs, or as one of its parameters decides (`cond`).
+    """
+    relation acts_if(func: func_id, act: instr_id, cond: act_when, resource: ident, key: ident)
 
-    rule acts_if(h: h, a: a, cond: {:always}, r: r, k: k) do
+    rule acts_if(func: h, act: a, cond: {:always}, resource: r, key: k) do
       reach_needed(h)
-      act(site: a, func: h, r: r, k: k)
+      act(site: a, func: h, resource: r, key: k)
     end
 
-    rule acts_if(h: h, a: a, cond: {:when_param, q}, r: r, k: k) do
+    rule acts_if(func: h, act: a, cond: {:when_param, q}, resource: r, key: k) do
       reach_needed(h)
-      act(site: a, func: h, r: r, k: k)
+      act(site: a, func: h, resource: r, key: k)
       site_depends(site: a, func: h, origin: {:param, q})
     end
 
-    # The act depends on what a helper returns from h's parameter.
-    rule acts_if(h: h, a: a, cond: {:when_param, p}, r: r, k: k) do
+    # The act depends on what a helper returns from the function's parameter.
+    rule acts_if(func: h, act: a, cond: {:when_param, p}, resource: r, key: k) do
       reach_needed(h)
-      act(site: a, func: h, r: r, k: k)
+      act(site: a, func: h, resource: r, key: k)
       site_depends(site: a, func: h, origin: {:call, g})
       returns_depends(g, {:param, n})
       call_arg_depends(caller: h, callee: g, arg_pos: n, origin: {:param, p})
     end
 
-    # Everything a callee reaches, h reaches.
-    rule acts_if(h: h, a: a, cond: {:always}, r: r2, k: k2) do
+    # Everything a callee reaches, its caller reaches.
+    rule acts_if(func: h, act: a, cond: {:always}, resource: r2, key: k2) do
       reach_needed(h)
       call_edge(h, g)
-      acts_if(h: g, a: a, r: r, k: k)
-      lift(f: h, g: g, s: r, s2: r2)
-      lift(f: h, g: g, s: k, s2: k2)
+      acts_if(func: g, act: a, resource: r, key: k)
+      lift(caller: h, callee: g, ident: r, lifted: r2)
+      lift(caller: h, callee: g, ident: k, lifted: k2)
     end
 
-    # Each semi-naive version starts from its new tuples: a new act of g
-    # looks up g's callers, a new lift its (h, g) edge.
+    # Each semi-naive version starts from its new tuples: a new act of a callee
+    # looks up its callers, a new lift its call edge.
 
-    # h's parameter decides the call.
-    rule acts_if(h: h, a: a, cond: {:when_param, p}, r: r2, k: k2) do
+    # The caller's parameter decides the call.
+    rule acts_if(func: h, act: a, cond: {:when_param, p}, resource: r2, key: k2) do
       reach_needed(h)
       call_decided(caller: h, callee: g, origin: {:param, p})
-      acts_if(h: g, a: a, r: r, k: k)
-      lift(f: h, g: g, s: r, s2: r2)
-      lift(f: h, g: g, s: k, s2: k2)
+      acts_if(func: g, act: a, resource: r, key: k)
+      lift(caller: h, callee: g, ident: r, lifted: r2)
+      lift(caller: h, callee: g, ident: k, lifted: k2)
     end
 
     # Propagate parameter dependence from relevant callee acts, joining arguments by
     # callee and position. Self-calls cover loop iterations without scanning every
     # parameter flow.
-    rule acts_if(h: h, a: a, cond: {:when_param, p}, r: r2, k: k2) do
-      acts_if(h: g, a: a, cond: {:when_param, q}, r: r, k: k)
-      param_arg(h: h, g: g, q: q, p: p)
+    rule acts_if(func: h, act: a, cond: {:when_param, p}, resource: r2, key: k2) do
+      acts_if(func: g, act: a, cond: {:when_param, q}, resource: r, key: k)
+      param_arg(caller: h, callee: g, arg_pos: q, param_pos: p)
       reach_needed(h)
-      lift(f: h, g: g, s: r, s2: r2)
-      lift(f: h, g: g, s: k, s2: k2)
+      lift(caller: h, callee: g, ident: r, lifted: r2)
+      lift(caller: h, callee: g, ident: k, lifted: k2)
     end
 
     # Identity compatibility
@@ -311,15 +343,17 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     # asked the constructors of both identities itself would be a rule for every pair
     # of them.
 
-    relation present(s: ident)
+    @doc "An identity some check, act or lift holds: those given a shape."
+    relation present(ident: ident)
 
-    rule present(s), do: check(r: s)
-    rule present(s), do: check(k: s)
-    rule present(s), do: act(r: s)
-    rule present(s), do: act(k: s)
-    rule present(s), do: lift(s2: s)
+    rule present(s), do: check(resource: s)
+    rule present(s), do: check(key: s)
+    rule present(s), do: act(resource: s)
+    rule present(s), do: act(key: s)
+    rule present(s), do: lift(lifted: s)
 
-    relation shape(s: ident, shape: ident_shape)
+    @doc "What `ident` is to the question of whether two identities may be one."
+    relation shape(ident: ident, shape: ident_shape)
 
     rule shape(s, "any"), do: present(s) and (s = {:any})
     rule shape(s, "literal"), do: present(s) and (s = {:literal, _})
@@ -346,7 +380,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     end
 
     @doc "Both are known and equal, or either is `any()`."
-    relation agree(s: ident, s2: ident), inline: true
+    relation agree(left: ident, right: ident), inline: true
 
     rule agree(s, s2), do: (s = s2) and s != {:dynamic}
 
@@ -360,7 +394,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     Identities agree now or may agree after caller substitution: parameter-derived
     identities can match each other or literals.
     """
-    relation may_agree(s: ident, s2: ident), inline: true
+    relation may_agree(left: ident, right: ident), inline: true
 
     rule may_agree(s, s2), do: (s = s2) and s != {:dynamic}
 
@@ -371,157 +405,173 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     end
 
     @doc "Two identities that differ, neither of them `any()`."
-    relation apart(s: ident, s2: ident), inline: true
+    relation apart(left: ident, right: ident), inline: true
 
     rule apart(s, s2), do: s != s2 and s != {:any} and s2 != {:any}
 
     # Pair meetings
-    #
-    # `joined` identifies a dependent check/act pair whose identities already match or
-    # differ only by caller-renamable parameters.
 
+    @doc """
+    In `func`, a value carrying `check` decides or feeds `act`, and the check's
+    identities and the act's already match or differ only by what a caller's arguments
+    can rename.
+    """
     relation joined(
-               f: func_id,
-               c: instr_id,
-               a: instr_id,
-               r: ident,
-               k: ident,
-               r2: ident,
-               k2: ident
+               func: func_id,
+               check: instr_id,
+               act: instr_id,
+               resource: ident,
+               key: ident,
+               act_resource: ident,
+               act_key: ident
              )
 
-    rule joined(f: f, c: c, a: a, r: r, k: k, r2: r2, k2: k2) do
-      carries(f: f, origin: src, c: c, r: r, k: k)
-      decides(f: f, origin: src, a: a, r: r2, k: k2)
+    rule joined(func: f, check: c, act: a, resource: r, key: k, act_resource: r2, act_key: k2) do
+      carries(func: f, origin: src, check: c, resource: r, key: k)
+      decides(func: f, origin: src, act: a, resource: r2, key: k2)
       may_agree(r, r2)
       may_agree(k, k2)
     end
 
+    @doc "In `func`, the value `origin` carries some check."
+    relation carrier(func: func_id, origin: origin)
+
+    rule carrier(f, src), do: carries(func: f, origin: src)
+
     @doc """
-    Compute which value sources decide each act once, then join to the checks those
-    values carry. This avoids repeating the act traversal per check.
+    In `func`, the check carrier `origin` decides or feeds `act`, on `key` of `resource`
+    in `func`'s terms. Which carriers decide each act is computed once and then joined
+    to the checks those values carry, so the act traversal is not repeated per check.
     """
-    relation carrier(f: func_id, origin: origin)
+    relation decides(func: func_id, origin: origin, act: instr_id, resource: ident, key: ident)
 
-    rule carrier(f, src), do: carries(f: f, origin: src)
-
-    relation decides(f: func_id, origin: origin, a: instr_id, r: ident, k: ident)
-
-    # The act is in f.
-    rule decides(f: f, origin: src, a: a, r: r, k: k) do
+    # The act is in the function itself.
+    rule decides(func: f, origin: src, act: a, resource: r, key: k) do
       carrier(f, src)
       site_depends(site: a, func: f, origin: src)
-      act(site: a, func: f, r: r, k: k)
+      act(site: a, func: f, resource: r, key: k)
     end
 
     # The carrier decides a call that reaches the act.
-    rule decides(f: f, origin: src, a: a, r: r2, k: k2) do
+    rule decides(func: f, origin: src, act: a, resource: r2, key: k2) do
       carrier(f, src)
       call_decided(caller: f, callee: g, origin: src)
-      acts_if(h: g, a: a, r: r, k: k)
-      lift(f: f, g: g, s: r, s2: r2)
-      lift(f: f, g: g, s: k, s2: k2)
+      acts_if(func: g, act: a, resource: r, key: k)
+      lift(caller: f, callee: g, ident: r, lifted: r2)
+      lift(caller: f, callee: g, ident: k, lifted: k2)
     end
 
     # The carrier is handed to a callee whose act depends on it.
-    rule decides(f: f, origin: src, a: a, r: r2, k: k2) do
+    rule decides(func: f, origin: src, act: a, resource: r2, key: k2) do
       carrier(f, src)
       call_arg_depends(caller: f, callee: g, arg_pos: n, origin: src)
-      acts_if(h: g, a: a, cond: {:when_param, n}, r: r, k: k)
-      lift(f: f, g: g, s: r, s2: r2)
-      lift(f: f, g: g, s: k, s2: k2)
+      acts_if(func: g, act: a, cond: {:when_param, n}, resource: r, key: k)
+      lift(caller: f, callee: g, ident: r, lifted: r2)
+      lift(caller: f, callee: g, ident: k, lifted: k2)
     end
 
-    relation met(f: func_id, c: instr_id, a: instr_id, r: ident, k: ident)
+    @doc """
+    In `func`, `check` decides or feeds `act` and both are on `key` of `resource`: the
+    pair meets there, or in a function it meets below (`met_below`).
+    """
+    relation met(func: func_id, check: instr_id, act: instr_id, resource: ident, key: ident)
 
     # Identities agree when both are known and equal, or either is any. The
     # comparisons are positive so recursive rules need no negation.
-    rule met(f: f, c: c, a: a, r: r, k: k) do
-      joined(f: f, c: c, a: a, r: r, k: k, r2: r2, k2: k2)
+    rule met(func: f, check: c, act: a, resource: r, key: k) do
+      joined(func: f, check: c, act: a, resource: r, key: k, act_resource: r2, act_key: k2)
       agree(r, r2)
       agree(k, k2)
     end
 
     @doc """
-    Lift both identities together through callers until they agree or can no longer be
-    substituted from parameters.
+    A joined pair whose identities do not yet agree in `func`: both are lifted together
+    through callers until they agree or can no longer be substituted from parameters.
     """
     relation deferred(
-               f: func_id,
-               c: instr_id,
-               a: instr_id,
-               r: ident,
-               k: ident,
-               r2: ident,
-               k2: ident
+               func: func_id,
+               check: instr_id,
+               act: instr_id,
+               resource: ident,
+               key: ident,
+               act_resource: ident,
+               act_key: ident
              )
 
-    rule deferred(f: f, c: c, a: a, r: r, k: k, r2: r2, k2: k2) do
-      joined(f: f, c: c, a: a, r: r, k: k, r2: r2, k2: k2)
+    rule deferred(func: f, check: c, act: a, resource: r, key: k, act_resource: r2, act_key: k2) do
+      joined(func: f, check: c, act: a, resource: r, key: k, act_resource: r2, act_key: k2)
       apart(r, r2) or apart(k, k2)
     end
 
+    @doc "A deferred pair of a callee, its identities in the caller `func`'s terms."
     relation lifted(
-               f: func_id,
-               c: instr_id,
-               a: instr_id,
-               r: ident,
-               k: ident,
-               r2: ident,
-               k2: ident
+               func: func_id,
+               check: instr_id,
+               act: instr_id,
+               resource: ident,
+               key: ident,
+               act_resource: ident,
+               act_key: ident
              )
 
-    rule lifted(f: h, c: c, a: a, r: x, k: y, r2: x2, k2: y2) do
-      deferred(f: g, c: c, a: a, r: r, k: k, r2: r2, k2: k2)
-      lift(f: h, g: g, s: r, s2: x)
-      lift(f: h, g: g, s: k, s2: y)
-      lift(f: h, g: g, s: r2, s2: x2)
-      lift(f: h, g: g, s: k2, s2: y2)
+    rule lifted(func: h, check: c, act: a, resource: x, key: y, act_resource: x2, act_key: y2) do
+      deferred(func: g, check: c, act: a, resource: r, key: k, act_resource: r2, act_key: k2)
+      lift(caller: h, callee: g, ident: r, lifted: x)
+      lift(caller: h, callee: g, ident: k, lifted: y)
+      lift(caller: h, callee: g, ident: r2, lifted: x2)
+      lift(caller: h, callee: g, ident: k2, lifted: y2)
     end
 
-    rule met(f: h, c: c, a: a, r: x, k: y) do
-      lifted(f: h, c: c, a: a, r: x, k: y, r2: x2, k2: y2)
+    rule met(func: h, check: c, act: a, resource: x, key: y) do
+      lifted(func: h, check: c, act: a, resource: x, key: y, act_resource: x2, act_key: y2)
       agree(x, x2)
       agree(y, y2)
     end
 
-    rule deferred(f: h, c: c, a: a, r: x, k: y, r2: x2, k2: y2) do
-      lifted(f: h, c: c, a: a, r: x, k: y, r2: x2, k2: y2)
+    rule deferred(func: h, check: c, act: a, resource: x, key: y, act_resource: x2, act_key: y2) do
+      lifted(func: h, check: c, act: a, resource: x, key: y, act_resource: x2, act_key: y2)
       may_agree(x, x2)
       may_agree(y, y2)
       apart(x, x2) or apart(y, y2)
     end
 
     @doc """
-    A pair may meet again in callers receiving the check result and deciding the act.
-    Prefer the meeting closest to the check. Walk one returned-call edge at a time from
-    actual meetings; self-recursion remains a local meeting.
+    `check`, which meets an act in `func`, reached `func` through what `below` returned,
+    directly or through the functions between them. A pair may meet again in callers
+    receiving the check result and deciding the act, and the meeting closest to the
+    check is preferred: this walks one returned-call edge at a time from actual
+    meetings, and self-recursion remains a local meeting.
     """
-    relation carried_through(f: func_id, c: instr_id, g: func_id)
+    relation carried_through(func: func_id, check: instr_id, below: func_id)
 
     rule carried_through(f, c, called) do
-      met(f: f, c: c)
-      carries(f: f, origin: {:call, called}, c: c)
+      met(func: f, check: c)
+      carries(func: f, origin: {:call, called}, check: c)
     end
 
     rule carried_through(f, c, called) do
       carried_through(f, c, g)
-      carries(f: g, origin: {:call, called}, c: c)
+      carries(func: g, origin: {:call, called}, check: c)
     end
 
-    relation met_below(f: func_id, c: instr_id, a: instr_id)
+    @doc "The pair that meets in `func` also meets in a function its check came through."
+    relation met_below(func: func_id, check: instr_id, act: instr_id)
 
     rule met_below(f, c, a) do
-      met(f: f, c: c, a: a)
+      met(func: f, check: c, act: a)
       carried_through(f, c, g)
       g != f
-      met(f: g, c: c, a: a)
+      met(func: g, check: c, act: a)
     end
 
-    relation meets(f: func_id, c: instr_id, a: instr_id, r: ident, k: ident)
+    @doc """
+    The component's answer: in `func`, `check` decides or feeds `act`, both on `key` of
+    `resource` in `func`'s terms, at the meeting closest to the check.
+    """
+    relation meets(func: func_id, check: instr_id, act: instr_id, resource: ident, key: ident)
 
-    rule meets(f: f, c: c, a: a, r: r, k: k) do
-      met(f: f, c: c, a: a, r: r, k: k)
+    rule meets(func: f, check: c, act: a, resource: r, key: k) do
+      met(func: f, check: c, act: a, resource: r, key: k)
       not met_below(f, c, a)
     end
   end
@@ -533,10 +583,10 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
   # instance says what a field of the caller's holds (`under_field`), and the parameter
   # is that resource too.
   component CheckThenActOnNamed, extends: CheckThenAct do
-    @doc "In `f`, the value read from the field `key` is the resource `s`."
-    relation under_field(f: func_id, key: symbol, s: ident)
+    @doc "In `func`, the value read from the field `field` is the resource `resource`."
+    relation under_field(func: func_id, field: symbol, resource: ident)
 
-    rule lift(f: f, g: g, s: {:param, n}, s2: s2) do
+    rule lift(caller: f, callee: g, ident: {:param, n}, lifted: s2) do
       needs(g, {:param, n})
       call_arg_field(caller: f, callee: g, arg_pos: n, key: key)
       under_field(f, key, s2)

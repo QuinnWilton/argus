@@ -9,11 +9,11 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
 
   instance shared_claim = CheckThenAct
 
-  rule shared_claim.check(site: r, func: f, r: s, k: k) do
+  rule shared_claim.check(site: r, func: f, resource: s, key: k) do
     shared_store_operation(site: r, func: f, operation: "get", store: s, key: k)
   end
 
-  rule shared_claim.act(site: w, func: f, r: s, k: k) do
+  rule shared_claim.act(site: w, func: f, resource: s, key: k) do
     shared_store_operation(site: w, func: f, operation: "put", store: s, key: k)
   end
 
@@ -28,25 +28,30 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
   # projected twice or mapped twice, and the growth lint (`H1116`) holds every rule here
   # to that.
 
-  rule shared_claim.lift(f: f, g: g, s: {:param, n}, s2: v) do
+  rule shared_claim.lift(caller: f, callee: g, ident: {:param, n}, lifted: v) do
     shared_claim.needs(g, {:param, n})
     shared_store_argument(caller: f, callee: g, position: n, transform: {:no_func}, value: v)
     v != {:dynamic}
   end
 
-  rule shared_claim.lift(f: f, g: g, s: {:param, n}, s2: {:mapped, t, v}) do
+  rule shared_claim.lift(caller: f, callee: g, ident: {:param, n}, lifted: {:mapped, t, v}) do
     shared_claim.needs(g, {:param, n})
     shared_store_argument(caller: f, callee: g, position: n, transform: {:func, t}, value: v)
     v != {:dynamic}
   end
 
-  rule shared_claim.lift(f: f, g: g, s: {:mapped, t, {:param, n}}, s2: {:mapped, t, v}) do
+  rule shared_claim.lift(
+         caller: f,
+         callee: g,
+         ident: {:mapped, t, {:param, n}},
+         lifted: {:mapped, t, v}
+       ) do
     shared_claim.needs(g, {:mapped, t, {:param, n}})
     shared_store_argument(caller: f, callee: g, position: n, transform: {:no_func}, value: v)
     v != {:dynamic}
   end
 
-  rule shared_claim.lift(f: f, g: g, s: s, s2: s) do
+  rule shared_claim.lift(caller: f, callee: g, ident: s, lifted: s) do
     shared_claim.needs(g, s)
     s = {:mapped, _, {:literal, _}}
     call_edge(f, g)
@@ -55,17 +60,17 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
   # The source of a tuple element passed intact through another wrapper remains that
   # element of the wrapper's argument. This is common for {StoreModule, options}.
   rule shared_claim.lift(
-         f: f,
-         g: g,
-         s: {:mapped, t, {:element, i, n}},
-         s2: {:mapped, t, {:element, i, p}}
+         caller: f,
+         callee: g,
+         ident: {:mapped, t, {:element, i, n}},
+         lifted: {:mapped, t, {:element, i, p}}
        ) do
     shared_claim.needs(g, {:mapped, t, {:element, i, n}})
     liftable_index(i)
     call_arg_forward(caller: f, callee: g, arg_pos: n, forward_pos: p)
   end
 
-  rule shared_claim.lift(f: f, g: g, s: {:element, i, n}, s2: {:part, i, v}) do
+  rule shared_claim.lift(caller: f, callee: g, ident: {:element, i, n}, lifted: {:part, i, v}) do
     shared_claim.needs(g, {:element, i, n})
     liftable_index(i)
     shared_store_argument(caller: f, callee: g, position: n, transform: {:no_func}, value: v)
@@ -73,10 +78,10 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
   end
 
   rule shared_claim.lift(
-         f: f,
-         g: g,
-         s: {:mapped, t, {:element, i, n}},
-         s2: {:mapped, t, {:part, i, v}}
+         caller: f,
+         callee: g,
+         ident: {:mapped, t, {:element, i, n}},
+         lifted: {:mapped, t, {:part, i, v}}
        ) do
     shared_claim.needs(g, {:mapped, t, {:element, i, n}})
     liftable_index(i)
@@ -112,7 +117,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
 
   rule shared_absence_value(func: f, kind: "call", source: site, read: r, value: v) do
     shared_absence_return(g, r, v)
-    shared_claim.carries(f: f, origin: {:call, g}, c: r)
+    shared_claim.carries(func: f, origin: {:call, g}, check: r)
     call_site(id: site, caller: f, callee_mod: m, callee_func: n, arity: a)
     g = {:mfa, m, n, a}
   end
@@ -155,7 +160,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
   rule [shared_store_site_lift_asked(site, s), shared_store_site_lift_asked(site, k)] do
     call_site(id: site, callee_mod: m, callee_func: n, arity: a)
     g = {:mfa, m, n, a}
-    shared_claim.returns_check(g: g, r: s, k: k)
+    shared_claim.returns_check(func: g, resource: s, key: k)
   end
 
   rule shared_store_site_lift(site, s, s) do
@@ -226,7 +231,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
   rule shared_checked_row(func: f, kind: "call", source: site, read: r, store: s2, key: k2) do
     call_site(id: site, caller: f, callee_mod: m, callee_func: n, arity: a)
     g = {:mfa, m, n, a}
-    shared_claim.returns_check(g: g, c: r, r: s, k: k)
+    shared_claim.returns_check(func: g, check: r, resource: s, key: k)
     shared_store_site_lift(site, s, s2)
     shared_store_site_lift(site, k, k2)
   end
@@ -235,7 +240,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
     private: true
 
   rule shared_absent_mark(func: f, read: r, write: w, anchor: w) do
-    shared_claim.meets(f: f, c: r, a: w, r: s, k: k)
+    shared_claim.meets(func: f, check: r, act: w, resource: s, key: k)
     shared_absence_value(func: f, kind: kind, source: src, read: r, value: value)
     shared_checked_row(func: f, kind: kind, source: src, read: r, store: s, key: k)
 
@@ -243,14 +248,14 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
   end
 
   rule shared_absent_mark(func: f, read: r, write: w, anchor: site) do
-    shared_claim.meets(f: f, c: r, a: w, r: s, k: k)
+    shared_claim.meets(func: f, check: r, act: w, resource: s, key: k)
     shared_absence_value(func: f, kind: kind, source: src, read: r, value: value)
     shared_checked_row(func: f, kind: kind, source: src, read: r, store: s, key: k)
 
     shared_store_gate(site: site, func: f, kind: kind, source: src, value: value)
     call_site(id: site, caller: f, callee_mod: m, callee_func: n, arity: a)
     g = {:mfa, m, n, a}
-    shared_claim.acts_if(h: g, a: w)
+    shared_claim.acts_if(func: g, act: w)
   end
 
   @doc """
@@ -260,14 +265,14 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
   relation shared_claim_locked(func: func_id, read: instr_id, write: instr_id), private: true
 
   rule shared_claim_locked(f, r, w) do
-    shared_claim.meets(f: f, c: r, a: w, r: s, k: k)
+    shared_claim.meets(func: f, check: r, act: w, resource: s, key: k)
     shared_store_lock(func: f, store: s, key: k)
   end
 
   instance shared_claim_values = PairCarries
   # This consumer only asks whether the verdict returns the cached value; it has
   # no fresh-fill sources, so the component's `fresh` input has no rules and is empty.
-  rule shared_claim_values.pair(f, r, w), do: shared_claim.meets(f: f, c: r, a: w)
+  rule shared_claim_values.pair(f, r, w), do: shared_claim.meets(func: f, check: r, act: w)
 
   rule shared_claim_values.read_in(r, f) do
     shared_store_operation(site: r, func: f, operation: "get")
@@ -280,8 +285,8 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
   relation shared_claim_verdict(meet: func_id, func: func_id, read: instr_id), private: true
 
   rule shared_claim_verdict(f, f, r) do
-    shared_claim.meets(f: f, c: r)
-    shared_claim.carries(f: f, origin: src, c: r)
+    shared_claim.meets(func: f, check: r)
+    shared_claim.carries(func: f, origin: src, check: r)
     returns_depends(f, src)
     not shared_claim_values.answers(f, r)
   end
@@ -293,14 +298,14 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
     shared_absent_mark(func: f, read: r, anchor: anchor)
     shared_absence_value(func: f, kind: kind, source: src, read: r, value: ":ok")
     shared_store_gate(site: anchor, func: f, kind: kind, source: src, value: ":ok")
-    shared_claim.carries(f: f, origin: dependency_source, c: r)
+    shared_claim.carries(func: f, origin: dependency_source, check: r)
     returns_depends(f, dependency_source)
   end
 
   rule shared_claim_verdict(f, g, r) do
     shared_claim_verdict(f, h, r)
     returns_depends(g, {:call, h})
-    shared_claim.carries(f: g, origin: {:call, h}, c: r)
+    shared_claim.carries(func: g, origin: {:call, h}, check: r)
   end
 
   rule shared_claim_verdict(f, g, r) do
@@ -321,7 +326,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
     call_decided(origin: {:call, g})
   end
 
-  rule runs.seed(f), do: shared_claim.meets(f: f)
+  rule runs.seed(f), do: shared_claim.meets(func: f)
 
   relation shared_claim_concurrent(func: func_id), private: true, inline: true
   rule shared_claim_concurrent(f), do: runs.outside_reaches(f)
@@ -338,11 +343,11 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
 
   output shared_store_claim
 
-  rule [shown_key(s), shown_key(k)], do: shared_claim.meets(r: s, k: k)
+  rule [shown_key(s), shown_key(k)], do: shared_claim.meets(resource: s, key: k)
 
   # The store and the key as a row shows them (`key_text`).
   rule shared_store_claim(mod: m, func: f, store: store, key: key, read: r, write: anchor) do
-    shared_claim.meets(f: f, c: r, a: w, r: s, k: k)
+    shared_claim.meets(func: f, check: r, act: w, resource: s, key: k)
     key_text(s, store)
     key_text(k, key)
     shared_claim_escapes(f, r)

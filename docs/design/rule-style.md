@@ -418,16 +418,16 @@ it. An output that shows an identity without its constructor asks for the
 text with `key_text` (`Argus.Rules.Clientlib.CheckThenAct`).
 
 Declare a new relation's columns with the types of what they hold. A column
-that holds either kind on purpose stays `symbol`: a tagged union such as
-`carries.source`, a site where `kind` is `"site"` and a function where it is
-`"call"`; a function is written into such a column as its ID (`func_text`).
+that holds either kind on purpose is a union that says so: `CheckThenAct`'s
+`carries.origin` is an `origin`, a site, the call whose result it is, or a
+parameter.
 The reachability components (`Argus.Rules.Clientlib.Reach`) walk functions,
 and what a walk carries beside them, its `target` or its `root`, is an
 instruction or a name in one instance and a function in another. Each walk is
 written once, in a component that leaves that column's type to its instance:
 `Backward` declares the type parameter `type target`, and an instance is
 `Backward[target: symbol]` or `Backward[target: func_id]`. A column that also
-takes a plain string stays `symbol` too, and so does everything derived from
+takes a plain string stays `symbol`, and so does everything derived from
 it.
 
 `mix herbrand.nominal` works the types out: it follows the values from the
