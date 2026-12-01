@@ -72,7 +72,7 @@ defmodule Argus.FactsTest do
     test "a module is its text whether the rows hold the text or the value's id" do
       # The emitter's rows, which the in-process passes decode, hold what
       # it wrote; a fact file holds ids.
-      row = ["M:f/0#3", "M:f/0", "Demo.Worker", "init", "1", "spawn", ":erlang.spawn/3", "mfa"]
+      row = ["M:f/0#3", "M:f/0", "Demo.Worker", "init", "1", "spawn", ":erlang:spawn/3", "mfa"]
 
       handed = %{
         spawn_call: [row ++ ["-1", "2"], List.replace_at(row, 2, "dynamic") ++ ["-1", "2"]]

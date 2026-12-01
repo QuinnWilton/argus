@@ -1230,49 +1230,49 @@
     [
       "Cachex.Services.Janitor:last_run/1#29",
       "Cachex.Services.Janitor:last_run/1",
-      ":erlang.binary_to_atom/2"
+      ":erlang:binary_to_atom/2"
     ],
     [
       "Cachex.Services.Janitor:start_link/1#23",
       "Cachex.Services.Janitor:start_link/1",
-      ":erlang.binary_to_atom/2"
+      ":erlang:binary_to_atom/2"
     ],
     [
       "Cluster.Strategy.Postgres:handle_channels/3#10",
       "Cluster.Strategy.Postgres:handle_channels/3",
-      ":erlang.binary_to_atom/1"
+      ":erlang:binary_to_atom/1"
     ],
-    ["Finch:manager_name/1#15", "Finch:manager_name/1", ":erlang.binary_to_atom/2"],
+    ["Finch:manager_name/1#15", "Finch:manager_name/1", ":erlang:binary_to_atom/2"],
     [
       "Finch:pool_supervisor_name/1#15",
       "Finch:pool_supervisor_name/1",
-      ":erlang.binary_to_atom/2"
+      ":erlang:binary_to_atom/2"
     ],
-    ["Finch:supervisor_name/1#15", "Finch:supervisor_name/1", ":erlang.binary_to_atom/2"],
+    ["Finch:supervisor_name/1#15", "Finch:supervisor_name/1", ":erlang:binary_to_atom/2"],
     [
       "Logflare.SystemMetrics.Wobserver.Helper:string_to_module/1#26",
       "Logflare.SystemMetrics.Wobserver.Helper:string_to_module/1",
-      ":erlang.binary_to_atom/1"
+      ":erlang:binary_to_atom/1"
     ],
     [
       "Mix.Tasks.Phx.Gen.Context:put_context_app/2#11",
       "Mix.Tasks.Phx.Gen.Context:put_context_app/2",
-      ":erlang.binary_to_atom/1"
+      ":erlang:binary_to_atom/1"
     ],
     [
       "Tesla.Adapter.Mint:open_conn/2#99",
       "Tesla.Adapter.Mint:open_conn/2",
-      ":erlang.binary_to_atom/1"
+      ":erlang:binary_to_atom/1"
     ]
   ],
   unsafe_deserialization: [
     [
       ":erl_boot_server:handle_command/3#10",
       ":erl_boot_server:handle_command/3",
-      ":erlang.binary_to_term/1",
+      ":erlang:binary_to_term/1",
       "unsafe"
     ],
-    ["Ecto.Term:load/1#15", "Ecto.Term:load/1", ":erlang.binary_to_term/1", "unsafe"]
+    ["Ecto.Term:load/1#15", "Ecto.Term:load/1", ":erlang:binary_to_term/1", "unsafe"]
   ],
   code_execution: [],
   sink_arg_bounded: [

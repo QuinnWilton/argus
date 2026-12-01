@@ -51,12 +51,12 @@ defmodule Argus.Analyses.StartupStartResultTest do
       # rendered callee.
       base = %{
         ignored_error_result: [
-          ["M:a/0#1", "M:a/0", "MyPool.restart_link/1"],
-          ["M:b/0#1", "M:b/0", "GenServer.start_link/3"]
+          ["M:a/0#1", "M:a/0", "MyPool:restart_link/1"],
+          ["M:b/0#1", "M:b/0", "GenServer:start_link/3"]
         ]
       }
 
-      assert [["M:b/0", "GenServer.start_link/3"]] = ignored_start_rows(base)
+      assert [["M:b/0", "GenServer:start_link/3"]] = ignored_start_rows(base)
     end
 
     defp ignored_start_rows(facts) do

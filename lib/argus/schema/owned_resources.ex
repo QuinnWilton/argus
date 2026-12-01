@@ -113,7 +113,7 @@ defmodule Argus.Schema.OwnedResources do
         fields: [
           {:id, :instr_id, "instruction ID of the call that opens the handle"},
           {:func, :func_id, "containing function ID"},
-          {:api, :symbol, "the opening call, as `:file.open/2` spells it"},
+          {:api, :func_id, "the opening function called (`:file.open/2`)"},
           {:drop, :instr_id, "the first instruction at which some path drops the handle"}
         ],
         doc: """

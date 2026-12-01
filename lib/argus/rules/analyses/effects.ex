@@ -124,7 +124,7 @@ defmodule Argus.Rules.Analyses.Effects do
              caller: func_id,
              repo: module_name,
              category: symbol,
-             api: symbol,
+             api: func_id,
              via: func_id,
              site: instr_id
            )
@@ -163,7 +163,7 @@ defmodule Argus.Rules.Analyses.Effects do
   `Argus.Rules.Clientlib.EffectModel`. Excludes logging and read-only effects such as
   configuration, dictionary, clock, or random reads.
   """
-  relation irreversible_write(site: instr_id, func: func_id, api: symbol, category: symbol)
+  relation irreversible_write(site: instr_id, func: func_id, api: func_id, category: symbol)
 
   rule irreversible_write(site: site, func: func, api: api, category: category) do
     impure_call(id: site, caller: func, api: api, category: category, mode: "write")
@@ -250,7 +250,7 @@ defmodule Argus.Rules.Analyses.Effects do
              context: symbol,
              scope: module_name,
              category: symbol,
-             api: symbol,
+             api: func_id,
              via: func_id,
              site: instr_id,
              opened: instr_id

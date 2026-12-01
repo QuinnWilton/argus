@@ -11,22 +11,24 @@ defmodule Argus.Rules.Clientlib.RemotePids do
 
   use Herbrand.Rules
 
-  @doc """
-  The call at `origin` may return a remote PID or pass one to a program function. `api`
-  identifies the call; `kind` is lookup for registry/group results, or resolver for a
-  name-conflict callback with holders on two nodes.
-  """
-  relation remote_origin(origin: symbol, api: symbol, kind: symbol)
+  # The registrations that hand a conflict resolver the name's holders.
+  include Argus.Rules.Clientlib.ProcessTables
 
-  rule remote_origin(s, api, "resolver") do
-    process_remote_var(id: s, api: api)
-    (api = ":global.register_name/3") or (api = ":global.re_register_name/3")
+  @doc """
+  The call at `origin` may return a remote PID or pass one to a program function. `giver`
+  is the function called, or syn for its resolver; `kind` is lookup for registry/group
+  results, or resolver for a name-conflict callback with holders on two nodes.
+  """
+  relation remote_origin(origin: symbol, giver: pid_giver, kind: symbol)
+
+  rule remote_origin(s, {:function, {:mfa, m, n, a}}, "resolver") do
+    process_remote_var(id: s, api: {:mfa, m, n, a})
+    resolver_registration_api(m, n, a)
   end
 
-  rule remote_origin(s, api, "lookup") do
-    process_remote_var(id: s, api: api)
-    api != ":global.register_name/3"
-    api != ":global.re_register_name/3"
+  rule remote_origin(s, {:function, {:mfa, m, n, a}}, "lookup") do
+    process_remote_var(id: s, api: {:mfa, m, n, a})
+    not resolver_registration_api(m, n, a)
   end
 
   @doc """
@@ -40,7 +42,7 @@ defmodule Argus.Rules.Clientlib.RemotePids do
     function_def(func: f, mod: m, name: "resolve_registry_conflict", arity: 4)
   end
 
-  rule remote_origin(text, "syn resolve_registry_conflict/4", "resolver") do
+  rule remote_origin(text, {:syn_resolver}, "resolver") do
     syn_resolver(f)
     func_text(f, text)
   end

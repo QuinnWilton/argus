@@ -59,7 +59,7 @@ defmodule Argus.Extractors.CodeInjection do
           add_fact(facts, :code_template_site, [
             id,
             site.func_id,
-            "#{inspect(mod)}.#{name}/#{arity}"
+            InstrId.func_id(mod, name, arity)
           ]),
         else: facts
 

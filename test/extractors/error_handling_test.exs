@@ -413,10 +413,10 @@ defmodule Argus.Extractors.ErrorHandlingTest do
       # on (to Enum.each, a dropped Enum.map, a helper) is result_lost's
       # to read; a comprehension whose list is dropped never conses it.
       assert by_function(facts[:ignored_error_result]) == [
-               ["-comprehension_dropped_start/1-fun-1-/2", "Agent.start_link/1"],
-               ["-filtered_dropped_start/1-fun-1-/2", "Agent.start_link/1"],
-               ["-two_generators_dropped_start/2-fun-1-/3", "Agent.start_link/1"],
-               ["ignored_start/0", "GenServer.start_link/2"]
+               ["-comprehension_dropped_start/1-fun-1-/2", "Agent:start_link/1"],
+               ["-filtered_dropped_start/1-fun-1-/2", "Agent:start_link/1"],
+               ["-two_generators_dropped_start/2-fun-1-/3", "Agent:start_link/1"],
+               ["ignored_start/0", "GenServer:start_link/2"]
              ]
     end
   end

@@ -60,6 +60,12 @@
     ]
   },
   %{
+    reason:
+      "By design: this arity says how the socket is closed, and may hand it to another " <>
+        "process, which the owner's exit does not release.",
+    forms: ["released_at_exit: :ssl.close/2"]
+  },
+  %{
     reason: "By design: this arity names no key, and reads every entry.",
     forms: [
       "config_read_api: :erlang.get/0",
@@ -199,7 +205,8 @@
       "raises_nothing: :inet.gethostbyname/3",
       "raises_nothing: Exception.normalize/2",
       "fun_sink: :application.set_env/1",
-      "fun_sink: :application.set_env/2"
+      "fun_sink: :application.set_env/2",
+      "client_connect_api: :ssl.connect/2"
     ]
   },
   %{

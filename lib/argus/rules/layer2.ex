@@ -393,7 +393,7 @@ defmodule Argus.Rules.Layer2 do
   input code_site_gate(id: instr_id, func: func_id, param: number, value: symbol)
 
   @doc "A string template is compiled or evaluated from argument zero."
-  input code_template_site(id: instr_id, func: func_id, api: symbol)
+  input code_template_site(id: instr_id, func: func_id, api: func_id)
 
   @doc """
   A `System.cmd` call to a literal POSIX shell handed `-c` and a literal script, on every path through the module's local helpers and a private function's callers, that uses the positional parameters after it only as quoted arguments of programs that do not run their arguments (`Argus.Extractor.ShellScript`): the rest of the argument list is data, not code.
@@ -531,7 +531,7 @@ defmodule Argus.Rules.Layer2 do
   A call that decodes ETF bytes from argument `bytes`. Includes binary_to_term, executable-term rejecting wrappers, and transparent same-module delegates. A private delegate with local callers is represented at its callers, preserving their argument guards. Exported delegates retain their independent external-input finding. Options such as safe do not prevent allocation.
 
   """
-  input etf_decode_site(id: instr_id, func: func_id, api: symbol, bytes: number)
+  input etf_decode_site(id: instr_id, func: func_id, api: func_id, bytes: number)
 
   @doc """
   A call argument's identity, named as `ets_key` names a key. Translates a callee's parameter-based insert key into the caller's terms.
@@ -684,7 +684,7 @@ defmodule Argus.Rules.Layer2 do
   A file, socket, or port handle dropped on some non-raising path without being closed or transferred. Reading, writing, sending data, or testing the handle does not transfer ownership. Error-result paths that never extract a handle are excluded. The resource remains owned until the process exits (`Argus.Extractors.Handles`).
 
   """
-  input handle_dropped(id: instr_id, func: func_id, api: symbol, drop: instr_id)
+  input handle_dropped(id: instr_id, func: func_id, api: func_id, drop: instr_id)
 
   @doc """
   Every reaching argument is safe in its modeled output context: HTML text escaping with inert inline highlighting, a fully checked JavaScript string inside a script. Named external renderers do not establish safety. Proofs follow local returns and all known private callers. Regex escaping, unchecked safe tuples, unknown callers, and context-inappropriate escaping do not establish safety.
@@ -696,7 +696,7 @@ defmodule Argus.Rules.Layer2 do
   Raw HTML marking or an HTML response body. A send_resp call qualifies only when this connection is the returned value of a known HTML content-type setter. This relation makes no assertion about attacker control.
 
   """
-  input html_output_site(id: instr_id, func: func_id, api: symbol, pos: number)
+  input html_output_site(id: instr_id, func: func_id, api: func_id, pos: number)
 
   @doc """
   A route from `Phoenix.Router.__routes__/0`. Pipeline information is compiled into dispatch code, so this relation alone cannot establish authentication.
@@ -705,7 +705,7 @@ defmodule Argus.Rules.Layer2 do
   input http_route(router: module_name, verb: symbol, path: symbol, plug: symbol, action: symbol)
 
   @doc "Call to function returning tagged tuple where result is not pattern matched."
-  input ignored_error_result(id: instr_id, func: func_id, callee: symbol)
+  input ignored_error_result(id: instr_id, func: func_id, callee: func_id)
 
   @doc """
   A declared behaviour in `inspect/1` format. Rules use `behaves_as` in `Argus.Rules.Clientlib.Behaviours`, which also incorporates `started_as`.
@@ -911,7 +911,7 @@ defmodule Argus.Rules.Layer2 do
   A local-only process operation receiving a possible source; remote pids can raise `badarg`. Includes such BIFs passed as per-element funs to `Enum` or `:lists`. Excludes sites restricted to the branch where `node(pid)` matches the compared node; other branches and joined paths remain.
 
   """
-  input process_probe_var(id: instr_id, func: func_id, bif: symbol, source: source)
+  input process_probe_var(id: instr_id, func: func_id, bif: func_id, source: source)
 
   @doc "Process name registration."
   input process_register(id: instr_id, func: func_id, name: symbol, method: symbol)
@@ -923,7 +923,7 @@ defmodule Argus.Rules.Layer2 do
   A call producing potentially remote pids or passing them to a fun. Covers distributed registries and groups, `$callers`, process links, and global conflict resolvers. Reverse, sort, and uniq preserve remote-pid lists. The source is `remote`, named by call site; it represents no allocation and has no points-to target.
 
   """
-  input process_remote_var(id: instr_id, func: func_id, api: symbol)
+  input process_remote_var(id: instr_id, func: func_id, api: func_id)
 
   @doc """
   A send target variable: a pid's, a literal name (`literal`), or a name no literal spells (`name`). Keyed by send site for finding anchors.
@@ -1043,7 +1043,7 @@ defmodule Argus.Rules.Layer2 do
   Call to a function returning a tagged tuple, or to Task.Supervisor.start_child, whose result is lost (`Argus.Extractor.ResultFate`): read on no path here, whole or in a term built of it, or handed back to callers in the module of which one loses it, whatever the others keep — a closure Enum.each runs, a comprehension whose list is dropped, a helper one of whose callers drops it.
 
   """
-  input result_lost(id: instr_id, func: func_id, callee: symbol)
+  input result_lost(id: instr_id, func: func_id, callee: func_id)
 
   @doc """
   How a non-runtime call's result is used when the function never compares with `:badrpc`: shape-matched with a possible clause-less exit, boolean-tested, or returned. Extends `rpc_result` to wrappers. Excludes compiler-generated callees and predicates ending in `?`, whose RPC sites are reported directly.
@@ -1653,7 +1653,7 @@ defmodule Argus.Rules.Layer2 do
   A TLS connection call. Unresolved options remain `dynamic` and do not establish insecure configuration.
 
   """
-  input tls_connect(id: instr_id, func: func_id, api: symbol, options: options_form)
+  input tls_connect(id: instr_id, func: func_id, api: func_id, options: options_form)
 
   @doc """
   A verification setting used only for a TLS server, including listener or handshake calls and options flowing exclusively to them. Here `verify_none` disables client-certificate requests; it does not describe verification of a remote server.
@@ -1746,7 +1746,7 @@ defmodule Argus.Rules.Layer2 do
   input upload_path_use(
           id: instr_id,
           func: func_id,
-          api: symbol,
+          api: func_id,
           source: symbol,
           shape: upload_shape
         )

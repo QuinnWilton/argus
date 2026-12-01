@@ -60,7 +60,7 @@ defmodule Argus.Analyses.Effects do
           {:context, :symbol, "transaction"},
           {:scope, :symbol, "the repo the transaction is on"},
           {:category, :symbol, "the kind of effect"},
-          {:api, :symbol, "the call that performs it"},
+          {:api, :symbol, "the function called that performs it"},
           {:via, :symbol, "the function that performs it"},
           {:site, :symbol, "the instruction performing it"},
           {:opened, :symbol, "the transaction call"}
@@ -90,7 +90,8 @@ defmodule Argus.Analyses.Effects do
     Findings.new(
       rollback_severity(category),
       "#{upcase_first(rollback_phrase(category))} inside a transaction",
-      "#{caller} opens a #{repo}.transaction and #{via} calls #{api} inside it. " <>
+      "#{caller} opens a #{repo}.transaction and #{via} calls " <>
+        "#{Findings.api_name(api)} inside it. " <>
         "#{rollback_consequence(category)} A rollback cannot take it back, and a retry on a " <>
         "serialization failure will do it twice. #{connection_note(category)}",
       at: Findings.at_site_in_func(opened, caller),

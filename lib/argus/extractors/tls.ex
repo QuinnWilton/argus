@@ -340,7 +340,7 @@ defmodule Argus.Extractors.Tls do
   defp emit_connect(facts, func_id, instrs, instr, idx) do
     with {:ok, m, f, a} <- match_remote_call(instr),
          {:ok, opts_pos} <- Map.fetch(@tls_connects, {m, f, a}) do
-      api = "#{inspect(m)}.#{f}/#{a}"
+      api = InstrId.func_id(m, f, a)
       id = InstrId.mint(func_id, idx)
 
       case literal_options(instrs, idx, opts_pos) do

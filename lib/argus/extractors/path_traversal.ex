@@ -89,7 +89,7 @@ defmodule Argus.Extractors.PathTraversal do
         add_fact(acc, :upload_path_use, [
           id,
           site.func_id,
-          "#{inspect(mod)}.#{fun}/#{arity}",
+          InstrId.func_id(mod, fun, arity),
           source,
           if(joined?, do: "joined", else: "filename")
         ])

@@ -183,7 +183,7 @@ defmodule Argus.Rules.Analyses.Shutdown.Cleanup do
              behaviour: symbol,
              kind: symbol,
              category: symbol,
-             api: symbol,
+             api: func_id,
              via: func_id
            )
 
@@ -310,7 +310,14 @@ defmodule Argus.Rules.Analyses.Shutdown.Cleanup do
   Every call a cleanup_defect finding is about, where it is: the frames
   of the module's finding of that kind.
   """
-  relation cleanup_site(mod: module_name, kind: symbol, api: symbol, via: func_id, site: instr_id)
+  relation cleanup_site(
+             mod: module_name,
+             kind: symbol,
+             api: func_id,
+             via: func_id,
+             site: instr_id
+           )
+
   output cleanup_site
 
   rule cleanup_site(mod: mod, kind: "never_runs", api: api, via: via, site: id) do

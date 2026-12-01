@@ -278,7 +278,13 @@ facts sends: [{{:mfa, ":erlang", "send", 2}}, {{:mfa, ":erlang", "send", 3}}]
 ```
 
 A function joins a function and nothing else: no `symbol` column, no string,
-no `matches?` or `<>`. Where a column holds a function beside something that is
+no `matches?` or `<>`. That holds of the function a call calls as of the one a
+row is in: `impure_call`'s `api` is a `func_id`, a rule that means one call
+matches its parts (`impure_call(api: {:mfa, ":gen_tcp", "connect", _})`), and a
+table of calls an analysis keeps is keyed by the value (`facts unique_api:
+[{{:mfa, "System", "unique_integer", 0}}]`). A rule's head builds a function
+from a module a body atom bound, never from a module's name written out
+(`module_name` is sealed). Where a column holds a function beside something that is
 none (a parameter's position, `"dynamic"`), the column is a `symbol` and the
 function is written into it as its ID, the text `Mod:name/arity`:
 `func_text(g, text)` (`Argus.Rules.Clientlib.Functions`). Host code holds a
@@ -439,8 +445,8 @@ else in the second union is another word there:
 
 | Word | Means, wherever it stands | In |
 |---|---|---|
-| `dynamic()` | what the bytecode does not name | `module`, `runs`, `acts_through`, `ident` |
-| `function(func)` | a function, by its ID | `runs`, `func_or_none` |
+| `dynamic()` | what the bytecode does not name | `module`, `runs`, `acts_through`, `ident`, `remote_target` |
+| `function(func)` | a function, by its ID | `runs`, `func_or_none`, `pid_giver` |
 | `none()` | no function, where the column's doc says what that means | `func_or_none` |
 | `param(pos)` | the function's own parameter, by its position from 0 | `source`, `origin`, `ident` |
 | `literal(value)` | a literal, by its spelling | `source`, `ident` |

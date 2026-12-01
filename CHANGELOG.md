@@ -399,6 +399,40 @@ supervisor_site(m, {:at, site})
   number, 0 where no shape is told, as `term_allocation` writes it. The
   ETS analysis's `table_param` is gone: `ets_operation_param` holds the
   same rows.
+- The function a call calls is a function (`func_id`) wherever a
+  relation named it as the text `Mod.fun/arity`, and the facts format
+  is 5. A rule matches its parts (`impure_call(api: {:mfa, ":gen_tcp",
+  "connect", _})`) where it matched the text with `matches?` or `=`,
+  and a table keyed by the text is keyed by the value
+  (`{{:mfa, "System", "cmd", 2}}`). Host code is handed the function's
+  ID (`":gen_tcp:connect/3"`) in these columns, and
+  `Argus.Findings.api_name/2` writes it as a finding does
+  (`:gen_tcp.connect/3`):
+
+  | Relations | Column |
+  |---|---|
+  | facts: `spawn_call`, `code_template_site`, `html_output_site`, `process_remote_var`, `handle_dropped`, `etf_decode_site`, `upload_path_use`, `tls_connect` | `api` |
+  | facts: `process_probe_var` | `bif` |
+  | facts: `ignored_error_result`, `result_lost` | `callee` |
+  | staged: `impure_call`, `unknown_call`, `protocol_dispatch`, `dispatch_call`, `unsafe_atom_creation`, `unsafe_deserialization`, `unsafe_decompression`, `code_execution`, `socket_wait` | `api` |
+  | rules: `decoder_site`, `code_site`, `socket_wait_site`, `structural_call`, `released_at_exit`, `command_api`, `client_connect_api`, `socket_receive_api`, `connect_api` | `api` |
+  | outputs: `effect_in_context`, `relies_on_default_verification`, `resource_dropped`, `cleanup_defect`, `cleanup_site`, `orphaned_os_process`, `unbounded_effect_in_init`, `init_reaches_receive`, `sink_reachable`, `sink_without_request_path`, `code_caller_fed`, `secret_gated_decode`, `artifact_decode`, `fixed_file_decode`, `runtime_template_evaluation`, `compressed_etf_from_input`, `unescaped_html_from_input`, `upload_filename_path_traversal` | `api` |
+  | outputs: `remote_pid_probe` | `bif` |
+  | outputs: `ignored_start_result` | `callee` |
+
+  A column that named a function without its arity holds it with the
+  arity of the call: `unsafe_deserialization`'s `api` for a decoder the
+  table lists at every arity (`Plug.Crypto.non_executable_binary_to_term`),
+  and `orphaned_os_process`'s (`System.cmd`). `unknown_call` holds the
+  function once, as `api`: its `callee` column is gone. And a column
+  that was named `api` and held no function is named for what it holds:
+
+  | Relation | Was | Is |
+  |---|---|---|
+  | `unbounded_wait` | `api` | `subject`: the server, the rpc variant, the :global operation, or the socket function's ID (`":gen_tcp:recv/2"`) |
+  | `unchecked_result` | `api` | `call`, of the closed type `unchecked_call` |
+  | `remote_pid_probe`, `remote_origin` | `api` | `giver`, a `pid_giver`: `function(func)` or `syn_resolver()` |
+  | `rpc_target` | `target`, the text `Mod.fun`, `dynamic` or `fun` | `target`, a `remote_target`: `named(mod, name)`, `dynamic()` or `fun()` |
 - A column of a closed type compared with a word the type does not list
   does not compile.
 - A relation argus marks `private: true` cannot be read from another

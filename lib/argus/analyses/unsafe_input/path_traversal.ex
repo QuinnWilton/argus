@@ -10,7 +10,7 @@ defmodule Argus.Analyses.UnsafeInput.PathTraversal do
         fields: [
           {:id, :symbol, "filesystem operation"},
           {:func, :symbol, "owning function"},
-          {:api, :symbol, "filesystem API"},
+          {:api, :symbol, "the filesystem function called"},
           {:source, :symbol, "upload callback filename source"},
           {:shape, :symbol, "joined or filename"}
         ],
@@ -31,7 +31,8 @@ defmodule Argus.Analyses.UnsafeInput.PathTraversal do
     Findings.new(
       :error,
       "Upload filename controls a filesystem path",
-      "#{func} passes a path derived from an upload entry's client_name to #{api}. " <>
+      "#{func} passes a path derived from an upload entry's client_name to " <>
+        "#{Findings.api_name(api)}. " <>
         detail <>
         "The browser supplies this filename, independently of the server's temporary upload path.",
       at: Findings.at_instr(id),

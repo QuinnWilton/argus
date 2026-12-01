@@ -28,7 +28,7 @@ defmodule Argus.Analyses.UnsafeInput.Verification do
     Findings.new(
       :error,
       "Cryptographic verification result is not enforced",
-      "#{func} uses a payload returned by #{api} without establishing that this " <>
+      "#{func} uses a payload returned by #{Findings.api_name(api)} without establishing that this " <>
         "invocation's verification boolean is true on every path to that use. " <>
         "JOSE returns the payload even when verification fails; matching the " <>
         "tuple's shape does not authenticate its contents.",
@@ -48,7 +48,7 @@ defmodule Argus.Analyses.UnsafeInput.Verification do
     Findings.new(
       :error,
       "Cryptographic verification result is not enforced",
-      "#{func} calls #{api} and discards its boolean result without reading it. " <>
+      "#{func} calls #{Findings.api_name(api)} and discards its boolean result without reading it. " <>
         "A failed signature returns false; returning normally from verification " <>
         "does not establish that the signature is valid.",
       at: Findings.at_instr(id),

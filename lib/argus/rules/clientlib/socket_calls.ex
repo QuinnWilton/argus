@@ -405,9 +405,9 @@ defmodule Argus.Rules.Clientlib.SocketCalls do
   # ── Waits ──────────────────────────────────────────────────────────
 
   @doc "A call that waits on a socket, with where its timeout sits."
-  relation socket_wait_site(id: instr_id, func: func_id, api: symbol, timeout: number)
+  relation socket_wait_site(id: instr_id, func: func_id, api: func_id, timeout: number)
 
-  rule socket_wait_site(id: i, func: f, api: m <> "." <> n <> "/" <> to_string(a), timeout: t) do
+  rule socket_wait_site(id: i, func: f, api: {:mfa, m, n, a}, timeout: t) do
     remote_call(id: i, caller: f, mod: m, func: n, arity: a)
     socket_wait_api(mod: m, name: n, arity: a, timeout: t)
   end

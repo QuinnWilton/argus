@@ -5,7 +5,7 @@ defmodule Argus.Kinds.MulticallFormsTest.Rules do
   include Argus.Rules.Clientlib.Imports
   include Argus.Rules.Staged.Arguments
 
-  relation names(func: func_id, target: symbol)
+  relation names(func: func_id, target: remote_target)
   output names
 
   rule names(f, t) do
@@ -56,7 +56,7 @@ defmodule Argus.Kinds.MulticallFormsTest do
   end
 
   test "either form names the function the other nodes run", %{rows: rows} do
-    target = inspect(Fixture.Remote) <> ".flush"
+    target = {:named, inspect(Fixture.Remote), "flush"}
 
     assert [func(Fixture.AcrossNodes, :flush, 2), target] in rows["names"]
     assert [func(Fixture.WithTimeout, :flush, 1), target] in rows["names"]

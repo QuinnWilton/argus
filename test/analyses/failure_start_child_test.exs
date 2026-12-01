@@ -14,8 +14,8 @@ defmodule Argus.Analyses.FailureStartChildTest do
 
       unchecked =
         Rows.where(results, :failure, "unchecked_result",
-          api: "Task.Supervisor.start_child",
-          drop: [:api, :name]
+          call: "Task.Supervisor.start_child",
+          drop: [:call, :name]
         )
 
       funcs = Enum.map(unchecked, fn [func, _id] -> func end)
@@ -52,8 +52,8 @@ defmodule Argus.Analyses.FailureStartChildTest do
 
       results
       |> Rows.where(:failure, "unchecked_result",
-        api: "Task.Supervisor.start_child",
-        drop: [:api, :name]
+        call: "Task.Supervisor.start_child",
+        drop: [:call, :name]
       )
       |> Enum.map(fn [func, _id] -> func end)
       |> Enum.sort()

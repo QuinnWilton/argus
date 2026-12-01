@@ -43,7 +43,7 @@ defmodule Argus.Clientlib.EffectCallsTest do
         end)
 
       impure = for [_id, caller, api, _cat, _mode] <- staged.impure_call, do: {caller, api}
-      unknown = for [_id, caller, api, callee] <- staged.unknown_call, do: {caller, api, callee}
+      unknown = for [_id, caller, api] <- staged.unknown_call, do: {caller, api}
 
       %{targets: targets, impure: impure, unknown: unknown}
     end
@@ -55,14 +55,14 @@ defmodule Argus.Clientlib.EffectCallsTest do
     end
 
     test "a resolved apply's effect is its target's", %{impure: impure} do
-      assert {"Argus.Extractors.PurityTest.Applies:external/1", "File.read/1"} in impure
+      assert {"Argus.Extractors.PurityTest.Applies:external/1", "File:read/1"} in impure
     end
 
     test "a closure it applies is a function of the module: an unknown call of it",
          %{unknown: unknown} do
       mod = "Argus.Extractors.PurityTest.Applies"
 
-      assert {"#{mod}:closure/1", "#{mod}.-closure/1-fun-0-/1", "#{mod}:-closure/1-fun-0-/1"} in unknown
+      assert {"#{mod}:closure/1", "#{mod}:-closure/1-fun-0-/1"} in unknown
     end
 
     test "an apply of a module it cannot name is no effect of its own", %{impure: impure} do
@@ -107,9 +107,9 @@ defmodule Argus.Clientlib.EffectCallsTest do
     end
 
     test "are classified as the :erlang calls they are", %{rows: rows} do
-      assert {"me/0", ":erlang.self/0", "process", "read"} in rows
-      assert {"here/0", ":erlang.node/0", "node", "read"} in rows
-      assert {"cached/1", ":erlang.get/1", "process_dict", "read"} in rows
+      assert {"me/0", ":erlang:self/0", "process", "read"} in rows
+      assert {"here/0", ":erlang:node/0", "node", "read"} in rows
+      assert {"cached/1", ":erlang:get/1", "process_dict", "read"} in rows
     end
 
     test "a guard bif computing from its arguments is not one", %{rows: rows} do
@@ -147,8 +147,8 @@ defmodule Argus.Clientlib.EffectCallsTest do
     end
 
     test "an effect with its category and whether it changes anything", %{by: by} do
-      assert {"write/2", "File.write/2", "io", "write"} in by.(:impure_call)
-      assert {"read/1", "Application.get_env/2", "process", "read"} in by.(:impure_call)
+      assert {"write/2", "File:write/2", "io", "write"} in by.(:impure_call)
+      assert {"read/1", "Application:get_env/2", "process", "read"} in by.(:impure_call)
     end
 
     test "a pure call has no row anywhere", %{by: by} do
@@ -159,18 +159,18 @@ defmodule Argus.Clientlib.EffectCallsTest do
 
     test "a protocol's dispatch, a call that runs what it is handed, and one the model has not met",
          %{by: by} do
-      assert {"protocol/1", "String.Chars.to_string/1"} in by.(:protocol_dispatch)
-      assert {"timed/1", ":timer.tc/1"} in by.(:dispatch_call)
-      assert {"unknown/1", "Argus.Tsv.encode/1", "Argus.Tsv:encode/1"} in by.(:unknown_call)
+      assert {"protocol/1", "String.Chars:to_string/1"} in by.(:protocol_dispatch)
+      assert {"timed/1", ":timer:tc/1"} in by.(:dispatch_call)
+      assert {"unknown/1", "Argus.Tsv:encode/1"} in by.(:unknown_call)
     end
 
     test "a captured function's known effect is the higher-order call's; an unknown one is nothing new",
          %{by: by} do
-      assert {"each/1", ":httpc.request/1", "network", "write"} in by.(:impure_call)
+      assert {"each/1", ":httpc:request/1", "network", "write"} in by.(:impure_call)
 
       refute Enum.any?(
                by.(:unknown_call),
-               &match?({"each_unknown/1", "Argus.Tsv.encode/1", _}, &1)
+               &match?({"each_unknown/1", "Argus.Tsv:encode/1"}, &1)
              )
     end
   end
@@ -200,7 +200,7 @@ defmodule Argus.Clientlib.EffectCallsTest do
             {mod, name, arity} not in [{":erlang", "apply", "2"}, {":erlang", "apply", "3"}],
             do: {id, caller, mod, name, String.to_integer(arity)}
 
-      api = fn mod, name, arity -> "#{mod}.#{name}/#{arity}" end
+      api = fn mod, name, arity -> "#{mod}:#{name}/#{arity}" end
 
       expected =
         Enum.group_by(
@@ -218,9 +218,6 @@ defmodule Argus.Clientlib.EffectCallsTest do
             case Argus.EffectModel.classify(mod, name, arity) do
               {:impure, category, mode} ->
                 [id, caller, api.(mod, name, arity), to_string(category), to_string(mode)]
-
-              :unknown ->
-                [id, caller, api.(mod, name, arity), "#{mod}:#{name}/#{arity}"]
 
               _other ->
                 [id, caller, api.(mod, name, arity)]

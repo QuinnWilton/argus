@@ -97,7 +97,7 @@ defmodule Argus.Analyses.Shutdown do
           {:behaviour, :symbol, "the behaviour providing terminate/2"},
           {:kind, :symbol, "never_runs | unclear | truncated"},
           {:category, :symbol, "the kind of cleanup (empty for unclear)"},
-          {:api, :symbol, "the call performing it"},
+          {:api, :symbol, "the function called that performs it"},
           {:via, :symbol, "the function performing it"}
         ],
         # A row is one cleanup call; the finding is that the module's
@@ -111,7 +111,7 @@ defmodule Argus.Analyses.Shutdown do
         fields: [
           {:mod, :symbol, "the module"},
           {:kind, :symbol, "never_runs | unclear | truncated, as its cleanup_defect"},
-          {:api, :symbol, "the call performing the cleanup"},
+          {:api, :symbol, "the function called that performs the cleanup"},
           {:via, :symbol, "the function making it"},
           {:site, :symbol, "the call"}
         ],
@@ -222,7 +222,9 @@ defmodule Argus.Analyses.Shutdown do
           {:how, :symbol, "Task.shutdown | Process.exit"},
           {:start, :symbol, "where the task starts"},
           {:program, :symbol, "the call that runs the external program"},
-          {:api, :symbol, "System.cmd | System.shell | :os.cmd | :erlang.open_port"},
+          {:api, :symbol,
+           "the function called: System.cmd, System.shell or :os.cmd at the call's arity, " <>
+             "or :erlang.open_port/2"},
           {:via, :symbol, "the function of the task's body making that call"}
         ],
         key: [:start, :program],
@@ -257,7 +259,8 @@ defmodule Argus.Analyses.Shutdown do
     Findings.new(
       :error,
       "Cleanup in terminate/2 of a process that never traps exits",
-      "#{via} calls #{api} — #{phrase(category)} — from #{mod}'s terminate/2. " <>
+      "#{via} calls #{Findings.api_name(api)} — #{phrase(category)} — from " <>
+        "#{mod}'s terminate/2. " <>
         "A #{behaviour} only runs terminate/2 when a callback returns {:stop, ...} " <>
         "or raises. On a supervisor shutdown the parent sends an exit signal, and " <>
         "a process that is not trapping exits dies immediately: terminate/2 is " <>
@@ -279,7 +282,8 @@ defmodule Argus.Analyses.Shutdown do
       :warning,
       "terminate/2 does work a supervisor shutdown will skip",
       "#{mod} does not trap exits, so a #{behaviour} shutdown from its supervisor " <>
-        "kills it outright and terminate/2 never runs. #{via} calls #{api}, which " <>
+        "kills it outright and terminate/2 never runs. #{via} calls " <>
+        "#{Findings.api_name(api)}, which " <>
         "the effect model cannot classify — so this cannot say WHAT is skipped, only " <>
         "that terminate/2 does more than log and none of it will happen on the normal " <>
         "stop path. If that call releases a lease, closes a session or flushes a " <>
@@ -380,7 +384,8 @@ defmodule Argus.Analyses.Shutdown do
     Findings.new(
       :warning,
       "terminate/2 does unbounded work inside the shutdown timeout",
-      "#{via} calls #{api} — #{phrase(category)} — from #{mod}'s terminate/2. " <>
+      "#{via} calls #{Findings.api_name(api)} — #{phrase(category)} — from " <>
+        "#{mod}'s terminate/2. " <>
         "The module traps exits, so the callback is reached, but a #{behaviour} " <>
         "child gets only its shutdown timeout (5000ms unless the child spec says " <>
         "otherwise) before the supervisor brutal-kills it. A call with no bound of " <>
@@ -491,7 +496,8 @@ defmodule Argus.Analyses.Shutdown do
       :warning,
       "A killed task leaves its external program running",
       "#{Findings.call_name(owner)} ends a task with #{how}, and the task runs an " <>
-        "external program (#{api}#{Findings.elsewhere(program, owner)}). Killing the task " <>
+        "external program (#{Findings.api_name(api, arity: false)}" <>
+        "#{Findings.elsewhere(program, owner)}). Killing the task " <>
         "closes its port, and closing a port does not stop the program the port " <>
         "spawned: it runs on, an orphan still working and holding what it holds, unless " <>
         "it exits when its stdin closes.",
@@ -536,7 +542,7 @@ defmodule Argus.Analyses.Shutdown do
   # in terminate/2: the line a reader follows from the callback.
   @impl true
   def evidence(:cleanup_site, [_mod, _kind, api, via, site]) do
-    Findings.related("calls #{api}", Findings.at_site_in_func(site, via))
+    Findings.related("calls #{Findings.api_name(api)}", Findings.at_site_in_func(site, via))
   end
 
   def evidence(:foreign_children_starter, [_via, _site, mod, entry]) do

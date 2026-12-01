@@ -10,7 +10,7 @@ defmodule Argus.Schema.PathTraversal do
         fields: [
           {:id, :instr_id, "filesystem operation instruction"},
           {:func, :func_id, "owning function"},
-          {:api, :symbol, "filesystem API"},
+          {:api, :func_id, "the filesystem function called"},
           {:source, :symbol, "specific upload callback filename field"},
           {:shape, {:one_of, :upload_shape}, "joined or filename"}
         ],

@@ -21,7 +21,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput.HtmlInjection do
     outside_api(func)
   end
 
-  relation unescaped_html_from_input(id: instr_id, func: func_id, api: symbol)
+  relation unescaped_html_from_input(id: instr_id, func: func_id, api: func_id)
   output unescaped_html_from_input
 
   rule unescaped_html_from_input(id, func, api) do

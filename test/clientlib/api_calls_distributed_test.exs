@@ -121,7 +121,7 @@ defmodule Argus.Clientlib.ApiCalls.DistributedTest do
       # which parameter is a timeout are unknown, and its argument list is
       # never taken for one.
       assert rpc["rmulti_unknown/4"] == {"multicall", "0"}
-      assert target["rmulti_unknown/4"] == "dynamic"
+      assert target["rmulti_unknown/4"] == {:dynamic}
       refute Map.has_key?(params, "rmulti_unknown/4")
     end
 
@@ -142,25 +142,25 @@ defmodule Argus.Clientlib.ApiCalls.DistributedTest do
 
   describe "extract/1 — the remote function an rpc runs" do
     test "is read from the M and F arguments", %{target: target} do
-      assert target["alive/2"] == "Process.alive?"
-      assert target["tab/1"] == ":ets.tab2list"
-      assert target["block4/1"] == "Cache.get"
-      assert target["erpc4/2"] == "M.f"
+      assert target["alive/2"] == {:named, "Process", "alive?"}
+      assert target["tab/1"] == {:named, ":ets", "tab2list"}
+      assert target["block4/1"] == {:named, "Cache", "get"}
+      assert target["erpc4/2"] == {:named, "M", "f"}
     end
 
     test "multicall's M and F move with its nodes argument", %{target: target} do
-      assert target["mc3/0"] == ":ets.lookup"
-      assert target["mc4t/0"] == ":ets.lookup"
-      assert target["mcnodes/1"] == ":ets.lookup"
-      assert target["rmulti_nodes/2"] == "M.f"
+      assert target["mc3/0"] == {:named, ":ets", "lookup"}
+      assert target["mc4t/0"] == {:named, ":ets", "lookup"}
+      assert target["mcnodes/1"] == {:named, ":ets", "lookup"}
+      assert target["rmulti_nodes/2"] == {:named, "M", "f"}
     end
 
     test "a fun, a parameter, or an answer asked for elsewhere", %{target: target} do
-      assert target["erpc2/2"] == "fun"
-      assert target["emulti3/2"] == "fun"
-      assert target["remote/5"] == "dynamic"
-      assert target["yield1/1"] == "dynamic"
-      assert target["recv1/1"] == "dynamic"
+      assert target["erpc2/2"] == {:fun}
+      assert target["emulti3/2"] == {:fun}
+      assert target["remote/5"] == {:dynamic}
+      assert target["yield1/1"] == {:dynamic}
+      assert target["recv1/1"] == {:dynamic}
     end
   end
 

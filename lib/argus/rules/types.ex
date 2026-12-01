@@ -390,4 +390,18 @@ defmodule Argus.Rules.Types do
   # apply, a remote call or a throw, as the relation says). `dynamic` is the word
   # `module` and `runs` have for what the bytecode does not name.
   type acts_through :: callee(func: func_id) | own_code() | dynamic()
+
+  # What hands a function a pid that may be another node's: a function it calls (a
+  # lookup that answers one, a registration whose conflict resolver is handed the
+  # name's two holders), or syn, which calls the module's own
+  # `resolve_registry_conflict/4` with them. `function` is the constructor `runs`
+  # has too, for the same thing.
+  type pid_giver :: function(func: func_id) | syn_resolver()
+
+  # What an rpc is asked to run: the function its module and function arguments
+  # name, each as its atom's text and the name empty for `nil`, with no arity (the
+  # argument list need not be literal; `rpc_arity` holds its length where it is); a
+  # fun; or neither that the bytecode names. `dynamic` is the word `module` and
+  # `runs` have for what the bytecode does not name.
+  type remote_target :: named(mod: symbol, name: symbol) | fun() | dynamic()
 end

@@ -61,7 +61,7 @@ success and failure results before using the value as a decision.
 
 ## Discarded child-start failures
 
-`unchecked_result` with `api=Task.Supervisor.start_child` · **warning**
+`unchecked_result` with `call=Task.Supervisor.start_child` · **warning**
 
 A task start may fail because of a child cap, but its result is discarded. The
 request appears successful without the task. A known uncapped supervisor is excluded;
@@ -70,7 +70,7 @@ local and can miss more indirect ways of dropping a result.
 
 ## Unchecked process lookups
 
-`unchecked_result` with `api=Process.whereis` · **warning**
+`unchecked_result` with `call=Process.whereis` · **warning**
 
 Code uses a literal-name lookup without a recognized nil/undefined check or handler
 for the failure. The process may be absent. A successful lookup also does not keep

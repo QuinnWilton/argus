@@ -95,7 +95,7 @@ defmodule Argus.Apis do
 
   @doc """
   The decoders whose allocation the host bounds (`allocation_decoder_api`),
-  each with the name a finding calls it by: `Mod.fun/arity`.
+  each with its function's ID (`Mod:fun/arity`).
   """
   @spec allocation_decoders() :: %{mfa() => String.t()}
   def allocation_decoders do
@@ -103,7 +103,7 @@ defmodule Argus.Apis do
       Macro.escape(
         Map.new(table["allocation_decoder_api"], fn row ->
           {mod, fun, arity} = call = Argus.Tables.call(row)
-          {call, "#{inspect(mod)}.#{fun}/#{arity}"}
+          {call, Argus.InstrId.func_id(mod, fun, arity)}
         end)
       )
     )

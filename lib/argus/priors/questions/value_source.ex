@@ -51,6 +51,7 @@ defmodule Argus.Priors.Questions.ValueSource do
 
   @behaviour Argus.Priors.Question
 
+  alias Argus.Findings.Names
   alias Argus.Priors.Questions.Code
 
   @criteria %{
@@ -133,7 +134,7 @@ defmodule Argus.Priors.Questions.ValueSource do
     |> Enum.flat_map(fn {relation, sink} ->
       for r <- Map.get(facts, relation, []),
           sink == "code" or not MapSet.member?(bounded, site(r.id)),
-          do: {r.func, sink, r.api}
+          do: {r.func, sink, api_text(r)}
     end)
     |> Enum.group_by(fn {func, sink, _api} -> {func, sink} end, fn {_, _, api} -> api end)
     |> Enum.filter(fn {{func, _sink}, _apis} ->
@@ -239,6 +240,13 @@ defmodule Argus.Priors.Questions.ValueSource do
   # A sink's site, however the relation types it.
   defp site(%Argus.InstrId{} = id), do: Argus.InstrId.format(id)
   defp site(id) when is_binary(id), do: id
+
+  # The function a sink calls, as the question spells it: `Mod.fun/arity`.
+  # A decoder the table lists at every arity (a `validated` one) is
+  # spelled without its arity, as it was before the facts held the
+  # arity of the call: the prompt's text is part of an answer's key.
+  defp api_text(%{api: api, safety: "validated"}), do: Names.api_name(api, arity: false)
+  defp api_text(%{api: api}), do: Names.api_name(api)
 
   # The compiled forms of String.to_atom/1 and List.to_atom/1 are what
   # the facts see; the reader writes the source.

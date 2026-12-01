@@ -165,7 +165,7 @@ defmodule Argus.Analyses.UnsafeInput do
   @sink_fields [
     {:id, :symbol, "instruction ID of the sink call"},
     {:func, :symbol, "function containing the sink"},
-    {:api, :symbol, "the API called"},
+    {:api, :symbol, "the function called"},
     {:sink, :symbol, "atom | deserialization | decompression | code | command"}
   ]
 
@@ -230,7 +230,7 @@ defmodule Argus.Analyses.UnsafeInput do
         fields: [
           {:id, :symbol, "instruction ID of the binary_to_term call"},
           {:func, :symbol, "function containing it"},
-          {:api, :symbol, "the API called"},
+          {:api, :symbol, "the function called"},
           {:safety, :symbol,
            "its option class: unsafe | atoms_only | dynamic (the gate does not change it)"}
         ],
@@ -244,7 +244,7 @@ defmodule Argus.Analyses.UnsafeInput do
         fields: [
           {:id, :symbol, "instruction ID of the binary_to_term call"},
           {:func, :symbol, "function containing it"},
-          {:api, :symbol, "the API called"},
+          {:api, :symbol, "the function called"},
           {:origin, :symbol,
            "artifact | build; artifact: a BEAM file's chunks or object code, build: a " <>
              "file under the project's build directories"},
@@ -260,7 +260,7 @@ defmodule Argus.Analyses.UnsafeInput do
         fields: [
           {:id, :symbol, "instruction ID of the binary_to_term call"},
           {:func, :symbol, "function containing it"},
-          {:api, :symbol, "the API called"},
+          {:api, :symbol, "the function called"},
           {:path, :symbol, "the file's path as the code spells it, empty when no literal does"},
           {:safety, :symbol, "unsafe | atoms_only | dynamic, its option class"}
         ],
@@ -413,7 +413,7 @@ defmodule Argus.Analyses.UnsafeInput do
     Findings.new(
       severity(proximity),
       "Unbounded decompression #{reached(proximity)} #{surface(kind)}",
-      route(func, api, entry, proximity, kind) <> @inflate_risk,
+      route(func, Findings.api_name(api), entry, proximity, kind) <> @inflate_risk,
       [at: Findings.at_instr(id)] ++
         route_opts(proximity, "inflated with no size bound here", @inflate_help)
     )
@@ -436,7 +436,13 @@ defmodule Argus.Analyses.UnsafeInput do
     Findings.new(
       severity(proximity),
       "#{deserialization_title(safety)} #{reached(proximity)} #{surface(kind)}",
-      route(func, "#{api} #{deserialization_how(safety)}", entry, proximity, kind) <>
+      route(
+        func,
+        "#{Findings.api_name(api)} #{deserialization_how(safety)}",
+        entry,
+        proximity,
+        kind
+      ) <>
         " " <> deserialization_risk(safety),
       [at: Findings.at_instr(id)] ++
         route_opts(proximity, "decoded here", deserialization_help(safety))
@@ -449,7 +455,7 @@ defmodule Argus.Analyses.UnsafeInput do
     Findings.new(
       code_severity(proximity),
       "Dynamic code execution #{reached(proximity)} #{surface(kind)}",
-      route(func, api, entry, proximity, kind) <>
+      route(func, Findings.api_name(api), entry, proximity, kind) <>
         " If any part of that argument is caller-influenced this is arbitrary " <>
         "code execution inside the node, with the full privileges of the VM.",
       [at: Findings.at_instr(id)] ++ route_opts(proximity, "evaluated here", @code_help)
@@ -463,7 +469,7 @@ defmodule Argus.Analyses.UnsafeInput do
     Findings.new(
       code_severity(proximity),
       "Subprocess execution #{reached(proximity)} #{surface(kind)}",
-      route(func, api, entry, proximity, kind) <> @command_risk,
+      route(func, Findings.api_name(api), entry, proximity, kind) <> @command_risk,
       [at: Findings.at_instr(id)] ++
         route_opts(proximity, "runs a subprocess here", @command_help)
     )
@@ -523,7 +529,7 @@ defmodule Argus.Analyses.UnsafeInput do
     Findings.new(
       deserialization_severity(safety),
       deserialization_title(safety),
-      "#{func} deserializes with #{api} #{deserialization_how(safety)}. " <>
+      "#{func} deserializes with #{Findings.api_name(api)} #{deserialization_how(safety)}. " <>
         deserialization_risk(safety),
       at: Findings.at_instr(id),
       at_label: "decoded here",
@@ -536,7 +542,7 @@ defmodule Argus.Analyses.UnsafeInput do
     Findings.new(
       :warning,
       "Unbounded decompression of a caller's input",
-      "#{func} calls #{api} on data an exported function's caller hands in." <>
+      "#{func} calls #{Findings.api_name(api)} on data an exported function's caller hands in." <>
         @inflate_risk,
       at: Findings.at_instr(id),
       at_label: "inflated with no size bound here",
@@ -548,7 +554,7 @@ defmodule Argus.Analyses.UnsafeInput do
     Findings.new(
       :error,
       "Subprocess execution of a caller's input",
-      "#{func} calls #{api}, and what an exported function's caller hands in reaches " <>
+      "#{func} calls #{Findings.api_name(api)}, and what an exported function's caller hands in reaches " <>
         "what it runs: the program, a shell's script or an interpreter's arguments." <>
         @command_risk,
       at: Findings.at_instr(id),
@@ -563,7 +569,7 @@ defmodule Argus.Analyses.UnsafeInput do
     Findings.new(
       :error,
       "Dynamic code execution reachable from exports",
-      "#{func} calls #{api}, reachable from an exported function. If any " <>
+      "#{func} calls #{Findings.api_name(api)}, reachable from an exported function. If any " <>
         "caller-controlled data flows into that call, it is arbitrary code " <>
         "execution inside the node.",
       at: Findings.at_instr(id),
@@ -578,7 +584,7 @@ defmodule Argus.Analyses.UnsafeInput do
     Findings.new(
       :error,
       "Dynamic code execution of a caller's input",
-      "#{func} calls #{api}, and what an exported function's caller hands in reaches " <>
+      "#{func} calls #{Findings.api_name(api)}, and what an exported function's caller hands in reaches " <>
         "the source it evaluates: arbitrary code execution inside the node.",
       at: Findings.at_instr(id),
       at_label: "evaluated here",
@@ -592,7 +598,7 @@ defmodule Argus.Analyses.UnsafeInput do
     Findings.new(
       :warning,
       "#{deserialization_title(safety)}, behind a signature check",
-      "#{func} deserializes with #{api} #{deserialization_how(safety)}, and the decode " <>
+      "#{func} deserializes with #{Findings.api_name(api)} #{deserialization_how(safety)}, and the decode " <>
         "is reached only when a cryptographic verification this function performs " <>
         "succeeds — a boolean verify or constant-time compare, or a MAC/HMAC digest " <>
         "matched against the supplied one. The bytes therefore carried a signature or " <>
@@ -619,7 +625,7 @@ defmodule Argus.Analyses.UnsafeInput do
       :info,
       "binary_to_term of a BEAM file's chunks",
       "#{func} decodes bytes it read from a BEAM file's chunks or object code, with " <>
-        "#{api} #{deserialization_how(safety)}. They are the analyzed module's own terms, " <>
+        "#{Findings.api_name(api)} #{deserialization_how(safety)}. They are the analyzed module's own terms, " <>
         "which can name atoms this node has not made and hold funs, so :safe cannot " <>
         "decode them all. Decoding them runs the beam author's terms through this node: " <>
         "a crafted beam can fill the atom table or plant funs. The defence is where the " <>
@@ -637,7 +643,7 @@ defmodule Argus.Analyses.UnsafeInput do
     Findings.new(
       :info,
       "binary_to_term of a file in the build directory",
-      "#{func} decodes, with #{api} #{deserialization_how(safety)}, a file whose path " <>
+      "#{func} decodes, with #{Findings.api_name(api)} #{deserialization_how(safety)}, a file whose path " <>
         "is made of the project's build directories (`Mix.Project.manifest_path/0` and " <>
         "kin) and literals alone. Whoever can write there can already run code through " <>
         "the build, so the bytes are as trusted as the build itself; a build directory " <>
@@ -657,7 +663,7 @@ defmodule Argus.Analyses.UnsafeInput do
     Findings.new(
       deserialization_severity(safety),
       "#{deserialization_title(safety)} on a file another process can replace",
-      "#{func} decodes #{file} with #{api} #{deserialization_how(safety)}. The program " <>
+      "#{func} decodes #{file} with #{Findings.api_name(api)} #{deserialization_how(safety)}. The program " <>
         "chooses the file, not what is in it: the bytes are whoever last wrote that " <>
         "path, and anyone who can write it, or replace it between the program's own " <>
         "write and this read, chooses the term." <>
@@ -847,9 +853,13 @@ defmodule Argus.Analyses.UnsafeInput do
 
   # The compiled form of String.to_atom/1 and List.to_atom/1 is what the
   # facts see; the reader sees the source.
-  defp atom_api(":erlang.binary_to_atom/" <> _ = api), do: "String.to_atom (compiled to #{api})"
-  defp atom_api(":erlang.list_to_atom/" <> _ = api), do: "List.to_atom (compiled to #{api})"
-  defp atom_api(api), do: api
+  defp atom_api(":erlang:binary_to_atom/" <> _ = api),
+    do: "String.to_atom (compiled to #{Findings.api_name(api)})"
+
+  defp atom_api(":erlang:list_to_atom/" <> _ = api),
+    do: "List.to_atom (compiled to #{Findings.api_name(api)})"
+
+  defp atom_api(api), do: Findings.api_name(api)
 
   defp severity("flow"), do: :error
   defp severity("direct"), do: :error

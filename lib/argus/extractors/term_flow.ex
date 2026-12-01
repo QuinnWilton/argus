@@ -236,8 +236,8 @@ defmodule Argus.Extractors.TermFlow do
   # around that, a shape not modelled.
   defp spawn_shape(api, variant) do
     cond do
-      String.starts_with?(api, ":proc_lib.start_monitor/") -> nil
-      String.starts_with?(api, ":proc_lib.start") -> :ok
+      String.starts_with?(api, ":proc_lib:start_monitor/") -> nil
+      String.starts_with?(api, ":proc_lib:start") -> :ok
       variant == "spawn_monitor" -> :pid_ref
       true -> :pid
     end
@@ -2159,7 +2159,7 @@ defmodule Argus.Extractors.TermFlow do
     end
   end
 
-  defp spell({mod, fun, arity}), do: Exception.format_mfa(mod, fun, arity)
+  defp spell({mod, fun, arity}), do: InstrId.func_id(mod, fun, arity)
 
   # An ETS table is an object too, allocated by the `:ets.new/2` that made
   # it: the reference an unnamed table is, or the name a named table is

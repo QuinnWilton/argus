@@ -141,7 +141,7 @@ defmodule Argus.Extractors.Handles do
           add_fact(facts, :handle_dropped, [
             InstrId.mint(func_id, idx),
             func_id,
-            Exception.format_mfa(mod, fun, arity),
+            InstrId.func_id(mod, fun, arity),
             InstrId.mint(func_id, at)
           ])
       end

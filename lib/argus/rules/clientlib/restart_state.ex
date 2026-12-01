@@ -112,8 +112,8 @@ defmodule Argus.Rules.Clientlib.RestartState do
   end
 
   rule keeps_site(x, f, "handed") do
-    unknown_call(id: x, caller: f, api: api, callee: c)
-    not function_def(func: c)
+    unknown_call(id: x, caller: f, api: api)
+    not function_def(func: api)
     not structural_call(api)
   end
 

@@ -621,7 +621,7 @@ defmodule Argus.Schema.ErrorHandling do
         fields: [
           {:id, :instr_id, "instruction ID"},
           {:func, :func_id, "containing function ID"},
-          {:callee, :symbol, "called function returning {:ok,_}|{:error,_}"}
+          {:callee, :func_id, "called function returning {:ok,_}|{:error,_}"}
         ],
         doc: "Call to function returning tagged tuple where result is not pattern matched."
       },
@@ -631,7 +631,7 @@ defmodule Argus.Schema.ErrorHandling do
         fields: [
           {:id, :instr_id, "instruction ID"},
           {:func, :func_id, "containing function ID"},
-          {:callee, :symbol, "called function returning {:ok,_}|{:error,_}"}
+          {:callee, :func_id, "called function returning {:ok,_}|{:error,_}"}
         ],
         doc: """
         Call to a function returning a tagged tuple, or to Task.Supervisor.start_child, \

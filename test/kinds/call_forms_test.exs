@@ -9,14 +9,21 @@ defmodule Argus.Kinds.CallFormsTest.Rules do
   output named
 
   rule named(f, "deserialization", s), do: unsafe_deserialization(func: f, safety: s)
-  rule named(f, "decompression", api), do: unsafe_decompression(func: f, api: api)
-  rule named(f, "code", api), do: code_execution(_, f, api)
+  @doc "The function a call of `func` calls, by what the stage says the call is."
+  relation calls(func: func_id, what: symbol, api: func_id)
+  output calls
+
+  rule calls(f, "decompression", api), do: unsafe_decompression(func: f, api: api)
+  rule calls(f, "code", api), do: code_execution(_, f, api)
   rule named(f, "node", n), do: node_operation(_, f, n)
   rule named(f, "store", op), do: distributed_store_operation(func: f, operation: op)
   rule named(f, "global", op), do: global_operation(func: f, operation: op)
   rule named(f, "rpc", v), do: rpc_call(func: f, variant: v)
 
-  rule named(f, "rpc target", t) do
+  relation rpc_names(func: func_id, target: remote_target)
+  output rpc_names
+
+  rule rpc_names(f, t) do
     rpc_call(id: i, func: f)
     rpc_target(i, t)
   end
@@ -49,7 +56,7 @@ defmodule Argus.Kinds.CallFormsTest.Rules do
 
   output started_as
 
-  rule named(f, "applies", api), do: unknown_call(caller: f, api: api)
+  rule calls(f, "applies", api), do: unknown_call(caller: f, api: api)
 end
 
 defmodule Argus.Kinds.CallFormsTest do
@@ -84,18 +91,24 @@ defmodule Argus.Kinds.CallFormsTest do
     for [^function, ^what, detail] <- rows["named"], do: detail
   end
 
+  # The functions the stage says `module`'s function calls, each by its ID.
+  defp calls(rows, module, name, arity, what) do
+    function = func(module, name, arity)
+    for [^function, ^what, api] <- rows["calls"], do: api
+  end
+
   describe "a table's function handed by name to Enum" do
     test "is the table's call at the higher-order call", %{rows: rows} do
       on_each = Fixture.OnEach
 
       assert named(rows, on_each, :decode_all, 1, "deserialization") == ["validated"]
-      assert named(rows, on_each, :inflate_all, 1, "decompression") == [":zlib.gunzip/1"]
-      assert named(rows, on_each, :run_all, 1, "code") == ["Code.eval_string/1"]
+      assert calls(rows, on_each, :inflate_all, 1, "decompression") == [":zlib:gunzip/1"]
+      assert calls(rows, on_each, :run_all, 1, "code") == ["Code:eval_string/1"]
       assert named(rows, on_each, :find_all, 1, "global") == ["whereis_name"]
       assert named(rows, on_each, :join_all, 1, "node") == ["connect_node"]
       assert named(rows, on_each, :read_all, 1, "store") == ["dirty_read"]
       assert named(rows, on_each, :collect, 1, "rpc") == ["yield"]
-      assert named(rows, on_each, :collect, 1, "rpc target") == ["dynamic"]
+      assert [func(on_each, :collect, 1), {:dynamic}] in rows["rpc_names"]
     end
 
     test "is reported as the call is", %{blocking: blocking, unsafe_input: unsafe_input} do
@@ -179,16 +192,14 @@ defmodule Argus.Kinds.CallFormsTest do
          %{rows: rows} do
       applied = Fixture.AppliedFun
 
-      assert named(rows, applied, :by_name, 1, "applies") ==
-               [inspect(Fixture.AppliedFun.Store) <> ".put/1"]
+      assert calls(rows, applied, :by_name, 1, "applies") ==
+               [func(Fixture.AppliedFun.Store, :put, 1)]
 
-      assert named(rows, applied, :by_closure, 1, "applies") == [
-               inspect(applied) <> ".local_put/1"
-             ]
+      assert calls(rows, applied, :by_closure, 1, "applies") == [func(applied, :local_put, 1)]
     end
 
     test "handed in is no call the stage can name", %{rows: rows} do
-      assert named(rows, Fixture.AppliedFun, :handed, 2, "applies") == []
+      assert calls(rows, Fixture.AppliedFun, :handed, 2, "applies") == []
     end
   end
 end

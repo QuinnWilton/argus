@@ -38,7 +38,7 @@ defmodule Argus.Analyses.Blocking do
     took, and so ends no later than the monitored process; `timeout`
     says why it has none: `none` (no `after`) or `caller` (its `after`
     takes a parameter the callback passes as `:infinity`).
-  - `unbounded_wait(func, site, kind, api, detail, nodes)` — a wait with
+  - `unbounded_wait(func, site, kind, subject, detail, nodes)` — a wait with
     no deadline: `infinity` on a hop that itself serves synchronous
     callers, an `rpc` with the default infinity timeout, an
     `rpc_in_callback` (remote latency becomes local unavailability), or a
@@ -215,7 +215,9 @@ defmodule Argus.Analyses.Blocking do
            "instruction ID of the call; for infinity, the call in handle_call/3 on the " <>
              "way to it, or `nowhere()`"},
           {:kind, :symbol, "infinity | rpc | rpc_in_callback | global | socket"},
-          {:api, :symbol, "the call target, rpc variant, or :global operation"},
+          {:subject, :symbol,
+           "what the wait is on: the server called (infinity), the socket function's ID " <>
+             "(socket), the rpc variant, or the :global operation"},
           {:detail, :symbol,
            "for global, the resolved retries; for rpc, 'caller' when the timeout is a " <>
              "parameter a caller passes as :infinity (rpc_infinity_caller); for socket, " <>
@@ -227,7 +229,7 @@ defmodule Argus.Analyses.Blocking do
              "the node; else empty"},
           {:permille, :number, "the prior's probability in thousandths, else 0"}
         ],
-        key: [:func, :kind, :api, :detail, :nodes],
+        key: [:func, :kind, :subject, :detail, :nodes],
         doc: "A wait with no deadline: an :infinity hop, an rpc, a cluster-wide lock."
       },
       %{
@@ -578,7 +580,8 @@ defmodule Argus.Analyses.Blocking do
     Findings.new(
       :warning,
       "Socket call with no timeout inside a callback",
-      "#{Findings.call_name(func)} calls #{api}, which #{socket_wait(api)}, and " <>
+      "#{Findings.call_name(func)} calls #{Findings.api_name(api)}, which " <>
+        "#{socket_wait(api)}, and " <>
         "#{server}'s callbacks run it on the server's own stack. While it waits the " <>
         "process answers nothing: its callers wait out their own timeouts, a " <>
         "gen_statem's timeouts cannot fire, and a peer that stops answering holds the " <>
@@ -707,7 +710,7 @@ defmodule Argus.Analyses.Blocking do
 
   defp fan_in_consequence(_bounded), do: " until callers start timing out."
 
-  defp socket_wait(":gen_tcp.connect/3"),
+  defp socket_wait(":gen_tcp:connect/3"),
     do: "waits until the operating system gives up on the connect, minutes on Linux"
 
   defp socket_wait(_api), do: "waits with :infinity"

@@ -25,8 +25,8 @@ defmodule Argus.Findings do
     `at_site/2`, `at_site_in_func/3` and `module_atom/1` make anchors of the IDs a
     row carries (`Argus.Findings.Anchor`); an instruction's ID is looked
     up in the build's table (`Argus.Sites`), never read as text.
-  - `call_name/1`, `elsewhere/2` and `rpc_api/1` write the facts'
-    spellings as a reader does (`Argus.Findings.Names`); every finding's
+  - `call_name/1`, `api_name/2`, `elsewhere/2` and `rpc_api/1` write the
+    facts' spellings as a reader does (`Argus.Findings.Names`); every finding's
     prose is put in plain names after it is built, so a builder need
     not.
 
@@ -489,6 +489,14 @@ defmodule Argus.Findings do
   """
   @spec call_name(String.t()) :: String.t()
   defdelegate call_name(callee), to: Names
+
+  @doc """
+  The function a call calls, from its ID, as a reader writes it
+  (`:gen_tcp.connect/3`; `:gen_tcp.connect` with `arity: false`):
+  `Argus.Findings.Names.api_name/2`.
+  """
+  @spec api_name(String.t(), arity: boolean()) :: String.t()
+  defdelegate api_name(func_id, opts \\ []), to: Names
 
   @doc """
   `" in Mod.fun/1"` when a site is not in `func`, else `""`:

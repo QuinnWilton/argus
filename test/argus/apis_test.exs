@@ -134,8 +134,8 @@ defmodule Argus.ApisTest do
     assert Enum.sort(Map.keys(decoders)) ==
              Enum.sort(for {call, []} <- facts("allocation_decoder_api"), do: call)
 
-    assert decoders[{Plug.Crypto, :safe_binary_to_term, 2}] == "Plug.Crypto.safe_binary_to_term/2"
-    assert decoders[{:erlang, :binary_to_term, 1}] == ":erlang.binary_to_term/1"
+    assert decoders[{Plug.Crypto, :safe_binary_to_term, 2}] == "Plug.Crypto:safe_binary_to_term/2"
+    assert decoders[{:erlang, :binary_to_term, 1}] == ":erlang:binary_to_term/1"
   end
 
   test "an allocation decoder is a deserialization call at an arity it has" do

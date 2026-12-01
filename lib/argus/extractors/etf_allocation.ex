@@ -20,7 +20,7 @@ defmodule Argus.Extractors.EtfAllocation do
 
   import Argus.Extractor.Facts, only: [add_fact: 3]
 
-  # The decoders, each with the name a finding calls it by and the
+  # The decoders, each with its function's ID and the
   # argument that holds the bytes, which is the first of every one: the
   # facts of `allocation_decoder_api`.
   @apis Map.new(Argus.Apis.allocation_decoders(), fn {call, api} -> {call, {api, 0}} end)

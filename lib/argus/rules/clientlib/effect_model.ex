@@ -36,18 +36,20 @@ defmodule Argus.Rules.Clientlib.EffectModel do
   Struct and message construction are not effects. Handle them explicitly because
   Kernel as a whole is not classified pure, and neither is Access. A call into a
   module that is (`pure_module`: Enum, Map, Keyword, `:lists`, `:maps`) is never an
-  `unknown_call`, so it needs no arm here.
+  `unknown_call`, so it needs no arm here. A module nested under either
+  (`Kernel.Utils`, whose `raise/1` a `raise` of a computed term compiles
+  to) is taken with it.
   """
-  relation structural_call(api: symbol)
+  relation structural_call(api: func_id)
 
-  rule structural_call(api) do
-    unknown_call(api: api)
-    matches?(api, "Kernel\\..*")
+  rule structural_call({:mfa, m, n, a}) do
+    unknown_call(api: {:mfa, m, n, a})
+    matches?(m, "Kernel([.].*)?")
   end
 
-  rule structural_call(api) do
-    unknown_call(api: api)
-    matches?(api, "Access\\..*")
+  rule structural_call({:mfa, m, n, a}) do
+    unknown_call(api: {:mfa, m, n, a})
+    matches?(m, "Access([.].*)?")
   end
 
   @doc """
@@ -150,28 +152,28 @@ defmodule Argus.Rules.Clientlib.EffectModel do
   ports, sockets, and files. Excludes timer.cancel for surviving apply_after work, ETS
   tables with other owners or heirs, ssl.close/2 handoff, and shared DETS handles.
   """
-  relation released_at_exit(api: symbol)
+  relation released_at_exit(api: func_id)
 
   facts released_at_exit: [
-          {":erlang.demonitor/1"},
-          {":erlang.demonitor/2"},
-          {"Process.demonitor/1"},
-          {"Process.demonitor/2"},
-          {":erlang.unlink/1"},
-          {"Process.unlink/1"},
-          {":erlang.cancel_timer/1"},
-          {":erlang.cancel_timer/2"},
-          {"Process.cancel_timer/1"},
-          {"Process.cancel_timer/2"},
-          {":erlang.port_close/1"},
-          {"Port.close/1"},
-          {":gen_tcp.close/1"},
-          {":gen_udp.close/1"},
-          {":gen_sctp.close/1"},
-          {":ssl.close/1"},
-          {":socket.close/1"},
-          {":file.close/1"},
-          {"File.close/1"}
+          {{:mfa, ":erlang", "demonitor", 1}},
+          {{:mfa, ":erlang", "demonitor", 2}},
+          {{:mfa, "Process", "demonitor", 1}},
+          {{:mfa, "Process", "demonitor", 2}},
+          {{:mfa, ":erlang", "unlink", 1}},
+          {{:mfa, "Process", "unlink", 1}},
+          {{:mfa, ":erlang", "cancel_timer", 1}},
+          {{:mfa, ":erlang", "cancel_timer", 2}},
+          {{:mfa, "Process", "cancel_timer", 1}},
+          {{:mfa, "Process", "cancel_timer", 2}},
+          {{:mfa, ":erlang", "port_close", 1}},
+          {{:mfa, "Port", "close", 1}},
+          {{:mfa, ":gen_tcp", "close", 1}},
+          {{:mfa, ":gen_udp", "close", 1}},
+          {{:mfa, ":gen_sctp", "close", 1}},
+          {{:mfa, ":ssl", "close", 1}},
+          {{:mfa, ":socket", "close", 1}},
+          {{:mfa, ":file", "close", 1}},
+          {{:mfa, "File", "close", 1}}
         ]
 
   @doc """

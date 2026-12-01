@@ -22,6 +22,31 @@ defmodule Argus.FindingsProseTest do
     end
   end
 
+  describe "api_name/2" do
+    test "spells the function a call calls as a reader writes it, whatever its name" do
+      assert Findings.api_name(":gen_tcp:connect/3") == ":gen_tcp.connect/3"
+      assert Findings.api_name("File:open!/2") == "File.open!/2"
+      assert Findings.api_name("Kernel:++/2") == "Kernel.++/2"
+      assert Findings.api_name("M:-run/1-fun-0-/1") == "M.-run/1-fun-0-/1"
+    end
+
+    test "leaves the arity out where the sentence is about every arity" do
+      assert Findings.api_name("System:cmd/3", arity: false) == "System.cmd"
+      assert Findings.api_name(":erlang:open_port/2", arity: false) == ":erlang.open_port"
+    end
+
+    test "refuses what is no function's ID" do
+      for text <- [":gen_tcp.connect/3", "System.cmd", "dynamic", ""] do
+        assert_raise ArgumentError, ~r/is no function's ID/, fn -> Findings.api_name(text) end
+      end
+    end
+
+    test "is the text a finding's prose keeps" do
+      name = Findings.api_name(":gen_tcp:connect/3")
+      assert Argus.Findings.Names.plain("calls #{name} here") == "calls :gen_tcp.connect/3 here"
+    end
+  end
+
   describe "titles name what they are about as a reader writes it" do
     test "a convention's callee keeps its module" do
       attrs =

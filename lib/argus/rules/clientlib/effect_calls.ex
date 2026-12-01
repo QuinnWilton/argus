@@ -187,13 +187,7 @@ defmodule Argus.Rules.Clientlib.EffectCalls do
 
   # ── The published relations ────────────────────────────────────────
 
-  rule impure_call(
-         id: i,
-         caller: f,
-         api: m <> "." <> n <> "/" <> to_string(a),
-         category: c,
-         mode: mode
-       ) do
+  rule impure_call(id: i, caller: f, api: {:mfa, m, n, a}, category: c, mode: mode) do
     effect_site(id: i, caller: f, mod: m, name: n, arity: a)
     effect_verdict(mod: m, name: n, arity: a, class: "impure", category: c)
     effect_mode(m, n, mode)
@@ -203,31 +197,23 @@ defmodule Argus.Rules.Clientlib.EffectCalls do
   # (`Enum.each(urls, &:httpc.request/1)`): the captured function's, at
   # that call. Only its known effects: an unknown capture is no new
   # unknown call.
-  rule impure_call(id: i, caller: f, api: m <> "." <> n <> "/1", category: c, mode: mode) do
+  rule impure_call(id: i, caller: f, api: {:mfa, m, n, 1}, category: c, mode: mode) do
     element_site(id: i, func: f, mod: m, name: n)
     effect_verdict(mod: m, name: n, arity: 1, class: "impure", category: c)
     effect_mode(m, n, mode)
   end
 
-  # The callee's function ID travels alongside, so a reader can ask
-  # whether it is a function of the program without taking the API's
-  # text apart.
-  rule unknown_call(
-         id: i,
-         caller: f,
-         api: m <> "." <> n <> "/" <> to_string(a),
-         callee: {:mfa, m, n, a}
-       ) do
+  rule unknown_call(id: i, caller: f, api: {:mfa, m, n, a}) do
     effect_site(id: i, caller: f, mod: m, name: n, arity: a)
     effect_verdict(mod: m, name: n, arity: a, class: "unknown")
   end
 
-  rule protocol_dispatch(i, f, m <> "." <> n <> "/" <> to_string(a)) do
+  rule protocol_dispatch(i, f, {:mfa, m, n, a}) do
     effect_site(id: i, caller: f, mod: m, name: n, arity: a)
     effect_verdict(mod: m, name: n, arity: a, class: "protocol")
   end
 
-  rule dispatch_call(i, f, m <> "." <> n <> "/" <> to_string(a)) do
+  rule dispatch_call(i, f, {:mfa, m, n, a}) do
     effect_site(id: i, caller: f, mod: m, name: n, arity: a)
     effect_verdict(mod: m, name: n, arity: a, class: "dispatch")
   end

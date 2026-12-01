@@ -37,7 +37,7 @@ defmodule Argus.Exclusions.EffectsTest do
       assert effects(ctx, @captured_body) == []
 
       assert effects(ctx, @closure_body) ==
-               [{"run/1", "transaction", "network", ":httpc.request/1"}]
+               [{"run/1", "transaction", "network", ":httpc:request/1"}]
     end
   end
 end

@@ -83,21 +83,21 @@ defmodule Argus.Rules.Staged.Arguments do
            shared: true
 
   @doc "Unsafe atom creation from dynamic input."
-  relation unsafe_atom_creation(id: instr_id, func: func_id, api: symbol), shared: true
+  relation unsafe_atom_creation(id: instr_id, func: func_id, api: func_id), shared: true
 
   @doc "Binary-to-term deserialization call with safety classification."
-  relation unsafe_deserialization(id: instr_id, func: func_id, api: symbol, safety: symbol),
+  relation unsafe_deserialization(id: instr_id, func: func_id, api: func_id, safety: symbol),
     shared: true
 
   @doc """
   A decompression call returning its entire output without a size bound: `:zlib.gunzip/1`, `unzip/1`, `uncompress/1`, or `inflate/2,3`. Excludes bounded-chunk APIs `safeInflate/2` and `inflateChunk/1,2`.
 
   """
-  relation unsafe_decompression(id: instr_id, func: func_id, api: symbol, data_pos: number),
+  relation unsafe_decompression(id: instr_id, func: func_id, api: func_id, data_pos: number),
     shared: true
 
   @doc "Dynamic code execution or OS command call."
-  relation code_execution(id: instr_id, func: func_id, api: symbol), shared: true
+  relation code_execution(id: instr_id, func: func_id, api: func_id), shared: true
 
   @doc """
   A remote call that waits for an answer, with its timeout. Includes multicalls and collection of earlier asynchronous requests via yield or receive-response APIs.
@@ -106,10 +106,10 @@ defmodule Argus.Rules.Staged.Arguments do
   relation rpc_call(id: instr_id, func: func_id, variant: symbol, timeout: int64), shared: true
 
   @doc """
-  The remote module and function of an `rpc_call`. Response-collection sites such as yield or receive-response use `dynamic` because another site initiated the request.
+  What an `rpc_call` is asked to run. Response-collection sites such as yield or receive-response use `dynamic` because another site initiated the request.
 
   """
-  relation rpc_target(id: instr_id, target: symbol), shared: true
+  relation rpc_target(id: instr_id, target: remote_target), shared: true
 
   @doc """
   An `rpc_call` whose timeout is a function parameter on every path. Its timeout column is 0 (unknown); `infinity_arg` identifies callers passing `:infinity`.
@@ -197,7 +197,7 @@ defmodule Argus.Rules.Staged.Arguments do
   A blocking socket receive, connect, or TLS handshake and its timeout. `:gen_tcp.connect/3` relies on the operating system's connect timeout.
 
   """
-  relation socket_wait(id: instr_id, func: func_id, api: symbol, timeout: symbol, param: number),
+  relation socket_wait(id: instr_id, func: func_id, api: func_id, timeout: symbol, param: number),
     shared: true
 
   @doc """
@@ -307,7 +307,7 @@ defmodule Argus.Rules.Staged.Arguments do
   # model (`Argus.Rules.Clientlib.EffectCalls`).
 
   @doc """
-  A known observable call effect. `api` is the call as `Mod.fun/arity`;
+  A known observable call effect. `api` is the function called;
   `category` is `io`, `logging`, `process`, `process_dict`, `ets`,
   `port`, `node`, `time`, `random`, `network` or `code_loading`; `mode`
   is `read` (observes state) or `write` (changes it). Transaction checks
@@ -317,7 +317,7 @@ defmodule Argus.Rules.Staged.Arguments do
   relation impure_call(
              id: instr_id,
              caller: func_id,
-             api: symbol,
+             api: func_id,
              category: symbol,
              mode: symbol
            ),
@@ -328,15 +328,15 @@ defmodule Argus.Rules.Staged.Arguments do
   Unlike a missing effect-model entry, this has no single target:
   implementations may contain arbitrary effects.
   """
-  relation protocol_dispatch(id: instr_id, caller: func_id, api: symbol), shared: true
+  relation protocol_dispatch(id: instr_id, caller: func_id, api: func_id), shared: true
 
   @doc """
-  A call classified as neither pure nor impure by the effect model, with
-  the callee as a function ID to join `function_def`. Each rule decides
-  what an unknown effect means for it.
+  A call classified as neither pure nor impure by the effect model.
+  `api` is the function called, which joins `function_def` where it is
+  one of the program's. Each rule decides what an unknown effect means
+  for it.
   """
-  relation unknown_call(id: instr_id, caller: func_id, api: symbol, callee: func_id),
-    shared: true
+  relation unknown_call(id: instr_id, caller: func_id, api: func_id), shared: true
 
   @doc """
   A call that runs the function it is handed (`:timer.tc/2`), or the
@@ -346,7 +346,7 @@ defmodule Argus.Rules.Staged.Arguments do
   a computed module and function; a reader that means any call whose
   target the site does not name reads both.
   """
-  relation dispatch_call(id: instr_id, caller: func_id, api: symbol), shared: true
+  relation dispatch_call(id: instr_id, caller: func_id, api: func_id), shared: true
 
   # The calls that act on a process (`Argus.Rules.Clientlib.ProcessCalls`).
 

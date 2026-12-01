@@ -163,7 +163,7 @@ defmodule Argus.Analyses.AtomPrecisionTest do
       Argus.Analyses.UnsafeInput.finding(:sink_reachable, [
         "M:convert/1#4",
         "M:convert/1",
-        ":erlang.binary_to_atom/1",
+        ":erlang:binary_to_atom/1",
         "atom",
         "M:call/2",
         "plug",

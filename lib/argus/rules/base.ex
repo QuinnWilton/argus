@@ -166,7 +166,7 @@ defmodule Argus.Rules.Base do
           func: symbol,
           arity: number,
           variant: spawn_variant,
-          api: symbol,
+          api: func_id,
           source: spawn_source,
           param: number,
           args: number

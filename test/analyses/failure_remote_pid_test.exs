@@ -26,15 +26,15 @@ defmodule Argus.Analyses.FailureRemotePidTest do
     %{batch: Batch.solve(:failure, [@batched])}
   end
 
-  # `{function, anchor, site, bif, api, kind}` with the fixture prefix
+  # `{function, anchor, site, bif, giver, kind}` with the fixture prefix
   # dropped from the function.
   defp probes(%{batch: batch}, module) do
     assert {:ok, results} = Batch.analyze(batch, [module])
 
-    for [func, anchor, site, bif, api, kind] <-
+    for [func, anchor, site, bif, giver, kind] <-
           Rows.where(results, :failure, "remote_pid_probe", []) do
       short = String.replace(func, "Argus.Test.Fixtures.RemotePid.", "")
-      {short, anchor == site, bif, api, kind}
+      {short, anchor == site, bif, giver, kind}
     end
   end
 
@@ -45,8 +45,8 @@ defmodule Argus.Analyses.FailureRemotePidTest do
 
     test "a :global lookup's pid handed to Process.alive?/1 (aprs.me before 37c9ac7)", ctx do
       assert [
-               {"GlobalAlive:cleanup/1", true, ":erlang.is_process_alive/1",
-                ":global.whereis_name/1", "lookup"}
+               {"GlobalAlive:cleanup/1", true, ":erlang:is_process_alive/1",
+                {:function, ":global:whereis_name/1"}, "lookup"}
              ] = probes(ctx, RemotePid.GlobalAlive)
     end
 
@@ -79,27 +79,31 @@ defmodule Argus.Analyses.FailureRemotePidTest do
 
       assert Enum.all?(
                rows,
-               &match?({_, true, "Process.info/2", ":global.register_name/3", "resolver"}, &1)
+               &match?(
+                 {_, true, "Process:info/2", {:function, ":global:register_name/3"}, "resolver"},
+                 &1
+               )
              )
     end
 
     test "syn's resolve_registry_conflict/4 is handed each holder in a tuple", ctx do
       assert [
-               {"SynHandler:resolve_registry_conflict/4", true, ":erlang.is_process_alive/1", _,
-                "resolver"}
+               {"SynHandler:resolve_registry_conflict/4", true, ":erlang:is_process_alive/1",
+                {:syn_resolver}, "resolver"}
              ] = probes(ctx, RemotePid.SynHandler)
     end
 
     test "a process group's members, by a captured BIF and in a comprehension", ctx do
       rows = probes(ctx, RemotePid.Members)
 
-      assert {"Members:live/1", true, ":erlang.is_process_alive/1", ":pg.get_members/2", "lookup"} in rows
+      assert {"Members:live/1", true, ":erlang:is_process_alive/1",
+              {:function, ":pg:get_members/2"}, "lookup"} in rows
 
       assert Enum.any?(
                rows,
                &match?(
-                 {"Members:-sizes/1-fun-0-/" <> _, true, "Process.info/2", ":pg.get_members/1",
-                  _},
+                 {"Members:-sizes/1-fun-0-/" <> _, true, "Process:info/2",
+                  {:function, ":pg:get_members/1"}, _},
                  &1
                )
              )
@@ -109,8 +113,8 @@ defmodule Argus.Analyses.FailureRemotePidTest do
 
     test "a helper's probe of its parameter is the caller's, at the call into it", ctx do
       assert [
-               {"Helper:leader_alive?/1", false, ":erlang.is_process_alive/1",
-                ":global.whereis_name/1", "lookup"}
+               {"Helper:leader_alive?/1", false, ":erlang:is_process_alive/1",
+                {:function, ":global:whereis_name/1"}, "lookup"}
              ] = probes(ctx, RemotePid.Helper)
     end
 
@@ -121,15 +125,15 @@ defmodule Argus.Analyses.FailureRemotePidTest do
     test "a rescue around a call between the helpers takes the badarg; one around other code does not",
          ctx do
       assert [
-               {"MiddleRescue:leader_seen?/1", false, ":erlang.is_process_alive/1",
-                ":global.whereis_name/1", "lookup"}
+               {"MiddleRescue:leader_seen?/1", false, ":erlang:is_process_alive/1",
+                {:function, ":global:whereis_name/1"}, "lookup"}
              ] = probes(ctx, RemotePid.MiddleRescue)
     end
 
     test "a process's links, reordered and walked (phoenix_live_dashboard before 57e8a1f)", ctx do
       assert [
-               {"Links:-children/2-fun-0-/" <> _, false, "Process.info/2", "Process.info/2",
-                "lookup"}
+               {"Links:-children/2-fun-0-/" <> _, false, "Process:info/2",
+                {:function, "Process:info/2"}, "lookup"}
              ] =
                probes(ctx, RemotePid.Links)
     end
@@ -147,8 +151,8 @@ defmodule Argus.Analyses.FailureRemotePidTest do
           "M:f/3",
           "M:f/3#4",
           "M:f/3#4",
-          "Process.info/2",
-          ":global.register_name/3",
+          "Process:info/2",
+          {:function, ":global:register_name/3"},
           "resolver"
         ])
 
@@ -157,8 +161,8 @@ defmodule Argus.Analyses.FailureRemotePidTest do
           "M:g/1",
           "M:g/1#2",
           "M:h/1#3",
-          ":erlang.is_process_alive/1",
-          ":global.whereis_name/1",
+          ":erlang:is_process_alive/1",
+          {:function, ":global:whereis_name/1"},
           "lookup"
         ])
 
@@ -168,6 +172,27 @@ defmodule Argus.Analyses.FailureRemotePidTest do
       refute lookup.title =~ "alive"
       assert lookup.detail =~ ":global.whereis_name/1"
       assert [%{label: "the local-only call"}] = lookup.related
+    end
+
+    test "the pid's source is named as a reader writes it, and says why it may be remote" do
+      row = fn giver, kind ->
+        ["M:g/1", "M:g/1#2", "M:g/1#2", ":erlang:is_process_alive/1", giver, kind]
+      end
+
+      syn = Failure.finding(:remote_pid_probe, row.({:syn_resolver}, "resolver"))
+      assert syn.detail =~ "a pid syn resolve_registry_conflict/4 hands its conflict resolver"
+      assert syn.detail =~ "hands :erlang.is_process_alive/1 a pid"
+
+      links = Failure.finding(:remote_pid_probe, row.({:function, "Process:info/2"}, "lookup"))
+      assert links.detail =~ "a pid Process.info/2 answered: one of a process's links"
+
+      for getter <- ["Process:get/1", "Process:get/2", ":erlang:get/1"] do
+        callers = Failure.finding(:remote_pid_probe, row.({:function, getter}, "lookup"))
+        assert callers.detail =~ "answered: one of the callers a process was started for"
+      end
+
+      group = Failure.finding(:remote_pid_probe, row.({:function, ":pg:get_members/2"}, "lookup"))
+      assert group.detail =~ "a pid :pg.get_members/2 answered: whichever node's process"
     end
   end
 end

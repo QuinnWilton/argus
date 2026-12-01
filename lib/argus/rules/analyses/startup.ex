@@ -56,7 +56,7 @@ defmodule Argus.Rules.Analyses.Startup do
   relation unbounded_effect_in_init(
              mod: module_name,
              kind: init_effect_kind,
-             api: symbol,
+             api: func_id,
              site: where,
              peer: symbol,
              permille: number
@@ -67,8 +67,11 @@ defmodule Argus.Rules.Analyses.Startup do
   # What an init does that may not end: a wait it starts with.
   type init_effect_kind :: one_of("connect", "down", "enter_loop", "receive", "recv")
 
-  @doc "What the rules below find, before a prior says whether the peer answers."
-  relation init_effect(mod: module_name, kind: init_effect_kind, api: symbol, site: where)
+  @doc """
+  What the rules below find, before a prior says whether the peer answers. `api` is
+  the function that waits, the one that enters the loop, or the connect called.
+  """
+  relation init_effect(mod: module_name, kind: init_effect_kind, api: func_id, site: where)
 
   relation deferral_defect(mod: module_name, kind: symbol, site: where, detail: symbol)
   output deferral_defect
@@ -581,10 +584,9 @@ defmodule Argus.Rules.Analyses.Startup do
     call_arg_forward(caller: g, callee: {:mfa, ":ssl", "recv", 3}, arg_pos: 2, forward_pos: n)
   end
 
-  rule init_effect(mod: mod, kind: "recv", api: text, site: site) do
+  rule init_effect(mod: mod, kind: "recv", api: reader, site: site) do
     socket_read_during_init(mod, reader)
     receive_site_or_empty(reader, site)
-    func_text(reader, text)
   end
 
   # Unbounded receives during init
@@ -659,14 +661,12 @@ defmodule Argus.Rules.Analyses.Startup do
     flag_set_before(f, recv) or (entered_trapping(f) and not cleared_before(recv))
   end
 
-  rule init_effect(mod: mod, kind: "receive", api: text, site: {:at, recv}) do
+  rule init_effect(mod: mod, kind: "receive", api: waiter, site: {:at, recv}) do
     endless_receive_during_init(mod, waiter, recv)
-    func_text(waiter, text)
   end
 
-  rule init_effect(mod: mod, kind: "down", api: text, site: {:at, recv}) do
+  rule init_effect(mod: mod, kind: "down", api: waiter, site: {:at, recv}) do
     receive_until_peer_exits_during_init(mod, waiter, recv)
-    func_text(waiter, text)
   end
 
   # Entering the server loop before acknowledgement
@@ -711,9 +711,8 @@ defmodule Argus.Rules.Analyses.Startup do
     (v = "spawn") or (v = "spawn_link") or (v = "spawn_monitor")
   end
 
-  rule init_effect(mod: mod, kind: "enter_loop", api: text, site: {:at, entry}) do
+  rule init_effect(mod: mod, kind: "enter_loop", api: func, site: {:at, entry}) do
     loop_entered_during_init(mod, func, entry)
-    func_text(func, text)
   end
 
   # ── Where the waits are ──────────────────────────────────────────────
@@ -747,7 +746,7 @@ defmodule Argus.Rules.Analyses.Startup do
   Report once per receiving function with reaching inits as evidence. Use init's
   earliest call toward it, or an empty call for direct/site-less paths.
   """
-  relation init_reaches_receive(mod: module_name, api: symbol, call: where),
+  relation init_reaches_receive(mod: module_name, api: func_id, call: where),
     prefer: [by: [:mod, :api]]
 
   output init_reaches_receive
@@ -756,7 +755,7 @@ defmodule Argus.Rules.Analyses.Startup do
   A socket read or a receive an init/1 of mod waits in ("recv", "receive"
   or "down").
   """
-  relation reported_wait(mod: module_name, api: symbol), inline: true
+  relation reported_wait(mod: module_name, api: func_id), inline: true
 
   rule reported_wait(mod, r), do: init_effect(mod: mod, kind: "recv", api: r)
   rule reported_wait(mod, r), do: init_effect(mod: mod, kind: "receive", api: r)
@@ -766,14 +765,15 @@ defmodule Argus.Rules.Analyses.Startup do
   Apply phase cuts to the first edge out of init/1 as well. Post-acknowledgement calls
   do not hold up startup.
   """
-  relation init_receive_step(mod: module_name, api: symbol, call: instr_id)
+  relation init_receive_step(mod: module_name, api: func_id, call: instr_id)
 
   rule init_receive_step(mod, r, call) do
     reported_wait(mod, r)
     init_function(mod, f)
     call_instr(f, g, call)
     not acked_edge(f, g)
-    own_stack.reaches(g, r)
+    own_stack.reaches(g, text)
+    func_text(r, text)
   end
 
   rule init_reaches_receive(mod, r, {:at, call}), do: init_receive_step(mod, r, call)
@@ -789,7 +789,7 @@ defmodule Argus.Rules.Analyses.Startup do
   init/1 connects to a service without a later retry path. An unavailable service can
   exhaust the supervisor's restart budget.
   """
-  relation connect_without_retry(mod: module_name, api: symbol)
+  relation connect_without_retry(mod: module_name, api: func_id)
 
   rule connect_without_retry(mod, api) do
     init_function(mod, init)
@@ -801,11 +801,11 @@ defmodule Argus.Rules.Analyses.Startup do
   A connect reached on the function's own process stack. Do not stop at init_ack: a
   post-ack connection failure can still crash-loop the newly started child.
   """
-  relation connects_in_process(func: func_id, api: symbol), inline: true
+  relation connects_in_process(func: func_id, api: func_id), inline: true
 
   rule connects_in_process(f, api), do: connect_reach.reaches(f, api)
 
-  instance connect_reach = Backward[target: symbol]
+  instance connect_reach = Backward[target: func_id]
 
   rule connect_reach.edge(f, g) do
     own_stack_edge(f, g)
@@ -822,21 +822,17 @@ defmodule Argus.Rules.Analyses.Startup do
   none: it binds a local port and fails for local causes, which a later try does not
   mend.
   """
-  relation connect_api(api: symbol)
+  relation connect_api(api: func_id)
 
   rule connect_api(api) do
     impure_call(api: api, category: "network")
-    matches?(api, ":gen_tcp\\.connect/.*")
+    api = {:mfa, m, "connect", _}
+    (m = ":gen_tcp") or (m = ":ssl")
   end
 
   rule connect_api(api) do
     impure_call(api: api, category: "network")
-    matches?(api, ":ssl\\.connect/.*")
-  end
-
-  rule connect_api(api) do
-    impure_call(api: api, category: "network")
-    matches?(api, ":httpc\\.request/.*")
+    api = {:mfa, ":httpc", "request", _}
   end
 
   @doc """
@@ -1611,20 +1607,18 @@ defmodule Argus.Rules.Analyses.Startup do
   A function starts a process and never looks at whether the start
   succeeded.
   """
-  relation ignored_start(func: func_id, callee: symbol)
+  relation ignored_start(func: func_id, callee: func_id)
 
-  rule ignored_start(func, callee) do
-    ignores_result(func, callee)
-    # Delimited `.start_link/` and `.start/` names in the rendered callee, so names
-    # such as restart_link do not match (`contains?(haystack, needle)`).
-    contains?(callee, ".start_link/") or contains?(callee, ".start/")
+  rule ignored_start(func, {:mfa, m, name, a}) do
+    ignores_result(func, {:mfa, m, name, a})
+    (name = "start_link") or (name = "start")
   end
 
   @doc """
   The function calls `callee`, which returns a tagged tuple, and does not
   match the result (ignored_error_result).
   """
-  relation ignores_result(func: func_id, callee: symbol), inline: true
+  relation ignores_result(func: func_id, callee: func_id), inline: true
 
   rule ignores_result(func, callee), do: ignored_error_result(func: func, callee: callee)
 
@@ -1633,7 +1627,7 @@ defmodule Argus.Rules.Analyses.Startup do
   # list is dropped.
   rule ignores_result(func, callee), do: result_lost(func: func, callee: callee)
 
-  relation ignored_start_result(func: func_id, callee: symbol)
+  relation ignored_start_result(func: func_id, callee: func_id)
   output ignored_start_result
 
   rule ignored_start_result(func, callee), do: ignored_start(func, callee)
@@ -1652,18 +1646,20 @@ defmodule Argus.Rules.Analyses.Startup do
     p >= 800
   end
 
-  relation answered_effect(kind: init_effect_kind, api: symbol)
+  relation answered_effect(kind: init_effect_kind, api: func_id)
 
   rule answered_effect(k, r) do
     init_effect(kind: k, api: r)
     (k = "receive") or (k = "down")
-    answering_wait(func: r)
+    answering_wait(func: text)
+    func_text(r, text)
   end
 
   rule unbounded_effect_in_init(mod: m, kind: k, api: r, site: s, peer: "local", permille: p) do
     init_effect(mod: m, kind: k, api: r, site: s)
     (k = "receive") or (k = "down")
-    answering_wait(r, p)
+    answering_wait(text, p)
+    func_text(r, text)
   end
 
   rule unbounded_effect_in_init(mod: m, kind: k, api: r, site: s, peer: "", permille: 0) do

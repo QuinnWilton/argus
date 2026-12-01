@@ -10,7 +10,7 @@ defmodule Argus.Analyses.Failure do
     `multicall` or `erpc` whose result is matched by `shape` `case` with
     no `{:badrpc, _}` clause, or used as a `boolean` where the tuple is
     truthy (for `:erpc`, with no rescue for `{:erpc, :noconnection}`).
-  - `unchecked_result(func, site, api, name)` — a result used without
+  - `unchecked_result(func, site, call, name)` — a result used without
     its failure case: `Task.Supervisor.start_child` discarded where the
     supervisor it names may have a `max_children` cap, or a
     `Process.whereis` of `name` used without its nil case.
@@ -24,7 +24,7 @@ defmodule Argus.Analyses.Failure do
     exit to a process known only as a value is `:info`), names the child
     as `target`, and its supervisor (`exit_target_owner`) is a related
     frame.
-  - `remote_pid_probe(func, anchor, site, bif, api, kind)` — a BIF that
+  - `remote_pid_probe(func, anchor, site, bif, giver, kind)` — a BIF that
     acts on a local process only (`Process.alive?/1`, `Process.info/1,2`
     and their Erlang forms, `garbage_collect/1,2`, `suspend_process`,
     `resume_process`) handed a pid that may be another node's: one a
@@ -148,7 +148,7 @@ defmodule Argus.Analyses.Failure do
         fields: [
           {:func, :symbol, "the function using the result"},
           {:site, :symbol, "instruction ID of the call"},
-          {:api, :symbol, "Task.Supervisor.start_child | Process.whereis"},
+          {:call, :symbol, "Task.Supervisor.start_child | Process.whereis"},
           {:name, :symbol, "the process name looked up, for Process.whereis"}
         ],
         key: [:func, :site],
@@ -231,10 +231,11 @@ defmodule Argus.Analyses.Failure do
           {:func, :symbol, "the function holding the pid that may be another node's"},
           {:anchor, :symbol, "the BIF's call, or func's call into the helper that makes it"},
           {:site, :symbol, "the local-only BIF's call"},
-          {:bif, :symbol, "the BIF, as :erlang.is_process_alive/1 spells it"},
-          {:api, :symbol,
-           "where the pid came from: the lookup that answered it, or the registration " <>
-             "whose conflict resolver is handed it"},
+          {:bif, :symbol, "the BIF called"},
+          {:giver, {:value, :pid_giver},
+           "where the pid came from: the lookup that answered it or the registration " <>
+             "whose conflict resolver is handed it (`function(func)`), or syn's resolver " <>
+             "callback (`syn_resolver()`)"},
           {:kind, :symbol, "lookup | resolver"}
         ],
         key: [:func, :anchor],
@@ -261,7 +262,7 @@ defmodule Argus.Analyses.Failure do
         fields: [
           {:func, :symbol, "the function that opens the handle"},
           {:site, :symbol, "the call that opens it"},
-          {:api, :symbol, "the opening call, as :file.open/2 spells it"},
+          {:api, :symbol, "the opening function called"},
           {:drop, :symbol, "where some path that goes on to return loses it"}
         ],
         key: [:func, :site],
@@ -534,7 +535,10 @@ defmodule Argus.Analyses.Failure do
     )
   end
 
-  def finding(:remote_pid_probe, [func, anchor, site, bif, api, kind]) do
+  def finding(:remote_pid_probe, [func, anchor, site, bif, giver, kind]) do
+    bif = Findings.api_name(bif)
+    api = giver_name(giver)
+
     # A resolver is handed the two holders of one name, on two nodes: the
     # program runs the BIF on another node's pid whenever it resolves a
     # conflict. A lookup's pid is another node's only when the name's
@@ -547,7 +551,7 @@ defmodule Argus.Analyses.Failure do
              "name on two nodes, so one of them is always another node's"}
 
         _ ->
-          {:warning, "a pid #{api} answered: #{remote_answer(api)}"}
+          {:warning, "a pid #{api} answered: #{remote_answer(giver)}"}
       end
 
     how = if anchor == site, do: "hands", else: "hands, through the helper it calls here,"
@@ -613,7 +617,8 @@ defmodule Argus.Analyses.Failure do
     Findings.new(
       :warning,
       "File, socket or port lost on a path that never closes it",
-      "#{Findings.call_name(func)} opens a handle with #{api}, and on some path " <>
+      "#{Findings.call_name(func)} opens a handle with #{Findings.api_name(api)}, and on " <>
+        "some path " <>
         "that returns it is only used — read, written, sent on — and then " <>
         "dropped: never closed, returned, stored or handed to another " <>
         "function. The process that opened it keeps it until it exits, so a " <>
@@ -642,15 +647,23 @@ defmodule Argus.Analyses.Failure do
     )
   end
 
-  # Why a pid a call answered may be another node's.
-  defp remote_answer("Process.info/2"), do: "one of a process's links, which may cross nodes"
-  defp remote_answer(":erlang.process_info/2"), do: remote_answer("Process.info/2")
+  # What handed over the pid, as a reader writes it.
+  defp giver_name({:function, api}), do: Findings.api_name(api)
+  defp giver_name({:syn_resolver}), do: "syn resolve_registry_conflict/4"
 
-  defp remote_answer("Process.get/" <> _),
+  # Why a pid a call answered may be another node's.
+  defp remote_answer({:function, "Process:info/2"}),
+    do: "one of a process's links, which may cross nodes"
+
+  defp remote_answer({:function, ":erlang:process_info/2"}),
+    do: remote_answer({:function, "Process:info/2"})
+
+  defp remote_answer({:function, "Process:get/" <> _}),
     do:
       "one of the callers a process was started for, which a remote start leaves on another node"
 
-  defp remote_answer(":erlang.get/1"), do: remote_answer("Process.get/1")
+  defp remote_answer({:function, ":erlang:get/1"}),
+    do: remote_answer({:function, "Process:get/1"})
 
   defp remote_answer(_registry_or_group),
     do:

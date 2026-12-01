@@ -307,7 +307,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
         [
           "i",
           "M:decode/1",
-          ":erlang.binary_to_term/2",
+          ":erlang:binary_to_term/2",
           "deserialization",
           "W:handle_in/3",
           "channel",
@@ -331,7 +331,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
         UnsafeInput.finding(:sink_without_request_path, [
           "i",
           "M:decode/1",
-          ":erlang.binary_to_term/1",
+          ":erlang:binary_to_term/1",
           "deserialization",
           "",
           "0",
@@ -480,7 +480,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
       fixed = analyze(ctx, [R.FixedPlug])
       assert fixed["sink_reachable"] == [] and fixed["sink_without_request_path"] == []
 
-      assert [[_id, func, ":os.cmd/1", "command", _entry, "plug", "adjacent" | _]] =
+      assert [[_id, func, ":os:cmd/1", "command", _entry, "plug", "adjacent" | _]] =
                analyze(ctx, [R.StoredPlug, R.Jobs])["sink_reachable"]
 
       assert func =~ "StoredPlug:run/1"
@@ -633,7 +633,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
         UnsafeInput.finding(:sink_reachable, [
           "i",
           "V:-_scopes.html/1-fun-0-/2",
-          "String.to_atom/1",
+          "String:to_atom/1",
           "atom",
           "C:authorize/2",
           "controller",
@@ -847,7 +847,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
 
     test "tracks proximity rather than sink type" do
       row = fn prox ->
-        ["i", "M:f/1", "String.to_atom/1", "atom", "E:call/2", "plug", prox, "", "0", ""]
+        ["i", "M:f/1", "String:to_atom/1", "atom", "E:call/2", "plug", prox, "", "0", ""]
       end
 
       assert %{severity: :error} = UnsafeInput.finding(:sink_reachable, row.("flow"))
@@ -861,7 +861,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
         [
           "i",
           "M:f/1",
-          "Code.eval_string/1",
+          "Code:eval_string/1",
           "code",
           "E:update/2",
           "controller",
@@ -908,7 +908,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
       row = [
         "i",
         "M:f/1",
-        "String.to_atom/1",
+        "String:to_atom/1",
         "atom",
         "E:handle_event/3",
         "live_view",
@@ -936,7 +936,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
           [
             "i",
             "M:decode/1",
-            ":erlang.binary_to_term/1",
+            ":erlang:binary_to_term/1",
             "deserialization",
             "W:handle_in/3",
             "channel",
@@ -958,7 +958,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
                UnsafeInput.finding(:sink_without_request_path, [
                  "i",
                  "M:f/1",
-                 "a",
+                 "A:a/1",
                  "atom",
                  "",
                  "0",
@@ -969,7 +969,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
                UnsafeInput.finding(:sink_without_request_path, [
                  "i",
                  "M:f/1",
-                 "a",
+                 "A:a/1",
                  "deserialization",
                  "",
                  "0",
@@ -980,7 +980,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
                UnsafeInput.finding(:sink_without_request_path, [
                  "i",
                  "M:f/1",
-                 "a",
+                 "A:a/1",
                  "code",
                  "",
                  "0",
@@ -993,7 +993,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
         UnsafeInput.finding(:sink_without_request_path, [
           "i",
           "M:f/1",
-          "a",
+          "A:a/1",
           "atom",
           "configured",
           "930",
@@ -1010,7 +1010,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
         UnsafeInput.finding(:sink_without_request_path, [
           "i",
           "M:f/1",
-          "a",
+          "A:a/1",
           "deserialization",
           "stored",
           "960",
@@ -1024,7 +1024,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
         UnsafeInput.finding(:sink_without_request_path, [
           "i",
           "M:f/1",
-          "a",
+          "A:a/1",
           "code",
           "operator",
           "910",

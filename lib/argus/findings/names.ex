@@ -11,10 +11,12 @@ defmodule Argus.Findings.Names do
   it is — it is not a name — and so is a raw column (`site=Mod:fun/2`)
   in a generic finding.
 
-  `call_name/1`, `elsewhere/2` and `rpc_api/1` are for builders that
-  compose prose from a row's columns; analysis modules reach them
-  through `Argus.Findings`' delegates.
+  `call_name/1`, `api_name/2`, `elsewhere/2` and `rpc_api/1` are for
+  builders that compose prose from a row's columns; analysis modules
+  reach them through `Argus.Findings`' delegates.
   """
+
+  alias Argus.InstrId
 
   alias Argus.Findings.Scope
 
@@ -38,6 +40,37 @@ defmodule Argus.Findings.Names do
     case Regex.run(~r/^(:?[A-Za-z][A-Za-z0-9_.]*):([a-z_][A-Za-z0-9_?!]*\/\d+)$/, callee) do
       [_, mod, fun] -> "#{mod}.#{fun}"
       nil -> callee
+    end
+  end
+
+  @doc """
+  The function a call calls, as a reader writes it: a row names it by
+  its ID (`:gen_tcp:connect/3`), prose wants `:gen_tcp.connect/3`, and
+  `:gen_tcp.connect` where the sentence is about the function at any
+  arity (`arity: false`).
+
+  Unlike `call_name/1`, which passes on what is no function, this is
+  for a column that holds a function and nothing else: it spells every
+  name (an operator's, a compiler's own), and raises `ArgumentError`
+  for text that is no function's ID, so that a column that stopped
+  holding one is seen.
+
+      iex> Argus.Findings.Names.api_name(":gen_tcp:connect/3")
+      ":gen_tcp.connect/3"
+
+      iex> Argus.Findings.Names.api_name("System:cmd/3", arity: false)
+      "System.cmd"
+  """
+  @spec api_name(String.t(), arity: boolean()) :: String.t()
+  def api_name(func_id, opts \\ []) when is_binary(func_id) and is_list(opts) do
+    case InstrId.parse_func(func_id) do
+      {:ok, %{module: mod, func: name, arity: arity}} ->
+        if Keyword.get(opts, :arity, true),
+          do: "#{mod}.#{name}/#{arity}",
+          else: "#{mod}.#{name}"
+
+      :error ->
+        raise ArgumentError, "#{inspect(func_id)} is no function's ID (`Mod:name/arity`)"
     end
   end
 

@@ -34,7 +34,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput.EtfAllocation do
     outside_api(f)
   end
 
-  relation compressed_etf_from_input(id: instr_id, func: func_id, api: symbol)
+  relation compressed_etf_from_input(id: instr_id, func: func_id, api: func_id)
   output compressed_etf_from_input
 
   rule compressed_etf_from_input(id, func, api) do

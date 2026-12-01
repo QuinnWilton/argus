@@ -95,7 +95,7 @@ defmodule Argus.Analyses.Exposure do
         fields: [
           {:func, :symbol, "the function"},
           {:id, :symbol, "the site"},
-          {:api, :symbol, "the connect API"}
+          {:api, :symbol, "the connect function called"}
         ],
         key: [:func, :api],
         doc: "A TLS connect whose literal options never mention :verify."
@@ -176,7 +176,8 @@ defmodule Argus.Analyses.Exposure do
     Findings.new(
       :warning,
       "TLS verification left to the library default",
-      "#{func} calls #{api} with a literal option list that never mentions " <>
+      "#{func} calls #{Findings.api_name(api)} with a literal option list that never " <>
+        "mentions " <>
         ":verify, so whatever the library defaults to applies. Erlang's :ssl " <>
         "client verified nothing at all before OTP 26, and wrappers that pass " <>
         "options straight through inherit that. " <>

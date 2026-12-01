@@ -153,7 +153,7 @@ defmodule Argus.Pipeline.EmitTest do
       facts = emit_func([{:call_ext, 3, {:extfunc, :erlang, :spawn, 3}}])
 
       assert spawned(facts) ==
-               ["dynamic", "dynamic", "-1", "spawn", ":erlang.spawn/3", "dynamic", "-1", "2"]
+               ["dynamic", "dynamic", "-1", "spawn", ":erlang:spawn/3", "dynamic", "-1", "2"]
     end
 
     test "emits spawn_call for erlang:spawn_link/3" do
@@ -170,7 +170,7 @@ defmodule Argus.Pipeline.EmitTest do
                  "dynamic",
                  "-1",
                  "spawn_monitor",
-                 ":erlang.spawn_monitor/1",
+                 ":erlang:spawn_monitor/1",
                  "dynamic",
                  "-1",
                  "-1"
@@ -186,7 +186,7 @@ defmodule Argus.Pipeline.EmitTest do
           {:call_ext, 3, {:extfunc, :erlang, :spawn, 3}}
         ])
 
-      assert ["Cart", "loop", "1", "spawn", ":erlang.spawn/3", "mfa", "-1", "2"] = spawned(facts)
+      assert ["Cart", "loop", "1", "spawn", ":erlang:spawn/3", "mfa", "-1", "2"] = spawned(facts)
     end
 
     test "spawn_call names what the node-qualified spawn/4 runs" do
@@ -198,7 +198,7 @@ defmodule Argus.Pipeline.EmitTest do
           {:call_ext, 4, {:extfunc, :erlang, :spawn, 4}}
         ])
 
-      assert ["Cart", "loop", "0", "spawn", ":erlang.spawn/4", "mfa", "-1", "3"] = spawned(facts)
+      assert ["Cart", "loop", "0", "spawn", ":erlang:spawn/4", "mfa", "-1", "3"] = spawned(facts)
     end
 
     test "spawn_call names the function a spawned closure was lifted to" do
@@ -284,7 +284,7 @@ defmodule Argus.Pipeline.EmitTest do
             {:call_ext_only, 2, {:extfunc, :erlang, :spawn_opt, 2}}
           ])
 
-        assert ["Shop", "-go/0-fun-0-", "0", ^variant, ":erlang.spawn_opt/2", "closure" | _] =
+        assert ["Shop", "-go/0-fun-0-", "0", ^variant, ":erlang:spawn_opt/2", "closure" | _] =
                  spawned(facts)
       end
 
@@ -317,7 +317,7 @@ defmodule Argus.Pipeline.EmitTest do
             {:spawn, 3, "spawn"}
           ] do
         facts = emit_func(mfa ++ [{:call_ext, arity, {:extfunc, :proc_lib, fun, arity}}])
-        api = ":proc_lib.#{fun}/#{arity}"
+        api = ":proc_lib:#{fun}/#{arity}"
 
         assert ["Cart", "init_it", "0", ^variant, ^api, "mfa", "-1", "2"] = spawned(facts)
       end

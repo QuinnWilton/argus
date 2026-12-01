@@ -11,7 +11,7 @@ defmodule Argus.Analyses.UnsafeInput.EtfAllocation do
         fields: [
           {:id, :symbol, "ETF decoder instruction ID"},
           {:func, :symbol, "function containing the decoder"},
-          {:api, :symbol, "ETF decoder API"}
+          {:api, :symbol, "the ETF decoder called"}
         ],
         key: [:id],
         doc: "Caller-derived ETF bytes reach a decoder without excluding compressed input."
@@ -24,7 +24,8 @@ defmodule Argus.Analyses.UnsafeInput.EtfAllocation do
     Findings.new(
       :warning,
       "Compressed ETF allocation from external input",
-      "#{func} passes bytes derived from an exported API's input to #{api}. " <>
+      "#{func} passes bytes derived from an exported API's input to " <>
+        "#{Findings.api_name(api)}. " <>
         "Compressed ETF can allocate its full expanded term before [:safe] or " <>
         "non-executable-term validation runs. Limiting the compressed bytes alone " <>
         "does not bound that allocation.",

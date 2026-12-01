@@ -446,12 +446,12 @@ defmodule Argus.Rules.Analyses.Exposure do
     client_connect_api(api)
   end
 
-  relation client_connect_api(api: symbol)
+  relation client_connect_api(api: func_id)
 
-  facts client_connect_api: [{":ssl.connect/3"}, {":ssl.connect/4"}]
+  facts client_connect_api: [{{:mfa, ":ssl", "connect", 3}}, {{:mfa, ":ssl", "connect", 4}}]
 
   @doc "A TLS connect through `api` whose options are a literal list in the call."
-  relation literal_connect(connect: instr_id, func: func_id, api: symbol), inline: true
+  relation literal_connect(connect: instr_id, func: func_id, api: func_id), inline: true
 
   rule literal_connect(connect, func, api) do
     tls_connect(id: connect, func: func, api: api, options: "literal")
@@ -467,7 +467,7 @@ defmodule Argus.Rules.Analyses.Exposure do
   A fully specified TLS option list omits verify. Peer verification then depends on the
   library default; :ssl did not verify by default before OTP 26.
   """
-  relation unstated_verification(func: func_id, connect: instr_id, api: symbol)
+  relation unstated_verification(func: func_id, connect: instr_id, api: func_id)
 
   rule unstated_verification(func, connect, api) do
     literal_connect(connect, func, api)
@@ -475,7 +475,7 @@ defmodule Argus.Rules.Analyses.Exposure do
     not server_setting(connect, func)
   end
 
-  relation relies_on_default_verification(func: func_id, id: instr_id, api: symbol)
+  relation relies_on_default_verification(func: func_id, id: instr_id, api: func_id)
   output relies_on_default_verification
 
   rule relies_on_default_verification(func, id, api), do: unstated_verification(func, id, api)

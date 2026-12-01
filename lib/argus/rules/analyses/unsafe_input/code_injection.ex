@@ -195,7 +195,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput.CodeInjection do
              source_func: func_id,
              sink: instr_id,
              sink_func: func_id,
-             api: symbol
+             api: func_id
            )
 
   output runtime_template_evaluation

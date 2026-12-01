@@ -109,13 +109,14 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
   end
 
   rule may_link(f) do
-    impure_call(caller: f, api: api, category: "io")
-    matches?(api, "(File|:file)\\.open.*")
+    impure_call(caller: f, api: {:mfa, m, n, _}, category: "io")
+    (m = "File") or (m = ":file")
+    matches?(n, "open.*")
   end
 
   rule may_link(f) do
-    unknown_call(caller: f, api: api, callee: g)
-    not function_def(func: g)
+    unknown_call(caller: f, api: api)
+    not function_def(func: api)
     not structural_call(api)
   end
 

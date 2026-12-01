@@ -168,7 +168,7 @@ defmodule Argus.Analyses.BlockingRpcTest do
       assert [["Argus.Test.Fixtures.RpcTimeoutParam:remote/5", "caller", ""]] =
                Rows.where(results, :blocking, "unbounded_wait",
                  kind: "rpc",
-                 drop: [:kind, :site, :api, :peer, :permille]
+                 drop: [:kind, :site, :subject, :peer, :permille]
                )
 
       assert [["Argus.Test.Fixtures.RpcTimeoutParam:remote/5", _site, caller]] =

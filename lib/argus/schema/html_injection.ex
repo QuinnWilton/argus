@@ -10,7 +10,7 @@ defmodule Argus.Schema.HtmlInjection do
         fields: [
           {:id, :instr_id, "HTML output call instruction ID"},
           {:func, :func_id, "calling function ID"},
-          {:api, :symbol, "raw HTML API"},
+          {:api, :func_id, "the raw HTML function called"},
           {:pos, :number, "zero-based argument containing HTML"}
         ],
         doc: """

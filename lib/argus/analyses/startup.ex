@@ -116,7 +116,8 @@ defmodule Argus.Analyses.Startup do
           {:mod, :symbol, "module whose init/1 reaches it"},
           {:kind, :symbol, "recv | receive | down | enter_loop | connect"},
           {:api, :symbol,
-           "the receiving function, the function entering the loop, or the connect call"},
+           "the receiving function, the function entering the loop, or the connect " <>
+             "function called"},
           {:site, {:value, :where},
            "the socket recv or the receive, when the instruction is known; else `nowhere()`"},
           {:peer, :symbol,
@@ -250,7 +251,8 @@ defmodule Argus.Analyses.Startup do
     Findings.new(
       :warning,
       "init/1 connects with no reconnect path",
-      "#{mod}'s init/1 reaches #{api}, and nothing in the module arms a timer " <>
+      "#{mod}'s init/1 reaches #{Findings.api_name(api)}, and nothing in the module " <>
+        "arms a timer " <>
         "or continues after init to try again. When the dependency is not " <>
         "there yet, init fails, the supervisor restarts the child at once, and " <>
         "after max_restarts the tree — usually the application — goes down at boot.",
@@ -715,7 +717,8 @@ defmodule Argus.Analyses.Startup do
     Findings.new(
       :warning,
       "Start result ignored",
-      "#{func} calls #{callee} and discards the result. An {:error, reason} " <>
+      "#{func} calls #{Findings.api_name(callee)} and discards the result. An " <>
+        "{:error, reason} " <>
         "return goes unnoticed — the process isn't running, and the first " <>
         "symptom is a crash later at a call site that assumed it was.",
       at: Findings.at_func(func),

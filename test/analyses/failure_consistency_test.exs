@@ -41,7 +41,7 @@ defmodule Argus.Analyses.FailureConsistencyTest do
       assert rows([C.StartIgnored]) == []
 
       {:ok, startup} = Memo.analyze([C.StartIgnored], :startup)
-      assert [[func, "GenServer.start_link/3"]] = startup["ignored_start_result"]
+      assert [[func, "GenServer:start_link/3"]] = startup["ignored_start_result"]
       assert func =~ "StartIgnored:f/1"
     end
 

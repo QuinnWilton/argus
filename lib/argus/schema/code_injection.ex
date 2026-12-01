@@ -27,7 +27,7 @@ defmodule Argus.Schema.CodeInjection do
         fields: [
           {:id, :instr_id, "template compiler instruction"},
           {:func, :func_id, "owning function"},
-          {:api, :symbol, "template compiler API"}
+          {:api, :func_id, "the template compiler called"}
         ],
         doc: "A string template is compiled or evaluated from argument zero."
       },

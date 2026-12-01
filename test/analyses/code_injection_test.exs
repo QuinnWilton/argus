@@ -38,12 +38,12 @@ defmodule Argus.Analyses.CodeInjectionTest do
 
     assert Enum.any?(rows, fn [_, func, api, kind | _] ->
              String.ends_with?(func, ":dynamic_template/1") and kind == "code" and
-               api == "EEx.eval_string/2"
+               api == "EEx:eval_string/2"
            end)
 
     assert Enum.any?(rows, fn [_, func, api, kind | _] ->
              String.ends_with?(func, ":compiled_template/1") and kind == "code" and
-               api == "EEx.compile_string/1"
+               api == "EEx:compile_string/1"
            end)
   end
 end

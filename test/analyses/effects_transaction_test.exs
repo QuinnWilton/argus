@@ -42,7 +42,7 @@ defmodule Argus.Analyses.EffectsTransactionTest do
       # FakeRepo only declares @behaviour Ecto.Repo: an app's own repo can
       # be called anything, and is found by its behaviour.
       assert repo =~ "FakeRepo"
-      assert api =~ "httpc.request"
+      assert api =~ ":httpc:request/"
       assert via =~ "-create/1-fun-0-", "should name the closure, not the enclosing function"
     end
 
@@ -68,7 +68,7 @@ defmodule Argus.Analyses.EffectsTransactionTest do
       assert [[_, _, "network", api, via]] =
                for_module(findings([T.FakeRepo, T.CapturedEffect]), "CapturedEffect")
 
-      assert api =~ "httpc.request/1"
+      assert api == ":httpc:request/1"
       assert via =~ "-create/2-fun-0-"
     end
 
@@ -98,12 +98,12 @@ defmodule Argus.Analyses.EffectsTransactionTest do
           T.TransactBeforeCommit
         ])
 
-      assert [[_, _, "process", "Phoenix.PubSub.broadcast/3", _]] =
+      assert [[_, _, "process", "Phoenix.PubSub:broadcast/3", _]] =
                for_module(rows, "BroadcastBeforeCommit")
 
       assert for_module(rows, "BroadcastAfterCommit") == []
 
-      assert [[_, repo, "network", "Req.post!/2", _]] = for_module(rows, "TransactBeforeCommit")
+      assert [[_, repo, "network", "Req:post!/2", _]] = for_module(rows, "TransactBeforeCommit")
       assert repo =~ "FakeRepo"
     end
 
@@ -140,7 +140,7 @@ defmodule Argus.Analyses.EffectsTransactionTest do
                for_module(findings([T.FakeRepo, T.TwoClosures]), "TwoClosures")
 
       assert repo =~ "FakeRepo"
-      assert api =~ "httpc.request"
+      assert api =~ ":httpc:request/"
       assert via =~ "-create/1-fun-1-"
     end
 

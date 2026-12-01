@@ -12,7 +12,7 @@ defmodule Argus.Analyses.UnsafeInput.CodeInjection do
           {:source_func, :symbol, "function containing the callback invocation"},
           {:sink, :symbol, "template compiler instruction"},
           {:sink_func, :symbol, "function containing the template compiler"},
-          {:api, :symbol, "template compiler API"}
+          {:api, :symbol, "the template compiler called"}
         ],
         key: [:source, :sink],
         doc: "An unresolved callback's returned content reaches executable template source."
@@ -26,7 +26,7 @@ defmodule Argus.Analyses.UnsafeInput.CodeInjection do
       :warning,
       "Runtime callback content evaluated as a template",
       "#{source_func} obtains content from a runtime callback and passes it to " <>
-        "#{api} in #{sink_func} as template source. EEx compiles embedded Elixir " <>
+        "#{Findings.api_name(api)} in #{sink_func} as template source. EEx compiles embedded Elixir " <>
         "expressions; if this content includes user input, it can execute that input. " <>
         "The callback's origin is known, but attacker control is not established.",
       at: Findings.at_instr(source),

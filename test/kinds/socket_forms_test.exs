@@ -7,7 +7,7 @@ defmodule Argus.Kinds.SocketFormsTest.Rules do
 
   relation mode(func: func_id, transport: symbol, mode: symbol, param: number)
   output mode
-  relation wait(func: func_id, api: symbol, timeout: symbol, param: number)
+  relation wait(func: func_id, api: func_id, timeout: symbol, param: number)
   output wait
 
   rule mode(func: f, transport: t, mode: m, param: k),

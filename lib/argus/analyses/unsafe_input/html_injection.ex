@@ -11,7 +11,7 @@ defmodule Argus.Analyses.UnsafeInput.HtmlInjection do
         fields: [
           {:id, :symbol, "raw HTML output instruction ID"},
           {:func, :symbol, "function containing the output"},
-          {:api, :symbol, "raw HTML output API"}
+          {:api, :symbol, "the raw HTML function called"}
         ],
         key: [:id],
         doc: "Caller-derived text reaches raw HTML without an escaping proof for those bytes."
@@ -24,7 +24,8 @@ defmodule Argus.Analyses.UnsafeInput.HtmlInjection do
     Findings.new(
       :warning,
       "Unescaped data rendered as HTML",
-      "#{func} passes content derived from an exported API's input to #{api} " <>
+      "#{func} passes content derived from an exported API's input to " <>
+        "#{Findings.api_name(api)} " <>
         "without a matching HTML-text escaping step. Render assigns can contain " <>
         "stored user-authored labels as well as request data; if the value contains " <>
         "untrusted markup, the browser may execute it. This flow does not establish " <>

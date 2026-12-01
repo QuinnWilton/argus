@@ -11,7 +11,8 @@ defmodule Argus.Schema.EtfAllocation do
         fields: [
           {:id, :instr_id, "decoder call instruction ID"},
           {:func, :func_id, "calling function ID"},
-          {:api, :symbol, "ETF decoding API, through a transparent local delegate when present"},
+          {:api, :func_id,
+           "the ETF decoding function, through a transparent local delegate when present"},
           {:bytes, :number, "the argument holding the bytes: 0, or a delegate's parameter"}
         ],
         doc: """

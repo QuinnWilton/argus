@@ -45,7 +45,10 @@ defmodule Argus.Rules.Analyses.Failure do
 
   output unhandled_failure
 
-  relation unchecked_result(func: func_id, site: instr_id, api: symbol, name: symbol)
+  # The calls whose result is reported unchecked.
+  type unchecked_call :: one_of("Process.whereis", "Task.Supervisor.start_child")
+
+  relation unchecked_result(func: func_id, site: instr_id, call: unchecked_call, name: symbol)
   output unchecked_result
 
   relation orphan_process(
@@ -81,14 +84,14 @@ defmodule Argus.Rules.Analyses.Failure do
   @doc """
   A local-only BIF receiving a possibly remote pid from a lookup or conflict resolver.
   `site` identifies the BIF; `anchor` is that call or the caller's call into a helper.
-  `api` identifies the pid source.
+  `bif` is the BIF and `giver` the pid's source.
   """
   relation remote_pid_probe(
              func: func_id,
              anchor: instr_id,
              site: instr_id,
-             bif: symbol,
-             api: symbol,
+             bif: func_id,
+             giver: pid_giver,
              kind: symbol
            )
 
@@ -111,10 +114,17 @@ defmodule Argus.Rules.Analyses.Failure do
     probe_raise_escapes(probe, func, {:at, anchor})
   end
 
-  rule remote_pid_probe(func: func, anchor: anchor, site: probe, bif: bif, api: api, kind: kind) do
+  rule remote_pid_probe(
+         func: func,
+         anchor: anchor,
+         site: probe,
+         bif: bif,
+         giver: giver,
+         kind: kind
+       ) do
     local_bif_on_remote_pid(func: func, anchor: anchor, probe: probe, origin: origin)
     process_probe_var(id: probe, bif: bif)
-    remote_origin(origin, api, kind)
+    remote_origin(origin, giver, kind)
   end
 
   @doc """
@@ -233,7 +243,7 @@ defmodule Argus.Rules.Analyses.Failure do
   transfer. Reads, writes, and tests do not transfer ownership; the process retains the
   resource until exit.
   """
-  relation resource_dropped(func: func_id, site: instr_id, api: symbol, drop: instr_id)
+  relation resource_dropped(func: func_id, site: instr_id, api: func_id, drop: instr_id)
   output resource_dropped
 
   @doc """
@@ -896,7 +906,7 @@ defmodule Argus.Rules.Analyses.Failure do
     sup != {:dynamic}
   end
 
-  rule unchecked_result(func: func, site: start, api: "Task.Supervisor.start_child", name: "") do
+  rule unchecked_result(func: func, site: start, call: "Task.Supervisor.start_child", name: "") do
     discarded_task_start(func, start)
   end
 
@@ -943,7 +953,7 @@ defmodule Argus.Rules.Analyses.Failure do
     nil_use_open(lookup)
   end
 
-  rule unchecked_result(func: func, site: lookup, api: "Process.whereis", name: name) do
+  rule unchecked_result(func: func, site: lookup, call: "Process.whereis", name: name) do
     whereis_without_nil_case(func, lookup, name)
   end
 
@@ -1278,8 +1288,8 @@ defmodule Argus.Rules.Analyses.Failure do
   relation start_result_owned(site: instr_id)
 
   rule start_result_owned(site) do
-    ignored_error_result(id: site, callee: callee)
-    contains?(callee, ".start_link/") or contains?(callee, ".start/")
+    ignored_error_result(id: site, callee: {:mfa, _, name, _})
+    (name = "start_link") or (name = "start")
   end
 
   @doc """

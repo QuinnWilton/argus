@@ -198,7 +198,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   ([:safe], preventing new atoms but not unsafe use of decoded terms), or dynamic.
   Other sink kinds leave it empty.
   """
-  relation sink(id: instr_id, func: func_id, api: symbol, kind: symbol, safety: symbol)
+  relation sink(id: instr_id, func: func_id, api: func_id, kind: symbol, safety: symbol)
 
   rule sink(id: id, func: func, api: api, kind: kind, safety: safety) do
     sink_call(id: id, func: func, api: api, kind: kind, safety: safety)
@@ -211,7 +211,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   can invalidate an existing-atom bound. Include only deserialization classes capable
   of creating atoms or funs.
   """
-  relation sink_call(id: instr_id, func: func_id, api: symbol, kind: symbol, safety: symbol)
+  relation sink_call(id: instr_id, func: func_id, api: func_id, kind: symbol, safety: symbol)
 
   rule sink_call(id: id, func: func, api: api, kind: "atom", safety: "") do
     unsafe_atom_creation(id, func, api)
@@ -252,7 +252,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   lower tier (artifact_decode). A gate the server's own key makes
   (server_authored_bytes) is already no sink.
   """
-  relation secret_gated_decode(id: instr_id, func: func_id, api: symbol, safety: symbol)
+  relation secret_gated_decode(id: instr_id, func: func_id, api: func_id, safety: symbol)
   output secret_gated_decode
 
   rule secret_gated_decode(id: id, func: func, api: api, safety: safety) do
@@ -870,7 +870,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   relation sink_reachable(
              id: instr_id,
              func: func_id,
-             api: symbol,
+             api: func_id,
              sink: symbol,
              entry: func_id,
              kind: symbol,
@@ -958,7 +958,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   Report caller-controlled sinks here only when no request reaches them, avoiding
   duplicates. Include external parameter flow and deserialization without :safe.
   """
-  relation exposed_sink(id: instr_id, func: func_id, api: symbol, sink: symbol, safety: symbol)
+  relation exposed_sink(id: instr_id, func: func_id, api: func_id, sink: symbol, safety: symbol)
 
   rule exposed_sink(id: id, func: func, api: api, sink: s, safety: safety) do
     sink(id: id, func: func, api: api, kind: s, safety: safety)
@@ -1005,7 +1005,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   relation sink_without_request_path(
              id: instr_id,
              func: func_id,
-             api: symbol,
+             api: func_id,
              sink: symbol,
              source: symbol,
              permille: number,
@@ -1088,7 +1088,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   relation code_caller_fed(
              id: instr_id,
              func: func_id,
-             api: symbol,
+             api: func_id,
              sink: symbol,
              source: symbol,
              permille: number,
@@ -1137,7 +1137,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   relation artifact_decode(
              id: instr_id,
              func: func_id,
-             api: symbol,
+             api: func_id,
              origin: decoded_origin_kind,
              safety: symbol
            )
@@ -1159,7 +1159,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   relation fixed_file_decode(
              id: instr_id,
              func: func_id,
-             api: symbol,
+             api: func_id,
              path: symbol,
              safety: symbol
            )
@@ -1567,15 +1567,15 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   The subprocess APIs among code_execution's: what runs is a program on the host, not
   code in the node. A call is a finding where outside data chooses what runs.
   """
-  relation command_api(api: symbol)
+  relation command_api(api: func_id)
 
   facts command_api: [
-          {"System.cmd/2"},
-          {"System.cmd/3"},
-          {":os.cmd/1"},
-          {":os.cmd/2"},
-          {"System.shell/1"},
-          {"System.shell/2"}
+          {{:mfa, "System", "cmd", 2}},
+          {{:mfa, "System", "cmd", 3}},
+          {{:mfa, ":os", "cmd", 1}},
+          {{:mfa, ":os", "cmd", 2}},
+          {{:mfa, "System", "shell", 1}},
+          {{:mfa, "System", "shell", 2}}
         ]
 
   @doc """
@@ -1595,8 +1595,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   end
 
   rule command_arg(id, 1) do
-    code_execution(id, func, api)
-    (api = "System.cmd/2") or (api = "System.cmd/3")
+    code_execution(id, func, {:mfa, "System", "cmd", _})
     not command_data_args(id, func)
   end
 

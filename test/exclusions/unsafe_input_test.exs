@@ -48,7 +48,7 @@ defmodule Argus.Exclusions.UnsafeInputTest do
     # unsafe_input.dl, sink: !repeated_site(id).
     test "a try's `after` block the compiler emits twice is one sink", ctx do
       assert sinks(ctx, [U.TryAfterSink.Scratch]) ==
-               [{"with_scratch_dir/2", ":os.cmd/1", "command"}]
+               [{"with_scratch_dir/2", ":os:cmd/1", "command"}]
     end
 
     # unsafe_input.dl, sink: !bounded_input(id, func).
@@ -56,7 +56,7 @@ defmodule Argus.Exclusions.UnsafeInputTest do
       assert sinks(ctx, [U.BoundedDecode.Snapshot]) == []
 
       assert sinks(ctx, [U.OpenDecode.Snapshot]) ==
-               [{"decode/1", ":erlang.binary_to_term/1", "deserialization"}]
+               [{"decode/1", ":erlang:binary_to_term/1", "deserialization"}]
     end
   end
 

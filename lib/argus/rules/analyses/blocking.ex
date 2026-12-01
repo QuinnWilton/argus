@@ -63,7 +63,7 @@ defmodule Argus.Rules.Analyses.Blocking do
              func: func_id,
              site: where,
              kind: symbol,
-             api: symbol,
+             subject: symbol,
              detail: symbol,
              nodes: symbol,
              peer: symbol,
@@ -88,11 +88,17 @@ defmodule Argus.Rules.Analyses.Blocking do
            ),
            prefer: [by: [:from, :to, :kind]]
 
+  @doc """
+  A wait before a prior says whether its peer answers. `subject` is what `kind` waits
+  on: the server's module (`infinity`), the socket function called, as its ID
+  (`socket`), the rpc's variant (`rpc`, `rpc_in_callback`) or the :global operation
+  (`global`).
+  """
   relation wait_found(
              func: func_id,
              site: where,
              kind: symbol,
-             api: symbol,
+             subject: symbol,
              detail: symbol,
              nodes: symbol
            )
@@ -511,7 +517,7 @@ defmodule Argus.Rules.Analyses.Blocking do
          func: {:mfa, caller, "handle_call", 3},
          site: site,
          kind: "infinity",
-         api: server,
+         subject: server,
          detail: "",
          nodes: ""
        ) do
@@ -1565,7 +1571,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   relation socket_wait_in_callback(
              site: instr_id,
              func: func_id,
-             api: symbol,
+             api: func_id,
              server: module_name
            )
 
@@ -1579,18 +1585,19 @@ defmodule Argus.Rules.Analyses.Blocking do
          func: func,
          site: {:at, site},
          kind: "socket",
-         api: api,
+         subject: text,
          detail: server,
          nodes: ""
        ) do
     socket_wait_in_callback(site: site, func: func, api: api, server: server)
+    func_text(api, text)
   end
 
   @doc """
   An infinite socket timeout: omitted, explicitly :infinity, or supplied as :infinity
   by a forwarding caller (`holder`).
   """
-  relation waits_on_socket_forever(site: instr_id, func: func_id, api: symbol, holder: func_id)
+  relation waits_on_socket_forever(site: instr_id, func: func_id, api: func_id, holder: func_id)
 
   rule waits_on_socket_forever(site: id, func: f, api: api, holder: f) do
     socket_wait(id: id, func: f, api: api, timeout: "infinity")
@@ -1624,13 +1631,13 @@ defmodule Argus.Rules.Analyses.Blocking do
     socket_reach.reaches(c, h)
   end
 
-  relation socket_receive_api(api: symbol)
+  relation socket_receive_api(api: func_id)
 
   facts socket_receive_api: [
-          {":gen_tcp.recv/2"},
-          {":gen_tcp.recv/3"},
-          {":ssl.recv/2"},
-          {":ssl.recv/3"}
+          {{:mfa, ":gen_tcp", "recv", 2}},
+          {{:mfa, ":gen_tcp", "recv", 3}},
+          {{:mfa, ":ssl", "recv", 2}},
+          {{:mfa, ":ssl", "recv", 3}}
         ]
 
   @doc """
@@ -1667,7 +1674,14 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   # One row per RPC instruction `call`; findings deduplicate by (func, variant). `detail`
   # is "caller" for a forwarded :infinity timeout, otherwise empty.
-  rule wait_found(func: func, site: {:at, call}, kind: "rpc", api: variant, detail: "", nodes: "") do
+  rule wait_found(
+         func: func,
+         site: {:at, call},
+         kind: "rpc",
+         subject: variant,
+         detail: "",
+         nodes: ""
+       ) do
     rpc_without_timeout(func, call, variant)
     rpc_call(id: call, timeout: -1)
   end
@@ -1676,7 +1690,7 @@ defmodule Argus.Rules.Analyses.Blocking do
          func: func,
          site: {:at, call},
          kind: "rpc",
-         api: variant,
+         subject: variant,
          detail: "caller",
          nodes: ""
        ) do
@@ -1721,15 +1735,13 @@ defmodule Argus.Rules.Analyses.Blocking do
   relation answers_at_once(call: instr_id)
 
   rule answers_at_once(call) do
-    rpc_target(call, target)
+    rpc_target(call, {:named, mod, fun})
     quick_api(mod, fun)
-    target = mod <> "." <> fun
   end
 
   rule answers_at_once(call) do
-    rpc_target(call, target)
+    rpc_target(call, {:named, mod, fun})
     answers_from_os(mod, fun)
-    target = mod <> "." <> fun
   end
 
   # A closure the rpc runs, when nothing it runs can wait (fun_waits).
@@ -1812,10 +1824,9 @@ defmodule Argus.Rules.Analyses.Blocking do
   relation bounds_its_wait(call: instr_id)
 
   rule bounds_its_wait(call) do
-    rpc_target(call, target)
+    rpc_target(call, {:named, mod, fun})
     rpc_arity(call, n)
     self_bounded_api(mod, fun, n)
-    target = mod <> "." <> fun
   end
 
   relation self_bounded_api(mod: module_name, fun: symbol, arity: number)
@@ -1858,7 +1869,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   relation rpc_closure(call: instr_id, closure: func_id)
 
   rule rpc_closure(call, g) do
-    rpc_target(call, "fun")
+    rpc_target(call, {:fun})
     fun_handed(id: call, caller: f, callee: g)
     closure_def(f, g)
   end
@@ -2075,7 +2086,7 @@ defmodule Argus.Rules.Analyses.Blocking do
          func: func,
          site: {:at, call},
          kind: "rpc_in_callback",
-         api: variant,
+         subject: variant,
          detail: "",
          nodes: ""
        ) do
@@ -2136,7 +2147,7 @@ defmodule Argus.Rules.Analyses.Blocking do
          func: func,
          site: {:at, lock},
          kind: "global",
-         api: op,
+         subject: op,
          detail: retries,
          nodes: nodes
        ) do
@@ -2148,7 +2159,7 @@ defmodule Argus.Rules.Analyses.Blocking do
          func: func,
          site: {:at, lock},
          kind: "global",
-         api: op,
+         subject: op,
          detail: retries,
          nodes: nodes
        ) do
@@ -2338,10 +2349,10 @@ defmodule Argus.Rules.Analyses.Blocking do
     module_text(to, t)
   end
 
-  relation answered_wait(kind: symbol, api: symbol)
+  relation answered_wait(kind: symbol, subject: symbol)
 
   rule answered_wait("infinity", a) do
-    wait_found(kind: "infinity", api: a)
+    wait_found(kind: "infinity", subject: a)
     answering_peer(target: a)
   end
 
@@ -2349,13 +2360,13 @@ defmodule Argus.Rules.Analyses.Blocking do
          func: f,
          site: s,
          kind: "infinity",
-         api: a,
+         subject: a,
          detail: d,
          nodes: n,
          peer: "local",
          permille: p
        ) do
-    wait_found(func: f, site: s, kind: "infinity", api: a, detail: d, nodes: n)
+    wait_found(func: f, site: s, kind: "infinity", subject: a, detail: d, nodes: n)
     answering_peer(a, p)
   end
 
@@ -2363,13 +2374,13 @@ defmodule Argus.Rules.Analyses.Blocking do
          func: f,
          site: s,
          kind: k,
-         api: a,
+         subject: a,
          detail: d,
          nodes: n,
          peer: "",
          permille: 0
        ) do
-    wait_found(func: f, site: s, kind: k, api: a, detail: d, nodes: n)
+    wait_found(func: f, site: s, kind: k, subject: a, detail: d, nodes: n)
     not answered_wait(k, a)
   end
 end

@@ -245,7 +245,7 @@ defmodule Argus.Schema.Processes do
         fields: [
           {:id, :instr_id, "instruction ID of the call"},
           {:func, :func_id, "function containing it"},
-          {:api, :symbol, "the call, as `:global.whereis_name/1` spells it"}
+          {:api, :func_id, "the function called (`:global.whereis_name/1`)"}
         ],
         doc: """
         A call producing potentially remote pids or passing them to a fun. Covers \
@@ -261,7 +261,7 @@ defmodule Argus.Schema.Processes do
         fields: [
           {:id, :instr_id, "instruction ID of the call"},
           {:func, :func_id, "function containing it"},
-          {:bif, :symbol, "the call, as `:erlang.is_process_alive/1` spells it"},
+          {:bif, :func_id, "the function called (`:erlang.is_process_alive/1`)"},
           {:source, {:value, :source},
            "where the pid comes from: a remote, param, result or load source"}
         ],

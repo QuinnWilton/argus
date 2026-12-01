@@ -11,7 +11,7 @@ defmodule Argus.Analyses.FailureWhereisTest do
   end
 
   defp whereis(results),
-    do: Rows.where(results, :failure, "unchecked_result", api: "Process.whereis", drop: [:api])
+    do: Rows.where(results, :failure, "unchecked_result", call: "Process.whereis", drop: [:call])
 
   describe "unchecked_result: Process.whereis" do
     test "flags a static-name whereis call site" do

@@ -380,9 +380,10 @@ defmodule Argus.Analyses.ShutdownTest do
              end)
              |> Enum.sort() ==
                [
-                 {"Killer:run/1", "Process.exit", ":erlang.open_port", "Killer:-run/1-fun-0-/1"},
-                 {"Render:pdf/3", "Task.shutdown", "System.cmd", "Render:-pdf/3-fun-0-/2"},
-                 {"RenderThroughHelper:pdf/2", "Task.shutdown", "System.cmd",
+                 {"Killer:run/1", "Process.exit", ":erlang:open_port/2",
+                  "Killer:-run/1-fun-0-/1"},
+                 {"Render:pdf/3", "Task.shutdown", "System:cmd/3", "Render:-pdf/3-fun-0-/2"},
+                 {"RenderThroughHelper:pdf/2", "Task.shutdown", "System:cmd/2",
                   "RenderThroughHelper:convert/1"}
                ]
 
@@ -460,8 +461,8 @@ defmodule Argus.Analyses.ShutdownTest do
                |> Enum.map(fn [_mod, _b, _category, api, _via] -> api end)
                |> Enum.sort()
 
-      assert ets =~ ":ets.insert"
-      assert file =~ "File.write!"
+      assert ets =~ ":ets:insert/"
+      assert file =~ "File:write!/"
 
       # The unbounded work of a module that does trap.
       assert [[_, _, "network", api, _via]] = rows(r, "terminate_may_be_truncated")
@@ -481,7 +482,7 @@ defmodule Argus.Analyses.ShutdownTest do
           "GenServer",
           "never_runs",
           "io",
-          "File.write/2",
+          "File:write/2",
           "f"
         ])
 
@@ -495,7 +496,7 @@ defmodule Argus.Analyses.ShutdownTest do
           "GenServer",
           "unclear",
           "",
-          "Lease.release/1",
+          "Lease:release/1",
           "f"
         ])
 
@@ -508,7 +509,7 @@ defmodule Argus.Analyses.ShutdownTest do
           "GenServer",
           "truncated",
           "network",
-          "httpc.request/1",
+          ":httpc:request/1",
           "f"
         ])
 

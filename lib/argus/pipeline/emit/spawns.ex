@@ -115,7 +115,7 @@ defmodule Argus.Pipeline.Emit.Spawns do
       func,
       to_string(arity),
       variant(instrs, idx, tie),
-      "#{inspect(m)}.#{InstrId.name(f)}/#{a}",
+      InstrId.func_id(m, f, a),
       source,
       to_string(param),
       to_string(args)

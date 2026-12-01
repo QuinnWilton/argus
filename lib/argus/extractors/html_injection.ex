@@ -67,7 +67,7 @@ defmodule Argus.Extractors.HtmlInjection do
             add_fact(acc, :html_output_site, [
               id,
               func,
-              "#{inspect(mod)}.#{fun}/#{arity}",
+              InstrId.func_id(mod, fun, arity),
               to_string(pos)
             ])
 

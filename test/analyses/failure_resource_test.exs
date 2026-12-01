@@ -37,17 +37,17 @@ defmodule Argus.Analyses.FailureResourceTest do
 
     test "a file opened for sendfile and never closed (thousand_island before 45e7b51)", ctx do
       assert dropped(ctx, Handles.Sendfile) == [
-               {"Sendfile:ssl/4", ":file.open/2"},
-               {"Sendfile:tcp/4", ":file.open/2"}
+               {"Sendfile:ssl/4", ":file:open/2"},
+               {"Sendfile:tcp/4", ":file:open/2"}
              ]
     end
 
     test "a socket left open when the step after the connect fails", ctx do
-      assert dropped(ctx, Handles.Connect) == [{"Connect:leaky/2", ":gen_tcp.connect/3"}]
+      assert dropped(ctx, Handles.Connect) == [{"Connect:leaky/2", ":gen_tcp:connect/3"}]
     end
 
     test "a port commanded and dropped; one kept in the state is not", ctx do
-      assert dropped(ctx, Handles.Ports) == [{"Ports:fire_and_forget/1", ":erlang.open_port/2"}]
+      assert dropped(ctx, Handles.Ports) == [{"Ports:fire_and_forget/1", ":erlang:open_port/2"}]
     end
 
     test "the nearest shapes to each quieting condition still lose the handle", ctx do
@@ -70,8 +70,8 @@ defmodule Argus.Analyses.FailureResourceTest do
       assert dropped(ctx, Argus.Test.Fixtures.FailureRaisingElse) == []
 
       assert dropped(ctx, Argus.Test.Fixtures.FailureReturningElse) == [
-               {"FailureReturningElse:copy_into/2", "File.open/2"},
-               {"FailureReturningElse:write_checked/2", "File.open/2"}
+               {"FailureReturningElse:copy_into/2", "File:open/2"},
+               {"FailureReturningElse:write_checked/2", "File:open/2"}
              ]
     end
 
@@ -83,7 +83,7 @@ defmodule Argus.Analyses.FailureResourceTest do
   describe "resource_dropped prose" do
     test "names the opening call in the detail, not the title, and where it is lost" do
       finding =
-        Failure.finding(:resource_dropped, ["M:f/2", "M:f/2#4", ":file.open/2", "M:f/2#9"])
+        Failure.finding(:resource_dropped, ["M:f/2", "M:f/2#4", ":file:open/2", "M:f/2#9"])
 
       assert finding.severity == :warning
       refute finding.title =~ "file.open"

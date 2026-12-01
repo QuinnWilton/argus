@@ -28,7 +28,10 @@ defmodule Argus.Facts.Format do
   # 4: a parameter's position and an arity are numbers in every column,
   # the `source` constructor `param`'s field among them: a directory of
   # format 3 holds them as text, and the ids of `param` over text.
-  @format 4
+  # 5: a column that names the function a call calls holds the function
+  # (`spawn_call`'s `api` and the like): a directory of format 4 holds
+  # its text there, which is no function's id.
+  @format 5
 
   @file_name "facts.format"
 

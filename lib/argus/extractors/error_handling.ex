@@ -2094,7 +2094,7 @@ defmodule Argus.Extractors.ErrorHandling do
       add_fact(facts, :result_lost, [
         InstrId.mint(ctx.func_id, ctx.idx),
         ctx.func_id,
-        "#{inspect(mod)}.#{func}/#{arity}"
+        InstrId.func_id(mod, func, arity)
       ])
     else
       facts
@@ -2115,7 +2115,7 @@ defmodule Argus.Extractors.ErrorHandling do
         # Non-tail call where x0 is immediately overwritten.
         result_ignored?(after_call) ->
           id = InstrId.mint(ctx.func_id, ctx.idx)
-          callee = "#{inspect(mod)}.#{func}/#{arity}"
+          callee = InstrId.func_id(mod, func, arity)
           add_fact(facts, :ignored_error_result, [id, ctx.func_id, callee])
 
         # Non-tail call where x0 is actively consumed (saved, tested,

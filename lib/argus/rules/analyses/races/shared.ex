@@ -44,15 +44,15 @@ defmodule Argus.Rules.Analyses.Races.Shared do
   Fresh values come from random APIs, unique integers, references, or project wrappers
   returning them.
   """
-  relation unique_api(api: symbol), private: true
+  relation unique_api(api: func_id), private: true
 
   facts unique_api: [
-          {"System.unique_integer/0"},
-          {"System.unique_integer/1"},
-          {":erlang.unique_integer/0"},
-          {":erlang.unique_integer/1"},
-          {":erlang.make_ref/0"},
-          {"Kernel.make_ref/0"}
+          {{:mfa, "System", "unique_integer", 0}},
+          {{:mfa, "System", "unique_integer", 1}},
+          {{:mfa, ":erlang", "unique_integer", 0}},
+          {{:mfa, ":erlang", "unique_integer", 1}},
+          {{:mfa, ":erlang", "make_ref", 0}},
+          {{:mfa, "Kernel", "make_ref", 0}}
         ]
 
   relation mints(callee: func_id)

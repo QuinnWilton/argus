@@ -267,6 +267,35 @@ defmodule Argus.Schema.Types do
           %{name: :own_code, fields: []},
           %{name: :dynamic, fields: []}
         ]
+      },
+      %{
+        name: :pid_giver,
+        doc: """
+        What hands a function a pid that may be another node's: a function it calls (a
+        lookup that answers one, a registration whose conflict resolver is handed the
+        name's two holders), or syn, which calls the module's own
+        `resolve_registry_conflict/4` with them. `function` is the constructor `runs`
+        has too, for the same thing.
+        """,
+        constructors: [
+          %{name: :function, fields: [func: {:value, :func_id}]},
+          %{name: :syn_resolver, fields: []}
+        ]
+      },
+      %{
+        name: :remote_target,
+        doc: """
+        What an rpc is asked to run: the function its module and function arguments
+        name, each as its atom's text and the name empty for `nil`, with no arity (the
+        argument list need not be literal; `rpc_arity` holds its length where it is); a
+        fun; or neither that the bytecode names. `dynamic` is the word `module` and
+        `runs` have for what the bytecode does not name.
+        """,
+        constructors: [
+          %{name: :named, fields: [mod: :symbol, name: :symbol]},
+          %{name: :fun, fields: []},
+          %{name: :dynamic, fields: []}
+        ]
       }
     ])
   end

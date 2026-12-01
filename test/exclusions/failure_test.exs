@@ -46,8 +46,8 @@ defmodule Argus.Exclusions.FailureTest do
   end
 
   defp probes(ctx, set) do
-    for [func, api, kind] <- rows(ctx, set, "remote_pid_probe", [:anchor, :site, :bif]),
-        do: {short(func), api, kind}
+    for [func, giver, kind] <- rows(ctx, set, "remote_pid_probe", [:anchor, :site, :bif]),
+        do: {short(func), giver, kind}
   end
 
   defp orphans(ctx, set) do
@@ -64,7 +64,7 @@ defmodule Argus.Exclusions.FailureTest do
       assert probes(ctx, [F.RemoteProbe.HelperRescues]) == []
 
       assert probes(ctx, [F.RemoteProbe.Bare]) ==
-               [{"cleanup/1", ":global.whereis_name/1", "lookup"}]
+               [{"cleanup/1", {:function, ":global:whereis_name/1"}, "lookup"}]
     end
   end
 

@@ -977,7 +977,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
 
   rule reads_state(g) do
     fill_source({:call, g})
-    unknown_call(callee: g)
+    unknown_call(api: g)
   end
 
   rule reads_state(g) do

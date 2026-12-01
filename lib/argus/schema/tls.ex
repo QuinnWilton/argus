@@ -27,7 +27,7 @@ defmodule Argus.Schema.Tls do
         fields: [
           {:id, :instr_id, "the instruction"},
           {:func, :func_id, "the calling function"},
-          {:api, :symbol, "the connect API"},
+          {:api, :func_id, "the connect function called"},
           {:options, {:one_of, :options_form}, "how options were supplied: 'literal' | 'dynamic'"}
         ],
         doc: """

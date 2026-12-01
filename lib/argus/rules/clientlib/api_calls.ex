@@ -37,7 +37,7 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
   runs it on each element of a collection: called at that call, once for
   each element. The arguments at `id` are the higher-order call's.
   """
-  relation element_site(id: instr_id, func: func_id, mod: symbol, name: symbol)
+  relation element_site(id: instr_id, func: func_id, mod: module_name, name: symbol)
 
   rule element_site(id: i, func: f, mod: m, name: n) do
     remote_call(id: i, caller: f, mod: hm, func: hn, arity: ha)
@@ -296,26 +296,29 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
 
   # ── Sinks ──────────────────────────────────────────────────────────
 
-  rule unsafe_atom_creation(i, f, m <> "." <> n <> "/" <> to_string(a)) do
+  rule unsafe_atom_creation(i, f, {:mfa, m, n, a}) do
     remote_call(id: i, caller: f, mod: m, func: n, arity: a)
     atom_creation_api(m, n, a)
   end
 
-  rule unsafe_atom_creation(i, f, m <> "." <> n <> "/1") do
+  rule unsafe_atom_creation(i, f, {:mfa, m, n, 1}) do
     element_site(id: i, func: f, mod: m, name: n)
     atom_creation_api(m, n, 1)
   end
 
-  @doc "A decoding call whose safety the table says, with its arity as the table gives it."
-  relation decoder_site(id: instr_id, func: func_id, api: symbol, safety: symbol)
+  @doc """
+  A decoding call whose safety the table says, with the function called:
+  at the arity of the call where the table's row is of every arity.
+  """
+  relation decoder_site(id: instr_id, func: func_id, api: func_id, safety: symbol)
 
-  rule decoder_site(id: i, func: f, api: m <> "." <> n <> "/" <> to_string(a), safety: s) do
+  rule decoder_site(id: i, func: f, api: {:mfa, m, n, a}, safety: s) do
     remote_call(id: i, caller: f, mod: m, func: n, arity: a)
     deserialization_api(mod: m, name: n, arity: a, safety: s)
   end
 
-  rule decoder_site(id: i, func: f, api: m <> "." <> n, safety: s) do
-    remote_call(id: i, caller: f, mod: m, func: n)
+  rule decoder_site(id: i, func: f, api: {:mfa, m, n, a}, safety: s) do
+    remote_call(id: i, caller: f, mod: m, func: n, arity: a)
     deserialization_api(mod: m, name: n, arity: -1, safety: s)
   end
 
@@ -324,13 +327,13 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
     s != "options"
   end
 
-  rule unsafe_deserialization(id: i, func: f, api: m <> "." <> n <> "/1", safety: s) do
+  rule unsafe_deserialization(id: i, func: f, api: {:mfa, m, n, 1}, safety: s) do
     element_site(id: i, func: f, mod: m, name: n)
     deserialization_api(mod: m, name: n, arity: 1, safety: s)
     s != "options"
   end
 
-  rule unsafe_deserialization(id: i, func: f, api: m <> "." <> n, safety: s) do
+  rule unsafe_deserialization(id: i, func: f, api: {:mfa, m, n, 1}, safety: s) do
     element_site(id: i, func: f, mod: m, name: n)
     deserialization_api(mod: m, name: n, arity: -1, safety: s)
   end
@@ -354,17 +357,12 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
     not arg_term(id: i, pos: 1, kind: "list")
   end
 
-  rule unsafe_decompression(
-         id: i,
-         func: f,
-         api: m <> "." <> n <> "/" <> to_string(a),
-         data_pos: d
-       ) do
+  rule unsafe_decompression(id: i, func: f, api: {:mfa, m, n, a}, data_pos: d) do
     remote_call(id: i, caller: f, mod: m, func: n, arity: a)
     decompression_api(mod: m, name: n, arity: a, data: d)
   end
 
-  rule unsafe_decompression(id: i, func: f, api: m <> "." <> n <> "/1", data_pos: d) do
+  rule unsafe_decompression(id: i, func: f, api: {:mfa, m, n, 1}, data_pos: d) do
     element_site(id: i, func: f, mod: m, name: n)
     decompression_api(mod: m, name: n, arity: 1, data: d)
   end
@@ -372,22 +370,22 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
   # ── Code execution ─────────────────────────────────────────────────
 
   @doc "A call that runs its first argument as code, with what makes one harmless."
-  relation code_site(id: instr_id, func: func_id, api: symbol, unless: symbol)
+  relation code_site(id: instr_id, func: func_id, api: func_id, unless: symbol)
 
-  rule code_site(id: i, func: f, api: m <> "." <> n <> "/" <> to_string(a), unless: u) do
+  rule code_site(id: i, func: f, api: {:mfa, m, n, a}, unless: u) do
     remote_call(id: i, caller: f, mod: m, func: n, arity: a)
     code_execution_api(mod: m, name: n, arity: a, unless: u)
   end
 
   rule code_execution(i, f, api), do: code_site(id: i, func: f, api: api, unless: "always")
 
-  rule code_execution(i, f, m <> "." <> n <> "/1") do
+  rule code_execution(i, f, {:mfa, m, n, 1}) do
     element_site(id: i, func: f, mod: m, name: n)
     code_execution_api(mod: m, name: n, arity: 1, unless: "always")
   end
 
   # Code run on each element of a collection is no literal.
-  rule code_execution(i, f, m <> "." <> n <> "/1") do
+  rule code_execution(i, f, {:mfa, m, n, 1}) do
     element_site(id: i, func: f, mod: m, name: n)
     code_execution_api(mod: m, name: n, arity: 1, unless: "literal_code")
   end
@@ -702,10 +700,10 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
     multicall_timeout(i)
   end
 
-  @doc "The remote function a call names, `Mod.fun` as its module and function arguments spell it."
-  relation named_rpc_target(id: instr_id, target: symbol)
+  @doc "The remote function a call names, as its module and function arguments spell it."
+  relation named_rpc_target(id: instr_id, target: remote_target)
 
-  rule named_rpc_target(i, mod <> "." <> name) do
+  rule named_rpc_target(i, {:named, mod, name}) do
     rpc_mod_arg(i, p)
     arg_term(id: i, pos: p, kind: "atom", value: mod)
     arg_term(id: i, pos: q, kind: "atom", value: fun)
@@ -715,7 +713,7 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
   end
 
   # A function argument of `nil` spells nothing.
-  rule named_rpc_target(i, mod <> ".") do
+  rule named_rpc_target(i, {:named, mod, ""}) do
     rpc_mod_arg(i, p)
     arg_term(id: i, pos: p, kind: "atom", value: mod)
     arg_term(id: i, pos: q, kind: "atom", value: "nil")
@@ -724,21 +722,23 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
 
   rule rpc_target(i, t), do: named_rpc_target(i, t)
 
-  rule rpc_target(i, "dynamic") do
+  rule rpc_target(i, {:dynamic}) do
     rpc_site(id: i, target: k)
     (k = "mfa") or (k = "either")
     not named_rpc_target(i, _)
   end
 
-  rule rpc_target(i, k) do
-    rpc_site(id: i, target: k)
-    (k = "dynamic") or (k = "fun")
+  rule rpc_target(i, {:dynamic}), do: rpc_site(id: i, target: "dynamic")
+  rule rpc_target(i, {:fun}), do: rpc_site(id: i, target: "fun")
+
+  rule rpc_target(i, {:dynamic}) do
+    element_site(id: i, mod: m, name: n)
+    rpc_api(mod: m, name: n, arity: 1, target: "dynamic")
   end
 
-  rule rpc_target(i, k) do
+  rule rpc_target(i, {:fun}) do
     element_site(id: i, mod: m, name: n)
-    rpc_api(mod: m, name: n, arity: 1, target: k)
-    (k = "dynamic") or (k = "fun")
+    rpc_api(mod: m, name: n, arity: 1, target: "fun")
   end
 
   # A wrapper's `timeout \\ :infinity`: the rules ask whether a caller

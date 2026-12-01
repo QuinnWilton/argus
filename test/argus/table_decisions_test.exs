@@ -138,8 +138,8 @@ defmodule Argus.TableDecisionsTest do
         end
 
       assert Enum.sort(decodes) == [
-               {"raw/1", ":erlang.binary_to_term/1", "unsafe"},
-               {"wrapped/1", "Ash.Helpers.non_executable_binary_to_term", "validated"}
+               {"raw/1", ":erlang:binary_to_term/1", "unsafe"},
+               {"wrapped/1", "Ash.Helpers:non_executable_binary_to_term/2", "validated"}
              ]
 
       refute Argus.Apis.raw_decoder?({Ash.Helpers, :non_executable_binary_to_term, 2})
