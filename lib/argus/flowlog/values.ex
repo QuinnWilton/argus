@@ -454,7 +454,8 @@ defmodule Argus.FlowLog.Values do
   holds (the solve's outputs do not hold the value it stands for), and
   for a row whose width is not its output's.
   """
-  @spec decode(plan(), rows()) :: {:ok, %{String.t() => [[value()]]}} | {:error, term()}
+  @spec decode(plan(), rows()) ::
+          {:ok, %{String.t() => [[value()]]}} | {:refused, {:value_bound, String.t()}}
   def decode(%{outputs: outputs} = plan, rows) when is_map(rows) do
     with :ok <- refused(plan, rows) do
       plan = Map.put(plan, :spelled, spelled(plan))
