@@ -7,6 +7,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   use Herbrand.Rules
 
   include Argus.Rules.Clientlib.Imports
+  include Argus.Rules.Clientlib.SiteCalls
   include Argus.Rules.Clientlib.Otp
   include Argus.Rules.Clientlib.ProcessStatem
   include Argus.Rules.Clientlib.ResolvedCalls
@@ -1105,12 +1106,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   """
   relation supervisor_start_call(site: instr_id)
 
-  rule supervisor_start_call(id) do
-    remote_call(id: id, mod: "DynamicSupervisor", func: "start_child", arity: 2)
-  end
-
-  rule supervisor_start_call(id),
-    do: remote_call(id: id, mod: "Supervisor", func: "start_child", arity: 2)
+  rule supervisor_start_call(id), do: child_start_call(id)
 
   relation may_run_shared(server: module)
 
