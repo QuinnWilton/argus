@@ -183,12 +183,14 @@ defmodule Argus.Stage0Test do
       assert sets |> Enum.map(&elem(&1, 1)) |> Enum.uniq() |> length() > 10
 
       # And the spread is real: startup reads a lot, while exposure is down
-      # to the few relations it actually needs (eleven facts and two priors,
+      # to the few relations it actually needs (its facts and two priors,
       # lineless_schema and the tooling words every analysis reads among
-      # them — call_edge too, since a module the product calls is no tooling —
-      # and the functions' given rows, which say what the ids in them name).
+      # them, call_edge too, since a module the product calls is no tooling,
+      # function_kind, which says which functions a macro or the compiler
+      # made, and the functions' given rows, which say what the ids in them
+      # name).
       assert {_, exposure_relations} = Enum.find(sets, &(elem(&1, 0) == :exposure))
-      assert length(exposure_relations) <= 14
+      assert length(exposure_relations) <= 15
 
       {_, supervision_relations} = Enum.find(sets, &(elem(&1, 0) == :startup))
       assert length(supervision_relations) > 8

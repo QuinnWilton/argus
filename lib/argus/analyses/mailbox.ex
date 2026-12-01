@@ -907,10 +907,10 @@ defmodule Argus.Analyses.Mailbox do
   defp late_clause(message), do: "a late #{Findings.message_text(message)}"
 
   defp socket_kind({:tagged, ":ssl_closed"}), do: "a TLS"
-  defp socket_kind({:tagged, ":tcp_closed"}), do: "a TCP"
+  defp socket_kind({:tagged, _tcp}), do: "a TCP"
 
   defp socket_clause({:tagged, ":ssl_closed"}), do: "{:ssl_closed, socket}"
-  defp socket_clause({:tagged, ":tcp_closed"}), do: "{:tcp_closed, socket}"
+  defp socket_clause({:tagged, _tcp}), do: "{:tcp_closed, socket}"
 
   defp sent("monitor", func, _message),
     do:
