@@ -1572,7 +1572,8 @@ defmodule Argus.Rules.Analyses.Failure do
   relation guarded_here(site: instr_id, span_end: span_end)
 
   rule guarded_here(site, span_end) do
-    call_result(id: site, raises: class)
+    call_result(id: site, raises: way)
+    raised_as(way, class)
     try_covers(id: id, call: site)
     try_takes(id, class)
     catch_class(id: id, span_end: span_end)
@@ -1625,14 +1626,16 @@ defmodule Argus.Rules.Analyses.Failure do
     raised_class(class)
   end
 
-  rule exposed.guarded(call, class) do
+  rule exposed.guarded(call, way) do
     try_covers(id: id, call: call)
     try_takes(id, class)
+    raised_as(way, class)
   end
 
-  rule exposed.guarded_edge(f, g, class) do
+  rule exposed.guarded_edge(f, g, way) do
     try_covers_closure(id, f, g)
     try_takes(id, class)
+    raised_as(way, class)
   end
 
   # Use the synthetic "try" class to test whether every incoming path has any try,
@@ -1761,7 +1764,7 @@ defmodule Argus.Rules.Analyses.Failure do
 
   facts class_order: [{0, "error"}, {1, "exit"}, {2, "throw"}]
 
-  relation deviant_catches(site: instr_id, class: symbol)
+  relation deviant_catches(site: instr_id, class: catch_class)
 
   rule deviant_catches(site, class) do
     deviant_site(site)

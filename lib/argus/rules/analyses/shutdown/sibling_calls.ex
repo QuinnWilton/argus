@@ -16,7 +16,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
 
   rule exit_guarded(call) do
     try_covers(id: t, func: f, call: call, kind: "try")
-    catch_tuple_tag(id: t, func: f, class: "exit", tag: ":noproc")
+    catch_tuple_tag(id: t, func: f, class: "exit", tag: {:tag, ":noproc"})
   end
 
   @doc """
@@ -26,7 +26,7 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
   relation catches_exit(func: func_id), private: true
 
   rule catches_exit(f), do: catches_class(f, "exit")
-  rule catches_exit(f), do: catch_tuple_tag(func: f, class: "exit", tag: ":noproc")
+  rule catches_exit(f), do: catch_tuple_tag(func: f, class: "exit", tag: {:tag, ":noproc"})
 
   @doc """
   A synchronous dependency on another module's server. Exclude private connections the

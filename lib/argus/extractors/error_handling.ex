@@ -1941,10 +1941,15 @@ defmodule Argus.Extractors.ErrorHandling do
         facts,
         fn
           {class, :*}, acc ->
-            add_fact(acc, :catch_tuple_tag, [id, ctx.func_id, to_string(class), "*"])
+            add_fact(acc, :catch_tuple_tag, [id, ctx.func_id, to_string(class), {:any}])
 
           {class, tag}, acc ->
-            add_fact(acc, :catch_tuple_tag, [id, ctx.func_id, to_string(class), inspect(tag)])
+            add_fact(acc, :catch_tuple_tag, [
+              id,
+              ctx.func_id,
+              to_string(class),
+              {:tag, inspect(tag)}
+            ])
         end
       )
 

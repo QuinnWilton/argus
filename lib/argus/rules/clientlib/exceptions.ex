@@ -53,7 +53,7 @@ defmodule Argus.Rules.Clientlib.Exceptions do
   restrictions are allowed. An untested class accepts all classes, and query `*` asks
   whether anything is handled. After-only and re-raise-only handlers do not qualify.
   """
-  relation try_takes(id: instr_id, class: symbol)
+  relation try_takes(id: instr_id, class: catch_class)
 
   rule try_takes(id, class) do
     catch_class(id: id, class: class)
@@ -66,6 +66,16 @@ defmodule Argus.Rules.Clientlib.Exceptions do
   end
 
   rule try_takes(id, "*"), do: catch_class(id: id)
+
+  @doc """
+  The class a handler is asked for where a call raises `way`: the class itself, and
+  `*` for a call that may raise either, which any handler that takes something takes
+  (`try_takes`' `*`). The one place a call's `raise_way` meets a handler's
+  `catch_class`.
+  """
+  relation raised_as(way: raise_way, class: catch_class)
+
+  facts raised_as: [{"exit", "exit"}, {"error", "error"}, {"*", "*"}]
 
   @doc """
   Handlers accepting badarg/ArgumentError: general error handlers, matching reason

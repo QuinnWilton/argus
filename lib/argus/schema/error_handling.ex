@@ -74,12 +74,12 @@ defmodule Argus.Schema.ErrorHandling do
           {:func, :func_id, "the function"},
           {:class, {:one_of, :catch_class},
            "the class the clause catches: 'error' | 'exit' | 'throw' | '*'"},
-          {:tag, :symbol,
-           "an atom the clause compares as a tuple's first element; * for any tuple"}
+          {:tag, {:value, :clause_tag},
+           "an atom the clause compares as a tuple's first element; `any()` for any tuple"}
         ],
         doc: """
         A tag matched at the head of an exception-reason tuple. Distinguishes `{:noproc, \
-        _}` from bare `:noproc` and nested `{{:shutdown, _}, _}`. `*` denotes a clause \
+        _}` from bare `:noproc` and nested `{{:shutdown, _}, _}`. `any()` is a clause \
         accepting tuple reasons without testing their elements.
         """
       },

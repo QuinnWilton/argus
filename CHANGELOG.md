@@ -460,6 +460,7 @@ supervisor_site(m, {:at, site})
   | facts: `sink_arg_bounded` | `list_param`, `""`, `atom`, `atoms` or a position's text | `bound`, an `argument_bound`: `by_values()`, `atom_name()`, `of_atoms()` or `by_list_param(pos)` |
   | facts: `code_arg_identity` | `kind`, one of `param`, `literal`, `unknown`, and `value`, a position's text, a literal or `""` | `value`, an `arg_identity`: `param(pos)`, `literal(value)` or `derived()` |
   | facts: `continue_return` (`clause`, `tag`), `timeout_return` (`clause`), `statem_insert` (`clause`, `type`, `content`), `returned_update` (`tag`), `state_return` (`clause`) | a tag's text, or `*` for every clause or a tag not spelled | a `clause_tag`: `tag(name)` or `any()` |
+  | facts: `catch_tuple_tag` | `tag`, an atom's text or `*` for any tuple | `tag`, a `clause_tag` |
   | rules: `self_message`, `produced` (`part`, `tag`), `enters` (`part`), `requested`, `request_tag`, `kept`, `field_reset` | `tag` or `part`, a tag's text or `*`; `produced.part` the module's name under `start()` and `again()` | a `clause_tag`; `produced.part` is `any()` under `start()` and `again()` |
   | outputs: `orphan_process`, `exit_target_owner` | `target`, a supervised child's module, `other` or `""` | `target`, an `exit_recipient`: `supervised(mod)`, `a_process()` or `nobody()` |
   | outputs: `sibling_dependency` | `witness` and `site`, each an instruction's ID or a function's | each a `code_place`: `at(site)` or `function(func)` |
@@ -490,6 +491,10 @@ supervisor_site(m, {:at, site})
   constructor's tuple (`{:tagged, ":DOWN"}`), and
   `Argus.Findings.message_text/1` writes it as a finding does
   (`{:DOWN, …}`).
+- `try_takes.class` is a `catch_class`, and a rule that asks whether a
+  try takes what a call raises reads the class through
+  `raised_as(way, class)` (`Argus.Rules.Clientlib.Exceptions`), the one
+  place a call's `raise_way` meets a handler's `catch_class`.
 - These output columns are closed types, which a rule cannot compare
   with another word: `receive_in_callback.bounded` (`receive_bound`),
   `sync_call_fan_in.waits` (`fan_in_wait`), and the `aware` of

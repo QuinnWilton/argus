@@ -540,11 +540,12 @@ defmodule Argus.Rules.Types do
   type option_build ::
          merge(into: number, from: number) | put(into: number, key: number, from: number)
 
-  # The tag a clause of a callback is told apart by, an atom or a tuple's first
-  # element as `inspect/1` writes it, or any: of the clause a site is in, every
+  # The tag a clause is told apart by, an atom or a tuple's first element as
+  # `inspect/1` writes it, or any: of the clause of a callback a site is in, every
   # clause where no tag is established on the way to it; of a message, a request
   # or an inserted event a site makes, whichever its clauses take, where the site
-  # spells no tag. `any` is the word `ident` and `message` have for whatever
+  # spells no tag; of a catch clause that takes a tuple reason, any tuple where
+  # it tests no element. `any` is the word `ident` and `message` have for whatever
   # value.
   type clause_tag :: tag(name: symbol) | any()
 
