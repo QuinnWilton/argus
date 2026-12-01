@@ -18,8 +18,8 @@ defmodule Argus.Rules.Clientlib.MessageTables do
 
   @doc """
   A call that sends a message or arms a timer that will: the argument
-  holding the message, the argument naming the process it goes to (-1
-  for the calling process), and how it is delivered: `send` now,
+  holding the message, the process it goes to (the one an argument
+  names, or the calling process), and how it is delivered: `send` now,
   `timer` later as the message itself, `timeout` later inside
   `{:timeout, ref, message}` (`:erlang.start_timer/3,4`).
   """
@@ -28,23 +28,23 @@ defmodule Argus.Rules.Clientlib.MessageTables do
              name: symbol,
              arity: number,
              message: number,
-             target: number,
+             target: process_arg,
              delivery: symbol
            )
 
   facts message_send_api: [
-          {":erlang", "send", 2, 1, 0, "send"},
-          {":erlang", "send", 3, 1, 0, "send"},
-          {"Process", "send_after", 3, 1, 0, "timer"},
-          {"Process", "send_after", 4, 1, 0, "timer"},
-          {":erlang", "send_after", 3, 2, 1, "timer"},
-          {":erlang", "send_after", 4, 2, 1, "timer"},
-          {":erlang", "start_timer", 3, 2, 1, "timeout"},
-          {":erlang", "start_timer", 4, 2, 1, "timeout"},
-          {":timer", "send_after", 2, 1, -1, "timer"},
-          {":timer", "send_after", 3, 2, 1, "timer"},
-          {":timer", "send_interval", 2, 1, -1, "timer"},
-          {":timer", "send_interval", 3, 2, 1, "timer"}
+          {":erlang", "send", 2, 1, {:arg, 0}, "send"},
+          {":erlang", "send", 3, 1, {:arg, 0}, "send"},
+          {"Process", "send_after", 3, 1, {:arg, 0}, "timer"},
+          {"Process", "send_after", 4, 1, {:arg, 0}, "timer"},
+          {":erlang", "send_after", 3, 2, {:arg, 1}, "timer"},
+          {":erlang", "send_after", 4, 2, {:arg, 1}, "timer"},
+          {":erlang", "start_timer", 3, 2, {:arg, 1}, "timeout"},
+          {":erlang", "start_timer", 4, 2, {:arg, 1}, "timeout"},
+          {":timer", "send_after", 2, 1, {:self}, "timer"},
+          {":timer", "send_after", 3, 2, {:arg, 1}, "timer"},
+          {":timer", "send_interval", 2, 1, {:self}, "timer"},
+          {":timer", "send_interval", 3, 2, {:arg, 1}, "timer"}
         ]
 
   @doc "A call that cancels a timer: its message may be in the mailbox already."

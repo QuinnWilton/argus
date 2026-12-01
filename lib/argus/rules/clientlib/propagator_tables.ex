@@ -354,32 +354,32 @@ defmodule Argus.Rules.Clientlib.PropagatorTables do
   the fun's first parameter is an element of the collection. Its
   second parameter, where it takes an accumulator, is made of the
   argument `accumulator`; and the result is made of the argument
-  `base` as well as of the fun's returns. Either is -1 where there is
-  none. A call whose fun is a predicate is not here: what a predicate
+  `base` as well as of the fun's returns. Either is absent where there
+  is none. A call whose fun is a predicate is not here: what a predicate
   returns is not in the result.
   """
   relation fun_result_api(
              mod: symbol,
              name: symbol,
              arity: number,
-             accumulator: number,
-             base: number
+             accumulator: optional_arg,
+             base: optional_arg
            )
 
   facts fun_result_api: [
-          {"Enum", "flat_map", 2, -1, -1},
-          {"Enum", "group_by", 2, -1, 0},
-          {"Enum", "into", 3, -1, 1},
-          {"Enum", "map", 2, -1, -1},
-          {"Enum", "map_join", 2, -1, -1},
-          {"Enum", "map_join", 3, -1, 1},
-          {"Enum", "reduce", 2, 0, 0},
-          {"Enum", "reduce", 3, 1, 1},
-          {"Map", "new", 2, -1, -1},
-          {":lists", "flatmap", 2, -1, -1},
-          {":lists", "foldl", 3, 1, 1},
-          {":lists", "foldr", 3, 1, 1},
-          {":lists", "map", 2, -1, -1}
+          {"Enum", "flat_map", 2, {:absent}, {:absent}},
+          {"Enum", "group_by", 2, {:absent}, {:arg, 0}},
+          {"Enum", "into", 3, {:absent}, {:arg, 1}},
+          {"Enum", "map", 2, {:absent}, {:absent}},
+          {"Enum", "map_join", 2, {:absent}, {:absent}},
+          {"Enum", "map_join", 3, {:absent}, {:arg, 1}},
+          {"Enum", "reduce", 2, {:arg, 0}, {:arg, 0}},
+          {"Enum", "reduce", 3, {:arg, 1}, {:arg, 1}},
+          {"Map", "new", 2, {:absent}, {:absent}},
+          {":lists", "flatmap", 2, {:absent}, {:absent}},
+          {":lists", "foldl", 3, {:arg, 1}, {:arg, 1}},
+          {":lists", "foldr", 3, {:arg, 1}, {:arg, 1}},
+          {":lists", "map", 2, {:absent}, {:absent}}
         ]
 
   @doc """

@@ -21,9 +21,9 @@ defmodule Argus.Rules.Clientlib.SocketTables do
   for `:inet.setopts/2`, a TCP or a UDP socket. `what` is `open` for a
   call that makes a socket, active unless its options say otherwise, and
   `setopts` for one that leaves the mode as it was unless they say.
-  `options` is the argument holding the options, -1 for an open that
-  takes none, and -2 for `:ssl.connect/3`, whose options are its second
-  or its third argument by which form the call is.
+  `options` is the argument holding the options, absent for an open
+  that takes none, and for `:ssl.connect/3` its second or its third
+  argument by which form the call is.
 
   An active UDP socket delivers `{udp, Socket, IP, Port, Data}` to its
   owner and has no close message: it is here so that its `handle_info`
@@ -35,21 +35,21 @@ defmodule Argus.Rules.Clientlib.SocketTables do
              arity: number,
              transport: symbol,
              what: symbol,
-             options: number
+             options: options_place
            )
 
   facts socket_option_api: [
-          {":gen_tcp", "connect", 3, "tcp", "open", 2},
-          {":gen_tcp", "connect", 4, "tcp", "open", 2},
-          {":gen_udp", "open", 1, "udp", "open", -1},
-          {":gen_udp", "open", 2, "udp", "open", 1},
-          {":ssl", "connect", 2, "ssl", "open", 1},
-          {":ssl", "connect", 3, "ssl", "open", -2},
-          {":ssl", "connect", 4, "ssl", "open", 2},
-          {":inet", "setopts", 2, "inet", "setopts", 1},
-          {":ssl", "setopts", 2, "ssl", "setopts", 1},
-          {":ranch_tcp", "setopts", 2, "tcp", "setopts", 1},
-          {":ranch_ssl", "setopts", 2, "ssl", "setopts", 1}
+          {":gen_tcp", "connect", 3, "tcp", "open", {:arg, 2}},
+          {":gen_tcp", "connect", 4, "tcp", "open", {:arg, 2}},
+          {":gen_udp", "open", 1, "udp", "open", {:absent}},
+          {":gen_udp", "open", 2, "udp", "open", {:arg, 1}},
+          {":ssl", "connect", 2, "ssl", "open", {:arg, 1}},
+          {":ssl", "connect", 3, "ssl", "open", {:by_form, 1, 2}},
+          {":ssl", "connect", 4, "ssl", "open", {:arg, 2}},
+          {":inet", "setopts", 2, "inet", "setopts", {:arg, 1}},
+          {":ssl", "setopts", 2, "ssl", "setopts", {:arg, 1}},
+          {":ranch_tcp", "setopts", 2, "tcp", "setopts", {:arg, 1}},
+          {":ranch_ssl", "setopts", 2, "ssl", "setopts", {:arg, 1}}
         ]
 
   @doc """

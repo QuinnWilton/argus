@@ -446,6 +446,12 @@ supervisor_site(m, {:at, site})
   | tables: `rpc_api`, `socket_wait_api` | `timeout`, an argument, `-1`, or `-2` and `-3` for a call of two forms | `timeout`, a `timeout_form`: also `unless_nodes(pos)`, `if_upgrade(pos)`, `unless_options(pos)` |
   | tables: `deserialization_api`, `propagator_api` | `arity`, `-1` for every arity | `arity`, an `arities`: `arity(n)` or `any_arity()` |
   | tables: `propagator_api` | `name`, `*` for every function of the module | such a row is a row of `propagator_module(mod, from)` |
+  | tables: `exit_api`, `message_send_api` | `target`, an argument or `-1` for the calling process | `target`, a `process_arg`: `arg(pos)` or `self()` |
+  | tables: `exit_api` (`reason`), `monitor_api` (`type`, `options`), `config_read_api` and `keyed_read_api` (`default`), `fun_result_api` (`accumulator`, `base`) | an argument, or `-1` for none | an `optional_arg`: `arg(pos)` or `absent()` |
+  | tables: `socket_option_api` | `options`, an argument, `-1` for none, `-2` for `:ssl.connect/3` | `options`, an `options_place`: `arg(pos)`, `absent()` or `by_form(upgrade, host)` |
+  | tables: `global_operation_api` | `retries` and `nodes`, each an argument or `-1`, with `retries_default` and `nodes_default` | `retries` and `nodes`, each an `arg_or_fixed`: `arg(pos)`, `fixed(value)` or `absent()` |
+  | tables: `rpc_api` | `target`, one of `mfa`, `fun`, `dynamic`, `either`, and `mod_arg`, `-1` but under `mfa` | `target`, an `rpc_names`: `mfa_at(pos)`, `fun()`, `dynamic()` or `either_form()` |
+  | tables: `option_merge_api` | `kind`, `into`, `key` (`-1` for a merge) and `from` | `builds`, an `option_build`: `merge(into, from)` or `put(into, key, from)` |
 
   A synchronous call's literal timeout of `0` is `ms(0)`, where it was
   read as unread, and one that is the function's own parameter says

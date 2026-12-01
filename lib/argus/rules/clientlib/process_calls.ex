@@ -51,40 +51,38 @@ defmodule Argus.Rules.Clientlib.ProcessCalls do
   # ── Exit signals ───────────────────────────────────────────────────
 
   @doc "A call that sends an exit signal, with the arguments holding its target and its reason."
-  relation exit_site(id: instr_id, func: func_id, target: number, reason: number)
+  relation exit_site(id: instr_id, func: func_id, target: process_arg, reason: optional_arg)
 
   rule exit_site(id: i, func: f, target: t, reason: r) do
     remote_call(id: i, caller: f, mod: m, func: n, arity: a)
     exit_api(mod: m, name: n, arity: a, target: t, reason: r)
   end
 
-  rule exit_call(i, f, "self"), do: exit_site(id: i, func: f, target: -1)
+  rule exit_call(i, f, "self"), do: exit_site(id: i, func: f, target: {:self})
 
   # `exit/2` takes a pid or a port and no registered name: at an atom it
   # raises `badarg` and sends nothing, so such a call is no exit signal.
   rule exit_call(i, f, "other") do
-    exit_site(id: i, func: f, target: p)
-    p >= 0
+    exit_site(id: i, func: f, target: {:arg, p})
     not arg_term(id: i, pos: p, kind: "atom")
   end
 
   # What an exit signal to another process carries: `:normal` stops none
   # that does not trap exits.
   rule exit_reason(i, reason) do
-    exit_site(id: i, reason: p)
+    exit_site(id: i, reason: {:arg, p})
     arg_term(id: i, pos: p, kind: "atom", value: reason)
   end
 
   rule exit_reason(i, "dynamic") do
-    exit_site(id: i, reason: p)
-    p >= 0
+    exit_site(id: i, reason: {:arg, p})
     not arg_term(id: i, pos: p, kind: "atom")
   end
 
   # ── Monitors ───────────────────────────────────────────────────────
 
   @doc "A call that takes a monitor, with the arguments holding what it monitors and of what kind."
-  relation monitor_site(id: instr_id, func: func_id, target: number, type: number)
+  relation monitor_site(id: instr_id, func: func_id, target: number, type: optional_arg)
 
   rule monitor_site(id: i, func: f, target: t, type: k) do
     remote_call(id: i, caller: f, mod: m, func: n, arity: a)
@@ -106,18 +104,17 @@ defmodule Argus.Rules.Clientlib.ProcessCalls do
   # What the monitor watches, and so what it sends: a process's or a
   # port's `:DOWN`, a clock service's `{:CHANGE, …}`. The kind is an
   # Erlang atom, by its own text.
-  rule monitor_type(i, "process"), do: monitor_site(id: i, type: -1)
+  rule monitor_type(i, "process"), do: monitor_site(id: i, type: {:absent})
 
   rule monitor_type(i, type) do
-    monitor_site(id: i, type: p)
+    monitor_site(id: i, type: {:arg, p})
     arg_term(id: i, pos: p, kind: "atom", value: kind)
     matches?(kind, ":.*")
     atom_name(kind, type)
   end
 
   rule monitor_type(i, "dynamic") do
-    monitor_site(id: i, type: p)
-    p >= 0
+    monitor_site(id: i, type: {:arg, p})
     not erlang_atom_arg(i, p)
   end
 

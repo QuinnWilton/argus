@@ -51,7 +51,11 @@ defmodule Argus.KeyedReads do
                container: container,
                key: key,
                answer: String.to_atom(answer),
-               default: if(default < 0, do: nil, else: default)
+               default:
+                 case default do
+                   {:absent} -> nil
+                   {:arg, default} -> default
+                 end
              }}
           end
         )

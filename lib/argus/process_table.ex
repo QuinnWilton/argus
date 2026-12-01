@@ -94,8 +94,7 @@ defmodule Argus.ProcessTable do
       Macro.escape(
         Map.new(
           for(
-            [_m, _n, _a, target, _reason] = row <- apis["exit_api"],
-            target >= 0,
+            [_m, _n, _a, {:arg, target}, _reason] = row <- apis["exit_api"],
             do: {Tables.call(row), {"exit", target}}
           ) ++
             for(

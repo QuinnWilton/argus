@@ -46,7 +46,13 @@ defmodule Argus.MessageTable do
         Map.new(
           for(
             {call, [message, target, "timer"]} <- sends,
-            do: {call, {"timer", message, if(target < 0, do: :self, else: target)}}
+            do:
+              {call,
+               {"timer", message,
+                case target do
+                  {:self} -> :self
+                  {:arg, target} -> target
+                end}}
           ) ++
             for({call, [_message, _target, "timeout"]} <- sends, do: {call, "timer"}) ++
             for(

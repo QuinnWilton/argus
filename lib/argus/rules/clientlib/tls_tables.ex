@@ -46,33 +46,26 @@ defmodule Argus.Rules.Clientlib.TlsTables do
 
   @doc """
   A call that builds an option list or map of its arguments: a `merge`
-  of the collection `into` with the collection `from` (`key` is -1),
-  or a `put` into the collection `into` of the value `from` under the
-  key `key`. A value handed to one is in what it returns.
+  of the collection `into` with the collection `from`, or a `put` into
+  the collection `into` of the value `from` under the key `key`, each
+  the position of an argument. A value handed to one is in what it
+  returns.
   """
-  relation option_merge_api(
-             mod: symbol,
-             name: symbol,
-             arity: number,
-             kind: symbol,
-             into: number,
-             key: number,
-             from: number
-           )
+  relation option_merge_api(mod: symbol, name: symbol, arity: number, builds: option_build)
 
   facts option_merge_api: [
-          {"Enum", "concat", 2, "merge", 0, -1, 1},
-          {"Keyword", "merge", 2, "merge", 0, -1, 1},
-          {"Keyword", "put", 3, "put", 0, 1, 2},
-          {"Keyword", "put_new", 3, "put", 0, 1, 2},
-          {"Map", "merge", 2, "merge", 0, -1, 1},
-          {"Map", "put", 3, "put", 0, 1, 2},
-          {"Map", "put_new", 3, "put", 0, 1, 2},
-          {":erlang", "++", 2, "merge", 0, -1, 1},
-          {":lists", "append", 2, "merge", 0, -1, 1},
-          {":lists", "keystore", 4, "put", 2, 0, 3},
-          {":maps", "merge", 2, "merge", 0, -1, 1},
-          {":maps", "put", 3, "put", 2, 0, 1}
+          {"Enum", "concat", 2, {:merge, 0, 1}},
+          {"Keyword", "merge", 2, {:merge, 0, 1}},
+          {"Keyword", "put", 3, {:put, 0, 1, 2}},
+          {"Keyword", "put_new", 3, {:put, 0, 1, 2}},
+          {"Map", "merge", 2, {:merge, 0, 1}},
+          {"Map", "put", 3, {:put, 0, 1, 2}},
+          {"Map", "put_new", 3, {:put, 0, 1, 2}},
+          {":erlang", "++", 2, {:merge, 0, 1}},
+          {":lists", "append", 2, {:merge, 0, 1}},
+          {":lists", "keystore", 4, {:put, 2, 0, 3}},
+          {":maps", "merge", 2, {:merge, 0, 1}},
+          {":maps", "put", 3, {:put, 2, 0, 1}}
         ]
 
   @doc """

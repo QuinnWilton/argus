@@ -51,7 +51,8 @@ defmodule Argus.KeyedReadsTest do
 
     for [_m, _n, arity, _store, container, key, answer, default] <- @tables["keyed_read_api"] do
       assert container != key and container < arity and key < arity
-      assert default >= 0 == (answer == "default")
+      assert match?({:arg, pos} when pos < arity, default) == (answer == "default")
+      assert default != {:absent} == (answer == "default")
     end
   end
 

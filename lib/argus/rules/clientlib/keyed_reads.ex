@@ -40,7 +40,7 @@ defmodule Argus.Rules.Clientlib.KeyedReads do
   `raises` the value, and raises without it; `ok_or_error` `{:ok,
   value}` and `:error`; `boolean` `true` and `false`; `tuple_or_false`
   the tuple found and `false`; `rows` the list of rows found, empty
-  without it. `default` is -1 for every other answer.
+  without it. `default` is absent for every other answer.
 
   A row names what the bytecode holds, not what the source spells.
   `Map.has_key?/2` and `:maps.is_key/2` are compiled to the
@@ -60,37 +60,37 @@ defmodule Argus.Rules.Clientlib.KeyedReads do
              container: number,
              key: number,
              answer: symbol,
-             default: number
+             default: optional_arg
            )
 
   facts keyed_read_api: [
-          {"Access", "get", 3, "access", 0, 1, "default", 2},
-          {"Access", "get", 2, "access", 0, 1, "value", -1},
-          {":lists", "keymember", 3, "keylist", 2, 0, "boolean", -1},
-          {":lists", "keyfind", 3, "keylist", 2, 0, "tuple_or_false", -1},
-          {"Keyword", "has_key?", 2, "keyword", 0, 1, "boolean", -1},
-          {"Keyword", "get", 3, "keyword", 0, 1, "default", 2},
-          {"Keyword", "fetch!", 2, "keyword", 0, 1, "raises", -1},
-          {"Keyword", "get", 2, "keyword", 0, 1, "value", -1},
-          {"Enum", "__in__", 2, "list", 1, 0, "boolean", -1},
-          {"Enum", "member?", 2, "list", 0, 1, "boolean", -1},
-          {":lists", "member", 2, "list", 1, 0, "boolean", -1},
-          {":erlang", "is_map_key", 2, "map", 1, 0, "boolean", -1},
-          {"Map", "get", 3, "map", 0, 1, "default", 2},
-          {"Map", "fetch", 2, "map", 0, 1, "ok_or_error", -1},
-          {":maps", "find", 2, "map", 1, 0, "ok_or_error", -1},
-          {":erlang", "map_get", 2, "map", 1, 0, "raises", -1},
-          {"Map", "get", 2, "map", 0, 1, "value", -1},
-          {":proplists", "get_value", 3, "proplist", 1, 0, "default", 2},
-          {":proplists", "get_value", 2, "proplist", 1, 0, "undefined", -1},
-          {"MapSet", "member?", 2, "set", 0, 1, "boolean", -1},
-          {":gb_sets", "is_element", 2, "set", 1, 0, "boolean", -1},
-          {":gb_sets", "is_member", 2, "set", 1, 0, "boolean", -1},
-          {":ordsets", "is_element", 2, "set", 1, 0, "boolean", -1},
-          {":sets", "is_element", 2, "set", 1, 0, "boolean", -1},
-          {":ets", "member", 2, "table", 0, 1, "boolean", -1},
-          {":ets", "lookup", 2, "table", 0, 1, "rows", -1},
-          {":elixir_erl_pass", "no_parens_remote", 2, "term", 0, 1, "ok_or_error", -1}
+          {"Access", "get", 3, "access", 0, 1, "default", {:arg, 2}},
+          {"Access", "get", 2, "access", 0, 1, "value", {:absent}},
+          {":lists", "keymember", 3, "keylist", 2, 0, "boolean", {:absent}},
+          {":lists", "keyfind", 3, "keylist", 2, 0, "tuple_or_false", {:absent}},
+          {"Keyword", "has_key?", 2, "keyword", 0, 1, "boolean", {:absent}},
+          {"Keyword", "get", 3, "keyword", 0, 1, "default", {:arg, 2}},
+          {"Keyword", "fetch!", 2, "keyword", 0, 1, "raises", {:absent}},
+          {"Keyword", "get", 2, "keyword", 0, 1, "value", {:absent}},
+          {"Enum", "__in__", 2, "list", 1, 0, "boolean", {:absent}},
+          {"Enum", "member?", 2, "list", 0, 1, "boolean", {:absent}},
+          {":lists", "member", 2, "list", 1, 0, "boolean", {:absent}},
+          {":erlang", "is_map_key", 2, "map", 1, 0, "boolean", {:absent}},
+          {"Map", "get", 3, "map", 0, 1, "default", {:arg, 2}},
+          {"Map", "fetch", 2, "map", 0, 1, "ok_or_error", {:absent}},
+          {":maps", "find", 2, "map", 1, 0, "ok_or_error", {:absent}},
+          {":erlang", "map_get", 2, "map", 1, 0, "raises", {:absent}},
+          {"Map", "get", 2, "map", 0, 1, "value", {:absent}},
+          {":proplists", "get_value", 3, "proplist", 1, 0, "default", {:arg, 2}},
+          {":proplists", "get_value", 2, "proplist", 1, 0, "undefined", {:absent}},
+          {"MapSet", "member?", 2, "set", 0, 1, "boolean", {:absent}},
+          {":gb_sets", "is_element", 2, "set", 1, 0, "boolean", {:absent}},
+          {":gb_sets", "is_member", 2, "set", 1, 0, "boolean", {:absent}},
+          {":ordsets", "is_element", 2, "set", 1, 0, "boolean", {:absent}},
+          {":sets", "is_element", 2, "set", 1, 0, "boolean", {:absent}},
+          {":ets", "member", 2, "table", 0, 1, "boolean", {:absent}},
+          {":ets", "lookup", 2, "table", 0, 1, "rows", {:absent}},
+          {":elixir_erl_pass", "no_parens_remote", 2, "term", 0, 1, "ok_or_error", {:absent}}
         ]
 
   @doc """

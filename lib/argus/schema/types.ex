@@ -348,6 +348,90 @@ defmodule Argus.Schema.Types do
           %{name: :arity, fields: [n: :number]},
           %{name: :any_arity, fields: []}
         ]
+      },
+      %{
+        name: :optional_arg,
+        doc: """
+        Where a table of calls says an argument of a call is: at a position, or
+        nowhere, the call of this arity taking no such argument. What the call does
+        without it is for the column's doc to say. `arg` is the word `timeout_form` has
+        for an argument's position.
+        """,
+        constructors: [
+          %{name: :arg, fields: [pos: :number]},
+          %{name: :absent, fields: []}
+        ]
+      },
+      %{
+        name: :process_arg,
+        doc: """
+        The process a table of calls says a call acts on: the one its argument at a
+        position names, or the calling process itself. `arg` is the word
+        `timeout_form` has for an argument's position, and `self` the word `source`
+        and `ident` have for the process running the function.
+        """,
+        constructors: [
+          %{name: :arg, fields: [pos: :number]},
+          %{name: :self, fields: []}
+        ]
+      },
+      %{
+        name: :options_place,
+        doc: """
+        Where a table of calls says a socket call's options are: an argument; nowhere,
+        an open that takes none; or, for `:ssl.connect/3`, the argument at `upgrade`
+        in a `connect(socket, options, timeout)` and the one at `host` in a
+        `connect(host, port, options)`. `arg` and `absent` are the words
+        `optional_arg` has for the same things.
+        """,
+        constructors: [
+          %{name: :arg, fields: [pos: :number]},
+          %{name: :absent, fields: []},
+          %{name: :by_form, fields: [upgrade: :number, host: :number]}
+        ]
+      },
+      %{
+        name: :arg_or_fixed,
+        doc: """
+        What a table of calls says a call is given for one of its settings: the
+        argument at a position; a value the call of this arity fixes, as its text
+        (`infinity`, `0`, `cluster`); or nothing, a call the setting is no part of.
+        `arg` and `absent` are the words `optional_arg` has for the same things.
+        """,
+        constructors: [
+          %{name: :arg, fields: [pos: :number]},
+          %{name: :fixed, fields: [value: :symbol]},
+          %{name: :absent, fields: []}
+        ]
+      },
+      %{
+        name: :rpc_names,
+        doc: """
+        How a table of calls says an rpc names the function it runs: by a module at an
+        argument's position and a function in the next; by a fun; by nothing the site
+        holds; or by which of the call's two forms it is, where two share an arity
+        (`:rpc.multicall/4`). `fun` and `dynamic` are the words `remote_target` has
+        for the same things.
+        """,
+        constructors: [
+          %{name: :mfa_at, fields: [pos: :number]},
+          %{name: :fun, fields: []},
+          %{name: :dynamic, fields: []},
+          %{name: :either_form, fields: []}
+        ]
+      },
+      %{
+        name: :option_build,
+        doc: """
+        How a table of calls says a call builds an option list or map of its
+        arguments, each field an argument's position: a merge of the collection `into`
+        with the collection `from`, or a put into the collection `into` of the value
+        `from` under the key `key`.
+        """,
+        constructors: [
+          %{name: :merge, fields: [into: :number, from: :number]},
+          %{name: :put, fields: [into: :number, key: :number, from: :number]}
+        ]
       }
     ])
   end

@@ -64,9 +64,8 @@ defmodule Argus.HostTablesTest do
     test "a put names a key and a merge none, and one merge is not followed" do
       merges = Tables.by_call(Clientlib.TlsTables, "option_merge_api")
 
-      for {_call, [kind, _into, key, _from]} <- merges do
-        assert key >= 0 == (kind == "put")
-      end
+      assert {{Keyword, :put, 3}, [{:put, 0, 1, 2}]} in merges
+      assert {{:maps, :merge, 2}, [{:merge, 0, 1}]} in merges
 
       unfollowed = Tables.calls(Clientlib.TlsTables, "option_merge_unfollowed")
       assert unfollowed == [{Map, :put_new, 3}]
@@ -119,7 +118,7 @@ defmodule Argus.HostTablesTest do
     test "a default is one of the call's arguments" do
       for {{_m, _n, arity}, [_store, default]} <-
             Tables.by_call(Clientlib.ConfigTables, "config_read_api") do
-        assert default in -1..(arity - 1)//1
+        assert default == {:absent} or match?({:arg, pos} when pos in 0..(arity - 1)//1, default)
       end
     end
   end

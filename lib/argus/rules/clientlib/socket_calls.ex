@@ -42,7 +42,7 @@ defmodule Argus.Rules.Clientlib.SocketCalls do
 
   rule connect_form_site(i) do
     remote_call(id: i, mod: m, func: n, arity: a)
-    socket_option_api(mod: m, name: n, arity: a, options: -2)
+    socket_option_api(mod: m, name: n, arity: a, options: {:by_form, _, _})
   end
 
   rule connect_form_site(i) do
@@ -240,7 +240,7 @@ defmodule Argus.Rules.Clientlib.SocketCalls do
              func: func_id,
              transport: symbol,
              what: symbol,
-             options: number
+             options: options_place
            )
 
   rule option_site(id: i, func: f, transport: t, what: w, options: o) do
@@ -248,7 +248,7 @@ defmodule Argus.Rules.Clientlib.SocketCalls do
     socket_option_api(mod: m, name: n, arity: a, transport: t, what: w, options: o)
   end
 
-  rule option_site(id: i, func: f, transport: "any", what: "setopts", options: 1) do
+  rule option_site(id: i, func: f, transport: "any", what: "setopts", options: {:arg, 1}) do
     apply_site(i, f, 2)
     arg_term(id: i, pos: 3, kind: "atom", value: ":setopts")
   end
@@ -256,18 +256,15 @@ defmodule Argus.Rules.Clientlib.SocketCalls do
   @doc "Such a call with the argument that holds its options."
   relation options_arg(id: instr_id, what: symbol, pos: number)
 
-  rule options_arg(i, w, p) do
-    option_site(id: i, what: w, options: p)
-    p >= 0
-  end
+  rule options_arg(i, w, p), do: option_site(id: i, what: w, options: {:arg, p})
 
-  rule options_arg(i, w, 1) do
-    option_site(id: i, what: w, options: -2)
+  rule options_arg(i, w, p) do
+    option_site(id: i, what: w, options: {:by_form, p, _})
     upgrade_form(i)
   end
 
-  rule options_arg(i, w, 2) do
-    option_site(id: i, what: w, options: -2)
+  rule options_arg(i, w, p) do
+    option_site(id: i, what: w, options: {:by_form, _, p})
     not upgrade_form(i)
   end
 
@@ -275,7 +272,7 @@ defmodule Argus.Rules.Clientlib.SocketCalls do
   relation options_mode(id: instr_id, mode: symbol, param: number)
 
   # An open that takes no options opens with the defaults.
-  rule options_mode(i, "default", -1), do: option_site(id: i, options: -1)
+  rule options_mode(i, "default", -1), do: option_site(id: i, options: {:absent})
 
   rule options_mode(i, says, -1) do
     options_arg(id: i, pos: p)

@@ -169,9 +169,7 @@ defmodule Argus.Apis do
   (`global_operation_api`), or `nil`.
   """
   @spec node_list_position({module(), atom(), arity()}) :: non_neg_integer() | nil
-  for [_m, _n, _a, _operation, _retries, _default, nodes, _nodes_default] = row <-
-        table["global_operation_api"],
-      nodes >= 0 do
+  for [_m, _n, _a, _operation, _retries, {:arg, nodes}] = row <- table["global_operation_api"] do
     def node_list_position(unquote(pattern.(row))), do: unquote(nodes)
   end
 
@@ -219,7 +217,7 @@ defmodule Argus.Apis do
   (`monitor_api`), or `nil`: the call takes none, or is no monitor.
   """
   @spec monitor_options({module(), atom(), arity()}) :: non_neg_integer() | nil
-  for [_m, _n, _a, _target, _type, options] = row <- table["monitor_api"], options >= 0 do
+  for [_m, _n, _a, _target, _type, {:arg, options}] = row <- table["monitor_api"] do
     def monitor_options(unquote(pattern.(row))), do: unquote(options)
   end
 

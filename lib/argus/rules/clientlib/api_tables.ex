@@ -320,34 +320,31 @@ defmodule Argus.Rules.Clientlib.ApiTables do
         ]
 
   @doc """
-  A `:global` operation: the argument holding its retries and the one
-  holding its node list, and what each is when the call has no such
-  argument. A lock call that leaves out its node list takes the lock on
-  every known node, so the omitted argument is `cluster`; a name lookup
-  and a send take no node list.
+  A `:global` operation: its retries and its node list, each the
+  argument holding it or what the call of this arity fixes it to. A lock
+  call that leaves out its node list takes the lock on every known node,
+  so it fixes `cluster`; a name lookup and a send take no node list.
   """
   relation global_operation_api(
              mod: symbol,
              name: symbol,
              arity: number,
              operation: symbol,
-             retries: number,
-             retries_default: symbol,
-             nodes: number,
-             nodes_default: symbol
+             retries: arg_or_fixed,
+             nodes: arg_or_fixed
            )
 
   facts global_operation_api: [
-          {":global", "set_lock", 1, "set_lock", -1, "infinity", -1, "cluster"},
-          {":global", "set_lock", 2, "set_lock", -1, "infinity", 1, ""},
-          {":global", "set_lock", 3, "set_lock", 2, "", 1, ""},
-          {":global", "del_lock", 1, "del_lock", -1, "0", -1, "cluster"},
-          {":global", "del_lock", 2, "del_lock", -1, "0", 1, ""},
-          {":global", "trans", 2, "trans", -1, "infinity", -1, "cluster"},
-          {":global", "trans", 3, "trans", -1, "infinity", 2, ""},
-          {":global", "trans", 4, "trans", 3, "", 2, ""},
-          {":global", "whereis_name", 1, "whereis_name", -1, "0", -1, ""},
-          {":global", "send", 2, "send", -1, "0", -1, ""}
+          {":global", "set_lock", 1, "set_lock", {:fixed, "infinity"}, {:fixed, "cluster"}},
+          {":global", "set_lock", 2, "set_lock", {:fixed, "infinity"}, {:arg, 1}},
+          {":global", "set_lock", 3, "set_lock", {:arg, 2}, {:arg, 1}},
+          {":global", "del_lock", 1, "del_lock", {:fixed, "0"}, {:fixed, "cluster"}},
+          {":global", "del_lock", 2, "del_lock", {:fixed, "0"}, {:arg, 1}},
+          {":global", "trans", 2, "trans", {:fixed, "infinity"}, {:fixed, "cluster"}},
+          {":global", "trans", 3, "trans", {:fixed, "infinity"}, {:arg, 2}},
+          {":global", "trans", 4, "trans", {:arg, 3}, {:arg, 2}},
+          {":global", "whereis_name", 1, "whereis_name", {:fixed, "0"}, {:absent}},
+          {":global", "send", 2, "send", {:fixed, "0"}, {:absent}}
         ]
 
   @doc """
@@ -355,11 +352,11 @@ defmodule Argus.Rules.Clientlib.ApiTables do
   is: an argument; none, where the arity leaves it out and the call
   waits for ever; or an argument in one of the call's two forms
   (`rpc:multicall/4`).
-  `target` says how the remote function is named: `mfa`, a module at
-  argument `mod` and a function after it; `fun` for the forms that take
-  a fun; `dynamic` where the site does not name it (a yield or
-  receive_response collects what an earlier request asked); `either`
-  where the call's form decides.
+  `target` says how the remote function is named: by a module at an
+  argument and a function after it (`mfa_at`); by a fun; by nothing the
+  site holds (`dynamic`: a yield or receive_response collects what an
+  earlier request asked); or by which of its two forms the call is
+  (`either_form`).
 
   `rpc:multicall(M, F, A)` and `multicall(Nodes, M, F, A)` wait for
   ever; `multicall(M, F, A, Timeout)` is the other arity 4, told apart
@@ -378,31 +375,30 @@ defmodule Argus.Rules.Clientlib.ApiTables do
              arity: number,
              variant: symbol,
              timeout: timeout_form,
-             target: symbol,
-             mod_arg: number
+             target: rpc_names
            )
 
   facts rpc_api: [
-          {":rpc", "call", 4, "rpc", {:forever}, "mfa", 1},
-          {":rpc", "call", 5, "rpc", {:arg, 4}, "mfa", 1},
-          {":rpc", "block_call", 4, "block_call", {:forever}, "mfa", 1},
-          {":rpc", "block_call", 5, "block_call", {:arg, 4}, "mfa", 1},
-          {":rpc", "multicall", 3, "multicall", {:forever}, "mfa", 0},
-          {":rpc", "multicall", 4, "multicall", {:unless_nodes, 3}, "either", -1},
-          {":rpc", "multicall", 5, "multicall", {:arg, 4}, "mfa", 1},
-          {":rpc", "yield", 1, "yield", {:forever}, "dynamic", -1},
-          {":rpc", "nb_yield", 2, "nb_yield", {:arg, 1}, "dynamic", -1},
-          {":erpc", "call", 2, "erpc", {:forever}, "fun", -1},
-          {":erpc", "call", 3, "erpc", {:arg, 2}, "fun", -1},
-          {":erpc", "call", 4, "erpc", {:forever}, "mfa", 1},
-          {":erpc", "call", 5, "erpc", {:arg, 4}, "mfa", 1},
-          {":erpc", "multicall", 2, "erpc_multicall", {:forever}, "fun", -1},
-          {":erpc", "multicall", 3, "erpc_multicall", {:arg, 2}, "fun", -1},
-          {":erpc", "multicall", 4, "erpc_multicall", {:forever}, "mfa", 1},
-          {":erpc", "multicall", 5, "erpc_multicall", {:arg, 4}, "mfa", 1},
-          {":erpc", "receive_response", 1, "erpc_receive", {:forever}, "dynamic", -1},
-          {":erpc", "receive_response", 2, "erpc_receive", {:arg, 1}, "dynamic", -1},
-          {":erpc", "receive_response", 3, "erpc_receive", {:arg, 1}, "dynamic", -1}
+          {":rpc", "call", 4, "rpc", {:forever}, {:mfa_at, 1}},
+          {":rpc", "call", 5, "rpc", {:arg, 4}, {:mfa_at, 1}},
+          {":rpc", "block_call", 4, "block_call", {:forever}, {:mfa_at, 1}},
+          {":rpc", "block_call", 5, "block_call", {:arg, 4}, {:mfa_at, 1}},
+          {":rpc", "multicall", 3, "multicall", {:forever}, {:mfa_at, 0}},
+          {":rpc", "multicall", 4, "multicall", {:unless_nodes, 3}, {:either_form}},
+          {":rpc", "multicall", 5, "multicall", {:arg, 4}, {:mfa_at, 1}},
+          {":rpc", "yield", 1, "yield", {:forever}, {:dynamic}},
+          {":rpc", "nb_yield", 2, "nb_yield", {:arg, 1}, {:dynamic}},
+          {":erpc", "call", 2, "erpc", {:forever}, {:fun}},
+          {":erpc", "call", 3, "erpc", {:arg, 2}, {:fun}},
+          {":erpc", "call", 4, "erpc", {:forever}, {:mfa_at, 1}},
+          {":erpc", "call", 5, "erpc", {:arg, 4}, {:mfa_at, 1}},
+          {":erpc", "multicall", 2, "erpc_multicall", {:forever}, {:fun}},
+          {":erpc", "multicall", 3, "erpc_multicall", {:arg, 2}, {:fun}},
+          {":erpc", "multicall", 4, "erpc_multicall", {:forever}, {:mfa_at, 1}},
+          {":erpc", "multicall", 5, "erpc_multicall", {:arg, 4}, {:mfa_at, 1}},
+          {":erpc", "receive_response", 1, "erpc_receive", {:forever}, {:dynamic}},
+          {":erpc", "receive_response", 2, "erpc_receive", {:arg, 1}, {:dynamic}},
+          {":erpc", "receive_response", 3, "erpc_receive", {:arg, 1}, {:dynamic}}
         ]
 
   @doc """
@@ -540,23 +536,29 @@ defmodule Argus.Rules.Clientlib.ApiTables do
 
   @doc """
   A call that sends an exit signal: the argument naming the process it
-  is sent to, and the one holding the reason. A `target` of -1 is the
-  calling process itself, whose reason is the exit's own and is not
-  read.
+  is sent to, and the one holding the reason. A call with no target
+  argument exits the calling process itself, and its reason is the
+  exit's own and is not read.
   """
-  relation exit_api(mod: symbol, name: symbol, arity: number, target: number, reason: number)
+  relation exit_api(
+             mod: symbol,
+             name: symbol,
+             arity: number,
+             target: process_arg,
+             reason: optional_arg
+           )
 
   facts exit_api: [
-          {"Process", "exit", 2, 0, 1},
-          {":erlang", "exit", 2, 0, 1},
-          {":erlang", "exit", 1, -1, -1}
+          {"Process", "exit", 2, {:arg, 0}, {:arg, 1}},
+          {":erlang", "exit", 2, {:arg, 0}, {:arg, 1}},
+          {":erlang", "exit", 1, {:self}, {:absent}}
         ]
 
   @doc """
   A call that takes a monitor: the argument naming what is monitored,
   and the one saying what kind of thing that is (`:process`, `:port`,
-  `:time_offset`), or -1 where the call monitors a process and nothing
-  else; and the argument holding its options, or -1 where the call
+  `:time_offset`), absent where the call monitors a process and nothing
+  else; and the argument holding its options, absent where the call
   takes none.
 
   The options change what the monitor is, so a walk that follows a
@@ -570,15 +572,15 @@ defmodule Argus.Rules.Clientlib.ApiTables do
              name: symbol,
              arity: number,
              target: number,
-             type: number,
-             options: number
+             type: optional_arg,
+             options: optional_arg
            )
 
   facts monitor_api: [
-          {"Process", "monitor", 1, 0, -1, -1},
-          {"Process", "monitor", 2, 0, -1, 1},
-          {":erlang", "monitor", 2, 1, 0, -1},
-          {":erlang", "monitor", 3, 1, 0, 2}
+          {"Process", "monitor", 1, 0, {:absent}, {:absent}},
+          {"Process", "monitor", 2, 0, {:absent}, {:arg, 1}},
+          {":erlang", "monitor", 2, 1, {:arg, 0}, {:absent}},
+          {":erlang", "monitor", 3, 1, {:arg, 0}, {:arg, 2}}
         ]
 
   @doc "A call that links the calling process to the one its first argument names."

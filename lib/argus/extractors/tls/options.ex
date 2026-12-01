@@ -47,8 +47,8 @@ defmodule Argus.Extractors.Tls.Options do
   # Calls that build an option list of their arguments: {positions of
   # lists merged} or {:put, list, key, value} positions.
   @merges Map.new(Argus.Tables.by_call(Argus.Rules.Clientlib.TlsTables, "option_merge_api"), fn
-            {call, ["merge", into, -1, from]} -> {call, {:merge, [into, from]}}
-            {call, ["put", into, key, from]} -> {call, {:put, into, key, from}}
+            {call, [{:merge, into, from}]} -> {call, {:merge, [into, from]}}
+            {call, [{:put, into, key, from}]} -> {call, {:put, into, key, from}}
           end)
 
   @doc "The value `register` holds before instruction `idx`, as a tree."

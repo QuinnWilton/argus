@@ -111,8 +111,8 @@ defmodule Argus.PropagatorTable do
           {collection, fun} = Map.fetch!(elements, Tables.call(row))
 
           {Tables.call(row),
-           {fun, [collection | Enum.filter([accumulator], &(&1 >= 0))],
-            Enum.filter([base], &(&1 >= 0))}}
+           {fun, [collection | for({:arg, pos} <- [accumulator], do: pos)],
+            for({:arg, pos} <- [base], do: pos)}}
         end)
       )
     )

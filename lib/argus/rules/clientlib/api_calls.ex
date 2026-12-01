@@ -499,74 +499,37 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
     not arg_term(id: i, pos: 0, kind: "atom")
   end
 
-  @doc "A `:global` operation with where its retries and its node list sit."
+  @doc "A `:global` operation, with what its table row says of its retries and its node list."
   relation global_site(
              id: instr_id,
              func: func_id,
              operation: symbol,
-             retries: number,
-             retries_default: symbol,
-             nodes: number,
-             nodes_default: symbol
+             retries: arg_or_fixed,
+             nodes: arg_or_fixed
            )
 
-  rule global_site(
-         id: i,
-         func: f,
-         operation: o,
-         retries: r,
-         retries_default: rd,
-         nodes: ns,
-         nodes_default: nd
-       ) do
+  rule global_site(id: i, func: f, operation: o, retries: r, nodes: ns) do
     remote_call(id: i, caller: f, mod: m, func: n, arity: a)
-
-    global_operation_api(
-      mod: m,
-      name: n,
-      arity: a,
-      operation: o,
-      retries: r,
-      retries_default: rd,
-      nodes: ns,
-      nodes_default: nd
-    )
+    global_operation_api(mod: m, name: n, arity: a, operation: o, retries: r, nodes: ns)
   end
 
   # A function a higher-order call runs has one argument, and no row of
   # arity one reads it.
-  rule global_site(
-         id: i,
-         func: f,
-         operation: o,
-         retries: -1,
-         retries_default: rd,
-         nodes: -1,
-         nodes_default: nd
-       ) do
+  rule global_site(id: i, func: f, operation: o, retries: r, nodes: ns) do
     element_site(id: i, func: f, mod: m, name: n)
-
-    global_operation_api(
-      mod: m,
-      name: n,
-      arity: 1,
-      operation: o,
-      retries: -1,
-      retries_default: rd,
-      nodes: -1,
-      nodes_default: nd
-    )
+    global_operation_api(mod: m, name: n, arity: 1, operation: o, retries: r, nodes: ns)
+    r != {:arg, _}
+    ns != {:arg, _}
   end
 
   @doc "How often a `:global` operation retries: a cells, `infinity`, or `dynamic`."
   relation retries(id: instr_id, retries: symbol)
 
-  rule retries(i, d), do: global_site(id: i, retries: -1, retries_default: d)
+  rule retries(i, d), do: global_site(id: i, retries: {:fixed, d})
   rule retries(i, r), do: read_retries(i, r)
 
   rule retries(i, "dynamic") do
-    global_site(id: i, retries: p)
-    p >= 0
+    global_site(id: i, retries: {:arg, _})
     not read_retries(i, _)
   end
 
@@ -574,29 +537,35 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
   relation read_retries(id: instr_id, retries: symbol)
 
   rule read_retries(i, "0") do
-    global_site(id: i, retries: p)
+    global_site(id: i, retries: {:arg, p})
     arg_term(id: i, pos: p, kind: "int", value: "0")
   end
 
   rule read_retries(i, digits) do
-    global_site(id: i, retries: p)
+    global_site(id: i, retries: {:arg, p})
     arg_term(id: i, pos: p, kind: k, value: digits)
     (k = "int") or (k = "bigint")
     matches?(digits, "[1-9][0-9]*")
   end
 
   rule read_retries(i, "infinity") do
-    global_site(id: i, retries: p)
+    global_site(id: i, retries: {:arg, p})
     arg_term(id: i, pos: p, kind: "atom", value: ":infinity")
   end
 
   rule global_operation(id: i, func: f, operation: o, retries: r, nodes: nd) do
-    global_site(id: i, func: f, operation: o, nodes: -1, nodes_default: nd)
+    global_site(id: i, func: f, operation: o, nodes: {:fixed, nd})
+    retries(i, r)
+  end
+
+  # An operation that takes no node list says nothing of one.
+  rule global_operation(id: i, func: f, operation: o, retries: r, nodes: "") do
+    global_site(id: i, func: f, operation: o, nodes: {:absent})
     retries(i, r)
   end
 
   rule global_operation(id: i, func: f, operation: o, retries: r, nodes: ns) do
-    global_site(id: i, func: f, operation: o, nodes: p)
+    global_site(id: i, func: f, operation: o, nodes: {:arg, p})
     node_list_arg(i, p, ns)
     retries(i, r)
   end
@@ -629,13 +598,12 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
              func: func_id,
              variant: symbol,
              timeout: timeout_form,
-             target: symbol,
-             mod_arg: number
+             target: rpc_names
            )
 
-  rule rpc_site(id: i, func: f, variant: v, timeout: t, target: k, mod_arg: p) do
+  rule rpc_site(id: i, func: f, variant: v, timeout: t, target: k) do
     remote_call(id: i, caller: f, mod: m, func: n, arity: a)
-    rpc_api(mod: m, name: n, arity: a, variant: v, timeout: t, target: k, mod_arg: p)
+    rpc_api(mod: m, name: n, arity: a, variant: v, timeout: t, target: k)
   end
 
   @doc """
@@ -646,7 +614,7 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
   relation multicall_nodes(id: instr_id)
 
   rule multicall_nodes(i) do
-    rpc_site(id: i, target: "either")
+    rpc_site(id: i, target: {:either_form})
 
     arg_term(id: i, pos: 2, kind: "atom") or arg_term(id: i, pos: 0, kind: "list") or
       arg_term(id: i, pos: 3, kind: "list")
@@ -661,7 +629,7 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
   relation multicall_timeout(id: instr_id)
 
   rule multicall_timeout(i) do
-    rpc_site(id: i, target: "either")
+    rpc_site(id: i, target: {:either_form})
     not multicall_nodes(i)
 
     arg_term(id: i, pos: 0, kind: "atom") or arg_term(id: i, pos: 3, kind: "int") or
@@ -713,15 +681,15 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
   @doc "The argument holding a remote call's module, where the call or its form says."
   relation rpc_mod_arg(id: instr_id, pos: number)
 
-  rule rpc_mod_arg(i, p), do: rpc_site(id: i, target: "mfa", mod_arg: p)
+  rule rpc_mod_arg(i, p), do: rpc_site(id: i, target: {:mfa_at, p})
 
   rule rpc_mod_arg(i, 1) do
-    rpc_site(id: i, target: "either")
+    rpc_site(id: i, target: {:either_form})
     multicall_nodes(i)
   end
 
   rule rpc_mod_arg(i, 0) do
-    rpc_site(id: i, target: "either")
+    rpc_site(id: i, target: {:either_form})
     multicall_timeout(i)
   end
 
@@ -749,21 +717,21 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
 
   rule rpc_target(i, {:dynamic}) do
     rpc_site(id: i, target: k)
-    (k = "mfa") or (k = "either")
+    (k = {:mfa_at, _}) or (k = {:either_form})
     not named_rpc_target(i, _)
   end
 
-  rule rpc_target(i, {:dynamic}), do: rpc_site(id: i, target: "dynamic")
-  rule rpc_target(i, {:fun}), do: rpc_site(id: i, target: "fun")
+  rule rpc_target(i, {:dynamic}), do: rpc_site(id: i, target: {:dynamic})
+  rule rpc_target(i, {:fun}), do: rpc_site(id: i, target: {:fun})
 
   rule rpc_target(i, {:dynamic}) do
     element_site(id: i, mod: m, name: n)
-    rpc_api(mod: m, name: n, arity: 1, target: "dynamic")
+    rpc_api(mod: m, name: n, arity: 1, target: {:dynamic})
   end
 
   rule rpc_target(i, {:fun}) do
     element_site(id: i, mod: m, name: n)
-    rpc_api(mod: m, name: n, arity: 1, target: "fun")
+    rpc_api(mod: m, name: n, arity: 1, target: {:fun})
   end
 
   # How many arguments the remote function gets: the length of the list

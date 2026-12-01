@@ -528,7 +528,11 @@ defmodule Argus.Extractors.Dependence do
         do: {mod, name, arity, default}
 
   @lookups Map.new(config_reads, fn {mod, name, arity, default} ->
-             {Argus.Tables.call([mod, name, arity]), if(default < 0, do: nil, else: default)}
+             {Argus.Tables.call([mod, name, arity]),
+              case default do
+                {:absent} -> nil
+                {:arg, default} -> default
+              end}
            end)
 
   defp lookup_result(mfa, inputs) do

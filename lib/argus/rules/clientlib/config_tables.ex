@@ -18,38 +18,38 @@ defmodule Argus.Rules.Clientlib.ConfigTables do
   store it is kept in: the `application` environment, the operating
   system's (`system`), the `process_dictionary`, or a
   `persistent_term`. `default` is the argument holding what the call
-  answers where the key is not set, or -1.
+  answers where the key is not set, absent where it takes none.
   """
   relation config_read_api(
              mod: symbol,
              name: symbol,
              arity: number,
              store: symbol,
-             default: number
+             default: optional_arg
            )
 
   facts config_read_api: [
-          {":application", "get_all_env", 0, "application", -1},
-          {":application", "get_all_env", 1, "application", -1},
-          {":application", "get_env", 1, "application", -1},
-          {":application", "get_env", 2, "application", -1},
-          {":application", "get_env", 3, "application", 2},
-          {":erlang", "get", 1, "process_dictionary", -1},
-          {":os", "getenv", 1, "system", -1},
-          {":os", "getenv", 2, "system", 1},
-          {":persistent_term", "get", 1, "persistent_term", -1},
-          {":persistent_term", "get", 2, "persistent_term", 1},
-          {"Application", "fetch_env", 2, "application", -1},
-          {"Application", "fetch_env!", 2, "application", -1},
-          {"Application", "get_all_env", 1, "application", -1},
-          {"Application", "get_env", 2, "application", -1},
-          {"Application", "get_env", 3, "application", 2},
-          {"Process", "get", 1, "process_dictionary", -1},
-          {"Process", "get", 2, "process_dictionary", 1},
-          {"System", "fetch_env", 1, "system", -1},
-          {"System", "fetch_env!", 1, "system", -1},
-          {"System", "get_env", 1, "system", -1},
-          {"System", "get_env", 2, "system", 1}
+          {":application", "get_all_env", 0, "application", {:absent}},
+          {":application", "get_all_env", 1, "application", {:absent}},
+          {":application", "get_env", 1, "application", {:absent}},
+          {":application", "get_env", 2, "application", {:absent}},
+          {":application", "get_env", 3, "application", {:arg, 2}},
+          {":erlang", "get", 1, "process_dictionary", {:absent}},
+          {":os", "getenv", 1, "system", {:absent}},
+          {":os", "getenv", 2, "system", {:arg, 1}},
+          {":persistent_term", "get", 1, "persistent_term", {:absent}},
+          {":persistent_term", "get", 2, "persistent_term", {:arg, 1}},
+          {"Application", "fetch_env", 2, "application", {:absent}},
+          {"Application", "fetch_env!", 2, "application", {:absent}},
+          {"Application", "get_all_env", 1, "application", {:absent}},
+          {"Application", "get_env", 2, "application", {:absent}},
+          {"Application", "get_env", 3, "application", {:arg, 2}},
+          {"Process", "get", 1, "process_dictionary", {:absent}},
+          {"Process", "get", 2, "process_dictionary", {:arg, 1}},
+          {"System", "fetch_env", 1, "system", {:absent}},
+          {"System", "fetch_env!", 1, "system", {:absent}},
+          {"System", "get_env", 1, "system", {:absent}},
+          {"System", "get_env", 2, "system", {:arg, 1}}
         ]
 
   @doc """

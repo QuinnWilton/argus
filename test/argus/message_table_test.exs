@@ -25,7 +25,13 @@ defmodule Argus.MessageTableTest do
           assert writers[call] == "timer"
 
         "timer" ->
-          assert writers[call] == {"timer", message, if(target < 0, do: :self, else: target)}
+          target =
+            case target do
+              {:self} -> :self
+              {:arg, target} -> target
+            end
+
+          assert writers[call] == {"timer", message, target}
       end
 
       assert MessageTable.message_arguments()[call] == message

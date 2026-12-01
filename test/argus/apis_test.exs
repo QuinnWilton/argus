@@ -91,9 +91,14 @@ defmodule Argus.ApisTest do
   end
 
   test "a :global operation answers where its node list sits, when it takes one" do
-    for {call, [_operation, _retries, _default, nodes, _nodes_default]} <-
-          facts("global_operation_api") do
-      assert Apis.node_list_position(call) == if(nodes >= 0, do: nodes)
+    for {call, [_operation, _retries, nodes]} <- facts("global_operation_api") do
+      position =
+        case nodes do
+          {:arg, pos} -> pos
+          _fixed_or_absent -> nil
+        end
+
+      assert Apis.node_list_position(call) == position
     end
 
     assert Apis.node_list_position({:global, :trans, 4}) == 2
@@ -158,8 +163,9 @@ defmodule Argus.ApisTest do
     for {{mod, name, arity} = call, [target, type, options]} <- facts("monitor_api") do
       assert Apis.monitor?(call), inspect(call)
       assert Apis.monitor_target(call) == target
-      assert Apis.monitor_options(call) == if(options >= 0, do: options)
-      assert target < arity and type < arity and options < arity
+      positions = for {:arg, pos} <- [type, options], do: pos
+      assert Apis.monitor_options(call) == with({:arg, pos} <- options, do: pos, else: (_ -> nil))
+      assert Enum.all?([target | positions], &(&1 < arity))
       assert {mod, name} in [{Process, :monitor}, {:erlang, :monitor}]
     end
 
