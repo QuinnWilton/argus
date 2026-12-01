@@ -97,8 +97,7 @@ defmodule Argus.Extractors.LiveView do
 
       with true <- arity > 0,
            %Graph{} = graph <- Helpers.cfg(module_data, name, arity) do
-        code = own |> hd() |> Map.fetch!(:instrs) |> List.to_tuple()
-        tests = param_tests(graph, code, arity)
+        tests = param_tests(graph, own |> hd() |> Map.fetch!(:instrs), arity)
 
         for %{idx: idx} <- own,
             pos <- deciding_params(graph, tests, idx),
@@ -129,9 +128,11 @@ defmodule Argus.Extractors.LiveView do
   # The blocks ending in a test that decides something (two of its
   # successors can go on to return), each with the parameters its
   # operands are made of.
-  defp param_tests(graph, code, arity) do
+  # The site's own list goes to the walks, never a copy of it:
+  # `Argus.Instr.Reaching` finds a function's solution by the very list.
+  defp param_tests(graph, instrs, arity) do
     completing = completing(graph)
-    instrs = Tuple.to_list(code)
+    code = List.to_tuple(instrs)
 
     for %Block{id: id, range: {_, last}, succs: succs} <- Map.values(graph.blocks),
         succs |> Enum.map(&elem(&1, 0)) |> Enum.uniq() |> Enum.count(&(&1 in completing)) >= 2,
@@ -299,9 +300,8 @@ defmodule Argus.Extractors.LiveView do
 
         graph ->
           own = Enum.filter(sites, &(&1.func_id == func_id))
-          code = own |> hd() |> Map.fetch!(:instrs) |> List.to_tuple()
           asks = for %{mfa: mfa, idx: idx} <- own, mfa in @asks, into: MapSet.new(), do: idx
-          arms = connected_arms(graph, code, asks)
+          arms = connected_arms(graph, own |> hd() |> Map.fetch!(:instrs), asks)
 
           own
           |> Enum.filter(&guarded?(graph, arms, &1.idx))
@@ -315,8 +315,8 @@ defmodule Argus.Extractors.LiveView do
   # The blocks that run only when a `connected?` call answered true (a
   # `get_connect_params` call, not nil): for each test of such an answer,
   # the arm its truthy edge leads to, when that edge alone enters it.
-  defp connected_arms(graph, code, asks) do
-    instrs = Tuple.to_list(code)
+  defp connected_arms(graph, instrs, asks) do
+    code = List.to_tuple(instrs)
 
     for t <- 0..(tuple_size(code) - 1)//1,
         instr = elem(code, t),

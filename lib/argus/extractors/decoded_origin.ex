@@ -157,7 +157,8 @@ defmodule Argus.Extractors.DecodedOrigin do
 
   # ── Each function ────────────────────────────────────────────────────
 
-  # Per function: its instructions, reads and solved writes, keyed by
+  # Per function: its instructions (the list the walks are asked with,
+  # and a tuple of it to index), reads and solved writes, keyed by
   # function ID.
   defp solve(%{module: mod, functions: functions} = module_data, reaching) do
     {targets, callbacks} = Returns.index(module_data)
@@ -167,7 +168,7 @@ defmodule Argus.Extractors.DecodedOrigin do
       Map.new(functions, fn {:function, name, arity, _entry, instrs} ->
         func = InstrId.func_id(mod, name, arity)
         tuple = List.to_tuple(instrs)
-        {func, %{func: func, tuple: tuple, reads: Map.get(reads, func, %{})}}
+        {func, %{func: func, instrs: instrs, tuple: tuple, reads: Map.get(reads, func, %{})}}
       end)
 
     ctx = %{targets: targets, callbacks: callbacks, functions: Map.keys(inputs) |> MapSet.new()}
@@ -324,8 +325,8 @@ defmodule Argus.Extractors.DecodedOrigin do
   end
 
   # The path a file read at `idx` is handed, when one literal spells it.
-  defp spelled_path(%{tuple: tuple}, idx) do
-    case Resolve.resolve_register(Tuple.to_list(tuple), idx, {:x, 0}) do
+  defp spelled_path(%{instrs: instrs}, idx) do
+    case Resolve.resolve_register(instrs, idx, {:x, 0}) do
       {:ok, path} when is_binary(path) -> if String.printable?(path), do: path, else: ""
       {:ok, path} when is_list(path) -> charlist_path(path)
       _ -> ""

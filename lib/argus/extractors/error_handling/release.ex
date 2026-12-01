@@ -105,11 +105,11 @@ defmodule Argus.Extractors.ErrorHandling.Release do
   runtime function's verdict on its input. A pure higher-order call runs
   the fun it is handed (`Enum.each(rows, &MyApp.insert!/1)`), which may
   be the program's code.
+  `instrs` is the function's list, the one its other walks
+  are asked with, and `table` the tuple of it.
   """
-  @spec pure_runtime?(Enumerable.t(non_neg_integer()), tuple()) :: boolean()
-  def pure_runtime?(visited, table) do
-    instrs = Tuple.to_list(table)
-
+  @spec pure_runtime?(Enumerable.t(non_neg_integer()), [tuple() | atom()], tuple()) :: boolean()
+  def pure_runtime?(visited, instrs, table) do
     Enum.all?(visited, fn idx ->
       instr = elem(table, idx)
 

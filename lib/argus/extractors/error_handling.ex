@@ -1235,7 +1235,7 @@ defmodule Argus.Extractors.ErrorHandling do
       end
 
     facts =
-      if Release.pure_runtime?(visited, table),
+      if Release.pure_runtime?(visited, instrs, table),
         do: add_fact(facts, :try_pure_runtime, [id, func_id]),
         else: facts
 
