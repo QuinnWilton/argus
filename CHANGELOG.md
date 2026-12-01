@@ -542,6 +542,10 @@ supervisor_site(m, {:at, site})
   table.
 - `call_instr` is declared in `Argus.Rules.Clientlib.Functions`, which
   `Imports` includes as before.
+- `raising_call_counted(reader, mod, name, arity)` is the calls a reader
+  counts as raising, a rule of `Argus.Rules.Clientlib.RaiseTables` over
+  its three tables. `Argus.Raises` reads its rows, where it joined the
+  tables itself.
 
 #### Labels
 

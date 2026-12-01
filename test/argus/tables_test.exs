@@ -23,4 +23,21 @@ defmodule Argus.TablesTest do
     assert Macro.to_string(Tables.call_pattern(["Task.Supervisor", "async", {:arity, 3}])) ==
              "{Task.Supervisor, :async, 3}"
   end
+
+  test "the rows a program of tables derives, by output" do
+    assert %{"raising_call_counted" => counted} = Tables.derived(Argus.Raises.Counted)
+
+    # A join of the tables: a call of a class the reader counts, less
+    # what the reader leaves out.
+    assert ["term_validation", ":erlang", "error", 1] in counted
+    refute ["term_validation", ":erlang", "error", 2] in counted
+    assert ["never_returns", ":erlang", "error", 2] in counted
+    assert counted == Enum.sort(counted)
+  end
+
+  test "a table module alone is no program to solve: it declares no output" do
+    assert_raise ArgumentError, ~r/could not be solved/, fn ->
+      Tables.derived(Argus.Rules.Clientlib.RaiseTables)
+    end
+  end
 end

@@ -13,6 +13,9 @@ defmodule Argus.Tables do
 
   A fact a package adds reaches the rules and not these clauses, which
   are argus's own compiled code.
+
+  A join of a module's tables is a rule of the module, and `derived/1`
+  reads its rows (`Argus.Raises`).
   """
 
   @typedoc "A fact's columns, in the order its relation declares them."
@@ -39,6 +42,41 @@ defmodule Argus.Tables do
         []
     end)
     |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+  end
+
+  @doc """
+  The rows of each output of `program`, a rule module that includes
+  table modules and reads no input: solved when the caller is compiled,
+  each row's columns in the order its relation declares them and the
+  rows of a relation in order.
+
+  A table module that states a join of its tables as a rule (which
+  calls a reader counts: the table, its readers by class, less what a
+  reader leaves out) has the join's rows here, so host code reads the
+  relation the rules read and states the join nowhere. The caller's
+  program includes the table module and declares the relation an
+  output: a table module declares none, since every program that
+  includes it would answer it. Herbrand's reference engine solves it,
+  which needs no native code. The columns of an output read this way
+  are text and numbers.
+
+  Raises `ArgumentError` where the program does not check or its solve
+  does not finish: either is a fault of the build.
+  """
+  @spec derived(module()) :: %{String.t() => [row()]}
+  def derived(program) when is_atom(program) do
+    # The caller's file may define the program just above the call, and
+    # a module the compiler has not been asked for is not yet loaded.
+    Code.ensure_compiled!(program)
+
+    case Herbrand.solve(program, %{}) do
+      {:ok, rows} ->
+        rows
+
+      other ->
+        raise ArgumentError,
+              "#{inspect(program)} could not be solved: #{inspect(other, limit: 5)}"
+    end
   end
 
   # A function a fact names (`{:mfa, mod, name, arity}`) is read as its

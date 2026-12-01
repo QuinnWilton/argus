@@ -137,4 +137,18 @@ defmodule Argus.Rules.Clientlib.RaiseTables do
           {"term_validation", ":erlang", "error", 2},
           {"term_validation", ":erlang", "error", 3}
         ]
+
+  @doc """
+  A call a reader counts as raising: a row of `raising_call` of one of
+  the reader's classes that `raising_call_uncounted` does not take out.
+  The join is stated here, once, and the host reads its rows
+  (`Argus.Raises`, by `Argus.Tables.derived/1`).
+  """
+  relation raising_call_counted(reader: symbol, mod: symbol, name: symbol, arity: number)
+
+  rule raising_call_counted(reader: reader, mod: mod, name: name, arity: arity) do
+    raising_call(mod: mod, name: name, arity: arity, class: class)
+    raising_call_reader(reader, class)
+    not raising_call_uncounted(reader: reader, mod: mod, name: name, arity: arity)
+  end
 end

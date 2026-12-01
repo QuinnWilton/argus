@@ -1,3 +1,18 @@
+defmodule Argus.Raises.Counted do
+  @moduledoc """
+  The program `Argus.Raises` solves when it is compiled: the table of
+  calls that raise, with the rule that says which a reader counts as its
+  output. A program needs an output, and the table module declares none,
+  since every program that includes it would then answer it.
+  """
+
+  use Herbrand.Rules
+
+  include Argus.Rules.Clientlib.RaiseTables
+
+  output raising_call_counted
+end
+
 defmodule Argus.Raises do
   @moduledoc """
   What host code asks of the table of calls that raise instead of
@@ -9,11 +24,17 @@ defmodule Argus.Raises do
   counts differently from the list is a fact beside it.
   """
 
+  # Which calls a reader counts is a rule beside the tables
+  # (`raising_call_counted`), solved here once: a reader with no row
+  # there is still a reader, and counts nothing.
   tables = Argus.Tables.rows(Argus.Rules.Clientlib.RaiseTables)
-  calls = tables["raising_call"]
-  classes = Enum.group_by(tables["raising_call_reader"], &hd/1, fn [_reader, class] -> class end)
-  uncounted = Enum.group_by(tables["raising_call_uncounted"], &hd/1, &tl/1)
-  readers = Map.keys(classes)
+  readers = tables["raising_call_reader"] |> Enum.map(&hd/1) |> Enum.uniq() |> Enum.sort()
+
+  counted =
+    Argus.Raises.Counted
+    |> Argus.Tables.derived()
+    |> Map.fetch!("raising_call_counted")
+    |> Enum.group_by(&hd/1, &tl/1)
 
   @typedoc "A walk that asks, as `raising_call_reader` names it."
   @type reader :: unquote(Enum.reduce(Enum.map(readers, &String.to_atom/1), &{:|, [], [&1, &2]}))
@@ -24,9 +45,7 @@ defmodule Argus.Raises do
   """
   @spec counted?(reader(), {module(), atom(), arity()}) :: boolean()
   for reader <- readers do
-    for [mod, name, arity, class] <- calls,
-        class in Map.get(classes, reader, []),
-        [mod, name, arity] not in Map.get(uncounted, reader, []) do
+    for [mod, name, arity] <- Map.get(counted, reader, []) do
       def counted?(
             unquote(String.to_atom(reader)),
             unquote(Macro.escape(Argus.Tables.call([mod, name, arity])))
@@ -47,14 +66,7 @@ defmodule Argus.Raises do
   @spec calls(reader()) :: [mfa()]
   for reader <- readers do
     def calls(unquote(String.to_atom(reader))) do
-      unquote(
-        Macro.escape(
-          for [mod, name, arity, class] <- calls,
-              class in Map.get(classes, reader, []),
-              [mod, name, arity] not in Map.get(uncounted, reader, []),
-              do: Argus.Tables.call([mod, name, arity])
-        )
-      )
+      unquote(Macro.escape(for row <- Map.get(counted, reader, []), do: Argus.Tables.call(row)))
     end
   end
 
@@ -68,9 +80,7 @@ defmodule Argus.Raises do
     do: spelled?(reader, mod, name, String.to_integer(arity))
 
   for reader <- readers do
-    for [mod, name, arity, class] <- calls,
-        class in Map.get(classes, reader, []),
-        [mod, name, arity] not in Map.get(uncounted, reader, []) do
+    for [mod, name, arity] <- Map.get(counted, reader, []) do
       def spelled?(unquote(String.to_atom(reader)), unquote(mod), unquote(name), unquote(arity)),
         do: true
     end
