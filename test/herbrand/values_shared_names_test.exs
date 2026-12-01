@@ -20,6 +20,30 @@ defmodule Herbrand.ValuesSharedNamesTest do
   alias Herbrand.Test.GenerateValues
   alias Herbrand.Test.Property
 
+  # Two unions of one constructor whose field is a list of the second
+  # union's values, and a rule that builds one term inside another with
+  # nothing to say which union either is of.
+  defmodule Nested do
+    @moduledoc false
+    use Herbrand.Rules
+
+    type first :: pair(of: first, more: seconds) | unit()
+    type second :: pair(of: second, more: seconds) | unit()
+    type seconds :: list(second)
+
+    input seen(tag: number)
+
+    relation found(tag: number)
+    output found
+
+    rule found(t) do
+      seen(t)
+      inner = {:pair, {:unit}, []}
+      outer = {:pair, {:unit}, [inner]}
+      outer != {:unit}
+    end
+  end
+
   defmodule Shared do
     @moduledoc false
     use Herbrand.Rules
@@ -402,6 +426,16 @@ defmodule Herbrand.ValuesSharedNamesTest do
         ])
 
       assert Enum.map(errors(program), & &1.code) |> Enum.uniq() == ["H1111"]
+    end
+
+    # The checker reads such a term on as the first union's, and a rule
+    # that also uses it where another union is held was reported a
+    # second time, for the guess (found by the twin property, at seed
+    # 572650: the second term holds the first in a list of the other
+    # union's).
+    test "is reported once, and not again where the term is used as another union's" do
+      program = Link.link!(Nested)
+      assert program |> errors() |> Enum.map(& &1.code) |> Enum.uniq() == ["H1111"]
     end
 
     test "is no fault where one union alone declares the name" do

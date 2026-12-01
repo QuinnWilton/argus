@@ -399,10 +399,13 @@ defmodule Herbrand.Check do
   defp flat(flat, ctx) do
     {types, type_faults} = TypeDecls.types(flat.types, ctx)
     {relations, broken, relation_faults} = relations(flat.relations, types, ctx)
-    {flat, ambiguous} = resolved(flat, ctx)
+    {flat, ambiguous, unresolved} = resolved(flat, ctx)
     {flat, binding_faults} = Bindings.check(flat, relations, ctx)
     # A fault of the rule a binding stands for says which binding.
     ctx = Map.put(ctx, :bindings, Map.new(flat.bindings, &{{&1.id, &1.via}, &1}))
+    # A statement with a term of no known union is at fault there, and
+    # is not typed with a union guessed for it.
+    ctx = Map.put(ctx, :unresolved, unresolved)
 
     env = %{
       relations: relations,
@@ -489,8 +492,10 @@ defmodule Herbrand.Check do
   # that names it is of the union its place asks for
   # (`Herbrand.Values.Resolve`). Every check after this one reads the
   # rules and facts with that written into their terms. A term no place
-  # gives a union is reported here, once, and read on as the first
-  # union's.
+  # gives a union is reported here, once, and its statement is typed no
+  # further: read on as the first union's, the term would be reported
+  # again wherever that guess meets the union its use asks for. Answers
+  # the statements with such a term too, by where they are written.
   defp resolved(flat, ctx) do
     resolve =
       Herbrand.Typing.context(
@@ -498,13 +503,18 @@ defmodule Herbrand.Check do
         for(relation <- flat.relations, do: {relation.name, relation.fields})
       )
 
-    {rules, rule_faults} = Enum.map_reduce(flat.rules, [], &resolved(&1, &2, resolve, ctx))
-    {facts, faults} = Enum.map_reduce(flat.facts, rule_faults, &resolved(&1, &2, resolve, ctx))
-    {%{flat | rules: rules, facts: facts}, Enum.reverse(faults)}
+    {rules, {rule_faults, unresolved}} =
+      Enum.map_reduce(flat.rules, {[], MapSet.new()}, &resolved(&1, &2, resolve, ctx))
+
+    {facts, {faults, unresolved}} =
+      Enum.map_reduce(flat.facts, {rule_faults, unresolved}, &resolved(&1, &2, resolve, ctx))
+
+    {%{flat | rules: rules, facts: facts}, Enum.reverse(faults), unresolved}
   end
 
-  defp resolved({statement, origin}, faults, resolve, ctx) do
+  defp resolved({statement, origin}, {faults, unresolved}, resolve, ctx) do
     {statement, ambiguities} = Resolve.statement(statement, resolve)
+    unresolved = if ambiguities == [], do: unresolved, else: MapSet.put(unresolved, origin)
 
     faults =
       Enum.reduce(ambiguities, faults, fn {name, unions}, faults ->
@@ -524,7 +534,7 @@ defmodule Herbrand.Check do
         [Report.diagnostic(:error, fault, origin, ctx) | faults]
       end)
 
-    {{statement, origin}, faults}
+    {{statement, origin}, {faults, unresolved}}
   end
 
   # ---------------------------------------------------------------------------
@@ -1063,7 +1073,9 @@ defmodule Herbrand.Check do
       # An inline relation's rule that reads no relation of the program
       # is at fault where it is written, and so is no rule to type where
       # it is written in.
-      with false <- touches?(normal, broken) or unknown?(normal, env.relations),
+      with false <-
+             touches?(normal, broken) or unknown?(normal, env.relations) or
+               MapSet.member?(ctx.unresolved, origin),
            {:ok, substituted} <- Normal.substitute(normal),
            :ok <- Types.check_rule(substituted, env) do
         {%{rule: substituted, origin: origin, ok?: true, extends?: extends?, tier: tier}, faults}
@@ -1180,7 +1192,7 @@ defmodule Herbrand.Check do
           fault = unknown_relation(name, env.relations, "this fact is of")
           {keys, [Report.diagnostic(:error, fault, origin, ctx) | faults]}
 
-        is_map_key(broken, key) ->
+        is_map_key(broken, key) or MapSet.member?(ctx.unresolved, origin) ->
           {Map.put(keys, key, true), faults}
 
         true ->
