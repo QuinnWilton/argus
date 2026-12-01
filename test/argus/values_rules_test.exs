@@ -136,6 +136,7 @@ defmodule Argus.ValuesRulesTest do
     kind = fn
       :symbol -> :symbol
       :number -> :int32
+      :int64 -> :int64
       {:value, named} -> {:named, Atom.to_string(named)}
       named -> {:named, Atom.to_string(named)}
     end
