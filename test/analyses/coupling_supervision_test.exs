@@ -166,10 +166,21 @@ defmodule Argus.Analyses.CouplingSupervisionTest do
           ets_operation: [["S:handle_call/3#4", "S:handle_call/3", "subs", "insert", "write"]]
         })
 
-      assert [["Sup", "P", "S", "restart_isolation", "table", _, "S:handle_call/3#4", site | _]] =
+      assert [
+               [
+                 "Sup",
+                 "P",
+                 "S",
+                 "restart_isolation",
+                 "table",
+                 _,
+                 {:at, "S:handle_call/3#4"},
+                 site | _
+               ]
+             ] =
                dependency_rows(facts, "restart_isolation")
 
-      assert site == "P:init/1#9"
+      assert site == {:at, "P:init/1#9"}
     end
 
     test "a sibling used only in terminate/2 is not a dependency; one used at run time is" do

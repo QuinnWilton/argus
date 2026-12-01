@@ -193,7 +193,7 @@ defmodule Argus.Rules.Analyses.Coupling do
              keeper: module_name,
              site: instr_id,
              how: symbol,
-             store: symbol
+             store: code_place
            )
 
   rule step_site(caller: caller, keeper: keeper, site: site, how: how, store: store) do
@@ -234,25 +234,31 @@ defmodule Argus.Rules.Analyses.Coupling do
   relation holds_site(
              caller: module_name,
              keeper: module_name,
-             site: symbol,
+             site: code_place,
              how: symbol,
-             store: symbol
+             store: code_place
            ),
            prefer: [by: [:caller, :keeper, :how]]
 
-  rule holds_site(caller: caller, keeper: keeper, site: site, how: how, store: store) do
+  rule holds_site(caller: caller, keeper: keeper, site: {:at, site}, how: how, store: store) do
     step_site(caller: caller, keeper: keeper, site: site, how: how, store: store)
   end
 
   # If no once-phase call instruction anchors the request, use the reaching start
   # callback. Every holds_in result retains an anchor; anchor selection does not choose
   # the stored relationship.
-  rule holds_site(caller: caller, keeper: keeper, site: site, how: how, store: store), tier: 1 do
+  rule holds_site(
+         caller: caller,
+         keeper: keeper,
+         site: {:function, start},
+         how: how,
+         store: store
+       ),
+       tier: 1 do
     lost_registration(caller: caller, keeper: keeper)
     holds_in(a: caller, b: keeper, func: func, how: how, store: store)
     start_callback(caller, start)
     once_path.reaches(start, func)
-    func_text(start, site)
   end
 
   @doc """
@@ -312,8 +318,8 @@ defmodule Argus.Rules.Analyses.Coupling do
              reason: symbol,
              detail: symbol,
              supervisor_site: where,
-             witness: symbol,
-             site: symbol,
+             witness: code_place,
+             site: code_place,
              basis: symbol,
              permille: number
            )
@@ -459,8 +465,8 @@ defmodule Argus.Rules.Analyses.Coupling do
          reason: "restart_policy",
          detail: restart,
          supervisor_site: sup_site,
-         witness: text,
-         site: text,
+         witness: {:function, witness},
+         site: {:function, witness},
          basis: basis,
          permille: permille
        ) do
@@ -471,8 +477,6 @@ defmodule Argus.Rules.Analyses.Coupling do
       restart: restart,
       witness: witness
     )
-
-    func_text(witness, text)
 
     supervisor_site(sup, sup_site)
     dependency_basis(from: child, to: {:mod, sibling}, basis: basis, permille: permille)
@@ -615,12 +619,11 @@ defmodule Argus.Rules.Analyses.Coupling do
          reason: "cached_pid",
          detail: "",
          supervisor_site: sup_site,
-         witness: text,
-         site: text,
+         witness: {:function, init},
+         site: {:function, init},
          basis: "resolved",
          permille: 0
        ) do
-    func_text(init, text)
     cached_sibling_pid(supervisor: sup, mod: mod, name: name, init: init)
     supervisor_site(sup, sup_site)
   end

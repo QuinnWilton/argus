@@ -182,7 +182,7 @@ defmodule Argus.Analyses.CouplingTest do
           sync_call_site: [["B:record/2#4", "B:record/2", "B", {:ms, 5000}]]
         })
 
-      assert ["A:init/1#1"] =
+      assert [{:at, "A:init/1#1"}] =
                for(
                  [_, "A", "B", "restart_isolation", "table", _, _store, site | _] <-
                    coupling_rows(facts),
@@ -212,7 +212,18 @@ defmodule Argus.Analyses.CouplingTest do
         ets_operation: [["B:handle_cast/2#4", "B:handle_cast/2", "subs", "insert", "write"]]
       }
 
-      assert [[_sup, "A", "B", "restart_isolation", "table", _, "B:handle_cast/2#4", _ | _]] =
+      assert [
+               [
+                 _sup,
+                 "A",
+                 "B",
+                 "restart_isolation",
+                 "table",
+                 _,
+                 {:at, "B:handle_cast/2#4"},
+                 _ | _
+               ]
+             ] =
                coupling_rows(once)
 
       per_use =
@@ -245,7 +256,18 @@ defmodule Argus.Analyses.CouplingTest do
           ["B:handle_call/3", ":defs", "dynamic", "*"]
         ])
 
-      assert [[_, "A", "B", "restart_isolation", "state", _, "B:handle_call/3", _ | _]] =
+      assert [
+               [
+                 _,
+                 "A",
+                 "B",
+                 "restart_isolation",
+                 "state",
+                 _,
+                 {:function, "B:handle_call/3"},
+                 _ | _
+               ]
+             ] =
                coupling_rows(kept)
 
       # Another clause keeps it: A's call carries no tag the program sees,
@@ -316,8 +338,8 @@ defmodule Argus.Analyses.CouplingTest do
         "restart_policy",
         "temporary",
         {:at, "Sup:init/1#3"},
-        "A:h/0",
-        "A:h/0",
+        {:function, "A:h/0"},
+        {:function, "A:h/0"},
         "doubted",
         "120"
       ]

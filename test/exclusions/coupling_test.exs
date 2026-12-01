@@ -82,7 +82,10 @@ defmodule Argus.Exclusions.CouplingTest do
   end
 
   # A witness's function, without its module or instruction.
-  defp function(id), do: id |> String.split(":") |> List.last() |> String.split("#") |> hd()
+  defp function({:at, id}), do: id |> short() |> String.split("#") |> hd()
+  defp function({:function, id}), do: short(id)
+
+  defp short(id), do: id |> String.split(":") |> List.last()
 
   describe "restart isolation" do
     # coupling.dl, lost_registration: !linked(caller, keeper).

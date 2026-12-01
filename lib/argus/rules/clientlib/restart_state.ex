@@ -130,21 +130,21 @@ defmodule Argus.Rules.Clientlib.RestartState do
   `kept(b, h, tag, how, store)`: the clause of b's handler h for `tag`
   ("*" for what every clause shares) keeps something.
   """
-  relation kept(mod: module_name, handler: func_id, tag: symbol, how: symbol, store: symbol)
+  relation kept(mod: module_name, handler: func_id, tag: symbol, how: symbol, store: code_place)
 
-  rule kept(mod: b, handler: h, tag: tag, how: how, store: x) do
+  rule kept(mod: b, handler: h, tag: tag, how: how, store: {:at, x}) do
     request_handler(mod: b, handler: h)
     keeps_site(x, h, how)
     clause_call(x, h, tag)
   end
 
-  rule kept(mod: b, handler: h, tag: "*", how: how, store: x) do
+  rule kept(mod: b, handler: h, tag: "*", how: how, store: {:at, x}) do
     request_handler(mod: b, handler: h)
     keeps_site(x, h, how)
     not clause_call(id: x, func: h)
   end
 
-  rule kept(mod: b, handler: h, tag: tag, how: how, store: x) do
+  rule kept(mod: b, handler: h, tag: tag, how: how, store: {:at, x}) do
     request_handler(mod: b, handler: h)
     call_instr(func: h, id: c)
     clause_call(c, h, tag)
@@ -152,7 +152,7 @@ defmodule Argus.Rules.Clientlib.RestartState do
     keeps_site(x, g, how)
   end
 
-  rule kept(mod: b, handler: h, tag: "*", how: how, store: x) do
+  rule kept(mod: b, handler: h, tag: "*", how: how, store: {:at, x}) do
     request_handler(mod: b, handler: h)
     call_instr(func: h, id: c)
     not clause_call(id: c, func: h)
@@ -162,14 +162,13 @@ defmodule Argus.Rules.Clientlib.RestartState do
 
   # Returned handler state by clause, including state returned through helpers. A
   # helper's return facts apply to all its clauses.
-  rule kept(mod: b, handler: h, tag: tag, how: "state", store: store) do
+  rule kept(mod: b, handler: h, tag: tag, how: "state", store: {:function, h}) do
     request_handler(mod: b, handler: h)
     returned_update(func: h, key: k, value: v, tag: tag)
     not initial_field(b, k, v)
-    func_text(h, store)
   end
 
-  rule kept(mod: b, handler: h, tag: tag, how: "state", store: store) do
+  rule kept(mod: b, handler: h, tag: tag, how: "state", store: {:function, g}) do
     request_handler(mod: b, handler: h)
     call_instr(h, g, c)
     returns_call(h, g)
@@ -177,10 +176,9 @@ defmodule Argus.Rules.Clientlib.RestartState do
     function_def(func: g, mod: b)
     returned_update(func: g, key: k, value: v)
     not initial_field(b, k, v)
-    func_text(g, store)
   end
 
-  rule kept(mod: b, handler: h, tag: "*", how: "state", store: store) do
+  rule kept(mod: b, handler: h, tag: "*", how: "state", store: {:function, g}) do
     request_handler(mod: b, handler: h)
     call_instr(h, g, c)
     returns_call(h, g)
@@ -188,7 +186,6 @@ defmodule Argus.Rules.Clientlib.RestartState do
     function_def(func: g, mod: b)
     returned_update(func: g, key: k, value: v)
     not initial_field(b, k, v)
-    func_text(g, store)
   end
 
   @doc """
@@ -211,7 +208,7 @@ defmodule Argus.Rules.Clientlib.RestartState do
              func: func_id,
              tag: symbol,
              how: symbol,
-             store: symbol
+             store: code_place
            )
 
   rule holds_in(a: a, b: b, func: g, tag: tag, how: how, store: x) do

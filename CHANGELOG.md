@@ -460,6 +460,7 @@ supervisor_site(m, {:at, site})
   | facts: `sink_arg_bounded` | `list_param`, `""`, `atom`, `atoms` or a position's text | `bound`, an `argument_bound`: `by_values()`, `atom_name()`, `of_atoms()` or `by_list_param(pos)` |
   | facts: `code_arg_identity` | `kind`, one of `param`, `literal`, `unknown`, and `value`, a position's text, a literal or `""` | `value`, an `arg_identity`: `param(pos)`, `literal(value)` or `derived()` |
   | outputs: `orphan_process`, `exit_target_owner` | `target`, a supervised child's module, `other` or `""` | `target`, an `exit_recipient`: `supervised(mod)`, `a_process()` or `nobody()` |
+  | outputs: `sibling_dependency` | `witness` and `site`, each an instruction's ID or a function's | each a `code_place`: `at(site)` or `function(func)` |
   | outputs: `blocks_on_peer` | `dependency`, a module's text, `dynamic`, `via:` and a registry, a lock's node list (`local`, `cluster`, `unknown`) or `""` | `dependency`, a `waited_on`: `peer(module)`, `nodes(list)` or `unnamed()` |
   | outputs: `blocks_on_peer` | `detail`, one of `conditional` and `unconditional`, a glued `Api.operation`, a function's ID, an operation's name or `""`, by the row's kind | `detail`, a `peer_detail`: `conditional()`, `unconditional()`, `management(api, operation)`, `handler(func)`, `witness(func)`, `op(name)` or `sync_call()` |
 

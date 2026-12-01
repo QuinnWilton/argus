@@ -540,6 +540,13 @@ defmodule Argus.Rules.Types do
   type option_build ::
          merge(into: number, from: number) | put(into: number, key: number, from: number)
 
+  # A place in the code a row shows where it holds either an instruction or, where
+  # no one instruction is the place, the function it is in: a handler's own
+  # answer keeps a state, a start callback leads to a request. `at` is the word
+  # `where` has for an instruction, and `function` the word `runs` and
+  # `func_or_none` have for a function.
+  type code_place :: at(site: instr_id) | function(func: func_id)
+
   # Whom a row of a process nothing supervises has an exit signal sent to: a
   # supervisor's child, by its module, which points-to resolved the target to; a
   # process the sender holds only as a value; or nobody, the row being a spawn or

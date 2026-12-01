@@ -98,10 +98,10 @@ defmodule Argus.Analyses.Coupling do
            "for restart_isolation how the sibling keeps what the child registers (table | monitor | state | dict | handed), " <>
              "the sibling's restart policy for restart_policy, empty for cached_pid"},
           {:supervisor_site, {:value, :where}, "instruction ID of the tree definition"},
-          {:witness, :symbol,
+          {:witness, {:value, :code_place},
            "restart_isolation: the sibling's instruction or function that keeps it; " <>
              "otherwise the function in the caller carrying the dependency"},
-          {:site, :symbol,
+          {:site, {:value, :code_place},
            "restart_isolation: the step of the child's once phase that makes the request or leads to it; " <>
              "otherwise the witness function ID"},
           {:basis, :symbol,
@@ -201,7 +201,7 @@ defmodule Argus.Analyses.Coupling do
         "restart_policy",
         restart,
         sup_site,
-        witness,
+        {:function, witness_func},
         _s,
         basis,
         p
@@ -229,7 +229,7 @@ defmodule Argus.Analyses.Coupling do
           "instead of assuming liveness)"
       ],
       related: [
-        Findings.related("dependency call", Findings.at_func(witness)),
+        Findings.related("dependency call", Findings.at_func(witness_func)),
         Findings.related("#{restart} sibling", Findings.at_module(sibling))
       ]
     )

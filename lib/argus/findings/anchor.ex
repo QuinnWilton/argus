@@ -176,8 +176,14 @@ defmodule Argus.Findings.Anchor do
 
       iex> Argus.Findings.Anchor.at_site({:nowhere}, "M")
       %{module: M, mfa: nil, instr: nil}
+
+  A column that holds an instruction or the function a row is about (a
+  `code_place`) anchors at whichever it holds.
+
+      iex> Argus.Findings.Anchor.at_site({:function, "M:f/1"}, "M").mfa
+      {M, :f, 1}
   """
-  @spec at_site(String.t() | where(), String.t()) :: t()
+  @spec at_site(String.t() | where() | {:function, String.t()}, String.t()) :: t()
   def at_site(id, module_string)
       when is_binary(id) and is_binary(module_string) do
     with %{instr: nil} <- at_instr(id),
@@ -188,6 +194,11 @@ defmodule Argus.Findings.Anchor do
 
   def at_site({:at, id}, module_string) when is_binary(id) and is_binary(module_string) do
     with %{instr: nil} <- at_instr(id), do: at_module(module_string)
+  end
+
+  def at_site({:function, func_id}, module_string)
+      when is_binary(func_id) and is_binary(module_string) do
+    with %{mfa: nil} <- at_func(func_id), do: at_module(module_string)
   end
 
   def at_site({:nowhere}, module_string) when is_binary(module_string),
