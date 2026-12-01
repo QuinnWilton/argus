@@ -260,8 +260,9 @@ defmodule Mix.Tasks.Argus.Flowlog do
         {:ok, results} ->
           for {relation, rows} <- Enum.sort(results) do
             info("#{relation}: #{length(rows)} row(s)")
-            # Escaped as the files spell them, so each row is one line.
-            for row <- rows, do: info("  " <> Enum.map_join(row, "\t", &Argus.Tsv.escape/1))
+            # Escaped as the files spell them, so each row is one line; a
+            # union's value is shown as the term a rule writes.
+            for row <- rows, do: info("  " <> Enum.map_join(row, "\t", &field/1))
           end
 
           if report, do: print_profile(report)
@@ -528,6 +529,9 @@ defmodule Mix.Tasks.Argus.Flowlog do
 
   @arrangements 20
   @operators 12
+
+  defp field(text) when is_binary(text), do: Argus.Tsv.escape(text)
+  defp field(value), do: inspect(value)
 
   defp print_profile(report) do
     profile = report |> File.read!() |> :json.decode()
