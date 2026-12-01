@@ -17,6 +17,10 @@ defmodule Argus.Graph.Inputs do
       calls are read from (`Argus.Specs.Source`: the project's own ebins
       and the installed OTP), or nil for the VM's code path (an in-VM
       caller analyzing the VM's own code).
+    * `inline_helpers` (`:all`) — whether a module is extracted as the
+      analyses read it, with its straight-line private helpers read where
+      they are called (`Argus.Pipeline.Forwarders`), or as compiled.
+      Unset is true.
     * `code_index` (`:all`) — each directory the specs are read from
       (the source's, or the code path's) outside OTP and Elixir, and
       what the specs read from there are named by (`app_code`):
@@ -54,6 +58,7 @@ defmodule Argus.Graph.Inputs do
   definput(:project, durability: :medium)
   definput(:project_root, durability: :high)
   definput(:specs_source, durability: :high)
+  definput(:inline_helpers, durability: :high)
   definput(:code_index, durability: :high)
   definput(:app_code, durability: :high)
   definput(:solver, durability: :high)

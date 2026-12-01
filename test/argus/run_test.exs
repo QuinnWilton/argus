@@ -13,6 +13,11 @@ defmodule Argus.RunFactsTest do
   trace only for `:coverage`. Relations are sets. Both read a module
   through its transcript (`Argus.Transcript`), so a label has the same
   number, its function's own, on either path.
+
+  Held of both readings of a module (`Argus.Pipeline.Forwarders`): a run
+  writes the modules as the analyses read them, and as compiled with
+  `inline_helpers: false`, and each is the pipeline's reading of that
+  name.
   """
 
   use ExUnit.Case, async: true
@@ -42,18 +47,30 @@ defmodule Argus.RunFactsTest do
     |> then(&Enum.uniq([Argus.Extractors.Arguments | &1]))
   end
 
-  for analyses <- [[:startup, :races], [:coverage], [:mailbox, :ets, :effects]] do
+  for {analyses, inline?} <- [
+        {[:startup, :races], true},
+        {[:coverage], true},
+        {[:mailbox, :ets, :effects], true},
+        {[:mailbox, :ets, :effects], false}
+      ] do
     @tag :flowlog
-    test "for #{inspect(analyses)}, every file holds the pipeline's rows" do
+    test "for #{inspect(analyses)}, helpers #{if inline?, do: "read in place", else: "as compiled"}, " <>
+           "every file holds the pipeline's rows" do
       analyses = unquote(analyses)
+      inline? = unquote(inline?)
 
-      {:ok, dir} = Analysis.extract_facts(@modules, analyses)
+      {:ok, dir} = Analysis.extract_facts(@modules, analyses, inline_helpers: inline?)
 
       {:ok, facts} =
         Argus.Pipeline.extract(@modules,
           extractors: extractors(analyses),
-          trace_imprecision: :coverage in analyses
+          trace_imprecision: :coverage in analyses,
+          inline_helpers: inline?
         )
+
+      # The two readings differ on these modules, or the second run says
+      # nothing the first did not.
+      assert Map.get(facts, :inlined, []) != [] == inline?
 
       try do
         derived =

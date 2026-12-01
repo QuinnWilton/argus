@@ -51,6 +51,14 @@ defmodule Argus.Run do
       (`Argus.Graph.set_environment/2`): read when the call keeps a
       manifest, unless given (`Argus.Graph.Environment.stamps/1`, read
       once for many calls in one VM).
+    * `:inline_helpers` — false to run over the modules as compiled.
+      By default the analyses read a straight-line private helper
+      where it is called (`Argus.Pipeline.Forwarders`), and a finding
+      at one stands at its caller. A program held row for row to one
+      written for the compiled modules (a port compared with its
+      original) asks for those: every function of the file is then a
+      function, and `inlined` is empty. `locate/3` is given what the
+      call that made its findings was given.
 
   ## What a run writes, and where
 
@@ -480,7 +488,7 @@ defmodule Argus.Run do
           Graph.set_environment(
             db,
             [trees: trees, stamps: stamps] ++
-              Keyword.take(opts, [:timeout, :workers])
+              Keyword.take(opts, [:timeout, :workers, :inline_helpers])
           )
 
         # A kept session may hold the extension of the call before.

@@ -54,9 +54,14 @@ defmodule Argus.Graph.Functions do
     case R.query(db, :module_beam, module) do
       {:ok, beam} ->
         # The graph extracts for the analyses, which read a helper that
-        # does one straight thing where it is called.
+        # does one straight thing where it is called, unless the session
+        # asks for the modules as compiled.
         with {:ok, data} <- Disassemble.disassemble_path(Frontend.read(beam)) do
-          {:ok, data |> Map.delete(:beam) |> Forwarders.present()}
+          data = Map.delete(data, :beam)
+
+          if R.input(db, :inline_helpers, :all, default: true),
+            do: {:ok, Forwarders.present(data)},
+            else: {:ok, Map.put(data, :inlined, %{})}
         end
 
       :external ->

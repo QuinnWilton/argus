@@ -174,6 +174,9 @@ defmodule Argus.Graph do
     * `:specs_source` — where the specs of the modules the program calls
       are read from (`Argus.Specs.Source`), default nil: the VM's code
       path;
+    * `:inline_helpers` — false to extract every module as compiled,
+      with no helper read where it is called
+      (`Argus.Pipeline.Forwarders`); true by default;
     * `:trees` — the Datalog trees besides argus's own (a custom
       program's directory);
     * `:timeout` — milliseconds a solve's commit may run;
@@ -201,6 +204,7 @@ defmodule Argus.Graph do
     [
       set(db, :solver, :all, Environment.solver(db.blob, opts)),
       set(db, :specs_source, :all, source),
+      set(db, :inline_helpers, :all, Keyword.get(opts, :inline_helpers, true)),
       set(db, :code_index, :all, index),
       set(db, :project_root, :all, Keyword.get_lazy(opts, :project_root, &File.cwd!/0))
       | stamps(db, index, Keyword.get(opts, :stamps, true)) ++
