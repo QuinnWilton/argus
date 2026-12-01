@@ -475,7 +475,7 @@ else in the second union is another word there:
 
 | Word | Means, wherever it stands | In |
 |---|---|---|
-| `dynamic()` | what the bytecode does not name | `module`, `runs`, `acts_through`, `ident`, `remote_target`, `rpc_names`, `timer_message`, `message` |
+| `dynamic()` | what the bytecode does not name | `module`, `runs`, `acts_through`, `ident`, `remote_target`, `rpc_names`, `timer_message`, `message`, `name_scope` |
 | `function(func)` | a function, by its ID | `runs`, `func_or_none`, `pid_giver`, `code_place` |
 | `at(site)` | an instruction, by its ID | `where`, `code_place` |
 | `none()` | no function, where the column's doc says what that means | `func_or_none` |

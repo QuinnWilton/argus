@@ -335,8 +335,9 @@ defmodule Argus.Rules.Types do
   # (`Argus.Extractors.SharedStore`); the calling process; a tuple of named values,
   # by their spelling; nothing (`dynamic`); or every value (`any`: a read of all
   # names, a write of all rows). Two sites that agree on it name the same thing.
-  # The rules build three more around these. `ets_table` is an ETS table as a
-  # check-then-act's resource (`Argus.Rules.Clientlib.Tables`). `element_of` is
+  # The rules build four more around these. `ets_table` is an ETS table as a
+  # check-then-act's resource (`Argus.Rules.Clientlib.Tables`), and `names` the
+  # names a registry holds as one (`Argus.Rules.Analyses.Races.Names`). `element_of` is
   # element `index` of the value a caller names, and `mapped` is what a pure
   # function of one argument makes of the value named: the shared-store rules
   # follow a store or a key through both, and the shared-store extractor hands
@@ -360,6 +361,14 @@ defmodule Argus.Rules.Types do
          | ets_table(table: table_ident)
          | element_of(index: number, of: ident)
          | mapped(transform: func_id, of: ident)
+         | names(scope: name_scope)
+
+  # Which names a lookup or a registration is about: the node's own registered
+  # names, which `Process.register/2` and a `name:` option give; those a `Registry`
+  # holds, by the registry's name as `inspect/1` writes it; or those of a
+  # registry the bytecode does not name. `dynamic` is the word `module` and
+  # `ident` have for what the bytecode does not name.
+  type name_scope :: registered() | registry(name: symbol) | dynamic()
 
   # The instruction a row points at; or none, where nothing of the kind is there to
   # point at (a path's first edge that is no instruction of its function, a

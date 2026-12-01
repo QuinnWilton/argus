@@ -75,13 +75,13 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
         ]
 
   @doc """
-  Identities crossing calls unchanged: literals, `any()`, and the tables an allocation
-  site makes or the program's users hand in (`table_resource`).
+  Identities crossing calls unchanged: literals, `any()`, a registry's names, and the
+  tables an allocation site makes or the program's users hand in (`table_resource`).
   """
   relation crosses_calls(ident: ident), private: true, inline: true
 
   rule crosses_calls(s) do
-    (s = {:literal, _}) or (s = {:any}) or (s = {:ets_table, {:new, _}}) or
+    (s = {:literal, _}) or (s = {:any}) or (s = {:names, _}) or (s = {:ets_table, {:new, _}}) or
       (s = {:ets_table, {:slice, _, _}}) or (s = {:ets_table, {:handed_in, _, _}})
   end
 
@@ -357,6 +357,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
 
     rule shape(s, "any"), do: present(s) and (s = {:any})
     rule shape(s, "literal"), do: present(s) and (s = {:literal, _})
+    rule shape(s, "literal"), do: present(s) and (s = {:names, _})
     rule shape(s, "liftable"), do: present(s) and (s = {:param, _})
 
     rule shape(s, "liftable") do

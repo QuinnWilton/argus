@@ -84,7 +84,8 @@ defmodule Argus.Schema.CallValues do
           {:func, :func_id, "function containing the call"},
           {:api, {:one_of, :name_api},
            "register | start_link | start | start_via | registry_register | start_child"},
-          {:scope, :symbol, "the Registry, for start_via and registry_register; empty otherwise"},
+          {:scope, {:value, :name_scope},
+           "the Registry, for start_via and registry_register; `registered()` otherwise"},
           {:key, {:value, :ident}, "what names the name claimed; `dynamic()` where nothing does"}
         ],
         doc: """
@@ -275,7 +276,8 @@ defmodule Argus.Schema.CallValues do
           {:id, :instr_id, "instruction ID of the lookup"},
           {:func, :func_id, "function containing the lookup"},
           {:api, {:one_of, :lookup_api}, "whereis | registry_lookup | via_whereis | registered"},
-          {:scope, :symbol, "the Registry, for registry_lookup and via_whereis; empty otherwise"},
+          {:scope, {:value, :name_scope},
+           "the Registry, for registry_lookup and via_whereis; `registered()` otherwise"},
           {:key, {:value, :ident}, "what names the name looked up; `any()` for registered"},
           {:checked, {:one_of, :lookup_checked},
            "checked | unchecked: is the result tested against nil before use"}

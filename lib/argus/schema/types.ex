@@ -186,8 +186,9 @@ defmodule Argus.Schema.Types do
         (`Argus.Extractors.SharedStore`); the calling process; a tuple of named values,
         by their spelling; nothing (`dynamic`); or every value (`any`: a read of all
         names, a write of all rows). Two sites that agree on it name the same thing.
-        The rules build three more around these. `ets_table` is an ETS table as a
-        check-then-act's resource (`Argus.Rules.Clientlib.Tables`). `element_of` is
+        The rules build four more around these. `ets_table` is an ETS table as a
+        check-then-act's resource (`Argus.Rules.Clientlib.Tables`), and `names` the
+        names a registry holds as one (`Argus.Rules.Analyses.Races.Names`). `element_of` is
         element `index` of the value a caller names, and `mapped` is what a pure
         function of one argument makes of the value named: the shared-store rules
         follow a store or a key through both, and the shared-store extractor hands
@@ -211,7 +212,23 @@ defmodule Argus.Schema.Types do
           %{name: :any, fields: []},
           %{name: :ets_table, fields: [table: {:value, :table_ident}]},
           %{name: :element_of, fields: [index: :number, of: {:value, :ident}]},
-          %{name: :mapped, fields: [transform: {:value, :func_id}, of: {:value, :ident}]}
+          %{name: :mapped, fields: [transform: {:value, :func_id}, of: {:value, :ident}]},
+          %{name: :names, fields: [scope: {:value, :name_scope}]}
+        ]
+      },
+      %{
+        name: :name_scope,
+        doc: """
+        Which names a lookup or a registration is about: the node's own registered
+        names, which `Process.register/2` and a `name:` option give; those a `Registry`
+        holds, by the registry's name as `inspect/1` writes it; or those of a
+        registry the bytecode does not name. `dynamic` is the word `module` and
+        `ident` have for what the bytecode does not name.
+        """,
+        constructors: [
+          %{name: :registered, fields: []},
+          %{name: :registry, fields: [name: :symbol]},
+          %{name: :dynamic, fields: []}
         ]
       },
       %{

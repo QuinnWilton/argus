@@ -173,7 +173,9 @@ of)` for a store or a key a pure helper is applied to.
 
 The rules build identities of their own: `ets_table(table)`, an ETS table as the
 resource of a check-then-act (`table_resource`, `Argus.Rules.Clientlib.Tables`),
-which no producer hands, and `element_of(index, of)` and `mapped(transform, of)`
+and `names(scope)`, the names a registry holds as one (a `name_scope`:
+`registered() | registry(name) | dynamic()`, which `name_lookup` and
+`creating_operation` hold), neither of which a producer hands, and `element_of(index, of)` and `mapped(transform, of)`
 around what a caller's argument names (`Argus.Rules.Clientlib.SharedStoreClaim`).
 `element_of` and `mapped` hold an `ident`, so the type holds itself. It declares no
 `bound:`: every rule that builds one builds it around a value a fact gives,

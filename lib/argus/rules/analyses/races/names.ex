@@ -55,32 +55,32 @@ defmodule Argus.Rules.Analyses.Races.Names do
     name_lookup(id: c, checked: "checked")
   end
 
-  # The resource is the registry: the local one (empty) or a Registry.
-  rule names.check(site: c, func: f, resource: {:literal, scope}, key: k) do
+  # The resource is the names a registry holds: the node's own, or a Registry's.
+  rule names.check(site: c, func: f, resource: {:names, scope}, key: k) do
     name_lookup(id: c, func: f, scope: scope, key: k)
-    scope != "dynamic"
+    scope != {:dynamic}
   end
 
   rule names.check(site: c, func: f, resource: {:dynamic}, key: k) do
-    name_lookup(id: c, func: f, scope: "dynamic", key: k)
+    name_lookup(id: c, func: f, scope: {:dynamic}, key: k)
   end
 
   rule names.act(site: a, func: f, resource: {:any}, key: {:any}) do
     creating_operation(id: a, func: f, api: "start_child")
   end
 
-  rule names.act(site: a, func: f, resource: {:literal, scope}, key: k) do
+  rule names.act(site: a, func: f, resource: {:names, scope}, key: k) do
     creating_operation(id: a, func: f, api: api, scope: scope, key: k)
     api != "start_child"
-    scope != "dynamic"
+    scope != {:dynamic}
   end
 
   rule names.act(site: a, func: f, resource: {:dynamic}, key: k) do
-    creating_operation(id: a, func: f, api: api, scope: "dynamic", key: k)
+    creating_operation(id: a, func: f, api: api, scope: {:dynamic}, key: k)
     api != "start_child"
   end
 
-  rule names.act(site: a, func: f, resource: {:literal, ""}, key: k) do
+  rule names.act(site: a, func: f, resource: {:names, {:registered}}, key: k) do
     name_release(id: a, func: f, key: k)
   end
 
@@ -230,14 +230,15 @@ defmodule Argus.Rules.Analyses.Races.Names do
   literal name in the same registry. Resolve names at the operation or at callers
   handing literals to helpers.
   """
-  relation claims_name(act: instr_id, func: func_id, scope: symbol, key: symbol), private: true
+  relation claims_name(act: instr_id, func: func_id, scope: name_scope, key: symbol),
+    private: true
 
   rule claims_name(act: a, func: g, scope: scope, key: k) do
     creating_operation(id: a, func: g, api: api, scope: scope, key: {:literal, k})
     api != "start_child"
   end
 
-  rule claims_name(act: a, func: g, scope: "", key: k) do
+  rule claims_name(act: a, func: g, scope: {:registered}, key: k) do
     name_release(id: a, func: g, key: {:literal, k})
   end
 
@@ -252,9 +253,11 @@ defmodule Argus.Rules.Analyses.Races.Names do
 
   rule runs.seed(g), do: claims_name(func: g)
 
-  relation pair_scope(func: func_id, act: instr_id, scope: symbol), inline: true, private: true
+  relation pair_scope(func: func_id, act: instr_id, scope: name_scope),
+    inline: true,
+    private: true
 
-  rule pair_scope(f, a, scope), do: names.meets(func: f, act: a, resource: {:literal, scope})
+  rule pair_scope(f, a, scope), do: names.meets(func: f, act: a, resource: {:names, scope})
 
   @doc """
   Another process claims the pair's name while the pair's own process is

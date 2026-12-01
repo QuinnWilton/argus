@@ -230,19 +230,25 @@ defmodule Argus.Extractors.ProcessRegistry do
         emit_release(facts, ctx)
 
       {Registry, :register, 3} ->
-        emit_creating_operation(facts, ctx, "registry_register", registry_scope(ctx), {:x, 1})
+        emit_creating_operation(
+          facts,
+          ctx,
+          "registry_register",
+          scope(registry_name(ctx)),
+          {:x, 1}
+        )
 
       {DynamicSupervisor, :start_child, 2} ->
-        add_creating_operation(facts, ctx, "start_child", "", {:dynamic})
+        add_creating_operation(facts, ctx, "start_child", {:registered}, {:dynamic})
 
       {Supervisor, :start_child, 2} ->
-        add_creating_operation(facts, ctx, "start_child", "", {:dynamic})
+        add_creating_operation(facts, ctx, "start_child", {:registered}, {:dynamic})
 
       # A test's start_supervised is a start_child on the test supervisor,
       # and the lookup-then-start shape is common in shared test helpers.
       {ExUnit.Callbacks, func, arity}
       when func in [:start_supervised, :start_supervised!] and arity in [1, 2] ->
-        add_creating_operation(facts, ctx, "start_child", "", {:dynamic})
+        add_creating_operation(facts, ctx, "start_child", {:registered}, {:dynamic})
 
       _ ->
         facts
@@ -259,13 +265,26 @@ defmodule Argus.Extractors.ProcessRegistry do
     add_fact(facts, :creating_operation, [id, ctx.func_id, api, scope, key])
   end
 
-  defp registry_scope(ctx), do: resolve_atom(ctx.instrs, ctx.idx, {:x, 0})
+  defp registry_name(ctx), do: resolve_atom(ctx.instrs, ctx.idx, {:x, 0})
+
+  # Which names a call is about, where it names a Registry: that
+  # registry's, or none the bytecode shows.
+  defp scope("dynamic"), do: {:dynamic}
+  defp scope(registry) when is_binary(registry), do: {:registry, registry}
 
   # Every registered name at once: whatever decides on the list decides
   # on the name it goes on to register.
   defp emit_registered(facts, ctx) do
     id = InstrId.mint(ctx.func_id, ctx.idx)
-    add_fact(facts, :name_lookup, [id, ctx.func_id, "registered", "", {:any}, "checked"])
+
+    add_fact(facts, :name_lookup, [
+      id,
+      ctx.func_id,
+      "registered",
+      {:registered},
+      {:any},
+      "checked"
+    ])
   end
 
   defp emit_release(facts, ctx) do
@@ -276,13 +295,13 @@ defmodule Argus.Extractors.ProcessRegistry do
 
   defp emit_registry_lookup(facts, ctx) do
     id = InstrId.mint(ctx.func_id, ctx.idx)
-    scope = registry_scope(ctx)
+    registry = registry_name(ctx)
     key = Identity.value(key_identity(ctx.instrs, ctx.idx, {:x, 1}, ctx.origins))
     checked = if nil_checked?(ctx.instrs, ctx.idx, :list), do: "checked", else: "unchecked"
 
     facts
-    |> track_dynamic(scope, ctx, :registry_lookup_scope, :name_lookup)
-    |> add_fact(:name_lookup, [id, ctx.func_id, "registry_lookup", scope, key, checked])
+    |> track_dynamic(registry, ctx, :registry_lookup_scope, :name_lookup)
+    |> add_fact(:name_lookup, [id, ctx.func_id, "registry_lookup", scope(registry), key, checked])
   end
 
   defp emit_register(facts, mod_str, ctx, name_reg, method) do
@@ -293,7 +312,7 @@ defmodule Argus.Extractors.ProcessRegistry do
     |> track_dynamic(name, ctx, :process_register_name, :process_register)
     |> add_fact(:process_register, [id, ctx.func_id, name, method])
     |> maybe_emit_named_process(mod_str, name)
-    |> emit_creating_operation(ctx, method, "", name_reg)
+    |> emit_creating_operation(ctx, method, {:registered}, name_reg)
   end
 
   # Direct register/2 calls inside a module's own code typically register
@@ -324,7 +343,7 @@ defmodule Argus.Extractors.ProcessRegistry do
       id,
       ctx.func_id,
       "whereis",
-      "",
+      {:registered},
       Identity.value({source, key}),
       checked
     ])
@@ -871,22 +890,24 @@ defmodule Argus.Extractors.ProcessRegistry do
     facts
     |> add_fact(:process_register, [id, ctx.func_id, name, method])
     |> maybe_emit_named_process_for_start(ctx, owner, name)
-    |> add_creating_operation(ctx, method, "", {:literal, name})
+    |> add_creating_operation(ctx, method, {:registered}, {:literal, name})
   end
 
   defp emit_dynamic_named_start(facts, ctx, method, opts_reg) do
     case keyword_value_register(ctx.instrs, ctx.idx, opts_reg, :name) do
       {:ok, reg, value_idx} ->
         key = key_identity(ctx.instrs, value_idx, reg, ctx.origins)
-        add_creating_operation(facts, ctx, method, "", Identity.value(key))
+        add_creating_operation(facts, ctx, method, {:registered}, Identity.value(key))
 
       :no ->
-        add_creating_operation(facts, ctx, method, "", {:dynamic})
+        add_creating_operation(facts, ctx, method, {:registered}, {:dynamic})
     end
   end
 
-  defp via_scope(registry) when is_atom(registry) and registry != :dynamic, do: inspect(registry)
-  defp via_scope(_registry), do: "dynamic"
+  defp via_scope(registry) when is_atom(registry) and registry != :dynamic,
+    do: {:registry, inspect(registry)}
+
+  defp via_scope(_registry), do: {:dynamic}
 
   # A via tuple's key, as `Identity.key_identity/4` names a literal: one
   # the bytecode spells, or nothing.
@@ -910,7 +931,7 @@ defmodule Argus.Extractors.ProcessRegistry do
         facts
         |> add_fact(:process_register, [id, ctx.func_id, spelled, method])
         |> maybe_emit_named_process_for_erlang_start(ctx, spelled, mod_reg)
-        |> add_creating_operation(ctx, method, "", {:literal, spelled})
+        |> add_creating_operation(ctx, method, {:registered}, {:literal, spelled})
 
       _ ->
         if Instr.tail_call?(Enum.at(ctx.instrs, ctx.idx)) do

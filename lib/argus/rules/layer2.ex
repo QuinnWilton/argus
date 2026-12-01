@@ -429,7 +429,13 @@ defmodule Argus.Rules.Layer2 do
   A call that registers a name or starts a process, including via registration and `start_child` with a name in its child spec.
 
   """
-  input creating_operation(id: instr_id, func: func_id, api: name_api, scope: symbol, key: ident)
+  input creating_operation(
+          id: instr_id,
+          func: func_id,
+          api: name_api,
+          scope: name_scope,
+          key: ident
+        )
 
   @doc """
   The argument is exactly this value on every path to the call: the caller's parameter, or a field projected out of a remote call's result in the same function. Rows are emitted at decoding calls, and at local calls of a function whose decoder decodes its parameter, at that position. A join of different values, a computed value, or a local helper's result has no row.
@@ -841,7 +847,7 @@ defmodule Argus.Rules.Layer2 do
           id: instr_id,
           func: func_id,
           api: lookup_api,
-          scope: symbol,
+          scope: name_scope,
           key: ident,
           checked: lookup_checked
         )
