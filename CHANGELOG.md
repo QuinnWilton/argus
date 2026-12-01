@@ -771,6 +771,11 @@ and by relations between the fixtures, and each has a fixture pair.
     `timer_loop_rearmed` is reported where the reference is stored by a
     put that is a function's last expression, and not for a loop whose
     references are kept in a map under a computed key.
+    A timer's reference is followed past a call it is no argument of
+    (`ref = Process.send_after(...)`, a log line, then `%{state | timer:
+    ref}`, in the storing function or in a helper that answers it):
+    the timer's findings are reported there, where the reference was
+    read as going nowhere known.
   - `reply_defect` (`dropped_from`) is reported where one branch after
     the clause's first call returns `{:noreply, state}` without `from`
     and a sibling keeps it.

@@ -84,19 +84,5 @@
         "stays reportable since a client's connect may take it too, and nothing " <>
         "reads that this helper's one caller is a listener. The same fault as " <>
         "`SocketForms` under the metamorphic `extract_calls`."
-  },
-  %{
-    name: "a timer armed by a helper that does more before it hands the reference back",
-    property: :planted,
-    knobs: %{class: :timer_cancel, schedule: :helper_works},
-    reason:
-      "A miss: the cancel is the stored timer's only where the stored reference is " <>
-        "read as an arming call's answer. A helper whose body is the arming call " <>
-        "alone is read where it is called (`Argus.Pipeline.Forwarders`), and the " <>
-        "reference is then the call's own. One that binds the reference, does " <>
-        "something else and answers it is a function, and the timer it answers is " <>
-        "not followed into the field its caller stores it in: the cancel is read " <>
-        "as no stored timer's, in every shape of the class. Found by the second " <>
-        "shape of a scenario's helper; not traced to the reader that would follow it."
   }
 ]

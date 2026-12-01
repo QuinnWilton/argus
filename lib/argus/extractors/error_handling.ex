@@ -649,9 +649,10 @@ defmodule Argus.Extractors.ErrorHandling do
     end
   end
 
-  # Any other call takes the ref somewhere the walk does not follow, or
-  # clobbers it; a tail call, a jump, a raise end the path here — the
-  # walk is linear, and what follows is another path.
+  # Any other call the ref is handed to takes it somewhere the walk does
+  # not follow, and one it is not handed to clobbers the registers and
+  # leaves the stack slots; a tail call, a jump, a raise end the path
+  # here — the walk is linear, and what follows is another path.
   #
   # A ref no instruction reads before every register holding it is
   # overwritten is dropped on the spot: `send_after(...)` followed by
@@ -678,6 +679,12 @@ defmodule Argus.Extractors.ErrorHandling do
         cond do
           kept == [] and not read? and not Map.get(env, :read, false) and Instr.known?(instr) ->
             {"discarded", ""}
+
+          # A call the ref is no argument of leaves it where a stack
+          # slot holds it (`ref = send_after(...)`, a log line, then
+          # `%{state | timer: ref}`): the walk goes on with the slots.
+          Instr.call?(instr) and not read? and kept != [] and Instr.falls_through?(instr) ->
+            ref_walk(rest, kept, instrs, at + 1, env)
 
           Instr.call?(instr) or not Instr.falls_through?(instr) ->
             {"dynamic", ""}

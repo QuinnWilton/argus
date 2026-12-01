@@ -270,9 +270,9 @@ defmodule Argus.Test.Scenarios do
     timer_cancel: [
       arm: [:process_send_after, :erlang_send_after],
       cancel: [:process_cancel_timer, :erlang_cancel_timer],
-      # The timer armed in the function that stores it, or by a helper
-      # of either shape.
-      schedule: [:inline, :helper, :helper_works],
+      # The timer armed in the function that stores it, at once or
+      # after other work, or by a helper of either shape.
+      schedule: [:inline, :inline_works, :helper, :helper_works],
       # The cancel in the callback, or in a helper handed the state.
       where: [:inline, :helper],
       callback: [:handle_cast, :handle_call]
@@ -990,9 +990,18 @@ defmodule Argus.Test.Scenarios do
 
     {armed, schedule} =
       case k.schedule do
-        :inline -> {arm, ""}
+        inline when inline in [:inline, :inline_works] -> {arm, ""}
         shape -> {"schedule()", helper(shape, "schedule", arm)}
       end
+
+    # `:inline_works` binds the reference and does something else before
+    # it stores it: the reference waits in a stack slot across a call.
+    arming =
+      if k.schedule == :inline_works,
+        do:
+          "  defp arm(state) do\n    ref = #{armed}\n    :erlang.yield()\n" <>
+            "    Map.put(state, :timer, ref)\n  end\n",
+        else: "  defp arm(state), do: Map.put(state, :timer, #{armed})\n"
 
     own_cast =
       if k.callback == :handle_cast,
@@ -1012,7 +1021,7 @@ defmodule Argus.Test.Scenarios do
       call <>
       cast_clauses(k, own_cast) <>
       "  def handle_info(:tick, state), do: {:noreply, arm(state)}\n" <>
-      "  defp arm(state), do: Map.put(state, :timer, #{armed})\n" <>
+      arming <>
       schedule <>
       release
   end
