@@ -9,6 +9,7 @@ defmodule Argus.Rules.Analyses.Effects do
   use Herbrand.Rules
 
   include Argus.Rules.Clientlib.Imports
+  include Argus.Rules.Clientlib.SiteCalls
   include Argus.Rules.Clientlib.Behaviours
   include Argus.Rules.Clientlib.RunsElsewhere
   include Argus.Rules.Clientlib.StagedProcesses
@@ -26,24 +27,16 @@ defmodule Argus.Rules.Analyses.Effects do
   """
   relation transaction_site(id: instr_id, caller: func_id, repo: module_name)
 
-  rule transaction_site(id, caller, repo) do
-    remote_call(id: id, caller: caller, mod: repo, func: "transaction")
-    behaves_as(repo, "Ecto.Repo")
-  end
-
   # Repo.transact/2 and application wrappers run their function argument inside
   # Repo.transaction. Model that boundary because ordinary call traversal misses the
   # passed closure.
   rule transaction_site(id, caller, repo) do
-    remote_call(id: id, caller: caller, mod: repo, func: "transact")
+    repo_transaction_call(id, caller, repo)
     behaves_as(repo, "Ecto.Repo")
   end
 
   # Postgrex and Ecto.Multi reach the same place by another route.
-  rule transaction_site(id, caller, repo) do
-    remote_call(id: id, caller: caller, mod: repo, func: "transaction")
-    repo = "Postgrex"
-  end
+  rule transaction_site(id, caller, repo), do: transaction_call(id, caller, repo)
 
   # Transaction body
   #
