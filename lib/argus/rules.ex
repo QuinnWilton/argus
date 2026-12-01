@@ -49,7 +49,7 @@ defmodule Argus.Rules do
   ]
 
   # The stages in the order they run, each with its programs: the one
-  # it runs by default, then the ones `Argus.Stages` runs in its place
+  # it runs by default, then the ones `Argus.StageFallback` runs in its place
   # when that outgrows its budget.
   @stages [
     stage0: [Argus.Rules.Stage0],
@@ -84,7 +84,7 @@ defmodule Argus.Rules do
   @doc """
   The stages in the order they run, each with its programs' entry
   modules: the program the stage runs by default first, then the ones
-  that run in its place past its budget (`Argus.Stages`). A stage reads
+  that run in its place past its budget (`Argus.StageFallback`). A stage reads
   what the stages before it publish, and the analyses read what any of
   them does; what each publishes is computed from these programs
   (`Argus.Staged`).

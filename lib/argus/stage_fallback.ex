@@ -1,4 +1,4 @@
-defmodule Argus.Stages do
+defmodule Argus.StageFallback do
   @moduledoc """
   How the points-to stage is solved, whoever solves it: the full
   program, the selective one in its place when the full fixpoint

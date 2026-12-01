@@ -18,7 +18,7 @@ defmodule Argus.Lints.Closure do
       would publish it if one derives it or publishes it too late.
     * `A002` — a stage's programs do not publish the same relations.
       The ones after the first run in its place past its budget
-      (`Argus.Stages`), and a reader must find every file whichever ran.
+      (`Argus.StageFallback`), and a reader must find every file whichever ran.
 
   At run time the same hole is closed for a program this check never
   saw (a caller's own): `Argus.Graph.Solve` and `Argus.FlowLog.run/3`

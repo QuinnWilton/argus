@@ -407,6 +407,7 @@ a related frame of it.
 |---|---|
 | `Argus.Dirs.dl/0` | `Argus.Dl.unpacked/0`: argus's own rules are unpacked beside the engine toolchain (`ARGUS_FLOWLOG_DIR`), not in the blob store |
 | `mix argus.gen.dl` | `mix argus.gen.rules` |
+| `Argus.Stages` | `Argus.StageFallback`: the program that stands in for a stage past its budget. `Argus.Staged` is what each stage publishes |
 | `mix argus.pins`, the pinned analysis inputs | gone; `mix argus.changes` reports what moved in a program |
 | `Argus.Extractors.ApiCalls`, `Sockets`, `CallArgs`, `Purity` | `Argus.Extractors.Arguments`, `Argus.Extractors.CallVerdicts` and the arguments stage |
 

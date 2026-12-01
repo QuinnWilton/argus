@@ -38,7 +38,7 @@ defmodule Argus.Analysis.Extraction do
   alias Argus.Analysis
   alias Argus.FlowLog.Values
   alias Argus.Staged
-  alias Argus.Stages
+  alias Argus.StageFallback
 
   @doc """
   Derives the stage-0 relations into an existing facts directory.
@@ -324,7 +324,7 @@ defmodule Argus.Analysis.Extraction do
     end
 
     {result, asides} =
-      case Stages.points_to(
+      case StageFallback.points_to(
              solve,
              {facts_dir, []},
              Keyword.get(opts, :rules_path, points_to_rules_path()),
@@ -346,7 +346,7 @@ defmodule Argus.Analysis.Extraction do
 
     case result do
       :ok -> :ok
-      {:error, reason} -> Stages.failed(reason)
+      {:error, reason} -> StageFallback.failed(reason)
     end
   end
 
@@ -390,7 +390,7 @@ defmodule Argus.Analysis.Extraction do
   facts (`Argus.Rules.Staged.Values`) rather than each propagating
   literals through the calls it cares about.
 
-  Held to a budget as the points-to stage is (`Argus.Stages.values/4`):
+  Held to a budget as the points-to stage is (`Argus.StageFallback.values/4`):
   a program whose closure outgrows it runs `values_unknown_rules_path/0`,
   which publishes no value and no complete set, and a warning says so.
   A stage that fails returns `{:error, {:values, reason}}`, and the
@@ -407,7 +407,7 @@ defmodule Argus.Analysis.Extraction do
     end
 
     {result, asides} =
-      case Stages.values(
+      case StageFallback.values(
              solve,
              {facts_dir, []},
              Keyword.get(opts, :rules_path, values_rules_path()),
@@ -424,7 +424,7 @@ defmodule Argus.Analysis.Extraction do
 
     case result do
       :ok -> :ok
-      {:error, reason} -> Stages.values_failed(reason)
+      {:error, reason} -> StageFallback.values_failed(reason)
     end
   end
 

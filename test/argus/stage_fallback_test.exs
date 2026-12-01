@@ -1,6 +1,6 @@
-defmodule Argus.StagesTest do
+defmodule Argus.StageFallbackTest do
   @moduledoc """
-  The policy of a stage held to a budget (`Argus.Stages`), over solves
+  The policy of a stage held to a budget (`Argus.StageFallback`), over solves
   that answer what the test says: which program is tried after which
   answer.
   """
@@ -9,7 +9,7 @@ defmodule Argus.StagesTest do
 
   import ExUnit.CaptureLog
 
-  alias Argus.Stages
+  alias Argus.StageFallback
 
   # A solve that answers by program and keeps the programs it was asked.
   defp solve(answers) do
@@ -35,7 +35,13 @@ defmodule Argus.StagesTest do
         log =
           capture_log(fn ->
             assert {:ok, asked, {:selective, ["hub"]}} =
-                     Stages.points_to(solve(answers), [], "full", "selective", "insensitive")
+                     StageFallback.points_to(
+                       solve(answers),
+                       [],
+                       "full",
+                       "selective",
+                       "insensitive"
+                     )
 
             assert List.last(asked) == "selective"
           end)
@@ -49,10 +55,12 @@ defmodule Argus.StagesTest do
       # Asking for any program but the full one would raise.
       answers = %{"full" => {:error, stop}}
 
-      assert Stages.points_to(solve(answers), [], "full", "selective", "insensitive") ==
+      assert StageFallback.points_to(solve(answers), [], "full", "selective", "insensitive") ==
                {:error, stop, []}
 
-      log = capture_log(fn -> assert Stages.failed(stop) == {:error, {:points_to, stop}} end)
+      log =
+        capture_log(fn -> assert StageFallback.failed(stop) == {:error, {:points_to, stop}} end)
+
       assert log =~ "more values of the type `object` than its `bound:` of 8"
     end
   end
@@ -61,10 +69,14 @@ defmodule Argus.StagesTest do
     test "a type's `bound:` passed fails the stage by the type's name" do
       stop = {:value_limit, "ident", 3, 2}
 
-      assert Stages.values(solve(%{"full" => {:error, stop}}), [], "full", "unknown") ==
+      assert StageFallback.values(solve(%{"full" => {:error, stop}}), [], "full", "unknown") ==
                {:error, stop, []}
 
-      log = capture_log(fn -> assert Stages.values_failed(stop) == {:error, {:values, stop}} end)
+      log =
+        capture_log(fn ->
+          assert StageFallback.values_failed(stop) == {:error, {:values, stop}}
+        end)
+
       assert log =~ "`ident`"
     end
   end

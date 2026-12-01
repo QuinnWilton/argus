@@ -83,7 +83,7 @@ defmodule Argus.Rules.PointsTo do
 
   # The budget as the engine reads it: a relation that grows past it stops
   # the solve as it grows, rather than after a fixpoint of millions of rows,
-  # and the caller reads the stop as an overflow (Argus.Stages).
+  # and the caller reads the stop as an overflow (Argus.StageFallback).
   limit var_points_to, 100_000
   limit field_points_to, 100_000
 

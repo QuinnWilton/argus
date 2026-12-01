@@ -12,7 +12,7 @@ defmodule Argus.Graph.Solve do
       solves that one alone.
     * `stage({program, :points_to})` — points-to, the full
       program or, when it outgrows its budget, the selective one, or the
-      field-insensitive one when that does too (`Argus.Stages`), over stage 0's
+      field-insensitive one when that does too (`Argus.StageFallback`), over stage 0's
       call graph.
     * `stage({program, :values})` — which literals each parameter may
       hold (`Argus.Rules.Values`), or, past its budget, the program that
@@ -77,7 +77,7 @@ defmodule Argus.Graph.Solve do
   alias Argus.FlowLog.Values
   alias Argus.Graph.{Extension, Named, Programs, Relations}
   alias Argus.Staged
-  alias Argus.Stages
+  alias Argus.StageFallback
   alias Roux.Blob
   alias Roux.Runtime
 
@@ -130,9 +130,9 @@ defmodule Argus.Graph.Solve do
       end
     end
 
-    case Stages.values(solve, nil, full, unknown) do
+    case StageFallback.values(solve, nil, full, unknown) do
       {:ok, {ran, outputs}, mode} -> staged(db, ran, outputs, mode)
-      {:error, reason, _outputs} -> Stages.values_failed(reason)
+      {:error, reason, _outputs} -> StageFallback.values_failed(reason)
     end
   end
 
@@ -161,9 +161,9 @@ defmodule Argus.Graph.Solve do
       end
     end
 
-    case Stages.points_to(solve, nil, full, selective, field_insensitive) do
+    case StageFallback.points_to(solve, nil, full, selective, field_insensitive) do
       {:ok, {ran, outputs}, mode} -> staged(db, ran, outputs, mode)
-      {:error, reason, _outputs} -> Stages.failed(reason)
+      {:error, reason, _outputs} -> StageFallback.failed(reason)
     end
   end
 
