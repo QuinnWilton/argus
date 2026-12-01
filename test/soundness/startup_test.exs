@@ -80,6 +80,10 @@ defmodule Argus.Soundness.StartupTest do
              )
     end
 
+    test "a UDP socket opened after the ack reaches no service, and is quiet" do
+      assert fired([S.AckOpensUdp], :startup) == []
+    end
+
     test "the same connect in a helper after the ack" do
       assert {:warning, "init/1 connects with no reconnect path", {S.AckConnectHelper, :init, 1}} in fired(
                [S.AckConnectHelper],

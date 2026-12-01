@@ -819,27 +819,26 @@ defmodule Argus.Rules.Analyses.Startup do
     connect_api(api)
   end
 
-  @doc "A network call that opens a connection."
+  @doc """
+  A network call that reaches a service, which may be down. Opening a UDP socket is
+  none: it binds a local port and fails for local causes, which a later try does not
+  mend.
+  """
   relation connect_api(api: symbol)
 
   rule connect_api(api) do
     impure_call(api: api, category: "network")
-    matches?(api, ":gen_tcp.connect/.*")
+    matches?(api, ":gen_tcp\\.connect/.*")
   end
 
   rule connect_api(api) do
     impure_call(api: api, category: "network")
-    matches?(api, ":ssl.connect/.*")
+    matches?(api, ":ssl\\.connect/.*")
   end
 
   rule connect_api(api) do
     impure_call(api: api, category: "network")
-    matches?(api, ":gen_udp.open/.*")
-  end
-
-  rule connect_api(api) do
-    impure_call(api: api, category: "network")
-    matches?(api, ":httpc.request/.*")
+    matches?(api, ":httpc\\.request/.*")
   end
 
   @doc """

@@ -438,6 +438,29 @@ defmodule Argus.Test.Soundness.Startup do
     def handle_info({:tcp, _sock, _data}, s), do: {:noreply, s}
   end
 
+  defmodule AckOpensUdp do
+    @moduledoc """
+    The same early ack, then a UDP socket opened and never opened again
+    (libcluster's gossip strategy). Opening one binds a local port and
+    reaches no service: a failure is of this machine, and a retry mends
+    nothing.
+    """
+    use GenServer
+
+    def start_link(opts), do: :proc_lib.start_link(__MODULE__, :init, [opts])
+    def child_spec(opts), do: %{id: __MODULE__, start: {__MODULE__, :start_link, [opts]}}
+
+    @impl true
+    def init(opts) do
+      :proc_lib.init_ack({:ok, self()})
+      {:ok, sock} = :gen_udp.open(45_892, [:binary, active: true])
+      :gen_server.enter_loop(__MODULE__, [], %{sock: sock, opts: opts})
+    end
+
+    @impl true
+    def handle_info({:udp, _sock, _ip, _port, _data}, s), do: {:noreply, s}
+  end
+
   # ── A later child the extractor cannot read (review 2, item 20) ──────
   # 660c6296 quieted a worker that is its supervisor's last child; a
   # child written with Supervisor.child_spec/2 was filed before it, and a

@@ -824,7 +824,8 @@ and by relations between the fixtures, and each has a fixture pair.
 - `startup`: `unbounded_effect_in_init` is no longer reported (`recv`)
   for a socket read after `:proc_lib.init_ack` in the acknowledging
   function, and is reported (`connect`) where the module's only deferral
-  never connects again.
+  never connects again. A UDP socket opened in `init/1`
+  (`:gen_udp.open`) is no connect: it reaches no service.
 - `state_machine`:
   - `unreachable_state` takes a state with no way in for a possible
     first state, where `init/1` computes the first, also in a machine
