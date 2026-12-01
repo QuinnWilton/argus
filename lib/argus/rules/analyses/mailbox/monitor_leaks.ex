@@ -165,7 +165,8 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
     remote_call(id: o, mod: m, func: name)
     not program_module(m)
     # Named like a start: `start*`, `spawn*`, or a client library's `open`
-    # (`:gun.open`).
+    # (`:gun.open`). Any module's function so named: no table lists them,
+    # so this reads the call fact for the name.
     matches?(name, "start.*") or matches?(name, "spawn.*") or (name = "open")
   end
 
@@ -441,14 +442,15 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   end
 
   @doc """
-  The argument of the monitor call that names the process:
-  `:erlang.monitor/2,3`'s second. `Process.monitor/1,2` compiles to it.
+  The argument of the monitor call that names the process, as `monitor_api`
+  places it: `:erlang.monitor/2,3`'s second, which `Process.monitor/1,2`
+  compiles to.
   """
   relation monitored_arg(site: instr_id, func: func_id, arg: number), private: true
 
-  rule monitored_arg(s, f, 1) do
+  rule monitored_arg(s, f, p) do
     monitor_call(id: s, func: f)
-    remote_call(id: s, caller: f, mod: ":erlang", func: "monitor")
+    monitor_target_arg(s, f, p)
   end
 
   @doc """
@@ -653,12 +655,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   rule stop_site(x, g), do: supervisor_call(id: x, func: g, operation: "terminate_child")
   rule stop_site(x, g), do: process_signal_var(id: x, func: g, signal: "exit")
 
-  rule stop_site(x, g) do
-    remote_call(id: x, caller: g, mod: gm, func: "stop")
-
-    (gm = "GenServer") or (gm = ":gen_server") or (gm = ":gen_statem") or (gm = ":proc_lib") or
-      (gm = "Supervisor") or (gm = ":supervisor") or (gm = "DynamicSupervisor") or (gm = "Agent")
-  end
+  rule stop_site(x, g), do: server_stop_call(x, g)
 
   relation clause_releases(callback: func_id, tag: symbol), private: true
 

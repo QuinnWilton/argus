@@ -663,66 +663,16 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   """
   relation node_events(id: instr_id, func: func_id, message: message), private: true
 
-  rule node_events(id, f, {:tagged, ":nodeup"}) do
-    remote_call(id: id, caller: f, mod: ":net_kernel", func: "monitor_nodes")
-
-    call_arg(
-      caller: f,
-      callee: {:mfa, ":net_kernel", "monitor_nodes", 1},
-      arg_pos: 0,
-      value: "true"
-    ) or
-      call_arg(
-        caller: f,
-        callee: {:mfa, ":net_kernel", "monitor_nodes", 2},
-        arg_pos: 0,
-        value: "true"
-      )
-  end
-
-  rule node_events(id, f, {:tagged, ":nodedown"}) do
-    remote_call(id: id, caller: f, mod: ":net_kernel", func: "monitor_nodes")
-
-    call_arg(
-      caller: f,
-      callee: {:mfa, ":net_kernel", "monitor_nodes", 1},
-      arg_pos: 0,
-      value: "true"
-    ) or
-      call_arg(
-        caller: f,
-        callee: {:mfa, ":net_kernel", "monitor_nodes", 2},
-        arg_pos: 0,
-        value: "true"
-      )
-  end
-
-  rule node_events(id, f, {:tagged, ":nodedown"}) do
-    remote_call(id: id, caller: f, mod: ":erlang", func: "monitor_node")
-
-    call_arg(caller: f, callee: {:mfa, ":erlang", "monitor_node", 2}, arg_pos: 1, value: "true") or
-      call_arg(caller: f, callee: {:mfa, ":erlang", "monitor_node", 3}, arg_pos: 1, value: "true")
-  end
-
-  rule node_events(id, f, {:tagged, ":nodedown"}) do
-    remote_call(id: id, caller: f, mod: "Node", func: "monitor")
-
-    call_arg(caller: f, callee: {:mfa, "Node", "monitor", 2}, arg_pos: 1, value: "true") or
-      call_arg(caller: f, callee: {:mfa, "Node", "monitor", 3}, arg_pos: 1, value: "true")
-  end
+  rule node_events(id, f, {:tagged, event}), do: node_monitor_on(id, f, event)
 
   rule info_message(server: {:mod, m}, func: f, site: id, message: msg, source: "node") do
     node_events(id, f, msg)
     runs_in_server(m, f)
   end
 
-  # `Port.open/2` compiles to `:erlang.open_port/2`, and `Port.connect/2`,
-  # called or captured, to `:erlang.port_connect/2`.
   relation port_opened(id: instr_id, func: func_id), inline: true, private: true
 
-  rule port_opened(id, f) do
-    remote_call(id: id, caller: f, mod: ":erlang", func: "open_port", arity: 2)
-  end
+  rule port_opened(id, f), do: port_open_call(id, f)
 
   @doc """
   `func`, a function it calls in its process, or the function a closure of it is
@@ -739,12 +689,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
 
   instance port_handoff = BackwardSet, edge: own_stack_edge
 
-  rule port_handoff.seed(f) do
-    remote_call(caller: f, mod: ":erlang", func: "port_connect", arity: 2)
-  end
-
-  rule port_handoff.seed(f),
-    do: fun_handed(caller: f, callee: {:mfa, ":erlang", "port_connect", 2})
+  rule port_handoff.seed(f), do: hands_over(f, "port")
 
   rule info_message(
          server: {:mod, m},
@@ -793,20 +738,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
 
   instance socket_handoff = BackwardSet, edge: own_stack_edge
 
-  rule socket_handoff.seed(f) do
-    remote_call(caller: f, mod: ":gen_tcp", func: "controlling_process", arity: 2)
-  end
-
-  rule socket_handoff.seed(f) do
-    remote_call(caller: f, mod: ":ssl", func: "controlling_process", arity: 2)
-  end
-
-  # Captured and handed to a call that runs it (`Enum.zip_with(sockets, pids, &...)`).
-  rule socket_handoff.seed(f),
-    do: fun_handed(caller: f, callee: {:mfa, ":gen_tcp", "controlling_process", 2})
-
-  rule socket_handoff.seed(f),
-    do: fun_handed(caller: f, callee: {:mfa, ":ssl", "controlling_process", 2})
+  rule socket_handoff.seed(f), do: hands_over(f, "socket")
 
   @doc "The kinds of socket a server's process connects."
   relation server_holds(server: module_name, transport: symbol), private: true

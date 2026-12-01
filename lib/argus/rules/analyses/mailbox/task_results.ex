@@ -50,7 +50,7 @@ defmodule Argus.Rules.Analyses.Mailbox.TaskResults do
   instance await_reach = BackwardSet, edge: call_edge
 
   rule await_reach.seed(func) do
-    remote_call(caller: func, mod: "Task", func: w)
+    task_operation_call(func: func, operation: w)
     task_collect(w)
   end
 
@@ -266,12 +266,12 @@ defmodule Argus.Rules.Analyses.Mailbox.TaskResults do
   relation yields_on_task(owner: func_id, site: instr_id), private: true
 
   rule yields_on_task(owner, id) do
-    remote_call(id: id, caller: g, mod: "Task", func: "yield")
+    task_operation_call(id: id, func: g, operation: "yield")
     enclosing_function(g, owner)
   end
 
   rule yields_on_task(owner, id) do
-    remote_call(id: id, caller: g, mod: "Task", func: "yield_many")
+    task_operation_call(id: id, func: g, operation: "yield_many")
     enclosing_function(g, owner)
   end
 
