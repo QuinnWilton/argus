@@ -7,6 +7,8 @@ defmodule Argus.Test.Scenarios.Structure do
   way to settle a conflict.
   """
 
+  @behaviour Argus.Test.Scenarios.Class
+
   alias Argus.Test.Scenarios
 
   @classes [

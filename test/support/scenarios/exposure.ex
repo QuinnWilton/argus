@@ -5,6 +5,8 @@ defmodule Argus.Test.Scenarios.Exposure do
   schema whose secret field `inspect/1` prints.
   """
 
+  @behaviour Argus.Test.Scenarios.Class
+
   alias Argus.Test.Scenarios
 
   @classes [:verify_none, :verify_unsaid, :secret_printed]

@@ -6,6 +6,8 @@ defmodule Argus.Test.Scenarios.Blocking do
   timeout that runs what may wait for ever.
   """
 
+  @behaviour Argus.Test.Scenarios.Class
+
   alias Argus.Test.Scenarios
 
   @classes [:noproc_partial, :budget_exceeded, :rpc_unbounded]

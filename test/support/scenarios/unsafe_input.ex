@@ -6,6 +6,8 @@ defmodule Argus.Test.Scenarios.UnsafeInput do
   and any caller feeds.
   """
 
+  @behaviour Argus.Test.Scenarios.Class
+
   alias Argus.Test.Scenarios
 
   @classes [:request_sink, :export_sink]

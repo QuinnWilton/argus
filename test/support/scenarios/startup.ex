@@ -7,6 +7,8 @@ defmodule Argus.Test.Scenarios.Startup do
   started.
   """
 
+  @behaviour Argus.Test.Scenarios.Class
+
   alias Argus.Test.Scenarios
 
   @classes [:connect_in_init, :read_holds_start, :late_config]

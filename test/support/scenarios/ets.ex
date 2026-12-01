@@ -9,6 +9,8 @@ defmodule Argus.Test.Scenarios.Ets do
   modules work on without the option for that.
   """
 
+  @behaviour Argus.Test.Scenarios.Class
+
   alias Argus.Test.Scenarios
 
   @classes [

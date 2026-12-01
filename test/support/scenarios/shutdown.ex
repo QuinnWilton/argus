@@ -11,6 +11,8 @@ defmodule Argus.Test.Scenarios.Shutdown do
   already stopped.
   """
 
+  @behaviour Argus.Test.Scenarios.Class
+
   alias Argus.Test.Scenarios
 
   @classes [

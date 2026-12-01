@@ -6,6 +6,8 @@ defmodule Argus.Test.Scenarios.Races do
   and a row a server reads and rewrites while an export deletes it.
   """
 
+  @behaviour Argus.Test.Scenarios.Class
+
   alias Argus.Test.Scenarios
 
   @classes [:name_released, :row_rival]

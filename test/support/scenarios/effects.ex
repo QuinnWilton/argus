@@ -4,6 +4,8 @@ defmodule Argus.Test.Scenarios.Effects do
   does what a rollback cannot take back.
   """
 
+  @behaviour Argus.Test.Scenarios.Class
+
   alias Argus.Test.Scenarios
 
   @classes [:effect_in_transaction]

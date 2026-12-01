@@ -5,6 +5,8 @@ defmodule Argus.Test.Scenarios.StateMachine do
   leaves and that never stops.
   """
 
+  @behaviour Argus.Test.Scenarios.Class
+
   alias Argus.Test.Scenarios
 
   @classes [:state_unreached, :state_terminal]

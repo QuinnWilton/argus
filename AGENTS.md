@@ -108,9 +108,9 @@ branches; a scenario's `:helper_works` shape). `Argus.Pipeline.extract/2` reads 
 `inlined` records the difference.
 
 **Add a scenario class.** In the analysis's module under
-`test/support/scenarios/`: the class in `classes/0`, its shape knobs in
-`shapes/1` (plainest first), `expectation/1`, and the planted and repaired
-module in `body/3`. The properties (planted, repaired, noise, once, quiet)
+`test/support/scenarios/` (an `Argus.Test.Scenarios.Class`): the class in
+`classes/0`, its shape knobs in `shapes/1` (plainest first), `expectation/1`,
+and the planted and repaired module in `body/3`. The properties (planted, repaired, noise, once, quiet)
 then hold of it with no expected value written anywhere.
 
 **Add a named exception.** Where argus is known to get a generated case

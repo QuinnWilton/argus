@@ -6,6 +6,8 @@ defmodule Argus.Test.Scenarios.Failure do
   is alive, and one site of a call whose exit every other site catches.
   """
 
+  @behaviour Argus.Test.Scenarios.Class
+
   alias Argus.Test.Scenarios
 
   @classes [:lookup_unchecked, :rpc_unmatched, :remote_probe, :exit_uncaught]

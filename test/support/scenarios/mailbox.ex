@@ -9,6 +9,8 @@ defmodule Argus.Test.Scenarios.Mailbox do
   every tick, and a task's answer nothing reads.
   """
 
+  @behaviour Argus.Test.Scenarios.Class
+
   alias Argus.Test.Scenarios
 
   @classes [

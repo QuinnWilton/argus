@@ -8,6 +8,8 @@ defmodule Argus.Test.Scenarios.Coupling do
   under an earlier sibling that their owner's restart leaves running.
   """
 
+  @behaviour Argus.Test.Scenarios.Class
+
   alias Argus.Test.Scenarios
 
   @classes [
