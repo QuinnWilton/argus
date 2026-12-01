@@ -14,8 +14,6 @@ defmodule Argus.Rules.Clientlib.Functions do
   @doc """
   The text a function is spelled as where a column holds text. Inline: a rule that
   holds the function reads its text, and a rule that holds both compares them.
-  A rule that holds only the text reads `function_of_text`, which stage 0
-  publishes (`Argus.Rules.Staged.Stage0`).
   """
   relation func_text(func: func_id, text: symbol), inline: true
 

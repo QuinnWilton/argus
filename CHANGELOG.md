@@ -335,8 +335,7 @@ supervisor_site(m, {:at, site})
   (`{:mfa, mod, name, arity}`), and one that matched the text matches
   the term (`{:mfa, _, "start_link", _}`). `func_text/2`,
   `module_text/2` and `runs_text/2` (`Argus.Rules.Clientlib.Functions`)
-  spell one for a column of text, and `function_of_text/2` reads a
-  function back from text.
+  spell one for a column of text.
 - A module's name is the sealed type `module_name`: only
   `module_named/2` makes one from text.
 - A column of a closed type compared with a word the type does not list

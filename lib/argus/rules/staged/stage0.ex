@@ -77,16 +77,4 @@ defmodule Argus.Rules.Staged.Stage0 do
   without reading closure_def, and as stable as call_edge.
   """
   relation fun_built(caller: func_id, fun: func_id), shared: true
-
-  @doc """
-  The function a text spells (`Mod:name/arity`), for a rule that holds only the
-  text: a column that holds a function beside something that is none
-  (`process_start.runs`, a dependence's `source`) gives the function as text, and
-  nothing else in the rule names it. A function is found by its text when a fact
-  relation of the bytecode names it: one the program defines, calls, starts a
-  process on, refers to, hands on or builds as a closure. A text that spells a
-  function no such fact names has no row. Staged, so that the analyses read none
-  of those relations for it.
-  """
-  relation function_of_text(text: symbol, func: func_id), shared: true
 end

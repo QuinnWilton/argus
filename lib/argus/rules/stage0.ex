@@ -115,31 +115,4 @@ defmodule Argus.Rules.Stage0 do
   rule fun_built(f, g), do: closure_def(f, g)
 
   output fun_built, file: "fun_built.facts"
-
-  # function_of_text.
-  include Argus.Rules.Clientlib.Functions
-
-  @doc "A function the bytecode's facts name."
-  relation named_function(func: func_id), inline: true
-
-  rule named_function(f), do: function_def(func: f)
-  rule named_function({:mfa, m, n, a}), do: remote_call(mod: m, func: n, arity: a)
-  rule named_function({:mfa, m, n, a}), do: bif_call(mod: m, func: n, arity: a)
-  # A spawn whose function the bytecode does not name names no function.
-  rule named_function({:mfa, m, n, a}) do
-    spawn_call(mod: {:mod, m}, func: n, arity: a)
-  end
-
-  rule named_function(f), do: local_call(target: f)
-  rule named_function(f), do: fun_ref(callee: f)
-  rule named_function(f), do: fun_handed(callee: f)
-  rule named_function(f), do: closure_def(closure_func: f)
-  rule named_function(f), do: resolved_apply(target: f)
-
-  rule function_of_text(text, f) do
-    named_function(f)
-    func_text(f, text)
-  end
-
-  output function_of_text, file: "function_of_text.facts"
 end
