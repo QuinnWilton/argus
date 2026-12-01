@@ -8,6 +8,7 @@ defmodule Argus.Rules.Analyses.Failure do
   use Herbrand.Rules
 
   include Argus.Rules.Clientlib.Imports
+  include Argus.Rules.Clientlib.SiteCalls
   include Argus.Rules.Clientlib.Otp
   include Argus.Rules.Clientlib.ProcessStatem
   include Argus.Rules.Clientlib.Signals
@@ -913,6 +914,8 @@ defmodule Argus.Rules.Analyses.Failure do
   @doc "The call at `start` is Task.Supervisor.start_child."
   relation starts_supervised_task(start: instr_id, func: func_id)
 
+  # The one call this finding is about and names in its text
+  # (`unchecked_result`'s `call`), so the rule names it too.
   rule starts_supervised_task(start, func) do
     remote_call(id: start, caller: func, mod: "Task.Supervisor", func: "start_child")
   end
@@ -1110,7 +1113,7 @@ defmodule Argus.Rules.Analyses.Failure do
   relation ends_at_ack(func: func_id)
 
   rule ends_at_ack(g) do
-    remote_call(caller: g, mod: ":proc_lib", func: "init_ack")
+    acks_start(g)
     not start_acked(func: g)
   end
 
@@ -1466,7 +1469,7 @@ defmodule Argus.Rules.Analyses.Failure do
 
   rule table_deleted(t) do
     ets_operation(id: w, table_ref: t, operation: "delete")
-    remote_call(id: w, mod: ":ets", func: "delete", arity: 1)
+    table_drop_call(w)
   end
 
   relation reached_by_other(func: func_id, mod: module_name)
