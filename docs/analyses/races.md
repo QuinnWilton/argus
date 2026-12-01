@@ -217,4 +217,4 @@ reserve a row across a larger sequence.
 
 ## Implementation
 
-[Rules](https://github.com/QuinnWilton/argus/blob/main/lib/argus/rules/analyses/races.ex) · [Output schema and finding builder](https://github.com/QuinnWilton/argus/blob/main/lib/argus/analyses/races.ex).
+[Rules](https://github.com/QuinnWilton/argus/blob/main/lib/argus/rules/analyses/races.ex), one module per family under [`analyses/races/`](https://github.com/QuinnWilton/argus/tree/main/lib/argus/rules/analyses/races) · [Output schema and finding builder](https://github.com/QuinnWilton/argus/blob/main/lib/argus/analyses/races.ex).
