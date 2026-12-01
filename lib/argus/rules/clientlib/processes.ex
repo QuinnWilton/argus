@@ -391,7 +391,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   # `{:noreply, state}`. Read from every tuple its variable points to, one
   # call's `{:cont, socket}` holds what another's `{:halt, reply, socket}`
   # holds there, and a cycle through them can join every term's fields
-  # (Phoenix LiveView's full stage held 566,000 field rows; 125,000 so).
+  # (Phoenix LiveView's full stage held several times the field rows).
   rule load_base(func: f, load: l, field: sel, term: o) do
     field_load(func: f, load: l, field: sel, source: bs)
     field_load_match(l, tag, n)
@@ -445,7 +445,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   end
 
   # Enumerating a map yields its {key, value} pairs: an element read (`[]`) of a map
-  # is a pair the map stands for, `pair <map>`, its key what the map holds under `@key`
+  # is a pair the map stands for, `{:pair, map}`, its key what the map holds under `@key`
   # (keys that are not literals) and its value any other field. `**` reads any field
   # (Tuple.to_list/1).
   rule reads_field(o, "[]", p) do
@@ -546,8 +546,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   The fields an update keeps of its base, by selector: negated per
   selector, before the base's values join, rather than per value held
   there. Negated after the join, the engine held every value the base's
-  fields held to check it: on Ash's deps 4.8 million rows, a fifth of
-  the full stage's.
+  fields held to check it, a large part of a full stage's rows.
   """
   relation update_keeps(term: object, base: object, field: symbol), private: true
 

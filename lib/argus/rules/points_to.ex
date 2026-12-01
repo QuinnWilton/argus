@@ -50,21 +50,18 @@ defmodule Argus.Rules.PointsTo do
   # ── The budget ──────────────────────────────────────────────────────
   #
   # What a variable may point to (var_points_to) and what a term's field may
-  # hold (field_points_to) are the fixpoint's bulk, and each is held to 100,000
-  # rows. Over twenty evaluation programs the largest are 45k and 30k
-  # rows (the Phoenix stack's 751-module deps; a 1,239-module umbrella
-  # takes 5k); where the program's helpers merge most of its terms into
-  # one value, the two grow with the square of those terms instead, and
-  # past the budget within seconds: Ash's 1,327 modules reach 13 million
-  # field rows after thirteen minutes, all of OTP and a 7,104-module
-  # deps tree run past ten. The budget is what such a program pays for
-  # the full stage before the selective one runs, so it sits at about
-  # twice the largest program that fits: on Ash, the full stage outgrows
-  # 100,000 rows in 1.4s, where 500,000 took 3.0s; below that, the stage's
-  # own start is most of the time.
+  # hold (field_points_to) are the fixpoint's bulk, and each is held to the
+  # budget below. The programs the evaluation sets hold fit well inside
+  # it, the largest at about half; where a program's helpers merge most
+  # of its terms into one value, the two grow with the square of those
+  # terms instead, and past the budget within seconds, toward millions
+  # of rows (Ash's dependencies, all of OTP). The budget is what such a
+  # program pays for the full stage before the selective one runs, so it
+  # sits at about twice the largest program that fits: a larger one
+  # only makes the programs that outgrow it wait longer to.
   #
   # The budget is decided by the rows a relation reaches: one that reaches
-  # it overflows, whether the engine stops it as it grows past (`.limitsize`
+  # it overflows, whether the engine stops it as it grows past (`limit`
   # below) or the finished fixpoint counts it, so whether a program outgrows
   # it is a function of the program and its facts, not of how fast the
   # engine ran. points_to_overflow names the relations that reached it, and
@@ -72,8 +69,8 @@ defmodule Argus.Rules.PointsTo do
   # stage is held to the same budget (it includes this module), and the
   # field-insensitive stage, run when the selective one outgrows it, too,
   # though it leaves these two relations nearly empty: its own pass
-  # (Argus.Rules.Clientlib.HubObjects's field_insensitive_points_to, 2.8 million
-  # rows on Ash's selective stage) has no budget, and a program that
+  # (Argus.Rules.Clientlib.HubObjects's field_insensitive_points_to, the
+  # bulk of a selective stage) has no budget, and a program that
   # outgrows it runs to the solve's timeout. Either way such a program has
   # no points-to, and the analyses that read it degrade.
 
@@ -82,7 +79,7 @@ defmodule Argus.Rules.PointsTo do
   fact points_to_budget(100_000)
 
   # The budget as the engine reads it: a relation that grows past it stops
-  # the solve as it grows, rather than after a fixpoint of millions of rows,
+  # the solve as it grows, rather than after a fixpoint many times its size,
   # and the caller reads the stop as an overflow (Argus.StageFallback).
   limit var_points_to, 100_000
   limit field_points_to, 100_000

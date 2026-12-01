@@ -149,7 +149,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
   # (shared_checked_row): the only rows of the lift anything reads. Every rule of the
   # lift starts from one, which keeps it to the sites a check returns through: a
   # liftable or mapped source otherwise meets every parameter argument of the
-  # program, a product of a hundred million rows on a mid-sized project.
+  # program, a product no mid-sized project's solve finishes.
   #
 
   rule [shared_store_site_lift_asked(site, s), shared_store_site_lift_asked(site, k)] do

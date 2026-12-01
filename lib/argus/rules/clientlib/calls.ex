@@ -967,9 +967,9 @@ defmodule Argus.Rules.Clientlib.Calls do
     function_def(func: f, mod: a)
   end
 
-  @doc """
-  ── Module-level dependency ────────────────────────────────────────────
+  # Module-level dependency
 
+  @doc """
   A function defined in `from_mod` transitively reaches a function
   defined in `to_mod`; `witness` is the reaching function.
   """

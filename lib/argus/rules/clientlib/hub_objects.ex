@@ -3,8 +3,8 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   The selective points-to fallback. When the full stage exceeds its budget,
   `Argus.Rules.PointsToSelective` enables this field-insensitive pass. Context-insensitive
   parameters can otherwise merge large heaps.
-  Only in selective mode, classify an object as a hub when more than 1% of the
-  program's variables, and more than 1,000 of them, hold it. Resolve hub objects
+  Only in selective mode, classify an object as a hub when a large share of the
+  program's variables, and many of them, hold it (`hub_object`). Resolve hub objects
   field-insensitively and the rest field-sensitively, using field-insensitive targets
   for messages and replies involving hub processes. Field-insensitive rows
   over-approximate the full stage's.
@@ -160,8 +160,8 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   The field an object sits under or below, with the tag and field as columns of their
   own: a negation reads columns, not a value taken apart from a tuple. Only for the
   variables an update copies (field_insensitive_update_base): over every variable it
-  would copy all of field_insensitive_points_to, on Ash's deps 3.3 million rows of
-  which the updates read a fraction.
+  would copy all of field_insensitive_points_to, of which the updates read a
+  fraction.
   """
   relation field_insensitive_field(
              func: func_id,
@@ -312,7 +312,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
     )
   end
 
-  # An element read of a map is a pair of it (`pair <map>`, Argus.Rules.Clientlib.Processes): an
+  # An element read of a map is a pair of it (`{:pair, map}`, Argus.Rules.Clientlib.Processes): an
   # object under or below one of the map's fields is under or below the pair's
   # value, one under a key not a literal (`@key`) under its key.
   rule field_insensitive_points_to(
@@ -492,8 +492,8 @@ defmodule Argus.Rules.Clientlib.HubObjects do
 
   @doc """
   The functions whose every return a rule reads: a server's state (field_insensitive_state_slot) and a
-  call's reply. The rest of the program's returns are half a million rows on Ash's
-  deps that nothing reads.
+  call's reply. The rest of the program's returns are most of them, and nothing
+  reads one.
   """
   relation field_insensitive_returns_read(func: func_id), private: true
 

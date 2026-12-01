@@ -352,13 +352,11 @@ defmodule Argus.Rules.Values do
   end
 
   @doc """
-  ── The budget ──────────────────────────────────────────────────────
-
-  The closure grows with the literals a chain of helpers hands on: a
-  logging wrapper every module calls with its own message holds them
-  all, and each of its callees below again in param_origin. Held to
-  500,000 rows of param_value, arg_value and param_origin, as
-  points-to's relations are; a program that reaches it runs
+  The rows param_value, arg_value and param_origin are each held to, as
+  points-to's relations are held to theirs. The closure grows with the
+  literals a chain of helpers hands on: a logging wrapper every module
+  calls with its own message holds them all, and each of its callees
+  below again in param_origin. A program that reaches the budget runs
   `Argus.Rules.ValuesUnknown`.
   """
   relation values_budget(rows: number), private: true

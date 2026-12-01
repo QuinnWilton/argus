@@ -4,11 +4,14 @@ defmodule Argus.Rules.Stage0 do
 
   Every analysis walks `call_edge`. This program derives it once from the
   bytecode, and the analyses take the result as facts (the relations are
-  declared once for both, in `Argus.Rules.Staged.Stage0`), so none reads
-  the layer-1 relations (`instruction`, `remote_call`, `function_def` and
-  friends) that churn on any edit to a function body. The output is far more stable than its
-  input: an edit that changes no call leaves call_edge byte-identical, and
-  a memoizing driver stops there instead of re-solving every analysis.
+  declared once for both, in `Argus.Rules.Staged.Stage0`), so none
+  derives the call graph again from `instruction` and the calls. An
+  analysis still reads the call relations where its rule is about a call
+  (`remote_call`, `local_call`, `spawn_call`, `function_def`), and moves
+  with them. The output is far more stable than its input: an edit that
+  changes no call leaves call_edge byte-identical, and a memoizing
+  driver stops there instead of re-solving every analysis that reads
+  nothing else of the edited function.
 
   Outputs are written as `.facts` (the fact-file extension and the same
   tab-separated format inputs are read in) so the directory can be handed

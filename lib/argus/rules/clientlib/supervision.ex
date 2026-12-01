@@ -374,9 +374,9 @@ defmodule Argus.Rules.Clientlib.Supervision do
     child_subtree({:mod, s}, b, o)
   end
 
-  @doc """
-  ── Siblings ─────────────────────────────────────────────────────────
+  # Siblings
 
+  @doc """
   Two direct children of one supervisor: the modules whose lifetimes it
   sequences together.
   """

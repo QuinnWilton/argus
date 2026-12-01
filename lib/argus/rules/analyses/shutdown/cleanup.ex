@@ -15,10 +15,10 @@ defmodule Argus.Rules.Analyses.Shutdown.Cleanup do
   # followed. Tuple shutdown reasons describe different stop paths.
 
   # The rules below and in Argus.Rules.Analyses.Shutdown.SiblingCalls state two conditions inline.
-  # The call at `id` in `func` runs when func holds the reason in `pos`: `(shutdown_runs(id, func,
-  # pos) ; !shutdown_chooses(func, pos))`. It forwards the reason from func's parameter `pos` to
-  # callee argument `arg`, or `arg = -1` when it does not: `(shutdown_handed(id, func, pos, arg) ;
-  # arg = -1, !shutdown_handed(id, func, pos, _))`.
+  # The call at `id` in `func` runs when func holds the reason in `pos`: `shutdown_runs(id, func,
+  # pos) or not shutdown_chooses(func, pos)`. It forwards the reason from func's parameter `pos` to
+  # callee argument `arg`, or `arg = -1` when it does not: `shutdown_handed(id, func, pos, arg) or
+  # (arg = -1 and not shutdown_handed(id, func, pos, _))`.
 
   @doc """
   Cleanup that matters on supervisor shutdown

@@ -704,9 +704,9 @@ defmodule Argus.Rules.Clientlib.Runs do
     opaque_reach.reaches(r)
   end
 
-  @doc """
-  ── Once clauses ─────────────────────────────────────────────────────
+  # Once clauses
 
+  @doc """
   enters(from, part, mod, func, tag): what runs at (from, part) makes a
   message clause (func, tag) takes in mod's process.
   """
