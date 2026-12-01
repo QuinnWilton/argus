@@ -23,6 +23,34 @@ defmodule Argus do
       # Run every built-in analysis and get structured findings.
       Argus.run_analyses([MyApp.Supervisor, MyApp.Worker])
 
+  ## What is the API
+
+  argus is 0.x. What a caller is meant to rest on, by who calls it; the
+  documentation groups the modules the same way:
+
+    * **A project** runs `mix argus`, the `:argus` compiler or the
+      `argus` escript, configured under `argus:` (`Argus.Config`), and
+      collects what they keep with `mix argus.gc` (`Argus.Store`,
+      `Argus.Env`).
+    * **A script or a tool** calls this module: `run_analyses/2`,
+      `analyze/3`, `locate/3`, `facts/3`, and reads `Argus.Findings`,
+      `Argus.Located`, `Argus.FlowLog.Refusal`, `Argus.Report`; a tool
+      that keeps a project's graph between runs calls `Argus.Driver`.
+    * **A package of analyses** implements `Argus.Analysis`,
+      `Argus.Package` and `Argus.Extractor` (with `Argus.Extractor.*`,
+      `Argus.Instr`, `Argus.InstrId`, `Argus.Cfg`), writes its rules in
+      Herbrand over `Argus.Rules.*` and `Argus.Schema`, builds findings
+      with `Argus.Findings`, and solves a program alone with
+      `Argus.FlowLog.solve/3`.
+    * **A reader of raw facts** uses `Argus.Facts`, `Argus.Values` and
+      `Argus.Pipeline.extract/2`.
+
+  Everything else is how argus works (the query graph under
+  `Argus.Graph`, the pipeline, the extractors, the engine host under
+  `Argus.FlowLog`): documented for whoever reads the source, and
+  changed without notice. Herbrand says what it promises itself
+  (`Herbrand`, "What is promised").
+
   ## Architecture
 
   Layer 1 (generic) walks every BEAM instruction and emits base facts about

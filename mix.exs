@@ -171,6 +171,17 @@ defmodule Argus.MixProject do
         Analyses: ~r{^docs/(analyses/|bug-classes)},
         Design: ~r{^docs/(design/|glossary)}
       ],
+      groups_for_modules: groups_for_modules(),
+      nest_modules_by_prefix: [
+        Argus.Rules,
+        Argus.Schema,
+        Argus.Extractors,
+        Argus.Extractor,
+        Argus.Graph,
+        Argus.Pipeline,
+        Argus.FlowLog,
+        Herbrand.IR
+      ],
       assets: %{"images" => "images"},
       # The documented modules name internal ones in their text, for a
       # reader of the source: those have no page to link to.
@@ -179,6 +190,69 @@ defmodule Argus.MixProject do
       # private; they render as plain code, which is right for a
       # changelog.
       skip_undefined_reference_warnings_on: ["CHANGELOG.md"]
+    ]
+  end
+
+  # The modules by who is meant to call them (`Argus`, "What is the
+  # API"): a module is in the first group that names it, and every
+  # module of argus's that none of the first groups names is how argus
+  # works.
+  defp groups_for_modules do
+    [
+      "Running argus": [
+        Argus,
+        Argus.Config,
+        Argus.ConfigError,
+        Argus.Store,
+        Argus.Env,
+        Argus.Offline,
+        Mix.Tasks.Argus,
+        Mix.Tasks.Compile.Argus,
+        Mix.Tasks.Argus.Gc,
+        Mix.Tasks.Argus.Flowlog,
+        Mix.Tasks.Argus.Priors,
+        Mix.Tasks.Argus.Debug,
+        Mix.Tasks.Argus.Facts
+      ],
+      "Findings and reports": [
+        Argus.Findings,
+        Argus.Located,
+        Argus.Report,
+        ~r/^Argus\.Report\./,
+        Argus.Driver,
+        Argus.Driver.Result,
+        Argus.FlowLog.Refusal,
+        Argus.MissingRelationError
+      ],
+      "Writing analyses": [
+        Argus.Analysis,
+        Argus.Package,
+        Argus.Extractor,
+        ~r/^Argus\.Extractor\./,
+        Argus.Instr,
+        Argus.InstrId,
+        Argus.Cfg,
+        ~r/^Argus\.Cfg\./,
+        Argus.FlowLog
+      ],
+      "Reading facts": [Argus.Facts, ~r/^Argus\.Facts\./, Argus.Values, Argus.Pipeline],
+      "The rule language": [
+        Herbrand,
+        ~r/^Herbrand\./,
+        Mix.Tasks.Compile.Herbrand,
+        Mix.Tasks.Herbrand.Nominal
+      ],
+      "Argus's rules": [Argus.Rules, ~r/^Argus\.Rules\./],
+      "The fact schema": [Argus.Schema, ~r/^Argus\.Schema\./],
+      "Working on argus": [
+        Argus.Corpus,
+        ~r/^Argus\.Corpus\./,
+        Argus.Changes,
+        Mix.Tasks.Argus.Corpus,
+        Mix.Tasks.Argus.Changes,
+        Mix.Tasks.Argus.Gen.Rules
+      ],
+      "How argus works": [~r/^Argus\./]
     ]
   end
 
