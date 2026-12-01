@@ -100,9 +100,6 @@ defmodule Argus.Rules.Types do
   # Whom a timer's message goes to: the process that arms it, or another.
   type timer_target :: one_of("self", "other")
 
-  # What a timer sends: a bare literal, a parameter, or a term the code computes.
-  type timer_message :: one_of("bare", "param", "dynamic")
-
   # What becomes of a timer's reference.
   type timer_ref_flow :: one_of("returned", "stored", "discarded", "dynamic")
 
@@ -466,6 +463,17 @@ defmodule Argus.Rules.Types do
   # (`:rpc.multicall/4`). `fun` and `dynamic` are the words `remote_target` has
   # for the same things.
   type rpc_names :: mfa_at(pos: number) | fun() | dynamic() | either_form()
+
+  # What a timer sends: a literal the arming call spells, as `inspect/1` writes it;
+  # the arming function's own parameter; or a term the code computes. `literal`,
+  # `param` and `dynamic` are the words `ident` has for the same things.
+  type timer_message :: literal(value: symbol) | param(pos: number) | dynamic()
+
+  # The one value an argument is on every path to its call: the caller's own
+  # parameter, or what a path projects out of the result of a remote call in the
+  # same function (`tuple:1/map:key`). `param` is the word `source` and `origin`
+  # have for the function's own parameter.
+  type argument_value :: param(pos: number) | projected(callee: func_id, path: symbol)
 
   # How a table of calls says a call builds an option list or map of its
   # arguments, each field an argument's position: a merge of the collection `into`

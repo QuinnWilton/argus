@@ -19,11 +19,11 @@ defmodule Argus.Rules.Clientlib.TimerFlush do
   relation armed_literal(site: instr_id, func: func_id, target: timer_target, message: symbol)
 
   rule armed_literal(site: id, func: a, target: t, message: lit) do
-    timer_arm(id: id, func: a, target: t, message: "bare", literal: lit)
+    timer_arm(id: id, func: a, target: t, message: {:literal, lit})
   end
 
   rule armed_literal(site: id, func: a, target: t, message: lit) do
-    timer_arm(id: id, func: a, target: t, message: "param")
+    timer_arm(id: id, func: a, target: t, message: {:param, _})
     arms_from_param(id, a, p)
     param_value(a, p, lit)
   end
@@ -34,7 +34,7 @@ defmodule Argus.Rules.Clientlib.TimerFlush do
   relation arms_from_param(id: instr_id, func: func_id, pos: number)
 
   rule arms_from_param(id, a, n) do
-    timer_arm(id: id, func: a, message: "param", param: n)
+    timer_arm(id: id, func: a, message: {:param, n})
   end
 
   @doc """
@@ -55,7 +55,7 @@ defmodule Argus.Rules.Clientlib.TimerFlush do
   relation timer_message_unknown(mod: module_name), private: true
 
   rule timer_message_unknown(mod) do
-    timer_arm(func: a, message: "dynamic")
+    timer_arm(func: a, message: {:dynamic})
     function_def(func: a, mod: mod)
   end
 

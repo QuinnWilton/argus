@@ -180,7 +180,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   rule self_message(site: id, func: f, kind: "info", tag: "*") do
     timer_arm(id: id, func: f, target: "self", message: m)
     not interval_arm(id)
-    m != "param"
+    m != {:param, _}
     not timer_tag(id: id)
   end
 
@@ -194,7 +194,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   """
   relation self_arms_param(func: func_id, pos: number), private: true
 
-  rule self_arms_param(f, k), do: timer_arm(func: f, target: "self", message: "param", param: k)
+  rule self_arms_param(f, k), do: timer_arm(func: f, target: "self", message: {:param, k})
 
   rule self_arms_param(f, j) do
     self_arms_param(g, k)

@@ -31,7 +31,11 @@ defmodule Argus.Facts.Format do
   # 5: a column that names the function a call calls holds the function
   # (`spawn_call`'s `api` and the like): a directory of format 4 holds
   # its text there, which is no function's id.
-  @format 5
+  # 6: a column that held a number or a word standing for something its
+  # values are not holds a union's value (`timer_arm`'s `message`, with
+  # the parameter and the literal that sat beside it): a directory of
+  # format 5 holds the words, and the columns that are gone.
+  @format 6
 
   @file_name "facts.format"
 

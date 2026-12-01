@@ -91,37 +91,29 @@ defmodule Argus.Extractor.TermValidationTest do
           extractors: [TermValidation]
         )
 
-      # The callee is a `func_or_none`, held as its id: read back, and
-      # spelled as the text the column held, a function's ID or none.
+      # The value is held as its id: read back.
       decoded = TestFacts.decode(facts)
 
       rows =
-        for [_id, func, pos, param, callee, path] <- decoded.decoded_bytes_value do
-          callee =
-            case callee do
-              {:function, name} -> name
-              {:none} -> ""
-            end
-
-          {func |> String.split(".") |> List.last(), pos, param, callee, path}
-        end
+        for [_id, func, pos, value] <- decoded.decoded_bytes_value,
+            do: {func |> String.split(".") |> List.last(), pos, value}
 
       %{rows: rows}
     end
 
     test "a projection out of a remote result, or a parameter and what its local callers hand it",
          %{rows: rows} do
-      assert {"ContractSealed:verified/2", "0", "-1", "Plug.Crypto.MessageVerifier:verify/2",
-              "tuple:1"} in rows
+      assert {"ContractSealed:verified/2", "0",
+              {:projected, "Plug.Crypto.MessageVerifier:verify/2", "tuple:1"}} in rows
 
-      assert {"ContractSealed:token_field/2", "0", "-1", "Phoenix.Token:verify/4",
-              ~s(tuple:1/map:"blob")} in rows
+      assert {"ContractSealed:token_field/2", "0",
+              {:projected, "Phoenix.Token:verify/4", ~s(tuple:1/map:"blob")}} in rows
 
-      assert {"ContractSealed:safe_decode/1", "0", "0", "", ""} in rows
+      assert {"ContractSealed:safe_decode/1", "0", {:param, 0}} in rows
 
       # The helper's caller, at the position the helper decodes.
-      assert {"ContractSealed:open_default/3", "0", "-1",
-              "Plug.Crypto.MessageEncryptor:decrypt/4", "tuple:1"} in rows
+      assert {"ContractSealed:open_default/3", "0",
+              {:projected, "Plug.Crypto.MessageEncryptor:decrypt/4", "tuple:1"}} in rows
 
       # A join of the payload and the ciphertext is no one value.
       refute Enum.any?(rows, &(elem(&1, 0) == "ContractUnsealed:either/4"))

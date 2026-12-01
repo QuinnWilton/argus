@@ -452,6 +452,8 @@ supervisor_site(m, {:at, site})
   | tables: `global_operation_api` | `retries` and `nodes`, each an argument or `-1`, with `retries_default` and `nodes_default` | `retries` and `nodes`, each an `arg_or_fixed`: `arg(pos)`, `fixed(value)` or `absent()` |
   | tables: `rpc_api` | `target`, one of `mfa`, `fun`, `dynamic`, `either`, and `mod_arg`, `-1` but under `mfa` | `target`, an `rpc_names`: `mfa_at(pos)`, `fun()`, `dynamic()` or `either_form()` |
   | tables: `option_merge_api` | `kind`, `into`, `key` (`-1` for a merge) and `from` | `builds`, an `option_build`: `merge(into, from)` or `put(into, key, from)` |
+  | facts: `timer_arm` | `message`, one of `bare`, `param`, `dynamic`, with `param` (`-1`) and `literal` (`""`) beside it | `message`, a `timer_message`: `literal(value)`, `param(pos)` or `dynamic()` |
+  | facts: `decoded_bytes_value` | `param` (`-1`), `callee` (`none()`) and `path` (`""`) | `value`, an `argument_value`: `param(pos)` or `projected(callee, path)` |
 
   A synchronous call's literal timeout of `0` is `ms(0)`, where it was
   read as unread, and one that is the function's own parameter says

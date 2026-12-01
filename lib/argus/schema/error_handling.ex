@@ -318,12 +318,11 @@ defmodule Argus.Schema.ErrorHandling do
           {:id, :instr_id, "the send_after / send_interval site"},
           {:func, :func_id, "the function"},
           {:target, {:one_of, :timer_target}, "'self' | 'other'"},
-          {:message, {:one_of, :timer_message}, "'bare' | 'param' | 'dynamic'"},
-          {:param, :number, "the parameter position when message is 'param', else -1"},
-          {:literal, :symbol, "the inspected message when it is 'bare', else ''"}
+          {:message, {:value, :timer_message},
+           "the message: a literal, the function's parameter, or a computed term"}
         ],
         doc: """
-        An armed timer, its destination, and message source: a fixed literal (`bare`), \
+        An armed timer, its destination, and message source: a fixed literal (`literal`), \
         caller parameter (`param`, resolved via the values stage's `param_value`), or computed value \
         (`dynamic`). Refines `mailbox_writer` timer kinds.
         """

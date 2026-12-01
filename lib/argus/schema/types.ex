@@ -421,6 +421,32 @@ defmodule Argus.Schema.Types do
         ]
       },
       %{
+        name: :timer_message,
+        doc: """
+        What a timer sends: a literal the arming call spells, as `inspect/1` writes it;
+        the arming function's own parameter; or a term the code computes. `literal`,
+        `param` and `dynamic` are the words `ident` has for the same things.
+        """,
+        constructors: [
+          %{name: :literal, fields: [value: :symbol]},
+          %{name: :param, fields: [pos: :number]},
+          %{name: :dynamic, fields: []}
+        ]
+      },
+      %{
+        name: :argument_value,
+        doc: """
+        The one value an argument is on every path to its call: the caller's own
+        parameter, or what a path projects out of the result of a remote call in the
+        same function (`tuple:1/map:key`). `param` is the word `source` and `origin`
+        have for the function's own parameter.
+        """,
+        constructors: [
+          %{name: :param, fields: [pos: :number]},
+          %{name: :projected, fields: [callee: {:value, :func_id}, path: :symbol]}
+        ]
+      },
+      %{
         name: :option_build,
         doc: """
         How a table of calls says a call builds an option list or map of its
@@ -614,13 +640,6 @@ defmodule Argus.Schema.Types do
         Whom a timer's message goes to: the process that arms it, or another.
         """,
         members: ["self", "other"]
-      },
-      %{
-        name: :timer_message,
-        doc: """
-        What a timer sends: a bare literal, a parameter, or a term the code computes.
-        """,
-        members: ["bare", "param", "dynamic"]
       },
       %{
         name: :timer_ref_flow,

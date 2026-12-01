@@ -111,14 +111,13 @@ defmodule Argus.Extractors.TermValidation do
     |> Enum.reduce(facts, &add_fact(&2, :decoded_bytes_value, &1))
   end
 
-  defp bytes_row(site, pos, {:param, n}),
-    do: bytes_prefix(site, pos) ++ [to_string(n), {:none}, ""]
+  defp bytes_row(site, pos, {:param, n}), do: bytes_prefix(site, pos) ++ [{:param, n}]
 
   defp bytes_row(site, pos, value) do
     with {at, path} <- projection(value, []),
          {:ok, mod, fun, arity} <- Helpers.match_remote_call(Reaching.at(site.instrs, at)) do
       bytes_prefix(site, pos) ++
-        ["-1", {:function, InstrId.func_id(mod, fun, arity)}, Enum.join(path, "/")]
+        [{:projected, InstrId.func_id(mod, fun, arity), Enum.join(path, "/")}]
     else
       _ -> nil
     end

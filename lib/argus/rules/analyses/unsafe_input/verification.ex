@@ -150,7 +150,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput.Verification do
   relation authenticated_payload_path(path: symbol)
 
   rule authenticated_payload_path(path) do
-    decoded_bytes_value(param: -1, callee: {:function, api}, path: path)
+    decoded_bytes_value(value: {:projected, api, path})
     authenticated_payload_api(api)
     (path = "tuple:1") or matches?(path, "tuple:1/.*")
   end

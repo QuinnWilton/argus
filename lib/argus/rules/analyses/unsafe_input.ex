@@ -278,8 +278,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   rule server_authored_bytes(id, func) do
     unsafe_deserialization(id: id, func: func)
-    decoded_bytes_value(id: id, func: func, pos: 0, param: q, callee: {:none})
-    q >= 0
+    decoded_bytes_value(id: id, func: func, pos: 0, value: {:param, q})
     authenticated_param(func, q)
   end
 
@@ -290,14 +289,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   relation authenticated_arg(id: instr_id, func: func_id, pos: number)
 
   rule authenticated_arg(id, func, pos) do
-    decoded_bytes_value(
-      id: id,
-      func: func,
-      pos: pos,
-      param: -1,
-      callee: {:function, api},
-      path: path
-    )
+    decoded_bytes_value(id: id, func: func, pos: pos, value: {:projected, api, path})
 
     authenticated_payload_api(api)
     authenticated_payload_path(path)
@@ -318,8 +310,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   rule decoded_param(f, q) do
     unsafe_deserialization(id: id, func: f)
-    decoded_bytes_value(id: id, func: f, pos: 0, param: q, callee: {:none})
-    q >= 0
+    decoded_bytes_value(id: id, func: f, pos: 0, value: {:param, q})
   end
 
   relation unauthenticated_caller(func: func_id, pos: number)

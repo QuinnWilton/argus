@@ -413,7 +413,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   # Analyze atom messages and tuples with atom tags. Literal values retain their
   # spelling; constructed tuples use process_send_var's {:tag, …} representation.
   rule info_message(server: {:mod, m}, func: f, site: id, message: lit, source: "timer") do
-    timer_arm(id: id, func: f, target: "self", message: "bare", literal: lit)
+    timer_arm(id: id, func: f, target: "self", message: {:literal, lit})
     timer_tag(id: id)
     runs_in_server(m, f)
   end
@@ -425,7 +425,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
          message: "{" <> tag <> ", …}",
          source: "timer"
        ) do
-    timer_arm(id: id, func: f, target: "self", message: "dynamic")
+    timer_arm(id: id, func: f, target: "self", message: {:dynamic})
     timer_tag(id: id, tag: tag)
     runs_in_server(m, f)
   end

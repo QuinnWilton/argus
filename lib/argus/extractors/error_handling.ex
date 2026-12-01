@@ -486,20 +486,13 @@ defmodule Argus.Extractors.ErrorHandling do
     case Map.fetch(@mailbox_writers, mfa) do
       {:ok, {"timer", msg_reg, dest}} ->
         id = InstrId.mint(ctx.func_id, ctx.idx)
-        {message, param, literal} = timer_message(ctx, msg_reg)
-        kind = if message == "bare", do: "timer_bare", else: "timer"
+        message = timer_message(ctx, msg_reg)
+        kind = if match?({:literal, _}, message), do: "timer_bare", else: "timer"
         {flow, key} = ref_flow(ctx.instrs, ctx.idx, functions)
 
         facts
         |> add_fact(:mailbox_writer, [id, ctx.func_id, kind])
-        |> add_fact(:timer_arm, [
-          id,
-          ctx.func_id,
-          timer_target(ctx, dest),
-          message,
-          to_string(param),
-          literal
-        ])
+        |> add_fact(:timer_arm, [id, ctx.func_id, timer_target(ctx, dest), message])
         |> add_fact(:timer_ref, [id, ctx.func_id, flow, key])
         |> emit_timer_tag(id, timer_tag(ctx, msg_reg))
 
@@ -525,19 +518,19 @@ defmodule Argus.Extractors.ErrorHandling do
 
   # A timer whose message carries nothing the arming site made — a bare
   # atom, a literal tuple — cannot be told from an earlier instance of
-  # itself: "bare". One that is a parameter of the arming function is
+  # itself: a literal. One that is a parameter of the arming function is
   # named by position, for a rule to look up at the callers (nebulex's
   # `start_timer(time, ref, event)`). One carrying a ref or a computed
-  # value is "dynamic".
+  # value is dynamic.
   defp timer_message(ctx, msg_reg) do
     case resolve_register(ctx.instrs, ctx.idx, {:x, msg_reg}) do
       {:ok, msg} ->
-        if bare_message?(msg), do: {"bare", -1, spell(msg)}, else: {"dynamic", -1, ""}
+        if bare_message?(msg), do: {:literal, spell(msg)}, else: {:dynamic}
 
       _ ->
         case arg_position(ctx.instrs, ctx.idx, {:x, msg_reg}) do
-          {:ok, n} -> {"param", n, ""}
-          :no -> {"dynamic", -1, ""}
+          {:ok, n} -> {:param, n}
+          :no -> {:dynamic}
         end
     end
   end

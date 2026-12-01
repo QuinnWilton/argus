@@ -43,18 +43,18 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
 
   rule stored_message(key, a, lit) do
     timer_key(a, key)
-    timer_arm(func: a, target: "self", message: "bare", literal: lit)
+    timer_arm(func: a, target: "self", message: {:literal, lit})
   end
 
   rule stored_message(key, a, lit) do
     timer_ref(func: a, flow: "stored", key: key)
-    timer_arm(func: a, target: "self", message: "param")
+    timer_arm(func: a, target: "self", message: {:param, _})
     armed_message(a, lit)
   end
 
   rule stored_message(key, a, lit) do
     timer_ref(func: a, flow: "returned")
-    timer_arm(func: a, target: "self", message: "param", param: pos)
+    timer_arm(func: a, target: "self", message: {:param, pos})
     timer_store(f, key, callee)
     literal_toward(from: f, callee: callee, to: a, pos: pos, literal: lit)
   end
@@ -99,7 +99,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   relation handed_toward(func: func_id, pos: number, to: func_id, to_pos: number), private: true
 
   rule handed_toward(func: w, pos: wp, to: a, to_pos: p) do
-    timer_arm(func: a, target: "self", message: "param")
+    timer_arm(func: a, target: "self", message: {:param, _})
     returns_call(w, a)
     call_arg_var(caller: w, callee: a, arg_pos: p, via: "call", source: {:param, wp})
   end
@@ -117,7 +117,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   relation spelled_toward(func: func_id, to: func_id, pos: number, literal: symbol), private: true
 
   rule spelled_toward(func: w, to: a, pos: p, literal: lit) do
-    timer_arm(func: a, target: "self", message: "param")
+    timer_arm(func: a, target: "self", message: {:param, _})
     returns_call(w, a)
     param_origin(func: a, pos: p, caller: w, site: site, value: lit)
     call_instr(w, a, site)

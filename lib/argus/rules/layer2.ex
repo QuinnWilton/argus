@@ -441,14 +441,7 @@ defmodule Argus.Rules.Layer2 do
   The argument is exactly this value on every path to the call: the caller's parameter, or a field projected out of a remote call's result in the same function. Rows are emitted at decoding calls, and at local calls of a function whose decoder decodes its parameter, at that position. A join of different values, a computed value, or a local helper's result has no row.
 
   """
-  input decoded_bytes_value(
-          id: instr_id,
-          func: func_id,
-          pos: number,
-          param: number,
-          callee: func_or_none,
-          path: symbol
-        )
+  input decoded_bytes_value(id: instr_id, func: func_id, pos: number, value: argument_value)
 
   @doc """
   The bytes a `binary_to_term/1,2` call decodes come, on every path the module shows, from a BEAM file's chunks or object code (`:beam_lib`, `:code.get_object_code/1`), from a file whose path is made of the project's own build directories and literals alone, or from a file whose path is made of literals alone (`Argus.Extractors.DecodedOrigin`). A parameter of a function callers outside the module can run, and a value whose making the walk does not see, is none of them.
@@ -1607,17 +1600,10 @@ defmodule Argus.Rules.Layer2 do
   input timeout_return(id: instr_id, func: func_id, clause: symbol)
 
   @doc """
-  An armed timer, its destination, and message source: a fixed literal (`bare`), caller parameter (`param`, resolved via the values stage's `param_value`), or computed value (`dynamic`). Refines `mailbox_writer` timer kinds.
+  An armed timer, its destination, and message source: a fixed literal (`literal`), caller parameter (`param`, resolved via the values stage's `param_value`), or computed value (`dynamic`). Refines `mailbox_writer` timer kinds.
 
   """
-  input timer_arm(
-          id: instr_id,
-          func: func_id,
-          target: timer_target,
-          message: timer_message,
-          param: number,
-          literal: symbol
-        )
+  input timer_arm(id: instr_id, func: func_id, target: timer_target, message: timer_message)
 
   @doc """
   The source of a cancelled timer reference: a map field, a parameter resolved through `call_arg_field`, a local `send_after` site, or unknown.
