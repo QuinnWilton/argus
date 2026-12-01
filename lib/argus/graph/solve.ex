@@ -137,9 +137,7 @@ defmodule Argus.Graph.Solve do
       ran = Map.fetch!(programs, rules_path)
 
       with {:ok, outputs} <- solve_program(db, program, ran),
-           {:ok, results} <- read_outputs(db, outputs, ["values_overflow.csv"]) do
-        {:ok, results, {ran, outputs}}
-      end
+           do: {:ok, %{}, {ran, outputs}}
     end
 
     case StageFallback.values(solve, nil, full, unknown) do
@@ -166,8 +164,7 @@ defmodule Argus.Graph.Solve do
       ran = Map.fetch!(programs, rules_path)
 
       with {:ok, outputs} <- solve_program(db, program, ran),
-           {:ok, results} <-
-             read_outputs(db, outputs, ["points_to_overflow.csv", "hub_object.csv"]),
+           {:ok, results} <- read_outputs(db, outputs, ["hub_object.csv"]),
            {:ok, results} <- hubs_named(db, ran, outputs, results) do
         {:ok, results, {ran, outputs}}
       end

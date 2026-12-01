@@ -82,9 +82,11 @@ the defect stated in domain terms, and the joins that implement those terms.
 (*demand-driven* or *client-driven* evaluation). The points-to stage stages
 `var_process` and `var_table` only for the variables analyses ask about.
 
-**Budget, overflow.** A row limit a stage's fixpoint is held to. A relation that
-reaches it overflows (`points_to_overflow`), and the stage runs a less precise
-program instead. Which program runs is a function of the facts, not of time.
+**Budget, overflow.** A row limit a stage's fixpoint is held to, stated once as
+the program's `limit` statements. A relation that grows past its limit overflows:
+the engine refuses the solve (a relation at exactly its limit fits), and the stage
+runs a less precise program instead. Which program runs is a function of the
+facts, not of time.
 
 ## Value flow
 

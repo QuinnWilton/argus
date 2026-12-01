@@ -351,43 +351,18 @@ defmodule Argus.Rules.Values do
     not param_unknown(g, k)
   end
 
-  @doc """
-  The rows param_value, arg_value and param_origin are each held to, as
-  points-to's relations are held to theirs. The closure grows with the
-  literals a chain of helpers hands on: a logging wrapper every module
-  calls with its own message holds them all, and each of its callees
-  below again in param_origin. A program that reaches the budget runs
-  `Argus.Rules.ValuesUnknown`.
-  """
-  relation values_budget(rows: number), private: true
-
-  fact values_budget(500_000)
-
+  # The rows param_value, arg_value and param_origin are each held to, as
+  # points-to's relations are held to theirs: the limits are the budget's
+  # only statement, and the engine refuses a solve in which one of them
+  # holds more rows than its limit (a relation at exactly its limit fits).
+  # The closure grows with the literals a chain of helpers hands on: a
+  # logging wrapper every module calls with its own message holds them
+  # all, and each of its callees below again in param_origin. A program
+  # refused at a limit runs `Argus.Rules.ValuesUnknown` in this one's place
+  # (Argus.StageFallback).
   limit param_value, 500_000
   limit arg_value, 500_000
   limit param_origin, 500_000
-
-  relation values_overflow(relation: symbol, rows: number, budget: number)
-
-  rule values_overflow("param_value", n, b) do
-    values_budget(b)
-    n = count(param_value(f, k, v))
-    n >= b
-  end
-
-  rule values_overflow("arg_value", n, b) do
-    values_budget(b)
-    n = count(arg_value(caller: f, callee: g, pos: k, value: v))
-    n >= b
-  end
-
-  rule values_overflow("param_origin", n, b) do
-    values_budget(b)
-    n = count(param_origin(func: g, pos: k, caller: f, site: c, value: v))
-    n >= b
-  end
-
-  output values_overflow, file: "values_overflow.csv"
 
   output param_value, file: "param_value.facts"
   output param_complete, file: "param_complete.facts"

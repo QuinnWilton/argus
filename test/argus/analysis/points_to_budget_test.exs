@@ -2,8 +2,8 @@ defmodule Argus.Analysis.PointsToBudgetTest do
   @moduledoc """
   Which points-to stage runs is a function of the facts
   (`Argus.Analysis.Extraction.derive_points_to/2`): the full stage
-  within its row budget (`Argus.Rules.PointsTo`'s `points_to_budget`,
-  counted over the finished fixpoint), the selective one past it, the
+  within its row budget (`Argus.Rules.PointsTo`'s limits, which the
+  engine enforces by refusing the solve), the selective one past it, the
   field-insensitive one past even that, and a failure, never a switch of stage,
   when the engine runs out of time.
 
@@ -139,15 +139,17 @@ defmodule Argus.Analysis.PointsToBudgetTest do
   # stays as it is.
   defp tiny_budget(text), do: String.replace(text, "100000)", "10)")
 
-  # The full stage says it outgrew its budget, whatever it found; the
-  # selective one (which holds the same rule) runs as it would.
-  defp full_overflows(text) do
-    text <>
-      """
+  # The full stage held to a limit of no rows, which any row it finds
+  # outgrows: an edit of the full program's file alone, so the selective
+  # one keeps its own budget and runs as it would.
+  defp full_overflows(text),
+    do:
+      String.replace(text, ".limitsize var_points_to(n=100000)", ".limitsize var_points_to(n=0)")
 
-      points_to_overflow("var_points_to", 1, 0) :- stage_mode("full"), !stage_mode("selective").
-      """
-  end
+  # The field-insensitive pass held to a budget, where the shipped rules
+  # give it none: what a program outgrows when it outgrows that stage.
+  defp field_insensitive_budget(text),
+    do: text <> "\n.limitsize field_insensitive_points_to(n=10)\n"
 
   # An object is a hub once two variables hold it, where the shipped
   # rules ask for a thousand: a fixture of a few functions has one.
@@ -303,16 +305,17 @@ defmodule Argus.Analysis.PointsToBudgetTest do
           Map.put(
             every_stage_program(&tiny_budget/1),
             "points_to_field_insensitive.dl",
-            &(tiny_budget(&1) <>
-                ~s|\npoints_to_overflow("field_points_to", 11, 10) :- stage_mode("field_insensitive").\n|)
+            &(&1 |> tiny_budget() |> field_insensitive_budget())
           )
         )
       )
 
     log =
       fails_as_found!(tmp, "over-field-insensitive", fn dir ->
-        assert {:error, {:points_to, {:over_budget, [{"field_points_to", 11, 10}]}}} =
+        assert {:error, {:points_to, {:over_budget, [{"field_insensitive_points_to", rows, 10}]}}} =
                  Analysis.derive_points_to(dir, copies)
+
+        assert rows > 10
       end)
 
     assert log =~ "outgrew its budget even field-insensitive"
@@ -324,12 +327,19 @@ defmodule Argus.Analysis.PointsToBudgetTest do
     test "a selective run names the hub objects it resolved, as the facts name them",
          %{tmp_dir: tmp} do
       # A store that every handler of a behaviour is handed: with the
-      # full stage said to be over its budget and a hub asked for two
-      # holders, the selective stage resolves the store field-insensitively.
+      # full stage held to no rows and a hub asked for two holders, the
+      # selective stage resolves the store field-insensitively.
       Application.put_env(
         :argus_beam,
         :dl_root,
-        rules_copy!(tmp, every_stage_program(&(&1 |> full_overflows() |> few_holders())))
+        rules_copy!(
+          tmp,
+          Map.put(
+            every_stage_program(&few_holders/1),
+            "points_to.dl",
+            &(&1 |> full_overflows() |> few_holders())
+          )
+        )
       )
 
       try do
@@ -370,7 +380,7 @@ defmodule Argus.Analysis.PointsToBudgetTest do
       end
     end
 
-    test "the stage's mode is kept with its outputs, and a warm run solves neither stage",
+    test "the stage's mode is kept with its outputs, and a warm run solves no selective stage",
          %{tmp_dir: tmp} do
       store = Path.join(tmp, "store")
 
@@ -391,12 +401,12 @@ defmodule Argus.Analysis.PointsToBudgetTest do
       full = rows(full_dir, "process_call")
       Files.rm_rf!(Path.dirname(full_dir))
 
-      # The full solve says it outgrew the budget: the selective one runs,
-      # and over these modules finds no hub object.
+      # The full solve outgrows a budget of no rows: the selective one
+      # runs, and over these modules finds no hub object.
       Application.put_env(
         :argus_beam,
         :dl_root,
-        rules_copy!(tmp, every_stage_program(&full_overflows/1))
+        rules_copy!(tmp, %{"points_to.dl" => &full_overflows/1})
       )
 
       try do
@@ -404,8 +414,11 @@ defmodule Argus.Analysis.PointsToBudgetTest do
         assert_received {[["selective"]], ^full}
         assert cold =~ "ran it selective"
 
-        # Neither stage's engine can run now: a warm run reads both back.
-        Argus.Test.FailingEngine.with(["points_to.dl", "points_to_selective.dl"], fn ->
+        # The selective stage's engine cannot run now: a warm run reads
+        # its outputs back. The full program is refused again each run:
+        # a solve a limit stops keeps nothing (`Argus.FlowLog.Solve`), so
+        # its engine runs until the limit refuses it.
+        Argus.Test.FailingEngine.with(["points_to_selective.dl"], fn ->
           warm = capture_log(fn -> send(self(), extract.()) end)
           assert_received {[["selective"]], ^full}
           assert warm =~ "ran it selective"

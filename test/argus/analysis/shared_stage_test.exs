@@ -100,8 +100,7 @@ defmodule Argus.Analysis.SharedStageTest do
     end)
 
     assert File.read!(Path.join(dir, "points_to_mode.facts")) == "full\n"
-    # Neither report is left among the facts.
-    refute File.exists?(Path.join(dir, "points_to_overflow.csv"))
+    # The report is not left among the facts.
     refute File.exists?(Path.join(dir, "hub_object.csv"))
     assert dir |> File.ls!() |> Enum.filter(&String.starts_with?(&1, ".")) == []
   end

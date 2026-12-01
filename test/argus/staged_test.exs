@@ -47,7 +47,8 @@ defmodule Argus.StagedTest do
     assert Staged.stage_of("staged_process_call") == :error
 
     assert Staged.stage_of("function_def") == :error
-    assert Staged.stage_of("points_to_overflow") == :error
+    # What a stage reports to its caller is no relation of the stage's.
+    assert Staged.stage_of("hub_object") == :error
 
     assert Staged.stage_of_file("call_edge.facts") == {:ok, :stage0}
     assert Staged.stage_of_file("call_edge.csv") == :error

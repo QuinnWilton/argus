@@ -4,8 +4,9 @@ defmodule Argus.RunNoticesTest do
   result's `notices`, with no log to read.
 
   The points-to stage runs selective over a copy of argus's rules whose
-  full program always says it outgrew its budget (`:dl_root`, which is
-  VM-wide, so the runs are in this module's peer).
+  full program is held to a limit of no rows, so that its engine always
+  refuses it (`:dl_root`, which is VM-wide, so the runs are in this
+  module's peer).
   """
 
   use ExUnit.Case, async: true
@@ -19,14 +20,12 @@ defmodule Argus.RunNoticesTest do
   @moduletag timeout: 300_000
 
   @modules [PidFlow.Hub, PidFlow.Listener]
-  @stage_programs ~w(points_to.dl points_to_selective.dl points_to_field_insensitive.dl)
-
-  # The full stage says it outgrew its budget, whatever it found; the
-  # selective one, which holds the same rule, runs as it would.
-  @full_overflows """
-
-  points_to_overflow("var_points_to", 1, 0) :- stage_mode("full"), !stage_mode("selective").
-  """
+  # The full program's file alone is held to a limit of no rows, which
+  # any row it finds outgrows; the selective one's keeps its own, and
+  # runs as it would.
+  @full_program "points_to.dl"
+  @limit ".limitsize var_points_to(n=100000)"
+  @no_rows ".limitsize var_points_to(n=0)"
 
   test "a stage that ran selective is in the result of the analyses that read it" do
     names = [:mailbox, :failure, :startup, :structure]
@@ -36,14 +35,17 @@ defmodule Argus.RunNoticesTest do
 
     peer = Peer.start!(store: :own)
     modules = @modules
-    programs = @stage_programs
-    appended = @full_overflows
+    {full_program, limit, no_rows} = {@full_program, @limit, @no_rows}
 
     {read, unread, both} =
       Peer.run(peer, fn ->
         root = Path.join(System.tmp_dir!(), "argus_dl_#{System.unique_integer([:positive])}")
         File.cp_r!(Argus.RuleTree.path(""), root)
-        for file <- programs, do: File.write!(Path.join(root, file), appended, [:append])
+        full = Path.join(root, full_program)
+        text = File.read!(full)
+        # The limit as the program states it: an edit that finds none edits nothing.
+        [_before, _after] = String.split(text, limit)
+        File.write!(full, String.replace(text, limit, no_rows))
         Application.put_env(:argus_beam, :dl_root, root)
 
         try do

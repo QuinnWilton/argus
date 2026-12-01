@@ -5,13 +5,13 @@ defmodule Argus.StageFallback do
   outgrows its budget, and the field-insensitive one when even the
   selective one does (`Argus.Analysis.Extraction.derive_points_to/2`
   says why). Which one runs is a function of the facts, never of time:
-  each program counts its fixpoint's rows and writes `points_to_overflow`,
-  the relations that reached the budget (`Argus.Rules.PointsTo`), or its
-  engine refuses it as one of them grows past (`{:refused, {:limitsize,
-  ...}}`, `Argus.FlowLog.Refusal`), which reads as the same overflow.
-  Any other refusal (a type's `bound:`, `{:value_limit, ...}`) is no
-  budget outgrown: no smaller program is tried, and the stage fails
-  with the refusal.
+  the budget is the programs' `limit` statements (`Argus.Rules.PointsTo`)
+  and nothing else, and the engine refuses a solve in which a relation
+  holds more rows than its limit (`{:refused, {:limitsize, ...}}`,
+  `Argus.FlowLog.Refusal`). That refusal is the budget outgrown; a
+  relation at exactly its limit fits. Any other refusal (a type's
+  `bound:`, `{:value_limit, ...}`) is no budget outgrown: no smaller
+  program is tried, and the stage fails with the refusal.
 
   The values stage (`Argus.Rules.Values`) is held to a budget the same
   way, and runs `Argus.Rules.ValuesUnknown` past it: a program that knows no
@@ -26,9 +26,6 @@ defmodule Argus.StageFallback do
 
   require Logger
 
-  @points_to_overflow "points_to_overflow"
-  @values_overflow "values_overflow"
-
   @typedoc """
   Which program's outputs the stage has: the full one's, or the
   selective or field-insensitive one's with the hub objects its
@@ -40,10 +37,11 @@ defmodule Argus.StageFallback do
   @typedoc """
   Solves a program over what the previous solve returned (the first
   time, what `points_to/5` was handed): `{:ok, results, solved}`, the
-  program's outputs as rows by relation name (at least
-  `points_to_overflow`, and `hub_object` for the selective and
-  field-insensitive programs) and what the next solve goes on from, a
-  refusal, or `{:error, reason}`.
+  program's outputs as rows by relation name (`hub_object` for the
+  selective and field-insensitive points-to programs; the values stage
+  reads none) and what the next solve goes on from, a refusal (a
+  relation past its `limit` is the budget outgrown), or `{:error,
+  reason}`.
   """
   @type solve(acc) :: (Path.t(), acc ->
                          {:ok, %{String.t() => [[String.t()]]}, acc}
@@ -62,12 +60,12 @@ defmodule Argus.StageFallback do
           {:ok, acc, mode()} | {:error, term(), acc}
         when acc: var
   def points_to(solve, acc, full_path, selective_path, field_insensitive_path) do
-    case attempt(solve, full_path, acc, @points_to_overflow) do
+    case attempt(solve, full_path, acc) do
       {:ok, solved, _results} ->
         {:ok, solved, :full}
 
       {:over, full_over, acc} ->
-        case attempt(solve, selective_path, acc, @points_to_overflow) do
+        case attempt(solve, selective_path, acc) do
           {:ok, solved, results} ->
             hubs = hub_objects(results)
 
@@ -95,7 +93,7 @@ defmodule Argus.StageFallback do
   # pass has no row budget (Argus.Analysis.Extraction), so a program it
   # outgrows fails at the solve's timeout rather than over budget.
   defp field_insensitive(solve, acc, path, full_over, selective_over) do
-    case attempt(solve, path, acc, @points_to_overflow) do
+    case attempt(solve, path, acc) do
       {:ok, solved, results} ->
         objects = hub_objects(results)
 
@@ -117,20 +115,16 @@ defmodule Argus.StageFallback do
 
   # One program's solve, over what the last one returned: `{:ok,
   # solved, results}` within the budget, `{:over, over, acc}` past it
-  # with what to go on from, or `{:error, reason, acc}`. A program
-  # writes every relation the one before it did, so each partial one
-  # is replaced.
-  defp attempt(solve, path, acc, overflow_relation) do
+  # with what to go on from, or `{:error, reason, acc}`. A solve that
+  # answers is within the budget: the engine answers none in which a
+  # relation holds more rows than its limit.
+  defp attempt(solve, path, acc) do
     case solve.(path, acc) do
       {:ok, results, solved} ->
-        case overflow(results, overflow_relation) do
-          {:ok, []} -> {:ok, solved, results}
-          {:ok, over} -> {:over, over, solved}
-          {:error, reason} -> {:error, reason, solved}
-        end
+        {:ok, solved, results}
 
       # The engine stopped the fixpoint as a relation grew past its
-      # budget: the same overflow, met sooner.
+      # limit: the budget outgrown, and the only place it is decided.
       {:refused, {:limitsize, relation, rows, limit}} ->
         {:over, [{relation, rows, limit}], acc}
 
@@ -157,12 +151,12 @@ defmodule Argus.StageFallback do
           {:ok, acc, :full | :unknown} | {:error, term(), acc}
         when acc: var
   def values(solve, acc, full_path, unknown_path) do
-    case attempt(solve, full_path, acc, @values_overflow) do
+    case attempt(solve, full_path, acc) do
       {:ok, solved, _results} ->
         {:ok, solved, :full}
 
       {:over, over, acc} ->
-        case attempt(solve, unknown_path, acc, @values_overflow) do
+        case attempt(solve, unknown_path, acc) do
           {:ok, solved, _results} ->
             Logger.warning(
               "values: the stage outgrew its budget (#{budget_summary(over)}); " <>
@@ -180,28 +174,6 @@ defmodule Argus.StageFallback do
 
       {:error, reason, acc} ->
         {:error, reason, acc}
-    end
-  end
-
-  @doc """
-  The relations that reached a stage's budget, `{relation, rows,
-  budget}`, as the stage's programs write them to `relation`
-  (`points_to_overflow`, `values_overflow`): none when the fixpoint is
-  complete. Every program of a stage writes it, so a solve without it is
-  not one of the stage's.
-  """
-  @spec overflow(%{String.t() => [[String.t()]]}, String.t()) ::
-          {:ok, [{String.t(), integer(), integer()}]} | {:error, term()}
-  def overflow(results, relation) do
-    case Map.fetch(results, relation) do
-      {:ok, rows} ->
-        {:ok,
-         for [relation, count, budget] <- rows do
-           {relation, String.to_integer(count), String.to_integer(budget)}
-         end}
-
-      :error ->
-        {:error, {:missing_output, relation}}
     end
   end
 

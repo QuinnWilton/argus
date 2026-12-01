@@ -310,6 +310,13 @@ stage 0.
 - The values stage no longer publishes `values_mode` or `arg_complete`
   (`param_complete` says of a parameter what the second said of an
   argument).
+- `points_to_budget`, `points_to_overflow` and `values_overflow` are
+  gone, with the `points_to_overflow.csv` and `values_overflow.csv` a
+  solve of those stages wrote, and `Argus.StageFallback.overflow/2`. A
+  stage's budget is its program's `limit` statements alone, which the
+  engine enforces by refusing the solve. A relation that holds exactly
+  its limit of rows now fits, where it ran the smaller program before:
+  the stage falls back one row later.
 
 #### Rules that read argus's relations
 

@@ -186,9 +186,9 @@ defmodule Argus.Analysis.Extraction do
   # so every solve over the same facts derives the same stage into the
   # same one. An engine opens an output truncated and writes it where it
   # stands, so a reader there would see a file cut short; and a stage's
-  # reports, read back and removed from there, would be removed from
-  # under another derivation that has written them and not yet read
-  # them (`{:missing_output, "points_to_overflow"}`).
+  # report (the hub objects a selective points-to stage names), read
+  # back and removed from there, would be removed from under another
+  # derivation that has written it and not yet read it.
   #
   # With `keep?`, a file `facts_dir` already has stays as it is.
   #
@@ -279,13 +279,15 @@ defmodule Argus.Analysis.Extraction do
   instead (`points_to_selective_rules_path/0`): the hub objects (held by
   more than one variable in a hundred) are resolved by a
   field-insensitive pass, a superset of their full rows, and every other
-  object field-sensitively. The budget is decided over the finished fixpoint,
-  so which stage runs is a function of the facts: the same facts run
-  the same stage on any machine, under any load, afresh or from a store.
-  `points_to_mode.facts` says which one wrote the relations, and a
-  warning names the hub objects a selective stage resolved
-  field-insensitively. The engine stops a fixpoint as a relation grows
-  past the budget (`.limitsize`), so a program that outgrows it pays for
+  object field-sensitively. The budget is the program's `limit`
+  statements, which the engine enforces by the rows a relation holds: a
+  relation at exactly its limit fits, and one row more refuses the solve
+  (`.limitsize`). So which stage runs is a function of the facts: the
+  same facts run the same stage on any machine, under any load, afresh
+  or from a store. `points_to_mode.facts` says which one wrote the
+  relations, and a warning names the hub objects a selective stage
+  resolved field-insensitively. The engine stops a fixpoint as a
+  relation grows past the budget, so a program that outgrows it pays for
   the full stage only until it does, before the selective one runs,
   within the solve's timeout.
 
@@ -312,8 +314,7 @@ defmodule Argus.Analysis.Extraction do
   Writes the `points_to_relations/0` files into `facts_dir`, each renamed
   into place whole (as stage 0's, `derive_stage0/2`), and none when it
   fails: a failure leaves the directory as it found it. What the stage
-  reports (its overflow, its hub objects) is read back, never left
-  among the facts. Idempotent, and safe beside another derivation into
+  reports (its hub objects) is read back, never left among the facts. Idempotent, and safe beside another derivation into
   the same directory.
 
   `:rules_path`, `:selective_rules_path` and

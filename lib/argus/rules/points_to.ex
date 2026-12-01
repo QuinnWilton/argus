@@ -60,45 +60,24 @@ defmodule Argus.Rules.PointsTo do
   # sits at about twice the largest program that fits: a larger one
   # only makes the programs that outgrow it wait longer to.
   #
-  # The budget is decided by the rows a relation reaches: one that reaches
-  # it overflows, whether the engine stops it as it grows past (`limit`
-  # below) or the finished fixpoint counts it, so whether a program outgrows
-  # it is a function of the program and its facts, not of how fast the
-  # engine ran. points_to_overflow names the relations that reached it, and
-  # the caller runs the selective stage in their place. The selective
-  # stage is held to the same budget (it includes this module), and the
-  # field-insensitive stage, run when the selective one outgrows it, too,
-  # though it leaves these two relations nearly empty: its own pass
+  # The budget is stated once, as the limits below, and the engine enforces
+  # it: a solve in which either relation holds more rows than its limit is
+  # refused as the relation grows past it, rather than after a fixpoint
+  # many times its size, and nothing in the program counts the rows. A
+  # relation at exactly its limit fits; one row more is refused. The caller
+  # reads the refusal as the budget outgrown and runs the selective stage
+  # in the full one's place (Argus.StageFallback). So whether a program
+  # outgrows the budget is a function of the program and its facts, not
+  # of how fast the engine ran. The selective stage is held to the same
+  # budget (it includes this module), and the field-insensitive stage, run
+  # when the selective one outgrows it, too, though it leaves these two
+  # relations nearly empty: its own pass
   # (Argus.Rules.Clientlib.HubObjects's field_insensitive_points_to, the
   # bulk of a selective stage) has no budget, and a program that
   # outgrows it runs to the solve's timeout. Either way such a program has
   # no points-to, and the analyses that read it degrade.
-
-  relation points_to_budget(rows: number)
-
-  fact points_to_budget(100_000)
-
-  # The budget as the engine reads it: a relation that grows past it stops
-  # the solve as it grows, rather than after a fixpoint many times its size,
-  # and the caller reads the stop as an overflow (Argus.StageFallback).
   limit var_points_to, 100_000
   limit field_points_to, 100_000
-
-  relation points_to_overflow(relation: symbol, rows: number, budget: number)
-
-  rule points_to_overflow("var_points_to", n, b) do
-    points_to_budget(b)
-    n = count(var_points_to(func: f, source: s, object: x))
-    n >= b
-  end
-
-  rule points_to_overflow("field_points_to", n, b) do
-    points_to_budget(b)
-    n = count(field_points_to(o, sel, x))
-    n >= b
-  end
-
-  output points_to_overflow, file: "points_to_overflow.csv"
 
   # points_to_mode.
   rule points_to_mode("full") do
