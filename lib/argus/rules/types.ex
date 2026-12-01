@@ -476,7 +476,6 @@ defmodule Argus.Rules.Types do
   # output, `{port, {:data, data}}` (`port_data()`); a map; a tuple of no known
   # first element (`any_tuple()`); whatever comes (`any()`); and a term the
   # bytecode does not name (`dynamic()`).
-  # 
   # One message has one value. A tuple known by its tag is `tagged(tag)`
   # whatever the tag and whoever sends it: the runtime's own messages are tags
   # like a program's (`tagged(":DOWN")`, `tagged(":EXIT")`, `tagged(":nodeup")`,

@@ -2,11 +2,12 @@ defmodule Argus.Extractors.CallbackTagTest do
   use ExUnit.Case, async: true
 
   alias Argus.Extractors.CallbackTag
+  alias Argus.Test.Facts, as: TestFacts
   alias Argus.Test.Fixtures.UnhandledInfo, as: U
 
   defp facts(modules) do
     {:ok, facts} = Argus.Pipeline.extract(modules, extractors: [CallbackTag])
-    facts = Argus.Test.Facts.decode(facts)
+    facts = TestFacts.decode(facts)
     short = &String.replace(&1, "Argus.Test.Fixtures.UnhandledInfo.", "")
 
     %{
@@ -115,7 +116,7 @@ defmodule Argus.Extractors.CallbackTagTest do
     alias Argus.Test.Soundness.Witness, as: W
 
     {:ok, facts} = Argus.Pipeline.extract([W.ExitBesideGuardedTag], extractors: [CallbackTag])
-    facts = Argus.Test.Facts.decode(facts)
+    facts = TestFacts.decode(facts)
 
     refute Map.has_key?(facts, :callback_open)
 
@@ -129,7 +130,7 @@ defmodule Argus.Extractors.CallbackTagTest do
     alias Argus.Test.Soundness.Witness, as: W
 
     {:ok, facts} = Argus.Pipeline.extract([W.NolinkReplyOnly], extractors: [CallbackTag])
-    facts = Argus.Test.Facts.decode(facts)
+    facts = TestFacts.decode(facts)
 
     # `{ref, result} when is_reference(ref)` takes 2-tuples: no :DOWN.
     assert for([_f, "handle_info", s, a] <- facts[:callback_open], do: {s, a}) == [
@@ -143,7 +144,7 @@ defmodule Argus.Extractors.CallbackTagTest do
         extractors: [CallbackTag]
       )
 
-    facts = Argus.Test.Facts.decode(facts)
+    facts = TestFacts.decode(facts)
 
     # `{op, arg} when is_atom(op)`, then `cmd when is_atom(cmd)`: a pair
     # whose first element is no atom falls to the second clause, which
