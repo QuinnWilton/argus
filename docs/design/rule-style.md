@@ -296,8 +296,9 @@ reads it), and a fact file holds the value's id (`docs/design/union-values.md`,
 position, from 0, a tuple's size and a function's arity, in every fact, in
 every union (`param(pos)`) and in every relation a rule module declares. Two of
 them join as they are, a literal one is written `0`, and no rule converts one to
-text to meet another. A column that holds a position beside a word
-(`sink_arg_bounded.list_param`, `own_restart.at`) is text until it is a union.
+text to meet another. A column that holds a position beside something else is a
+union with a constructor for each (`sink_arg_bounded.bound`:
+`by_list_param(pos)`; `own_restart.at`: `listed(pos)`).
 
 **An abstract object is a value**: what the points-to stage says a variable
 may hold, a term, a process or a table. The extractor names one by where it

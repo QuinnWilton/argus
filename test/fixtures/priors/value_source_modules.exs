@@ -1,7 +1,8 @@
 # Eight modules whose sinks no request reaches, as the unsafe_input
 # extractors see them (logflare 54e9a38's deps and its own Ecto.Term,
 # supavisor a8463de, OTP 28.2's kernel): raw rows of the relations
-# Argus.Priors.Questions.ValueSource reads, decoded by the test.
+# Argus.Priors.Questions.ValueSource reads, a union's value written as
+# the value, which the test encodes and decodes.
 %{
   function_def: [
     [":erl_boot_server:add_slave/1", ":erl_boot_server", "add_slave", "1", "1"],
@@ -1276,10 +1277,20 @@
   ],
   code_execution: [],
   sink_arg_bounded: [
-    ["Cachex.Services.Janitor:last_run/1#29", "Cachex.Services.Janitor:last_run/1", "1", ""],
-    ["Cachex.Services.Janitor:start_link/1#23", "Cachex.Services.Janitor:start_link/1", "1", ""],
-    ["Finch:manager_name/1#15", "Finch:manager_name/1", "1", ""],
-    ["Finch:pool_supervisor_name/1#15", "Finch:pool_supervisor_name/1", "1", ""],
-    ["Finch:supervisor_name/1#15", "Finch:supervisor_name/1", "1", ""]
+    [
+      "Cachex.Services.Janitor:last_run/1#29",
+      "Cachex.Services.Janitor:last_run/1",
+      "1",
+      {:by_values}
+    ],
+    [
+      "Cachex.Services.Janitor:start_link/1#23",
+      "Cachex.Services.Janitor:start_link/1",
+      "1",
+      {:by_values}
+    ],
+    ["Finch:manager_name/1#15", "Finch:manager_name/1", "1", {:by_values}],
+    ["Finch:pool_supervisor_name/1#15", "Finch:pool_supervisor_name/1", "1", {:by_values}],
+    ["Finch:supervisor_name/1#15", "Finch:supervisor_name/1", "1", {:by_values}]
   ]
 }

@@ -27,7 +27,12 @@ defmodule Argus.Priors.Questions.ValueSourceAnswersTest do
     {raw, _} = Code.eval_file(Path.join(@fixtures, "value_source_modules.exs"))
 
     {:ok, rows, stats} =
-      Driver.derive(ValueSource, Argus.Facts.decode(raw), mode: :cached_only, cache_dir: dir)
+      Driver.derive(
+        ValueSource,
+        Argus.Facts.decode(Argus.Values.encode(raw, Argus.Values.declared())),
+        mode: :cached_only,
+        cache_dir: dir
+      )
 
     assert %{requests: 8, cached: 8, failed: 0} = stats
 

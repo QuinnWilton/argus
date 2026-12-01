@@ -374,14 +374,8 @@ defmodule Argus.Rules.Layer2 do
           holder_param: number
         )
 
-  @doc "Exact argument identity on every reaching path; a derived value is unknown here."
-  input code_arg_identity(
-          id: instr_id,
-          func: func_id,
-          pos: number,
-          kind: arg_identity_kind,
-          value: symbol
-        )
+  @doc "Exact argument identity on every reaching path; a derived value is not named here."
+  input code_arg_identity(id: instr_id, func: func_id, pos: number, value: arg_identity)
 
   @doc "Calls in a module containing a template compiler, retaining invocation identity."
   input code_call(id: instr_id, func: func_id, callee: func_id)
@@ -1246,13 +1240,13 @@ defmodule Argus.Rules.Layer2 do
   A shorthand child start and its argument shape. Covers static, dynamic, and added children. `options` means a fully known keyword list or atom-keyed map, with entries in `shorthand_option`; other arguments use `dynamic`. Bare modules use `[]`.
 
   """
-  input shorthand_arg(supervisor: module, child_mod: module_name, at: symbol, shape: symbol)
+  input shorthand_arg(supervisor: module, child_mod: module_name, at: start_place, shape: symbol)
 
   @doc "An option a shorthand start's `options` argument holds (`shorthand_arg`)."
   input shorthand_option(
           supervisor: module,
           child_mod: module_name,
-          at: symbol,
+          at: start_place,
           key: symbol,
           value: symbol
         )
@@ -1276,10 +1270,10 @@ defmodule Argus.Rules.Layer2 do
   input shutdown_runs(id: instr_id, func: func_id, pos: number)
 
   @doc """
-  A sink argument restricted on every path to at most 1,024 values, through literal tests, allowlists, bounded integers, or combinations of bounded values (`Argus.Extractors.ParamFlow.Bounded`). Combined bounds multiply. A list parameter is a bound only when callers pass literal lists (`call_arg_allowlist`). At atom sinks, `list_param` value `atoms` means existing-atom input; this is bounded only if outsiders cannot choose the atoms and newly created atoms cannot feed back. Value `atom` means the argument is exactly an existing atom's name on every path (`Atom.to_string/1` of one, read back in the same encoding): the conversion returns that atom and makes none.
+  A sink argument restricted on every path to at most 1,024 values, through literal tests, allowlists, bounded integers, or combinations of bounded values (`Argus.Extractors.ParamFlow.Bounded`). Combined bounds multiply. A list parameter is a bound only when callers pass literal lists (`call_arg_allowlist`). At atom sinks, the bound `of_atoms` means existing-atom input; this is bounded only if outsiders cannot choose the atoms and newly created atoms cannot feed back. `atom_name` means the argument is exactly an existing atom's name on every path (`Atom.to_string/1` of one, read back in the same encoding): the conversion returns that atom and makes none.
 
   """
-  input sink_arg_bounded(id: instr_id, func: func_id, arg_pos: number, list_param: symbol)
+  input sink_arg_bounded(id: instr_id, func: func_id, arg_pos: number, bound: argument_bound)
 
   @doc """
   A sink argument derived from an existing-atom lookup in the same function. Caller-selected existing atoms can produce new atoms that later lookups select, so this does not establish a bound on atom creation.

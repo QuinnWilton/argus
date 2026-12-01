@@ -66,14 +66,14 @@ defmodule Argus.Extractors.CodeInjection do
     facts =
       for pos <- 0..(arity - 1)//1, reduce: facts do
         acc ->
-          {kind, value} =
+          value =
             case SecurityValues.identity_at(site.instrs, site.idx, {:x, pos}) do
-              {:param, param} -> {"param", to_string(param)}
-              {:literal, literal} -> {"literal", Terms.spell(literal)}
-              _ -> {"unknown", ""}
+              {:param, param} -> {:param, param}
+              {:literal, literal} -> {:literal, Terms.spell(literal)}
+              _ -> {:derived}
             end
 
-          add_fact(acc, :code_arg_identity, [id, site.func_id, to_string(pos), kind, value])
+          add_fact(acc, :code_arg_identity, [id, site.func_id, to_string(pos), value])
       end
 
     {cfg, checks} = Map.fetch!(functions, site.func_id)

@@ -447,6 +447,48 @@ defmodule Argus.Schema.Types do
         ]
       },
       %{
+        name: :start_place,
+        doc: """
+        Which start of a child a row is about: the one at a position of its
+        supervisor's child list, or the one a function makes with a call of
+        `start_child`.
+        """,
+        constructors: [
+          %{name: :listed, fields: [pos: :number]},
+          %{name: :started_by, fields: [func: {:value, :func_id}]}
+        ]
+      },
+      %{
+        name: :argument_bound,
+        doc: """
+        How a sink's argument is bounded: by values the program wrote, which holds as
+        it stands; as exactly the name of an atom that exists, which makes no atom; as
+        an atom made of atoms that exist, which holds where those atoms are not the
+        caller's choice; or by the list the function's own parameter at a position
+        holds, which holds where every caller hands a literal list there.
+        """,
+        constructors: [
+          %{name: :by_values, fields: []},
+          %{name: :atom_name, fields: []},
+          %{name: :of_atoms, fields: []},
+          %{name: :by_list_param, fields: [pos: :number]}
+        ]
+      },
+      %{
+        name: :arg_identity,
+        doc: """
+        What an argument is on every path that reaches its call: the function's own
+        parameter, a literal as `Argus.Extractor.Terms.spell/1` writes it, or a value
+        the function derives, which is not named. `param` and `literal` are the words
+        `source` and `ident` have for the same things.
+        """,
+        constructors: [
+          %{name: :param, fields: [pos: :number]},
+          %{name: :literal, fields: [value: :symbol]},
+          %{name: :derived, fields: []}
+        ]
+      },
+      %{
         name: :option_build,
         doc: """
         How a table of calls says a call builds an option list or map of its
@@ -878,13 +920,6 @@ defmodule Argus.Schema.Types do
         The sort of term a value is projected out of.
         """,
         members: ["map", "tuple"]
-      },
-      %{
-        name: :arg_identity_kind,
-        doc: """
-        What a template compiler's argument is known by, or `unknown`.
-        """,
-        members: ["param", "literal", "unknown"]
       },
       %{
         name: :upload_shape,

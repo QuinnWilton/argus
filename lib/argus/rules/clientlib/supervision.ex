@@ -88,8 +88,7 @@ defmodule Argus.Rules.Clientlib.Supervision do
 
   rule child_restart(supervisor: sup, pos: pos, child: child, restart: restart) do
     supervisor_child(supervisor: sup, position: pos, child_mod: child, restart: "own")
-    own_restart(supervisor: {:mod, sup}, child: child, at: pos_text, restart: restart)
-    pos_text = to_string(pos)
+    own_restart(supervisor: {:mod, sup}, child: child, at: {:listed, pos}, restart: restart)
   end
 
   @doc """
@@ -112,8 +111,7 @@ defmodule Argus.Rules.Clientlib.Supervision do
   rule dynamic_restart(supervisor: sup, child: child, caller: f, restart: restart), tier: 1 do
     dynamic_child(sup, child, f)
     child != "Task"
-    own_restart(supervisor: sup, child: child, at: at, restart: restart)
-    func_text(f, at)
+    own_restart(supervisor: sup, child: child, at: {:started_by, f}, restart: restart)
   end
 
   @doc """
@@ -135,8 +133,7 @@ defmodule Argus.Rules.Clientlib.Supervision do
 
   rule added_restart(supervisor: sup, child: child, caller: f, restart: restart) do
     added_child(supervisor: sup, child_mod: child, restart: "own", caller_func: f)
-    own_restart(supervisor: sup, child: child, at: at, restart: restart)
-    func_text(f, at)
+    own_restart(supervisor: sup, child: child, at: {:started_by, f}, restart: restart)
   end
 
   @doc """
@@ -144,7 +141,7 @@ defmodule Argus.Rules.Clientlib.Supervision do
   or the function that calls start_child) gets from child's own
   child_spec/1 (own_field).
   """
-  relation own_restart(supervisor: module, child: module_name, at: symbol, restart: symbol),
+  relation own_restart(supervisor: module, child: module_name, at: start_place, restart: symbol),
     private: true,
     inline: true
 
@@ -160,7 +157,7 @@ defmodule Argus.Rules.Clientlib.Supervision do
   relation own_field(
              supervisor: module,
              child: module_name,
-             at: symbol,
+             at: start_place,
              field: symbol,
              value: symbol
            )

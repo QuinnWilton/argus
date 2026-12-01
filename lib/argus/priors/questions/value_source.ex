@@ -126,7 +126,7 @@ defmodule Argus.Priors.Questions.ValueSource do
     # no better answer than an atom's name: it is not asked either.
     bounded =
       for r <- Map.get(facts, :sink_arg_bounded, []),
-          r.arg_pos == 0 and r.list_param in ["", "atom", "atoms"],
+          r.arg_pos == 0 and r.bound in [{:by_values}, {:atom_name}, {:of_atoms}],
           into: MapSet.new(),
           do: site(r.id)
 

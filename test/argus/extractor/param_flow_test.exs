@@ -106,16 +106,19 @@ defmodule Argus.Extractor.ParamFlowTest do
 
   describe "bounded sinks, allowlists and copies" do
     defp bounded(facts, fragment) do
-      for [_id, func, pos, list_param] <- Map.get(facts, :sink_arg_bounded, []),
+      for [_id, func, pos, bound] <- Map.get(facts, :sink_arg_bounded, []),
           String.contains?(func, fragment),
-          do: {String.to_integer(pos), list_param}
+          do: {String.to_integer(pos), bound}
     end
 
     test "a value a guard or a literal list holds is bounded at the sink", %{taint: facts} do
-      assert {0, ""} in bounded(facts, "GuardAllowlist:handle_event/3")
+      assert {0, {:by_values}} in bounded(facts, "GuardAllowlist:handle_event/3")
 
       assert [_, _ | _] =
-               Enum.filter(bounded(facts, "BodyAllowlist:handle_event/3"), &(&1 == {0, ""}))
+               Enum.filter(
+                 bounded(facts, "BodyAllowlist:handle_event/3"),
+                 &(&1 == {0, {:by_values}})
+               )
     end
 
     # Elixir 1.20 compiles `x in list` to Enum.__in__/2, the element
@@ -124,7 +127,7 @@ defmodule Argus.Extractor.ParamFlowTest do
       {:ok, facts} = Argus.Pipeline.extract([:param_flow_enum_in], extractors: [ParamFlow])
       facts = TestFacts.decode(facts)
 
-      assert bounded(facts, "param_flow_enum_in:safe_to_atom/2") == [{0, "1"}]
+      assert bounded(facts, "param_flow_enum_in:safe_to_atom/2") == [{0, {:by_list_param, 1}}]
 
       assert [
                ":param_flow_enum_in:handle_event/3",
@@ -134,7 +137,7 @@ defmodule Argus.Extractor.ParamFlowTest do
     end
 
     test "a value found in a list parameter is bounded by that parameter", %{taint: facts} do
-      assert bounded(facts, "Allow:safe_to_atom/2") == [{0, "1"}]
+      assert bounded(facts, "Allow:safe_to_atom/2") == [{0, {:by_list_param, 1}}]
 
       assert [
                "Argus.Test.Fixtures.Taint.ParamAllowlist:handle_event/3",

@@ -110,7 +110,10 @@ defmodule Argus.Analyses.CouplingSupervisionTest do
           ],
           supervisor_child_form: [["Sup", "0", "shorthand"], ["Sup", "1", "shorthand"]]
       }
-      |> Map.put(:shorthand_arg, [["Sup", "P", "0", "options"], ["Sup", "S", "1", "options"]])
+      |> Map.put(:shorthand_arg, [
+        ["Sup", "P", {:listed, 0}, "options"],
+        ["Sup", "S", {:listed, 1}, "options"]
+      ])
       |> Map.put(:child_spec_restart, own_restarts)
     end
 

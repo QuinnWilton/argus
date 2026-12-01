@@ -27,16 +27,16 @@ defmodule Argus.Extractors.ParamFlow do
     returned by an unresolved direct fun invocation reaches this argument.
     The invocation is an independent origin, not a claim that its arguments
     become its result or that the caller controls the returned content.
-  - `sink_arg_bounded(id, func, arg_pos, list_param)` — the sink's
+  - `sink_arg_bounded(id, func, arg_pos, bound)` — the sink's
     argument is one of a set the program wrote, on every path to it:
     compared equal to a literal, found in a literal list on the branch
     where it holds, or an integer between two close ends, at most 1,024
     values in all — or, at an atom sink, made of atoms that exist
-    (`Argus.Extractors.ParamFlow.Bounded`). `list_param` is empty for
-    the first; `"atoms"` for the second, which holds only where the rules
+    (`Argus.Extractors.ParamFlow.Bounded`). `bound` is `by_values` for
+    the first; `of_atoms` for the second, which holds only where the rules
     find the atoms are not the caller's choice (below); otherwise the
     function's parameter that list is, which the callers must fill with a
-    literal list. `"atom"` is the narrowest of the second: on every path
+    literal list. `atom_name` is the narrowest of the second: on every path
     the argument is exactly the name of an atom that exists
     (`Atom.to_string/1` of one, read back in the same encoding), so the
     conversion makes no atom at all, whoever chose it.
@@ -633,7 +633,7 @@ defmodule Argus.Extractors.ParamFlow do
                 InstrId.mint(func_id, idx),
                 func_id,
                 to_string(pos),
-                list_param(bound, existing_name?(mfa, Map.get(bounds, idx, %{})))
+                argument_bound(bound, existing_name?(mfa, Map.get(bounds, idx, %{})))
               ])
           end
         else
@@ -702,7 +702,9 @@ defmodule Argus.Extractors.ParamFlow do
 
   defp emit_sequence_bounds(facts, module_data, sinks) do
     finite =
-      MapSet.new(for [id, _func, "0", ""] <- Map.get(facts, :sink_arg_bounded, []), do: id)
+      MapSet.new(
+        for [id, _func, "0", {:by_values}] <- Map.get(facts, :sink_arg_bounded, []), do: id
+      )
 
     candidates =
       for sites <- Map.values(sinks),
@@ -714,7 +716,7 @@ defmodule Argus.Extractors.ParamFlow do
     module_data
     |> SequenceBounds.bounded_sites(candidates)
     |> Enum.reduce(facts, fn {func, idx}, acc ->
-      add_fact(acc, :sink_arg_bounded, [InstrId.mint(func, idx), func, "0", ""])
+      add_fact(acc, :sink_arg_bounded, [InstrId.mint(func, idx), func, "0", {:by_values}])
     end)
   end
 
@@ -787,10 +789,10 @@ defmodule Argus.Extractors.ParamFlow do
     end)
   end
 
-  defp list_param({:values, _n}, _existing_name?), do: ""
-  defp list_param({:atoms, :atom}, true), do: "atom"
-  defp list_param({:atoms, _n}, _existing_name?), do: "atoms"
-  defp list_param({:param, q}, _existing_name?), do: to_string(q)
+  defp argument_bound({:values, _n}, _existing_name?), do: {:by_values}
+  defp argument_bound({:atoms, :atom}, true), do: {:atom_name}
+  defp argument_bound({:atoms, _n}, _existing_name?), do: {:of_atoms}
+  defp argument_bound({:param, q}, _existing_name?), do: {:by_list_param, q}
 
   # Whether the atom sink reads its argument back in the encoding
   # `Atom.to_string/1` and `atom_to_list/1` write an atom's name in:

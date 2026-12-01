@@ -84,7 +84,7 @@ defmodule Argus.Rules.Analyses.Structure do
   Require every resolved child_spec type for the supplied arguments to be worker.
   Conflicting supervisor values or unreadable types suppress the finding.
   """
-  relation own_spec_says_worker(child: module_name, supervisor: module, at: symbol)
+  relation own_spec_says_worker(child: module_name, supervisor: module, at: start_place)
 
   rule own_spec_says_worker(child, sup, at) do
     own_field(supervisor: sup, child: child, at: at, field: "type", value: "worker")
@@ -93,31 +93,35 @@ defmodule Argus.Rules.Analyses.Structure do
   end
 
   @doc """
-  A shorthand static or dynamic start using the child's child_spec. at is its list
-  position or dynamic start identity; via is the dynamic caller, empty for static
-  lists. Exclude the parent's own module spec.
+  A shorthand static or dynamic start using the child's child_spec. `at` is the
+  start; `via` is the function that makes a dynamic start, and none for one a child
+  list names. Exclude the parent's own module spec.
   """
   relation started_by_own_spec(
              child: module_name,
              supervisor: module,
              via: func_or_none,
-             at: symbol
+             at: start_place
            )
 
   rule started_by_own_spec(
          child: child,
          supervisor: {:mod, sup},
          via: {:none},
-         at: to_string(position)
+         at: {:listed, position}
        ) do
     supervisor_child(supervisor: sup, position: position, child_mod: child)
     supervisor_child_form(sup, position, "shorthand")
     child != sup
   end
 
-  rule started_by_own_spec(child: child, supervisor: sup, via: {:function, via}, at: text) do
+  rule started_by_own_spec(
+         child: child,
+         supervisor: sup,
+         via: {:function, via},
+         at: {:started_by, via}
+       ) do
     dynamic_child(sup, child, via)
-    func_text(via, text)
   end
 
   @doc """

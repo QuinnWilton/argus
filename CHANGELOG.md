@@ -454,6 +454,9 @@ supervisor_site(m, {:at, site})
   | tables: `option_merge_api` | `kind`, `into`, `key` (`-1` for a merge) and `from` | `builds`, an `option_build`: `merge(into, from)` or `put(into, key, from)` |
   | facts: `timer_arm` | `message`, one of `bare`, `param`, `dynamic`, with `param` (`-1`) and `literal` (`""`) beside it | `message`, a `timer_message`: `literal(value)`, `param(pos)` or `dynamic()` |
   | facts: `decoded_bytes_value` | `param` (`-1`), `callee` (`none()`) and `path` (`""`) | `value`, an `argument_value`: `param(pos)` or `projected(callee, path)` |
+  | facts: `shorthand_arg`, `shorthand_option` | `at`, a position's text or a function's ID | `at`, a `start_place`: `listed(pos)` or `started_by(func)` |
+  | facts: `sink_arg_bounded` | `list_param`, `""`, `atom`, `atoms` or a position's text | `bound`, an `argument_bound`: `by_values()`, `atom_name()`, `of_atoms()` or `by_list_param(pos)` |
+  | facts: `code_arg_identity` | `kind`, one of `param`, `literal`, `unknown`, and `value`, a position's text, a literal or `""` | `value`, an `arg_identity`: `param(pos)`, `literal(value)` or `derived()` |
 
   A synchronous call's literal timeout of `0` is `ms(0)`, where it was
   read as unread, and one that is the function's own parameter says

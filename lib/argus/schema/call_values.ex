@@ -435,20 +435,18 @@ defmodule Argus.Schema.CallValues do
           {:id, :instr_id, "instruction ID of the sink call"},
           {:func, :func_id, "function containing the sink"},
           {:arg_pos, :number, "0-based argument position at the sink"},
-          {:list_param, :symbol,
-           "empty when the bound holds; 'atom' for exactly an existing atom's name, " <>
-             "which makes no atom; 'atoms' for an atom made of atoms that exist, " <>
-             "which holds where those atoms are not the caller's choice; else the position " <>
-             "of the function's list parameter the bound needs to be a literal list"}
+          {:bound, {:value, :argument_bound},
+           "how it is bounded: by values, as an existing atom's name, as an atom made of " <>
+             "atoms that exist, or by the function's list parameter"}
         ],
         doc: """
         A sink argument restricted on every path to at most 1,024 values, through \
         literal tests, allowlists, bounded integers, or combinations of bounded values \
         (`Argus.Extractors.ParamFlow.Bounded`). Combined bounds multiply. A list \
         parameter is a bound only when callers pass literal lists \
-        (`call_arg_allowlist`). At atom sinks, `list_param` value `atoms` means \
+        (`call_arg_allowlist`). At atom sinks, the bound `of_atoms` means \
         existing-atom input; this is bounded only if outsiders cannot choose the atoms \
-        and newly created atoms cannot feed back. Value `atom` means the argument is \
+        and newly created atoms cannot feed back. `atom_name` means the argument is \
         exactly an existing atom's name on every path (`Atom.to_string/1` of one, read \
         back in the same encoding): the conversion returns that atom and makes none.
         """

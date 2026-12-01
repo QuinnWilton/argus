@@ -116,7 +116,7 @@ defmodule Argus.Graph.ParamFlowReturnsTest do
 
           actual =
             Enum.any?(Map.get(decoded(graph), :sink_arg_bounded, []), fn
-              [_, "ParamFlowPrivateBoundEditFixture:helper/1", "0", ""] -> true
+              [_, "ParamFlowPrivateBoundEditFixture:helper/1", "0", {:by_values}] -> true
               _ -> false
             end)
 

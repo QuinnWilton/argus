@@ -167,7 +167,7 @@ defmodule Argus.Schema.Supervision do
         fields: [
           {:supervisor, {:value, :module}, "supervisor, as the start's own row names it"},
           {:child_mod, :module_name, "child module"},
-          {:at, :symbol,
+          {:at, {:value, :start_place},
            "the start: its position in the child list, or the function that calls start_child"},
           {:shape, :symbol,
            "'options' when the argument is options every key of which is known, else 'dynamic'"}
@@ -185,7 +185,7 @@ defmodule Argus.Schema.Supervision do
         fields: [
           {:supervisor, {:value, :module}, "supervisor, as shorthand_arg's"},
           {:child_mod, :module_name, "child module, as shorthand_arg's"},
-          {:at, :symbol, "the start, as shorthand_arg's"},
+          {:at, {:value, :start_place}, "the start, as shorthand_arg's"},
           {:key, :symbol, "an option key the argument holds"},
           {:value, :symbol, "its value: an atom or an integer, 'dynamic' unread"}
         ],

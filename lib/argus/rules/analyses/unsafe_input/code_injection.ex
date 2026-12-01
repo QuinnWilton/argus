@@ -78,7 +78,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput.CodeInjection do
     template_source_need(func: callee, guard_param: param, guard_value: value)
     param >= 0
     code_call(id, caller, callee)
-    code_arg_identity(id: id, func: caller, pos: param, kind: "literal", value: value)
+    code_arg_identity(id: id, func: caller, pos: param, value: {:literal, value})
     code_site_gate(id: id, func: caller, param: outer_param, value: outer_value)
   end
 
@@ -94,8 +94,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput.CodeInjection do
     param >= 0
     code_call(id, caller, callee)
     call_arg_param(id: id, func: caller, arg_pos: param, param_pos: outer)
-    code_arg_identity(id: id, func: caller, pos: param, kind: "param", value: outer_text)
-    outer_text = to_string(outer)
+    code_arg_identity(id: id, func: caller, pos: param, value: {:param, outer})
     not template_gate_conflict(id: id, caller: caller, param: outer, value: value)
   end
 
@@ -110,7 +109,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput.CodeInjection do
     template_source_need(func: callee, guard_param: param, guard_value: value)
     param >= 0
     code_call(id, caller, callee)
-    code_arg_identity(id: id, func: caller, pos: param, kind: "unknown")
+    code_arg_identity(id: id, func: caller, pos: param, value: {:derived})
     code_site_gate(id: id, func: caller, param: outer_param, value: outer_value)
   end
 

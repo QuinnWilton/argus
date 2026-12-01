@@ -622,7 +622,7 @@ defmodule Argus.Extractors.SupervisionTest do
 
     test "each shorthand start records its argument's options" do
       facts = issue4(Issue4.Starter)
-      at = fn fun -> inspect(Issue4.Starter) <> ":" <> fun end
+      at = fn fun -> {:started_by, inspect(Issue4.Starter) <> ":" <> fun} end
 
       args = for [_sup, _child, where, shape] <- facts[:shorthand_arg], do: {where, shape}
       assert {at.("overridden/0"), "options"} in args
@@ -651,7 +651,7 @@ defmodule Argus.Extractors.SupervisionTest do
       assert Enum.sort(
                for [_, _, pos, key, value] <- facts[:shorthand_option], do: {pos, key, value}
              ) ==
-               [{"0", "restart", "permanent"}, {"1", "restart", "transient"}]
+               [{{:listed, 0}, "restart", "permanent"}, {{:listed, 1}, "restart", "transient"}]
     end
   end
 end

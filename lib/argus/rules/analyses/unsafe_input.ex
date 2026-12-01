@@ -487,55 +487,37 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   """
   relation bounded_input(id: instr_id, func: func_id)
 
-  rule bounded_input(id, f), do: sink_arg_bounded(id: id, func: f, arg_pos: 0, list_param: "")
+  rule bounded_input(id, f),
+    do: sink_arg_bounded(id: id, func: f, arg_pos: 0, bound: {:by_values})
 
   # Exactly an existing atom's name (`String.to_atom(Atom.to_string(a))`): the conversion
   # returns that atom and makes none, whoever chose it and however often it runs. Only an
   # atom sink has the row.
-  rule bounded_input(id, f), do: sink_arg_bounded(id: id, func: f, arg_pos: 0, list_param: "atom")
+  rule bounded_input(id, f),
+    do: sink_arg_bounded(id: id, func: f, arg_pos: 0, bound: {:atom_name})
 
   rule bounded_input(id, f) do
-    sink_arg_bounded(id: id, func: f, arg_pos: 0, list_param: "atoms")
+    sink_arg_bounded(id: id, func: f, arg_pos: 0, bound: {:of_atoms})
     not atoms_chosen(id)
   end
 
   rule bounded_input(id, f) do
-    sink_arg_bounded(id: id, func: f, arg_pos: 0, list_param: q)
-    allowlist_param(q)
+    sink_arg_bounded(id: id, func: f, arg_pos: 0, bound: {:by_list_param, q})
     call_edge(callee: f)
     not unlisted_caller(f, q)
-  end
-
-  @doc "A `list_param` naming the function's list parameter, not a bound of its own."
-  relation allowlist_param(q: symbol)
-
-  rule allowlist_param(q) do
-    sink_arg_bounded(arg_pos: 0, list_param: q)
-    q != ""
-    q != "atom"
-    q != "atoms"
   end
 
   @doc """
   A caller of `func` hands its allowlist parameter `pos` something other
   than a literal list.
   """
-  relation unlisted_caller(func: func_id, pos: symbol)
+  relation unlisted_caller(func: func_id, pos: number)
 
   rule unlisted_caller(f, q) do
-    sink_arg_bounded(func: f, arg_pos: 0, list_param: q)
-    allowlist_param(q)
+    sink_arg_bounded(func: f, arg_pos: 0, bound: {:by_list_param, q})
     call_edge(c, f)
-    not allowlist_at(c, f, q)
+    not call_arg_allowlist(c, f, q)
   end
-
-  @doc """
-  The caller hands the callee's parameter `pos` a literal list. The position is text,
-  as `sink_arg_bounded.list_param` holds it beside its words.
-  """
-  relation allowlist_at(caller: func_id, callee: func_id, pos: symbol)
-
-  rule allowlist_at(c, f, to_string(n)), do: call_arg_allowlist(c, f, n)
 
   @doc """
   Atoms derived from existing atoms
@@ -550,18 +532,18 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   relation atoms_chosen(id: instr_id)
 
   rule atoms_chosen(id) do
-    sink_arg_bounded(id: id, func: f, arg_pos: 0, list_param: "atoms")
+    sink_arg_bounded(id: id, func: f, arg_pos: 0, bound: {:of_atoms})
     sink_arg_chosen(id, f, 0)
   end
 
   rule atoms_chosen(id) do
-    sink_arg_bounded(id: id, arg_pos: 0, list_param: "atoms")
+    sink_arg_bounded(id: id, arg_pos: 0, bound: {:of_atoms})
     sink_flow_reaches(g, k, id)
     call_arg_chosen(callee: g, arg_pos: k)
   end
 
   rule atoms_chosen(id) do
-    sink_arg_bounded(id: id, arg_pos: 0, list_param: "atoms")
+    sink_arg_bounded(id: id, arg_pos: 0, bound: {:of_atoms})
     request_data_reaches(id: id)
   end
 
@@ -569,20 +551,20 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   # request in their socket. Follow that exact socket argument too; Plug options
   # and unrelated configuration parameters do not become client-selected.
   rule atoms_chosen(id) do
-    sink_arg_bounded(id: id, arg_pos: 0, list_param: "atoms")
+    sink_arg_bounded(id: id, arg_pos: 0, bound: {:of_atoms})
     sink_flow_reaches(entry, 2, id)
     request_entry(entry, kind)
     (kind = "live_view") or (kind = "live_component") or (kind = "channel")
   end
 
   rule atoms_chosen(id) do
-    sink_arg_bounded(id: id, func: f, arg_pos: 0, list_param: "atoms")
+    sink_arg_bounded(id: id, func: f, arg_pos: 0, bound: {:of_atoms})
     atoms_fed_back(f)
   end
 
   instance atoms_reach = Backward[target: func_id], edge: call_edge
 
-  rule atoms_reach.seed(f, f), do: sink_arg_bounded(func: f, arg_pos: 0, list_param: "atoms")
+  rule atoms_reach.seed(f, f), do: sink_arg_bounded(func: f, arg_pos: 0, bound: {:of_atoms})
 
   @doc """
   The function's atoms come back to it: it is on a cycle of the call
@@ -598,7 +580,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   rule atoms_fed_back(f) do
     fold_closure(f)
-    sink_arg_bounded(func: f, arg_pos: 0, list_param: "atoms")
+    sink_arg_bounded(func: f, arg_pos: 0, bound: {:of_atoms})
   end
 
   @doc """

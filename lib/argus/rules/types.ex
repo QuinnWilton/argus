@@ -216,9 +216,6 @@ defmodule Argus.Rules.Types do
   # The sort of term a value is projected out of.
   type value_field_kind :: one_of("map", "tuple")
 
-  # What a template compiler's argument is known by, or `unknown`.
-  type arg_identity_kind :: one_of("param", "literal", "unknown")
-
   # How an uploaded file's name reaches a path: joined onto a directory, or as the name alone.
   type upload_shape :: one_of("joined", "filename")
 
@@ -474,6 +471,24 @@ defmodule Argus.Rules.Types do
   # same function (`tuple:1/map:key`). `param` is the word `source` and `origin`
   # have for the function's own parameter.
   type argument_value :: param(pos: number) | projected(callee: func_id, path: symbol)
+
+  # Which start of a child a row is about: the one at a position of its
+  # supervisor's child list, or the one a function makes with a call of
+  # `start_child`.
+  type start_place :: listed(pos: number) | started_by(func: func_id)
+
+  # How a sink's argument is bounded: by values the program wrote, which holds as
+  # it stands; as exactly the name of an atom that exists, which makes no atom; as
+  # an atom made of atoms that exist, which holds where those atoms are not the
+  # caller's choice; or by the list the function's own parameter at a position
+  # holds, which holds where every caller hands a literal list there.
+  type argument_bound :: by_values() | atom_name() | of_atoms() | by_list_param(pos: number)
+
+  # What an argument is on every path that reaches its call: the function's own
+  # parameter, a literal as `Argus.Extractor.Terms.spell/1` writes it, or a value
+  # the function derives, which is not named. `param` and `literal` are the words
+  # `source` and `ident` have for the same things.
+  type arg_identity :: param(pos: number) | literal(value: symbol) | derived()
 
   # How a table of calls says a call builds an option list or map of its
   # arguments, each field an argument's position: a merge of the collection `into`

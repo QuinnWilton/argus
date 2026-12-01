@@ -344,7 +344,7 @@ defmodule Argus.Extractors.Supervision do
       |> track_dynamic(sup, ctx, :dynamic_supervisor_parent, :dynamic_child)
       |> add_fact(:dynamic_child, [sup, child, ctx.func_id])
       |> dynamic_child_restart(sup, child, ctx.func_id, restart)
-      |> shorthand_arg(sup, child, ctx.func_id, restart)
+      |> shorthand_arg(sup, child, {:started_by, ctx.func_id}, restart)
     end
   end
 
@@ -394,7 +394,7 @@ defmodule Argus.Extractors.Supervision do
           word(type),
           ctx.func_id
         ])
-        |> shorthand_arg(sup, inspect(mod), ctx.func_id, restart)
+        |> shorthand_arg(sup, inspect(mod), {:started_by, ctx.func_id}, restart)
 
       _ ->
         facts
@@ -939,7 +939,7 @@ defmodule Argus.Extractors.Supervision do
           word(type)
         ])
         |> add_fact(:supervisor_child_form, [mod_str, to_string(idx), to_string(form)])
-        |> shorthand_arg(mod_str, inspect(child_mod), to_string(idx), restart)
+        |> shorthand_arg(mod_str, inspect(child_mod), {:listed, idx}, restart)
 
       # A registered `:name` rides alongside the child at the same position,
       # so a name-keyed `start_child` can later anchor to this exact child.
