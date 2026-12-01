@@ -140,8 +140,8 @@ defmodule Argus.Rules do
   case. A library module has no file in the tree; its path is where its
   source is under `lib/argus/rules/` (`mix argus.gen.rules`).
 
-      iex> Argus.Rules.path(Argus.Rules.Clientlib.CallGraph)
-      "clientlib/call_graph.dl"
+      iex> Argus.Rules.path(Argus.Rules.Clientlib.Reach)
+      "clientlib/reach.dl"
 
       iex> Argus.Rules.path(Argus.Rules.PointsToFieldInsensitive)
       "points_to_field_insensitive.dl"

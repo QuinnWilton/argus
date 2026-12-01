@@ -341,9 +341,22 @@ supervisor_site(m, {:at, site})
 - A relation argus marks `private: true` cannot be read from another
   module, and a package may declare a relation of the same name.
 - The reach components take type parameters: `instance holds =
-  Backward[target: func_id], edge: holding_edge`. The documentation of
-  `Argus.Rules.Clientlib.Reach` maps the components of earlier versions
-  to these.
+  Backward[target: func_id], edge: holding_edge`
+  (`Argus.Rules.Clientlib.Reach`). 0.21's `reach.dl` had a component for
+  each walk over each edge, and a `cut` member for the edges to leave
+  out. A walk is now one of four (`Backward`, `BackwardSet`, `Forward`,
+  `ForwardSet`), and the edge is what its instance gives:
+
+  | 0.21 | now |
+  |---|---|
+  | `CallReach`, `CallReachSet`, `ForwardCallReach`, `ForwardCallReachSet` | the walk, `edge: call_edge` |
+  | `SameProcessReach`, `SameProcessReachSet` | the walk, `edge: own_stack_edge` |
+  | `HoldingReach` | `Backward`, `edge: holding_edge` |
+  | `IntraModuleReach`, `ForwardIntraModuleReach` | the walk, `edge: same_module_edge` |
+  | a `...Cut` component and its `cut` | the walk, and a rule of the instance's `edge` that leaves the cut out: `rule walk.edge(f, g), do: call_edge(f, g) and not cut(f, g)` |
+
+  0.21's `Backward` and `Forward` were the walks with no edge at all,
+  which the others extended. They are the walks themselves now.
 
 #### Labels
 

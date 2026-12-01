@@ -29,24 +29,6 @@ defmodule Argus.Rules.Clientlib.Reach do
   `Forward` take their `node` so too, a function unless the instance says
   otherwise, so a program outside argus can walk a graph of its own
   (`examples/contributor/reachability.exs` walks names).
-
-  ## From 0.21
-
-  0.21's `reach.dl` had a component for each walk over each edge, and a `cut` member
-  for the edges to leave out. A walk is now one of four (`Backward`, `BackwardSet`,
-  `Forward`, `ForwardSet`), and the edge is what its instance gives, as the type of
-  what it carries is:
-
-  | 0.21 | now |
-  |---|---|
-  | `CallReach`, `CallReachSet`, `ForwardCallReach`, `ForwardCallReachSet` | the walk, `edge: call_edge` |
-  | `SameProcessReach`, `SameProcessReachSet` | the walk, `edge: own_stack_edge` |
-  | `HoldingReach` | `Backward`, `edge: holding_edge` |
-  | `IntraModuleReach`, `ForwardIntraModuleReach` | the walk, `edge: same_module_edge` |
-  | a `...Cut` component and its `cut` | the walk, and a rule of the instance's `edge` that leaves the cut out: `rule walk.edge(f, g), do: call_edge(f, g) and not cut(f, g)` |
-
-  0.21's `Backward` and `Forward` were the walks with no edge at all, which the
-  others extended. They are the walks themselves now.
   """
 
   # A program outside argus instantiates these over relations of its own
