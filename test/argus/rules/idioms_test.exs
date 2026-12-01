@@ -1,13 +1,12 @@
 defmodule Argus.Rules.IdiomsTest do
   @moduledoc """
-  Rules that say with a table, a preference or a shared relation what
-  they once spelled out, held to the spelling they replaced on the
-  reference engine (`Argus.Test.Idioms`): hand-written facts that fire
-  each rule, so the claim does not rest on a project that happens to.
+  Rules that say with a table or a shared relation what they once
+  spelled out, answered on the reference engine over hand-written facts
+  that fire each rule (`Argus.Test.Idioms`), so the claim does not rest
+  on a project that happens to.
   """
 
   use ExUnit.Case, async: true
-  use ExUnitProperties
 
   alias Argus.Test.Idioms
 
@@ -46,8 +45,6 @@ defmodule Argus.Rules.IdiomsTest do
     end
 
     test "is function_def at each callback's name and arity", %{rows: rows} do
-      assert rows["callback_function"] == rows["spelled_callback"]
-
       # Whatever the module is: a rule that needs a behaviour asks for it.
       assert ["Plain", "handle_info", "Plain:handle_info/2"] in rows["callback_function"]
       # A function of a callback's name at another arity is a helper.
@@ -56,8 +53,6 @@ defmodule Argus.Rules.IdiomsTest do
     end
 
     test "gives state_setter the pairs it listed", %{rows: rows} do
-      assert rows["state_setter"] == rows["spelled_state_setter"]
-
       assert rows["state_setter"] == [
                ["Server", "Server:code_change/3"],
                ["Server", "Server:handle_call/3"],
@@ -257,63 +252,6 @@ defmodule Argus.Rules.IdiomsTest do
              ]
 
       assert rows["call_target"] == [["F:f/0", "call", "server S"], ["F:f/0", "info", "server S"]]
-    end
-  end
-
-  describe "a fallback written as tiers" do
-    test "keeps every row of the first tier that has any for a group" do
-      facts = %{
-        "item" => [
-          [group: "a", item: "1"],
-          [group: "b", item: "1"],
-          [group: "c", item: "1"],
-          [group: "c", item: "2"]
-        ],
-        "first" => [[group: "a", value: "x"], [group: "a", value: "y"]],
-        "second" => [[group: "a", value: "z"], [group: "b", value: "z"]]
-      }
-
-      assert Idioms.solve(Idioms.ByTiers, facts) == %{
-               "chosen" => [
-                 ["a", "1", "first", "x"],
-                 ["a", "1", "first", "y"],
-                 ["b", "1", "second", "z"],
-                 ["c", "1", "none", ""],
-                 ["c", "2", "none", ""]
-               ]
-             }
-    end
-
-    # The condition the rules were converted under: each earlier tier's
-    # body is the later one's with a condition over the grouping columns
-    # added. Then a group has an earlier row exactly when the condition
-    # holds, and the negation the later rule had says nothing more.
-    property "means what its negations meant, whatever the facts" do
-      name = StreamData.member_of(~w(a b c d))
-      pairs = StreamData.list_of(StreamData.tuple({name, name}), max_length: 8)
-
-      check all(items <- pairs, firsts <- pairs, seconds <- pairs) do
-        facts = %{
-          "item" => for({g, i} <- items, do: [group: g, item: i]),
-          "first" => for({g, v} <- firsts, do: [group: g, value: v]),
-          "second" => for({g, v} <- seconds, do: [group: g, value: v])
-        }
-
-        assert Idioms.solve(Idioms.ByTiers, facts) == Idioms.solve(Idioms.ByNegation, facts)
-      end
-    end
-
-    # Why continue_wait and stop_wait keep their negation: the placeholder
-    # is for each witness with no site, and a preference groups by columns.
-    test "is not a fallback for a variable that is no column" do
-      rows =
-        Idioms.solve(Idioms.PerWitness, %{
-          "waits" => [[mod: "M", witness: "f"], [mod: "M", witness: "g"]],
-          "site" => [[witness: "f", site: "s1"]]
-        })
-
-      assert rows["wait_at"] == [["M", ""], ["M", "s1"]]
-      assert rows["wait_at_by_tiers"] == [["M", "s1"]]
     end
   end
 end

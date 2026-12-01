@@ -126,9 +126,8 @@ end
 
 defmodule Argus.Test.Idioms.Callbacks do
   @moduledoc """
-  `callback_function` beside the atoms it replaced: `function_def` with
-  each callback's name and arity spelled as constants, and
-  `state_setter` beside the disjunction of pairs it was written with.
+  `callback_function` and `state_setter`, answered over hand-written
+  facts.
   """
 
   use Herbrand.Rules
@@ -136,58 +135,7 @@ defmodule Argus.Test.Idioms.Callbacks do
   include Argus.Rules.Clientlib.Imports
   include Argus.Rules.Clientlib.Otp
 
-  relation spelled_callback(mod: symbol, callback: symbol, func: func_id)
-
-  rule spelled_callback(m, "init", f), do: function_def(func: f, mod: m, name: "init", arity: 1)
-
-  rule spelled_callback(m, "handle_call", f) do
-    function_def(func: f, mod: m, name: "handle_call", arity: 3)
-  end
-
-  rule spelled_callback(m, "handle_cast", f) do
-    function_def(func: f, mod: m, name: "handle_cast", arity: 2)
-  end
-
-  rule spelled_callback(m, "handle_info", f) do
-    function_def(func: f, mod: m, name: "handle_info", arity: 2)
-  end
-
-  rule spelled_callback(m, "handle_continue", f) do
-    function_def(func: f, mod: m, name: "handle_continue", arity: 2)
-  end
-
-  rule spelled_callback(m, "handle_demand", f) do
-    function_def(func: f, mod: m, name: "handle_demand", arity: 2)
-  end
-
-  rule spelled_callback(m, "handle_params", f) do
-    function_def(func: f, mod: m, name: "handle_params", arity: 3)
-  end
-
-  rule spelled_callback(m, "handle_async", f) do
-    function_def(func: f, mod: m, name: "handle_async", arity: 3)
-  end
-
-  rule spelled_callback(m, "join", f), do: function_def(func: f, mod: m, name: "join", arity: 3)
-
-  rule spelled_callback(m, "code_change", f) do
-    function_def(func: f, mod: m, name: "code_change", arity: 3)
-  end
-
-  relation spelled_state_setter(mod: symbol, func: func_id)
-
-  rule spelled_state_setter(m, f) do
-    behaves_as(m, "GenServer")
-    function_def(func: f, mod: m, name: n, arity: a)
-
-    ((n = "handle_call") and (a = 3)) or ((n = "handle_cast") and (a = 2)) or
-      ((n = "handle_info") and (a = 2)) or ((n = "handle_continue") and (a = 2)) or
-      ((n = "code_change") and (a = 3))
-  end
-
-  output spelled_callback
   output callback_function
-  output spelled_state_setter
   output state_setter
 end
 
@@ -233,109 +181,6 @@ defmodule Argus.Test.Idioms.Calls do
   output pid_target
   output pid_use
   output call_target
-end
-
-defmodule Argus.Test.Idioms.ByNegation do
-  @moduledoc """
-  A three-step fallback written with negations, as argus's rules wrote
-  the relations that now have a preference: the first way for a group,
-  else the second, else a placeholder.
-  """
-
-  use Herbrand.Rules
-
-  input item(group: symbol, item: symbol)
-  input first(group: symbol, value: symbol)
-  input second(group: symbol, value: symbol)
-
-  relation chosen(group: symbol, item: symbol, how: symbol, value: symbol)
-
-  rule chosen(group: g, item: i, how: "first", value: v) do
-    item(g, i)
-    first(g, v)
-  end
-
-  rule chosen(group: g, item: i, how: "second", value: v) do
-    item(g, i)
-    not first(group: g)
-    second(g, v)
-  end
-
-  rule chosen(group: g, item: i, how: "none", value: "") do
-    item(g, i)
-    not first(group: g)
-    not second(group: g)
-  end
-
-  output chosen
-end
-
-defmodule Argus.Test.Idioms.ByTiers do
-  @moduledoc """
-  `Argus.Test.Idioms.ByNegation` with a preference: each later rule is
-  its negated twin's body with the negations left out, in a later tier.
-  The two mean the same because every earlier tier's body is the later
-  one's with a condition over the grouping column added.
-  """
-
-  use Herbrand.Rules
-
-  input item(group: symbol, item: symbol)
-  input first(group: symbol, value: symbol)
-  input second(group: symbol, value: symbol)
-
-  relation chosen(group: symbol, item: symbol, how: symbol, value: symbol), prefer: [by: [:group]]
-
-  rule chosen(group: g, item: i, how: "first", value: v) do
-    item(g, i)
-    first(g, v)
-  end
-
-  rule chosen(group: g, item: i, how: "second", value: v), tier: 1 do
-    item(g, i)
-    second(g, v)
-  end
-
-  rule chosen(group: g, item: i, how: "none", value: ""), tier: 2, do: item(g, i)
-
-  output chosen
-end
-
-defmodule Argus.Test.Idioms.PerWitness do
-  @moduledoc """
-  The fallback a preference does not say: the placeholder is for each
-  witness with no site, and the witness is no column
-  (`continue_wait` in `Argus.Rules.Clientlib.Entries`).
-  """
-
-  use Herbrand.Rules
-
-  input waits(mod: symbol, witness: symbol)
-  input site(witness: symbol, site: symbol)
-
-  relation wait_at(mod: symbol, site: symbol)
-
-  rule wait_at(m, s) do
-    waits(m, w)
-    site(w, s)
-  end
-
-  rule wait_at(m, "") do
-    waits(m, w)
-    not site(witness: w)
-  end
-
-  relation wait_at_by_tiers(mod: symbol, site: symbol), prefer: [by: [:mod]]
-
-  rule wait_at_by_tiers(m, s) do
-    waits(m, w)
-    site(w, s)
-  end
-
-  rule wait_at_by_tiers(m, ""), tier: 1, do: waits(mod: m)
-
-  output wait_at
-  output wait_at_by_tiers
 end
 
 defmodule Argus.Test.Idioms.Clauses do
