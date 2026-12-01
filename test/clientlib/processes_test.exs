@@ -169,7 +169,9 @@ defmodule Argus.Clientlib.ProcessesTest do
     Map.take(results, outputs)
   end
 
-  defp short(s), do: String.replace(s, "Argus.Test.Fixtures.PidFlow.", "")
+  defp short(s) when is_binary(s), do: String.replace(s, "Argus.Test.Fixtures.PidFlow.", "")
+  # A column that holds a value of a union names no fixture module.
+  defp short(value) when is_tuple(value), do: value
 
   # A process id with its site dropped: "server Worker:start_link/1#6" is
   # "server Worker:start_link/1".
@@ -329,8 +331,8 @@ defmodule Argus.Clientlib.ProcessesTest do
     r = solve(ctx, ~w(sync_dependency_timeout))
     timeouts = for ["Timed:handle_call/3", m, ms] <- r["sync_dependency_timeout"], do: {m, ms}
 
-    assert {"TargetA", "-1"} in timeouts
-    refute {"TargetA", "5000"} in timeouts
+    assert {"TargetA", {:forever}} in timeouts
+    refute {"TargetA", {:ms, 5000}} in timeouts
   end
 
   test "self() and a server's state carry a peer's pid", ctx do
