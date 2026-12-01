@@ -529,6 +529,17 @@ supervisor_site(m, {:at, site})
   written inside. `lifted_function(func)` is the first three kinds, and
   `erlang_atom(text)` the test for a text that spells an Erlang atom
   (both inline, in `Argus.Rules.Clientlib.Functions`).
+- The calls an analysis named in its rules are tables
+  (`Argus.Rules.Clientlib.SiteTables`: `port_program_api`,
+  `port_open_api`, `handover_api`, `node_monitor_api`, `task_link_api`,
+  `server_stop_api`, `loop_entry_api`, `start_ack_api`,
+  `socket_read_api`, `ets_upsert_api`, `table_drop_api`,
+  `counter_array_api`, `repo_transaction_name`, `transaction_api`), each
+  read at a call by an inline relation of
+  `Argus.Rules.Clientlib.SiteCalls` (`port_program_call`, `hands_over`,
+  `node_monitor_on`, `links_task`, `socket_read_call` and the like). A
+  package's own call that does one of these things is a fact of the
+  table.
 - `call_instr` is declared in `Argus.Rules.Clientlib.Functions`, which
   `Imports` includes as before.
 

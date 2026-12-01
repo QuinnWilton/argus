@@ -177,6 +177,35 @@ is compared with them in a fixed order (`Argus.Changes.ordered/1`). A stage's
 relations are one module, and a reader declares all of them: FlowLog prunes
 the ones it does not read.
 
+## Calls by what they do
+
+An analysis under `Argus.Rules.Analyses` names what a call does and not the
+call. The list of calls is a table (`facts`, in a `clientlib/*_tables.ex`
+module, keyed by `mod, name, arity`, where an arity is a number or the
+`arities` value `any_arity()` for a function at whatever arity), and the
+analysis reads a relation that joins the table with the call facts: one a
+stage publishes (`socket_wait`, `supervisor_call`, `impure_call`), or an inline
+one of `Argus.Rules.Clientlib.SiteCalls`:
+
+```elixir
+rule socket_handoff.seed(f), do: hands_over(f, "socket")
+```
+
+where `hands_over` reads `handover_api`, which a package extends with a fact.
+A rule that would write `remote_call(mod: ":gen_tcp", func: "controlling_process")`
+adds the row and the relation instead. What is left reads `remote_call` with a
+comment saying why: a test of any module's function by its name (`start*`,
+`*link*`), the callee at a site whatever it is (`impure_call`'s `api` is the
+captured function at a call that runs one for each element, and `remote_call`'s
+is the call), and a finding that is about one call and names it in its text.
+
+What a function's name says of it is asked the same way, of a fact:
+`function_kind(func, kind)` for a closure, a comprehension, a macro or a
+`__name__` function, `closure_of(closure, parent)` for the function an
+anonymous one is written in, and the inline `lifted_function` and
+`erlang_atom` (`Argus.Rules.Clientlib.Functions`). No rule tests a function's
+name against a pattern of the compilers' naming.
+
 ## The language, as argus uses it
 
 The language is Herbrand's, and [the reference](../herbrand/reference.md)
