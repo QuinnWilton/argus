@@ -540,6 +540,12 @@ defmodule Argus.Rules.Types do
   type option_build ::
          merge(into: number, from: number) | put(into: number, key: number, from: number)
 
+  # Whom a row of a process nothing supervises has an exit signal sent to: a
+  # supervisor's child, by its module, which points-to resolved the target to; a
+  # process the sender holds only as a value; or nobody, the row being a spawn or
+  # a start, which sends none.
+  type exit_recipient :: supervised(mod: module_name) | a_process() | nobody()
+
   # What a start waits on: a peer process, by the module, the registry or the
   # nothing its call names it with; the nodes a `:global` lock asks, by the word
   # for its node list (`local`, `cluster`, `unknown`); or nothing a row names, a

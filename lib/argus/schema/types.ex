@@ -558,6 +558,20 @@ defmodule Argus.Schema.Types do
         ]
       },
       %{
+        name: :exit_recipient,
+        doc: """
+        Whom a row of a process nothing supervises has an exit signal sent to: a
+        supervisor's child, by its module, which points-to resolved the target to; a
+        process the sender holds only as a value; or nobody, the row being a spawn or
+        a start, which sends none.
+        """,
+        constructors: [
+          %{name: :supervised, fields: [mod: :module_name]},
+          %{name: :a_process, fields: []},
+          %{name: :nobody, fields: []}
+        ]
+      },
+      %{
         name: :waited_on,
         doc: """
         What a start waits on: a peer process, by the module, the registry or the

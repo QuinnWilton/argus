@@ -56,7 +56,7 @@ defmodule Argus.Rules.Analyses.Failure do
              func: func_id,
              site: instr_id,
              kind: symbol,
-             target: symbol,
+             target: exit_recipient,
              callback: func_or_none
            )
 
@@ -443,17 +443,17 @@ defmodule Argus.Rules.Analyses.Failure do
          func: func,
          site: exit,
          kind: "exit",
-         target: target,
+         target: {:a_process},
          callback: {:function, callback}
        ) do
-    exit_past_supervisor(func: func, exit: exit, target: target, callback: callback)
+    exit_past_supervisor(func: func, exit: exit, callback: callback)
   end
 
   rule orphan_process(
          func: func,
          site: exit,
          kind: "exit_supervised",
-         target: child,
+         target: {:supervised, child},
          callback: {:function, callback}
        ) do
     exit_to_supervised_child(func: func, exit: exit, child: child, callback: callback)
@@ -462,14 +462,19 @@ defmodule Argus.Rules.Analyses.Failure do
   @doc "The supervisor that owns an exit's target: evidence on its finding."
   relation exit_target_owner(
              func: func_id,
-             target: module_name,
+             target: exit_recipient,
              supervisor: module_name,
              supervisor_site: where
            )
 
   output exit_target_owner
 
-  rule exit_target_owner(func: func, target: child, supervisor: sup, supervisor_site: sup_site) do
+  rule exit_target_owner(
+         func: func,
+         target: {:supervised, child},
+         supervisor: sup,
+         supervisor_site: sup_site
+       ) do
     exit_to_supervised_child(func: func, exit: exit, child: child)
     exits_supervised_child(exit, child, sup)
     supervisor_site(sup, sup_site)
@@ -1046,7 +1051,7 @@ defmodule Argus.Rules.Analyses.Failure do
          func: func,
          site: spawn,
          kind: "spawn",
-         target: "",
+         target: {:nobody},
          callback: {:none}
        ) do
     unwatched_spawn(func, spawn)
@@ -1068,7 +1073,7 @@ defmodule Argus.Rules.Analyses.Failure do
          func: func,
          site: start,
          kind: "start",
-         target: "",
+         target: {:nobody},
          callback: {:none}
        ) do
     unwatched_start(func, start)

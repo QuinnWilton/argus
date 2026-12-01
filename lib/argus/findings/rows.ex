@@ -165,6 +165,9 @@ defmodule Argus.Findings.Rows do
   defp text({:wrapper, func}) when is_binary(func), do: func
   defp text({:function, func}) when is_binary(func), do: func
   defp text({:none}), do: ""
+  defp text({:supervised, mod}) when is_binary(mod), do: mod
+  defp text({:a_process}), do: "other"
+  defp text({:nobody}), do: ""
   defp text({:peer, module}) when is_binary(module), do: module
   defp text({:nodes, list}) when is_binary(list), do: list
   defp text({:unnamed}), do: ""

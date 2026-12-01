@@ -203,9 +203,10 @@ defmodule Argus.Analyses.Failure do
           {:func, :symbol, "the function spawning or sending the exit"},
           {:site, :symbol, "instruction ID of the spawn or the exit call"},
           {:kind, :symbol, "spawn | start | exit | exit_supervised"},
-          {:target, :symbol,
+          {:target, {:value, :exit_recipient},
            "for `exit_supervised`, the supervised child's module, which " <>
-             "points-to resolved the target to; `other` for an `exit`"},
+             "points-to resolved the target to (`supervised(mod)`); `a_process()` for " <>
+             "an `exit`, `nobody()` for a spawn or a start"},
           {:callback, {:value, :func_or_none},
            "for an exit, a callback that runs it; `none()` for a spawn"}
         ],
@@ -274,7 +275,8 @@ defmodule Argus.Analyses.Failure do
         name: :exit_target_owner,
         fields: [
           {:func, :symbol, "the callback sending the exit"},
-          {:target, :symbol, "the supervised child's module"},
+          {:target, {:value, :exit_recipient},
+           "the supervised child's module, `supervised(mod)`"},
           {:supervisor, :symbol, "the supervisor that owns it"},
           {:supervisor_site, {:value, :where}, "where the supervisor defines its children"}
         ],
@@ -394,7 +396,11 @@ defmodule Argus.Analyses.Failure do
 
   def finding(:orphan_process, [func, site, kind, target, {:function, callback}])
       when kind in ["exit", "exit_supervised"] do
-    whom = if kind == "exit", do: "a process it holds as a value", else: target
+    whom =
+      case target do
+        {:a_process} -> "a process it holds as a value"
+        {:supervised, child} -> child
+      end
 
     where =
       if func == callback,
@@ -746,7 +752,7 @@ defmodule Argus.Analyses.Failure do
   end
 
   @impl true
-  def evidence(:exit_target_owner, [_func, target, sup, sup_site]) do
+  def evidence(:exit_target_owner, [_func, {:supervised, target}, sup, sup_site]) do
     Findings.related(
       "#{target} is #{sup}'s child",
       Findings.at_site(sup_site, sup)

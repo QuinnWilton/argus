@@ -242,7 +242,7 @@ defmodule Argus.Analyses.FailureErrorTest do
                )
 
       assert func =~ "Killer:handle_cast/2"
-      assert target == inspect(ExitSignals.Worker)
+      assert target == {:supervised, inspect(ExitSignals.Worker)}
 
       # A stop the supervisor will undo: :warning, where an exit to a
       # process known only as a value is :info.
