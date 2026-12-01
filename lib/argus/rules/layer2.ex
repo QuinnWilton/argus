@@ -223,7 +223,7 @@ defmodule Argus.Rules.Layer2 do
   A non-catch-all clause accepting messages by shape without comparing their value or tag. Records `any` or `tuple` with arity, including `{ref, result}` guarded by `is_reference(ref)`. Complements `callback_tag` when checking whether a message is handled.
 
   """
-  input callback_open(func: func_id, callback: server_handler, shape: open_shape, arity: number)
+  input callback_open(func: func_id, callback: server_handler, shape: open_shape, arity: arities)
 
   @doc """
   A callback clause accepting a tuple headed by a reference, such as the `{ref, result}` reply from an `async_nolink` task.
@@ -256,10 +256,10 @@ defmodule Argus.Rules.Layer2 do
   input callback_tag(func: func_id, callback: server_handler, tag: symbol)
 
   @doc """
-  A callback clause's message shape: atom `tag` with arity 0, or a tuple of the given arity headed by `tag`. Reads clause heads only, unlike `callback_tag`, so an atom handler does not count as a handler for a tuple with that tag.
+  A callback clause's message shape: atom `tag` with arity 0, or a tuple of the given arity, or of any, headed by `tag`. Reads clause heads only, unlike `callback_tag`, so an atom handler does not count as a handler for a tuple with that tag.
 
   """
-  input callback_tag_shape(func: func_id, callback: server_handler, tag: symbol, arity: number)
+  input callback_tag_shape(func: func_id, callback: server_handler, tag: symbol, arity: arities)
 
   @doc """
   A callback clause handling all `:DOWN` reasons for a monitor type: `any` or `process`. Reference, object, and state restrictions are allowed; reason restrictions are not (`Argus.Extractors.CallbackTag.MessageClauses.takes_down/2`).

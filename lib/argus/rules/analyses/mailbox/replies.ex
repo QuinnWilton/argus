@@ -107,7 +107,7 @@ defmodule Argus.Rules.Analyses.Mailbox.Replies do
     call_tag_arity(request, n)
     n > 0
     kind_callback(kind, callback)
-    callback_open(func: h, callback: callback, shape: "tuple", arity: n)
+    callback_open(func: h, callback: callback, shape: "tuple", arity: {:arity, n})
   end
 
   rule open_to_request(h, kind, request) do
@@ -115,7 +115,7 @@ defmodule Argus.Rules.Analyses.Mailbox.Replies do
     call_tag_arity(request, n)
     n > 0
     kind_callback(kind, callback)
-    callback_open(func: h, callback: callback, shape: "tuple", arity: -1)
+    callback_open(func: h, callback: callback, shape: "tuple", arity: {:any_arity})
   end
 
   relation handler(mod: module_name, callback: server_handler, func: func_id), private: true

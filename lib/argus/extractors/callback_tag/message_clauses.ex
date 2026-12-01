@@ -29,8 +29,8 @@ defmodule Argus.Extractors.CallbackTag.MessageClauses do
     with `{:tick, 1, :slow}` is a 3-tuple no clause takes, whatever its
     tag. The shape is what the path through the heads established: the
     tuple's arity (`test_arity`, `is_tagged_tuple`, a `select_tuple_arity`
-    arm) when its tag was compared, 0 when the message itself was; -1 when
-    a tag was compared on a tuple of no known arity.
+    arm) when its tag was compared, 0 when the message itself was;
+    `any_arity()` when a tag was compared on a tuple of no known arity.
   - Which monitors' `:DOWN` does some clause take whatever its reason
     (`takes_down/2`)? A monitor's `:DOWN` is `{:DOWN, ref, type, object,
     reason}`: the program chose the ref and the object when it took the
@@ -92,6 +92,9 @@ defmodule Argus.Extractors.CallbackTag.MessageClauses do
     :is_reference
   ]
 
+  @typedoc "An `arities` value (`Argus.Schema.Types`): a tuple's tested size, or none tested."
+  @type arities :: {:arity, non_neg_integer()} | {:any_arity}
+
   @typep kind :: :msg | :tag | :part
   @typep path :: %{
            tracked: %{Instr.reg() => kind()},
@@ -123,11 +126,12 @@ defmodule Argus.Extractors.CallbackTag.MessageClauses do
 
   @doc """
   `open_shapes/2` with the tuple's arity where the path through the
-  heads tested it: `{:tuple, 2}` for `{ref, result} when
-  is_reference(ref)`, `{:tuple, -1}` for `msg when is_tuple(msg)`, and
-  `{:any, -1}`.
+  heads tested it, as an `arities` (`Argus.Schema.Types`):
+  `{:tuple, {:arity, 2}}` for `{ref, result} when is_reference(ref)`,
+  `{:tuple, {:any_arity}}` for `msg when is_tuple(msg)`, and
+  `{:any, {:any_arity}}`.
   """
-  @spec open_clauses([tuple()], Instr.reg()) :: [{:any | :tuple, integer()}]
+  @spec open_clauses([tuple()], Instr.reg()) :: [{:any | :tuple, arities()}]
   def open_clauses(instrs, register) do
     entries = entries(instrs, register)
     catch_all = for {idx, %{tested: false}} <- entries, into: MapSet.new(), do: idx
@@ -137,7 +141,10 @@ defmodule Argus.Extractors.CallbackTag.MessageClauses do
       {idx, %{tested: true, valued: false, tuple: tuple?, arity: arity}} ->
         if MapSet.member?(catch_all, idx),
           do: [],
-          else: [{if(tuple?, do: :tuple, else: :any), if(tuple?, do: arity || -1, else: -1)}]
+          else: [
+            {if(tuple?, do: :tuple, else: :any),
+             if(tuple?, do: arities(arity), else: {:any_arity})}
+          ]
 
       _entry ->
         []
@@ -149,14 +156,14 @@ defmodule Argus.Extractors.CallbackTag.MessageClauses do
   @doc """
   The `{tag, arity}` shapes the clause heads take the message in
   `register` by: arity 0 for the atom itself, N for an N-tuple whose
-  element 0 is the tag, -1 for a tuple of no known arity. A clause whose
-  head compares no tag has none.
+  element 0 is the tag, `{:any_arity}` for a tuple of no known arity. A
+  clause whose head compares no tag has none.
   """
-  @spec tag_shapes([tuple()], Instr.reg()) :: [{atom(), integer()}]
+  @spec tag_shapes([tuple()], Instr.reg()) :: [{atom(), arities()}]
   def tag_shapes(instrs, register) do
     for(
       {_idx, %{shape_tag: tag, arity: arity}} when tag != nil <- entries(instrs, register),
-      do: {tag, arity || -1}
+      do: {tag, arities(arity)}
     )
     |> Enum.uniq()
     |> Enum.sort()
@@ -249,6 +256,9 @@ defmodule Argus.Extractors.CallbackTag.MessageClauses do
 
   # Every body a path through the clause heads enters, with the path.
   @spec entries([tuple()], Instr.reg()) :: [{non_neg_integer(), path()}]
+  defp arities(nil), do: {:any_arity}
+  defp arities(arity) when is_integer(arity), do: {:arity, arity}
+
   defp entries(instrs, register) do
     start = Dispatch.entry_index(instrs)
     entries_from(instrs, start, register)

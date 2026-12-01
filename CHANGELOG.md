@@ -454,6 +454,7 @@ supervisor_site(m, {:at, site})
   | tables: `rpc_api` | `target`, one of `mfa`, `fun`, `dynamic`, `either`, and `mod_arg`, `-1` but under `mfa` | `target`, an `rpc_names`: `mfa_at(pos)`, `fun()`, `dynamic()` or `either_form()` |
   | tables: `option_merge_api` | `kind`, `into`, `key` (`-1` for a merge) and `from` | `builds`, an `option_build`: `merge(into, from)` or `put(into, key, from)` |
   | facts: `timer_arm` | `message`, one of `bare`, `param`, `dynamic`, with `param` (`-1`) and `literal` (`""`) beside it | `message`, a `timer_message`: `literal(value)`, `param(pos)` or `dynamic()` |
+  | facts: `callback_open`, `callback_tag_shape` | `arity`, a tuple's size, or `-1` where the clause's head tests none | `arity`, an `arities`: `arity(n)` or `any_arity()` |
   | facts: `decoded_bytes_value` | `param` (`-1`), `callee` (`none()`) and `path` (`""`) | `value`, an `argument_value`: `param(pos)` or `projected(callee, path)` |
   | facts: `shorthand_arg`, `shorthand_option` | `at`, a position's text or a function's ID | `at`, a `start_place`: `listed(pos)` or `started_by(func)` |
   | facts: `sink_arg_bounded` | `list_param`, `""`, `atom`, `atoms` or a position's text | `bound`, an `argument_bound`: `by_values()`, `atom_name()`, `of_atoms()` or `by_list_param(pos)` |

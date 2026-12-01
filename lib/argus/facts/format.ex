@@ -36,8 +36,9 @@ defmodule Argus.Facts.Format do
   # the parameter and the literal that sat beside it): a directory of
   # format 5 holds the words, and the columns that are gone.
   # 7: a message is a union's value (`process_send_var`'s `message`,
-  # `receive_shape`'s `shape`): a directory of format 6 holds the text a
-  # finding showed there.
+  # `receive_shape`'s `shape`), and so is a clause's tuple size
+  # (`callback_open`'s and `callback_tag_shape`'s `arity`): a directory
+  # of format 6 holds the text a finding showed and a number or -1.
   @format 7
 
   @file_name "facts.format"

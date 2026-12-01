@@ -977,7 +977,7 @@ defmodule Argus.Rules.Analyses.Coupling do
 
   rule down_handler(mod, handler) do
     monitor_option(option: "tag", value: tag)
-    callback_tag_shape(func: handler, callback: "handle_info", tag: tag, arity: 5)
+    callback_tag_shape(func: handler, callback: "handle_info", tag: tag, arity: {:arity, 5})
     function_def(func: handler, mod: mod)
   end
 

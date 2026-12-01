@@ -974,7 +974,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
     info_fallback(message: msg, handler: h)
     info_message(site: id, message: msg, source: "timer")
     timer_tag(id, tag, ar)
-    callback_tag_shape(func: h, callback: "handle_info", tag: tag, arity: ar)
+    callback_tag_shape(func: h, callback: "handle_info", tag: tag, arity: {:arity, ar})
   end
 
   rule info_taken(h, msg) do
@@ -1050,8 +1050,8 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
     info_fallback(mod: m, message: msg, handler: h)
 
     callback_open(func: h, callback: "handle_info", shape: "any") or
-      callback_open(func: h, callback: "handle_info", shape: "tuple", arity: -1) or
-      callback_open(func: h, callback: "handle_info", shape: "tuple", arity: 5)
+      callback_open(func: h, callback: "handle_info", shape: "tuple", arity: {:any_arity}) or
+      callback_open(func: h, callback: "handle_info", shape: "tuple", arity: {:arity, 5})
   end
 
   rule taken_at(h, id, msg) do
@@ -1070,8 +1070,8 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
 
     callback_takes_exit(h, "handle_info") or
       callback_open(func: h, callback: "handle_info", shape: "any") or
-      callback_open(func: h, callback: "handle_info", shape: "tuple", arity: -1) or
-      callback_open(func: h, callback: "handle_info", shape: "tuple", arity: 3)
+      callback_open(func: h, callback: "handle_info", shape: "tuple", arity: {:any_arity}) or
+      callback_open(func: h, callback: "handle_info", shape: "tuple", arity: {:arity, 3})
   end
 
   rule taken_at(h, id, {:pinned}) do
@@ -1121,8 +1121,8 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   rule timer_refused(h, id) do
     timer_tag(id, tag, ar)
     callback_tag_shape(func: h, callback: "handle_info", tag: tag)
-    not callback_tag_shape(func: h, callback: "handle_info", tag: tag, arity: ar)
-    not callback_tag_shape(func: h, callback: "handle_info", tag: tag, arity: -1)
+    not callback_tag_shape(func: h, callback: "handle_info", tag: tag, arity: {:arity, ar})
+    not callback_tag_shape(func: h, callback: "handle_info", tag: tag, arity: {:any_arity})
     not callback_open(func: h, callback: "handle_info")
   end
 

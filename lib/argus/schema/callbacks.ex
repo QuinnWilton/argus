@@ -31,12 +31,12 @@ defmodule Argus.Schema.Callbacks do
           {:callback, {:one_of, :server_handler},
            "'handle_call' | 'handle_cast' | 'handle_info'"},
           {:tag, :symbol, "an atom a clause head compares the message, or its tag, with"},
-          {:arity, :number,
-           "0 when the message is the atom, the tuple's size when it is its tag, -1 when that size is not known"}
+          {:arity, {:value, :arities},
+           "`arity(0)` when the message is the atom, the tuple's size when it is its tag, `any_arity()` when the head tests no size"}
         ],
         doc: """
         A callback clause's message shape: atom `tag` with arity 0, or a tuple of the \
-        given arity headed by `tag`. Reads clause heads only, unlike `callback_tag`, so \
+        given arity, or of any, headed by `tag`. Reads clause heads only, unlike `callback_tag`, so \
         an atom handler does not count as a handler for a tuple with that tag.
         """
       },
@@ -90,7 +90,8 @@ defmodule Argus.Schema.Callbacks do
           {:callback, {:one_of, :server_handler},
            "'handle_call' | 'handle_cast' | 'handle_info'"},
           {:shape, {:one_of, :open_shape}, "'any' | 'tuple'"},
-          {:arity, :number, "a tuple's arity where the head tests it, else -1"}
+          {:arity, {:value, :arities},
+           "a tuple's arity where the head tests it, else `any_arity()`: a tuple of any size, or anything"}
         ],
         doc: """
         A non-catch-all clause accepting messages by shape without comparing their value \

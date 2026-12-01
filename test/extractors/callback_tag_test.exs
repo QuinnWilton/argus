@@ -32,9 +32,9 @@ defmodule Argus.Extractors.CallbackTagTest do
   test "a clause head takes a tag as the atom or as a tuple of its arity" do
     %{shapes: shapes} = facts([U.WarmUp, U.Retry])
     # handle_info({:put, origin, key, value}, _) and handle_info(:expire, _).
-    assert {"WarmUp:handle_info/2", ":put", "4"} in shapes
-    assert {"WarmUp:handle_info/2", ":expire", "0"} in shapes
-    refute {"WarmUp:handle_info/2", ":expire", "2"} in shapes
+    assert {"WarmUp:handle_info/2", ":put", {:arity, 4}} in shapes
+    assert {"WarmUp:handle_info/2", ":expire", {:arity, 0}} in shapes
+    refute {"WarmUp:handle_info/2", ":expire", {:arity, 2}} in shapes
   end
 
   test "a :DOWN clause takes every reason unless it tests the reason" do
@@ -115,10 +115,11 @@ defmodule Argus.Extractors.CallbackTagTest do
     alias Argus.Test.Soundness.Witness, as: W
 
     {:ok, facts} = Argus.Pipeline.extract([W.ExitBesideGuardedTag], extractors: [CallbackTag])
+    facts = Argus.Test.Facts.decode(facts)
 
     refute Map.has_key?(facts, :callback_open)
 
-    assert ["_", "handle_info", ":trace_ts", "-1"] in Enum.map(
+    assert ["_", "handle_info", ":trace_ts", {:any_arity}] in Enum.map(
              facts[:callback_tag_shape],
              &["_" | tl(&1)]
            )
@@ -128,9 +129,12 @@ defmodule Argus.Extractors.CallbackTagTest do
     alias Argus.Test.Soundness.Witness, as: W
 
     {:ok, facts} = Argus.Pipeline.extract([W.NolinkReplyOnly], extractors: [CallbackTag])
+    facts = Argus.Test.Facts.decode(facts)
 
     # `{ref, result} when is_reference(ref)` takes 2-tuples: no :DOWN.
-    assert for([_f, "handle_info", s, a] <- facts[:callback_open], do: {s, a}) == [{"tuple", "2"}]
+    assert for([_f, "handle_info", s, a] <- facts[:callback_open], do: {s, a}) == [
+             {"tuple", {:arity, 2}}
+           ]
   end
 
   test "a pair that fails its clause's guard enters no clause open to atoms" do
@@ -139,11 +143,13 @@ defmodule Argus.Extractors.CallbackTagTest do
         extractors: [CallbackTag]
       )
 
+    facts = Argus.Test.Facts.decode(facts)
+
     # `{op, arg} when is_atom(op)`, then `cmd when is_atom(cmd)`: a pair
     # whose first element is no atom falls to the second clause, which
     # it does not pass. The clauses are open to pairs and to atoms, and
     # to no tuple of another arity.
     assert for([_f, "handle_call", s, a] <- facts[:callback_open], do: {s, a}) |> Enum.sort() ==
-             [{"any", "-1"}, {"tuple", "2"}]
+             [{"any", {:any_arity}}, {"tuple", {:arity, 2}}]
   end
 end

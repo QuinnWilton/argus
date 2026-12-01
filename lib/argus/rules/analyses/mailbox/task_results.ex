@@ -106,11 +106,11 @@ defmodule Argus.Rules.Analyses.Mailbox.TaskResults do
   rule takes_task_reply(h), do: callback_ref_head(h, "handle_info")
 
   rule takes_task_reply(h) do
-    callback_open(func: h, callback: "handle_info", shape: "tuple", arity: 2)
+    callback_open(func: h, callback: "handle_info", shape: "tuple", arity: {:arity, 2})
   end
 
   rule takes_task_reply(h) do
-    callback_open(func: h, callback: "handle_info", shape: "tuple", arity: -1)
+    callback_open(func: h, callback: "handle_info", shape: "tuple", arity: {:any_arity})
   end
 
   # Yielding linked tasks

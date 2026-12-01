@@ -21,7 +21,7 @@ defmodule Argus.Extractors.CallbackTag do
   - `callback_tag(func, callback, tag)` — an atom the callback discriminates on
   - `callback_tag_shape(func, callback, tag, arity)` — a clause head takes
     the message as the atom `tag` (`arity` 0) or as a tuple of `arity`
-    elements tagged `tag` (-1: of no known arity)
+    elements tagged `tag` (`any_arity()`: of no tested arity)
     (`MessageClauses.tag_shapes/2`)
   - `callback_ref_head(func, callback)` — a clause matches `{ref, _} when
     is_reference(ref)`, an async_nolink task's reply
@@ -96,13 +96,13 @@ defmodule Argus.Extractors.CallbackTag do
     facts =
       for {shape, arity} <- MessageClauses.open_clauses(instrs, {:x, 0}), reduce: facts do
         acc ->
-          add_fact(acc, :callback_open, [func_id, callback, to_string(shape), to_string(arity)])
+          add_fact(acc, :callback_open, [func_id, callback, to_string(shape), arity])
       end
 
     facts =
       for {tag, arity} <- MessageClauses.tag_shapes(instrs, {:x, 0}), reduce: facts do
         acc ->
-          add_fact(acc, :callback_tag_shape, [func_id, callback, inspect(tag), to_string(arity)])
+          add_fact(acc, :callback_tag_shape, [func_id, callback, inspect(tag), arity])
       end
 
     facts =
