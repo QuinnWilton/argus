@@ -82,13 +82,16 @@ defmodule Argus.Exclusions.StartupTest do
     # startup.dl, unconditional_sync_call_in_init: !conditional_call(id).
     test "made to a pid handed in, only when one is configured, holds the start conditionally",
          ctx do
-      assert [{"Excl.Startup.TagConditional.WorkerRegistry", "unknown", "conditional", _}] =
+      assert [
+               {{:peer, "Excl.Startup.TagConditional.WorkerRegistry"}, "unknown", {:conditional},
+                _}
+             ] =
                peers(ctx, @tag_conditional)
     end
 
     # startup.dl, unconditional_sync_call_in_init: !start_acked(id, func).
     test "made before the ack only when asked to holds the start conditionally", ctx do
-      assert details(ctx, @tag_after_ack) == ["conditional"]
+      assert details(ctx, @tag_after_ack) == [{:conditional}]
     end
 
     # startup.dl, init_wait_site: !start_acked(id, f), the rule for a call
@@ -108,7 +111,7 @@ defmodule Argus.Exclusions.StartupTest do
 
     # startup.dl, call_to_unplaced_peer_during_init: !later_sibling_call(mod, peer).
     test "made on some starts to a later sibling is the start order's finding alone", ctx do
-      assert [{"Excl.Startup.ConditionalLaterSibling.Store", "later", _, _}] =
+      assert [{{:peer, "Excl.Startup.ConditionalLaterSibling.Store"}, "later", _, _}] =
                peers(ctx, @later_sibling)
     end
   end
@@ -144,19 +147,19 @@ defmodule Argus.Exclusions.StartupTest do
     # rule.
     test "a global name registered after the ack", ctx do
       assert peers(ctx, [S.RemoteAfterAck.GlobalName]) == []
-      assert "global_register" in details(ctx, [S.RemoteBeforeAck.Node])
+      assert {:op, "global_register"} in details(ctx, [S.RemoteBeforeAck.Node])
     end
 
     # startup.dl, blocks_on_peer: !start_acked(id, func), the connect rule.
     test "a node connected after the ack", ctx do
       assert peers(ctx, [S.RemoteAfterAck.Peering]) == []
-      assert "connect" in details(ctx, [S.RemoteBeforeAck.Node])
+      assert {:op, "connect"} in details(ctx, [S.RemoteBeforeAck.Node])
     end
 
     # startup.dl, blocks_on_peer: !start_acked(id, func), the Mnesia rule.
     test "a Mnesia table read after the ack", ctx do
       assert peers(ctx, [S.RemoteAfterAck.Journal]) == []
-      assert "dirty_read" in details(ctx, [S.RemoteBeforeAck.Node])
+      assert {:op, "dirty_read"} in details(ctx, [S.RemoteBeforeAck.Node])
     end
   end
 
@@ -164,13 +167,13 @@ defmodule Argus.Exclusions.StartupTest do
     # global_reach.dl, global_path: !acked_edge(f, g).
     test "taken through a helper init/1 calls after the ack", ctx do
       assert peers(ctx, [S.LockAfterAck.Leader]) == []
-      assert details(ctx, [S.LockBeforeAck.Leader]) == ["trans"]
+      assert details(ctx, [S.LockBeforeAck.Leader]) == [{:op, "trans"}]
     end
 
     # global_reach.dl, global_path: !start_acked(id, f).
     test "taken in a task init/1 awaits after the ack", ctx do
       assert peers(ctx, [S.TaskAfterAck.Elector]) == []
-      assert details(ctx, [S.TaskBeforeAck.Elector]) == ["trans"]
+      assert details(ctx, [S.TaskBeforeAck.Elector]) == [{:op, "trans"}]
     end
   end
 end

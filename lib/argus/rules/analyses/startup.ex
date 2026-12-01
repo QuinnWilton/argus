@@ -27,9 +27,10 @@ defmodule Argus.Rules.Analyses.Startup do
   Outputs
   `blocks_on_peer`: an init or continue phase depending on a peer. Kinds cover calls,
   casts, supervisor operations, blocking handlers, parent calls, global locks
-  (unbounded, assumed, or bounded), and remote operations. `detail` identifies the
-  operation or conditionality. `ordering` is later, earlier, parent, unknown, or empty;
-  `sup` identifies the tree. Later-sibling findings anchor at the tree, others at the
+  (unbounded, assumed, or bounded), and remote operations. `dependency` is the peer
+  (`peer(module)`), a lock's nodes or `unnamed()`; `detail` identifies the operation
+  or conditionality, a constructor for each kind's. `ordering` is later, earlier,
+  parent, unknown, or empty; `sup` identifies the tree. Later-sibling findings anchor at the tree, others at the
   call.
   `unbounded_effect_in_init`: an infinity socket receive, unbounded receive,
   peer-lifetime-bounded receive (`down`), enter_loop before acknowledgement, or connect
@@ -40,12 +41,12 @@ defmodule Argus.Rules.Analyses.Startup do
   relation blocks_on_peer(
              mod: symbol,
              phase: symbol,
-             dependency: symbol,
+             dependency: waited_on,
              kind: dependency_kind,
              ordering: symbol,
              supervisor: symbol,
              site: where,
-             detail: symbol
+             detail: peer_detail
            )
 
   output blocks_on_peer
@@ -333,33 +334,31 @@ defmodule Argus.Rules.Analyses.Startup do
   rule blocks_on_peer(
          mod: mod,
          phase: "init",
-         dependency: spelled,
+         dependency: {:peer, peer},
          kind: "call",
          ordering: "unknown",
          supervisor: "",
          site: site,
-         detail: "unconditional"
+         detail: {:unconditional}
        ) do
     call_to_unplaced_peer_during_init(mod, peer)
     unconditional_sync_call_in_init(mod, peer)
     init_wait(mod, peer, site)
-    module_text(peer, spelled)
   end
 
   rule blocks_on_peer(
          mod: mod,
          phase: "init",
-         dependency: spelled,
+         dependency: {:peer, peer},
          kind: "call",
          ordering: "unknown",
          supervisor: "",
          site: site,
-         detail: "conditional"
+         detail: {:conditional}
        ) do
     call_to_unplaced_peer_during_init(mod, peer)
     not unconditional_sync_call_in_init(mod, peer)
     init_wait(mod, peer, site)
-    module_text(peer, spelled)
   end
 
   # Supervisor management calls during init
@@ -425,16 +424,15 @@ defmodule Argus.Rules.Analyses.Startup do
   rule blocks_on_peer(
          mod: mod,
          phase: "init",
-         dependency: spelled,
+         dependency: {:peer, target},
          kind: "sup",
          ordering: "",
          supervisor: "",
          site: {:at, call},
-         detail: api <> "." <> op
+         detail: {:management, api, op}
        ) do
     supervisor_call_during_init(mod, call)
     supervisor_management_call(id: call, api: api, operation: op, target: target)
-    module_text(target, spelled)
   end
 
   # ── A server that blocks in its handler ────────────────────────────────
@@ -459,15 +457,14 @@ defmodule Argus.Rules.Analyses.Startup do
   rule blocks_on_peer(
          mod: mod,
          phase: "init",
-         dependency: server,
+         dependency: {:peer, {:mod, server}},
          kind: "blocking_server",
          ordering: "earlier",
          supervisor: "",
          site: {:at, as(wait, instr_id)},
-         detail: text
+         detail: {:handler, handler}
        ) do
     call_to_blocking_server_during_init(mod: mod, server: server, handler: handler, wait: wait)
-    func_text(handler, text)
   end
 
   @doc """
@@ -934,12 +931,12 @@ defmodule Argus.Rules.Analyses.Startup do
   rule blocks_on_peer(
          mod: child,
          phase: "init",
-         dependency: dep,
+         dependency: {:peer, {:mod, dep}},
          kind: kind,
          ordering: "later",
          supervisor: sup,
          site: sup_site,
-         detail: text
+         detail: {:witness, witness}
        ) do
     later_sibling_dependency(
       child: child,
@@ -949,8 +946,6 @@ defmodule Argus.Rules.Analyses.Startup do
       supervisor_site: sup_site,
       witness: witness
     )
-
-    func_text(witness, text)
   end
 
   # Dependencies started after the tree
@@ -1026,12 +1021,12 @@ defmodule Argus.Rules.Analyses.Startup do
   rule blocks_on_peer(
          mod: child,
          phase: "init",
-         dependency: dep,
+         dependency: {:peer, {:mod, dep}},
          kind: "call",
          ordering: "after_tree",
          supervisor: start_text,
          site: {:at, site},
-         detail: text
+         detail: {:witness, witness}
        ) do
     after_tree_dependency(
       child: child,
@@ -1042,7 +1037,6 @@ defmodule Argus.Rules.Analyses.Startup do
     )
 
     func_text(start, start_text)
-    func_text(witness, text)
   end
 
   # ══ Deferred startup: handle_continue ═══════════════════════════════
@@ -1082,12 +1076,12 @@ defmodule Argus.Rules.Analyses.Startup do
   rule blocks_on_peer(
          mod: worker,
          phase: "continue",
-         dependency: sibling,
+         dependency: {:peer, {:mod, sibling}},
          kind: "call",
          ordering: "later",
          supervisor: sup,
          site: call,
-         detail: ""
+         detail: {:sync_call}
        ) do
     later_sibling_call_during_continue(
       worker: worker,
@@ -1130,21 +1124,23 @@ defmodule Argus.Rules.Analyses.Startup do
   end
 
   @doc """
-  A startup continuation makes a supervisor management call on its own stack. detail
-  identifies api.op; the management-call site anchors it.
+  A startup continuation makes a supervisor management call on its own stack: the
+  call of `api`'s `operation`, whose site anchors it.
   """
   relation manages_supervisor_during_continue(
              worker: module_name,
              supervisor: module,
              call: instr_id,
-             detail: symbol
+             api: module_name,
+             operation: symbol
            )
 
   rule manages_supervisor_during_continue(
          worker: worker,
          supervisor: sup,
          call: call,
-         detail: api <> "." <> op
+         api: api,
+         operation: op
        ) do
     init_continues_to(mod: worker)
     handle_continue_clause(mod: worker, func_id: f)
@@ -1155,7 +1151,8 @@ defmodule Argus.Rules.Analyses.Startup do
          worker: worker,
          supervisor: sup,
          call: call,
-         detail: api <> "." <> op
+         api: api,
+         operation: op
        ) do
     init_continues_to(mod: worker)
     handle_continue_clause(mod: worker, func_id: f)
@@ -1188,12 +1185,12 @@ defmodule Argus.Rules.Analyses.Startup do
   rule blocks_on_peer(
          mod: worker,
          phase: "continue",
-         dependency: sup,
+         dependency: {:peer, {:mod, sup}},
          kind: "parent",
          ordering: "parent",
          supervisor: sup,
          site: site,
-         detail: detail
+         detail: {:management, api, op}
        ) do
     parent_call_during_continue(worker, sup, site)
     site = {:at, call}
@@ -1202,19 +1199,20 @@ defmodule Argus.Rules.Analyses.Startup do
       worker: worker,
       supervisor: {:mod, sup},
       call: call,
-      detail: detail
+      api: api,
+      operation: op
     )
   end
 
   rule blocks_on_peer(
          mod: worker,
          phase: "continue",
-         dependency: sup,
+         dependency: {:peer, {:mod, sup}},
          kind: "parent",
          ordering: "parent",
          supervisor: sup,
          site: call,
-         detail: ""
+         detail: {:sync_call}
        ) do
     parent_call_during_continue(worker, sup, call)
     continue_calls(worker, {:mod, sup}, call)
@@ -1236,20 +1234,22 @@ defmodule Argus.Rules.Analyses.Startup do
 
   @doc """
   A supervisor operation after acknowledgement, either locally after a function's ack
-  or downstream of a post-ack edge. detail identifies api.op.
+  or downstream of a post-ack edge: the call of `api`'s `operation`.
   """
   relation manages_supervisor_after_ack(
              worker: module_name,
              supervisor: module,
              call: instr_id,
-             detail: symbol
+             api: module_name,
+             operation: symbol
            )
 
   rule manages_supervisor_after_ack(
          worker: worker,
          supervisor: sup,
          call: call,
-         detail: api <> "." <> op
+         api: api,
+         operation: op
        ) do
     init_function(worker, i)
     before_ack.reaches(i, f)
@@ -1261,7 +1261,8 @@ defmodule Argus.Rules.Analyses.Startup do
          worker: worker,
          supervisor: sup,
          call: call,
-         detail: api <> "." <> op
+         api: api,
+         operation: op
        ) do
     init_function(worker, i)
     after_ack.reaches(i, g)
@@ -1283,12 +1284,12 @@ defmodule Argus.Rules.Analyses.Startup do
   rule blocks_on_peer(
          mod: worker,
          phase: "acked",
-         dependency: sup,
+         dependency: {:peer, {:mod, sup}},
          kind: "parent",
          ordering: "parent",
          supervisor: sup,
          site: {:at, call},
-         detail: detail
+         detail: {:management, api, op}
        ) do
     parent_call_after_ack(worker, sup, call)
 
@@ -1296,7 +1297,8 @@ defmodule Argus.Rules.Analyses.Startup do
       worker: worker,
       supervisor: {:mod, sup},
       call: call,
-      detail: detail
+      api: api,
+      operation: op
     )
   end
 
@@ -1379,12 +1381,12 @@ defmodule Argus.Rules.Analyses.Startup do
   rule blocks_on_peer(
          mod: init_text,
          phase: "init",
-         dependency: nodes,
+         dependency: {:nodes, nodes},
          kind: "global",
          ordering: "",
          supervisor: "",
          site: {:at, lock},
-         detail: op
+         detail: {:op, op}
        ) do
     func_text(init, init_text)
     lock_during_init(init, lock)
@@ -1394,12 +1396,12 @@ defmodule Argus.Rules.Analyses.Startup do
   rule blocks_on_peer(
          mod: init_text,
          phase: "init",
-         dependency: nodes,
+         dependency: {:nodes, nodes},
          kind: "global_assumed",
          ordering: "",
          supervisor: "",
          site: {:at, lock},
-         detail: op
+         detail: {:op, op}
        ) do
     func_text(init, init_text)
     lock_during_init(init, lock)
@@ -1425,12 +1427,12 @@ defmodule Argus.Rules.Analyses.Startup do
   rule blocks_on_peer(
          mod: init_text,
          phase: "init",
-         dependency: nodes,
+         dependency: {:nodes, nodes},
          kind: "global_bounded",
          ordering: "",
          supervisor: "",
          site: {:at, lock},
-         detail: op
+         detail: {:op, op}
        ) do
     func_text(init, init_text)
     bounded_lock_during_init(init, lock)
@@ -1521,12 +1523,12 @@ defmodule Argus.Rules.Analyses.Startup do
   rule blocks_on_peer(
          mod: init_text,
          phase: "init",
-         dependency: "",
+         dependency: {:unnamed},
          kind: "remote",
          ordering: "",
          supervisor: "",
          site: {:at, op},
-         detail: name
+         detail: {:op, name}
        ) do
     func_text(init, init_text)
     distributed_operation_during_init(init, op)

@@ -135,9 +135,12 @@ are taken, and `Argus.Values.spelling/2` answers the text where rows are
 read back (`Argus.Values.decode/2`, `Argus.Facts.decode/2`, a solve's answer
 and a stage's published relations through `Argus.FlowLog.Values.decode/2`).
 A column is declared `{:value, :module}`. An output column that shows a peer
-beside words of its own (`blocks_on_peer.dependency`, `call_chain.to`) stays
+beside words of its own (`call_chain.to`) stays
 text, and its rule spells the module with the inline `module_text`
-(`Argus.Rules.Clientlib.Functions`).
+(`Argus.Rules.Clientlib.Functions`); one that holds a peer beside something
+that is none is a union with a constructor that holds the `module`
+(`blocks_on_peer.dependency`, a `waited_on`: `peer(module)`), and the module
+inside it is that text to host code.
 
 What a started process runs is held the same way. To host code
 `process_start.runs` is the ID of the function a spawn enters, a server's

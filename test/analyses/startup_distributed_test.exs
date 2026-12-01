@@ -30,7 +30,7 @@ defmodule Argus.Analyses.StartupDistributedTest do
       results = analyze([Argus.Test.Fixtures.RpcViaHelperInInit])
       rows = remote(results)
 
-      assert [["Argus.Test.Fixtures.RpcViaHelperInInit:init/1", {:at, site}, "rpc"]] = rows
+      assert [["Argus.Test.Fixtures.RpcViaHelperInInit:init/1", {:at, site}, {:op, "rpc"}]] = rows
       assert site =~ "RpcViaHelperInInit:fetch/1#"
     end
 
@@ -44,12 +44,12 @@ defmodule Argus.Analyses.StartupDistributedTest do
       results = analyze([Argus.Test.Fixtures.ConnectInInit])
 
       assert Enum.any?(remote(results), fn [func, _site, op] ->
-               String.contains?(func, "ConnectInInit:init/1") and op == "connect"
+               String.contains?(func, "ConnectInInit:init/1") and op == {:op, "connect"}
              end)
     end
 
     test "flags a spawn on another node in init/1, not one on its own" do
-      assert [["Argus.Test.Fixtures.SpawnThereInInit:init/1", _site, "spawn"]] =
+      assert [["Argus.Test.Fixtures.SpawnThereInInit:init/1", _site, {:op, "spawn"}]] =
                remote(analyze([Argus.Test.Fixtures.SpawnThereInInit]))
 
       assert remote(analyze([Argus.Test.Fixtures.SpawnHereInInit])) == []
@@ -66,7 +66,7 @@ defmodule Argus.Analyses.StartupDistributedTest do
     test "flags a Mnesia read in init/1" do
       results = analyze([Argus.Test.Fixtures.StartupMnesiaInInit])
 
-      assert [["Argus.Test.Fixtures.StartupMnesiaInInit:init/1", _site, "dirty_read"]] =
+      assert [["Argus.Test.Fixtures.StartupMnesiaInInit:init/1", _site, {:op, "dirty_read"}]] =
                remote(results)
     end
 

@@ -165,6 +165,15 @@ defmodule Argus.Findings.Rows do
   defp text({:wrapper, func}) when is_binary(func), do: func
   defp text({:function, func}) when is_binary(func), do: func
   defp text({:none}), do: ""
+  defp text({:peer, module}) when is_binary(module), do: module
+  defp text({:nodes, list}) when is_binary(list), do: list
+  defp text({:unnamed}), do: ""
+  defp text({word}) when word in [:conditional, :unconditional], do: Atom.to_string(word)
+  defp text({:management, api, operation}), do: api <> "." <> operation
+  defp text({:handler, func}) when is_binary(func), do: func
+  defp text({:witness, func}) when is_binary(func), do: func
+  defp text({:op, name}) when is_binary(name), do: name
+  defp text({:sync_call}), do: ""
 
   defp text({shape, _name} = message) when shape in [:atom, :tagged],
     do: Names.message_text(message)

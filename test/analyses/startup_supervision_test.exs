@@ -40,7 +40,7 @@ defmodule Argus.Analyses.StartupSupervisionTest do
 
       assert {:ok, results} = Memo.analyze(modules, :startup)
 
-      assert Enum.any?(later_siblings(results), fn [child, dep | _] ->
+      assert Enum.any?(later_siblings(results), fn [child, {:peer, dep} | _] ->
                String.contains?(child, "InitProcessCaller") and
                  String.contains?(dep, "InitDepWorker")
              end)
@@ -79,7 +79,7 @@ defmodule Argus.Analyses.StartupSupervisionTest do
       # boot_order_early starts before the manager and waits on it in
       # init/1; boot_order_site, the pool's template, starts only when the
       # manager asks, and meets it up.
-      deadlocks = for [child, dep | _] <- later_siblings(results), do: {child, dep}
+      deadlocks = for [child, {:peer, dep} | _] <- later_siblings(results), do: {child, dep}
       assert {":boot_order_early", ":boot_order_manager"} in deadlocks
       refute Enum.any?(deadlocks, &match?({":boot_order_site", _}, &1))
     end
@@ -100,11 +100,11 @@ defmodule Argus.Analyses.StartupSupervisionTest do
       assert {:ok, results} = Memo.analyze(nested, :startup)
 
       assert {":boot_nested_leaf", ":boot_order_manager"} in for(
-               [c, d | _] <- later_siblings(results),
+               [c, {:peer, d} | _] <- later_siblings(results),
                do: {c, d}
              )
 
-      assert [[":boot_nested_cont", ":boot_order_manager" | _]] =
+      assert [[":boot_nested_cont", {:peer, ":boot_order_manager"} | _]] =
                Rows.where(results, :startup, "blocks_on_peer",
                  phase: "continue",
                  ordering: "later",
@@ -122,7 +122,7 @@ defmodule Argus.Analyses.StartupSupervisionTest do
       assert {:ok, results} = Memo.analyze(started, :startup)
 
       assert {":boot_order_site", ":boot_order_manager"} in for(
-               [c, d | _] <- later_siblings(results),
+               [c, {:peer, d} | _] <- later_siblings(results),
                do: {c, d}
              )
 
@@ -131,7 +131,7 @@ defmodule Argus.Analyses.StartupSupervisionTest do
       assert {:ok, results} = Memo.analyze(dynamic, :startup)
 
       assert {inspect(BootDyn.Worker), inspect(BootDyn.Manager)} in for(
-               [c, d | _] <- later_siblings(results),
+               [c, {:peer, d} | _] <- later_siblings(results),
                do: {c, d}
              )
     end

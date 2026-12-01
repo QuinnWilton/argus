@@ -80,8 +80,9 @@ defmodule Argus.Analyses.Startup do
         fields: [
           {:mod, :symbol, "the child module (the init function, for global and remote)"},
           {:phase, :symbol, "init | continue | acked (init/1 after its ack)"},
-          {:dependency, :symbol,
-           "the peer waited on; for global, the nodes the lock waits on (cluster | local | unknown); empty for remote"},
+          {:dependency, {:value, :waited_on},
+           "the peer waited on (`peer(module)`); for global, the nodes the lock waits on " <>
+             "(`nodes(list)`: cluster | local | unknown); `unnamed()` for remote"},
           {:kind, :symbol,
            "call | cast | window_call | sup | blocking_server | parent | global | global_assumed | global_bounded | remote"},
           {:ordering, :symbol, "later | earlier | parent | unknown, or empty"},
@@ -89,8 +90,11 @@ defmodule Argus.Analyses.Startup do
           {:site, {:value, :where},
            "the tree definition for init/1's later sibling, else the call site (for a " <>
              "continue, the call in handle_continue/2 on the way to the wait, or `nowhere()`)"},
-          {:detail, :symbol,
-           "conditional | unconditional for a call, api.op for sup, the handler for blocking_server, the op for global and remote"}
+          {:detail, {:value, :peer_detail},
+           "`conditional()` | `unconditional()` for a call whose peer has no known place, " <>
+             "`management(api, operation)` for sup and a parent's management call, " <>
+             "`handler(func)` for blocking_server, `witness(func)` for a later sibling, " <>
+             "`op(name)` for global and remote, else `sync_call()`"}
         ],
         # A supervisor call is one finding per operation, a blocking server
         # one per peer, a remote op one per op, a global op one per op and
@@ -221,8 +225,11 @@ defmodule Argus.Analyses.Startup do
   @impl true
   def kind(:unbounded_effect_in_init, [_, how | _]), do: how
 
-  def kind(:blocks_on_peer, [_, "init", _, "call", "unknown", _, _, paths]),
-    do: "init_call/" <> paths
+  def kind(:blocks_on_peer, [_, "init", _, "call", "unknown", _, _, {:conditional}]),
+    do: "init_call/conditional"
+
+  def kind(:blocks_on_peer, [_, "init", _, "call", "unknown", _, _, {:unconditional}]),
+    do: "init_call/unconditional"
 
   def kind(:blocks_on_peer, [_, "init", _, "sup" | _]), do: "init_supervisor_call"
   def kind(:blocks_on_peer, [_, "init", _, "blocking_server" | _]), do: "init_blocking_server"
@@ -236,8 +243,9 @@ defmodule Argus.Analyses.Startup do
   def kind(:blocks_on_peer, [_, "continue", _, "parent" | _]), do: "continue_parent"
   def kind(:blocks_on_peer, [_, "acked", _, "parent" | _]), do: "acked_parent"
 
-  def kind(:blocks_on_peer, [_, "init", nodes, how | _]) when how in ["global", "global_assumed"],
-    do: if(nodes == "local", do: "init_lock/local", else: "init_lock/cluster")
+  def kind(:blocks_on_peer, [_, "init", {:nodes, nodes}, how | _])
+      when how in ["global", "global_assumed"],
+      do: if(nodes == "local", do: "init_lock/local", else: "init_lock/cluster")
 
   def kind(:blocks_on_peer, [_, "init", _, "global_bounded" | _]), do: "init_lock/bounded"
   def kind(:blocks_on_peer, [_, "init", _, "remote" | _]), do: "init_remote"
@@ -342,7 +350,16 @@ defmodule Argus.Analyses.Startup do
     )
   end
 
-  def finding(:blocks_on_peer, [mod, "init", callee, "call", "unknown", _, site, "conditional"]) do
+  def finding(:blocks_on_peer, [
+        mod,
+        "init",
+        {:peer, callee},
+        "call",
+        "unknown",
+        _,
+        site,
+        {:conditional}
+      ]) do
     Findings.new(
       :info,
       "init/1 can block on a synchronous call",
@@ -362,7 +379,16 @@ defmodule Argus.Analyses.Startup do
     )
   end
 
-  def finding(:blocks_on_peer, [mod, "init", callee, "call", "unknown", _, site, "unconditional"]) do
+  def finding(:blocks_on_peer, [
+        mod,
+        "init",
+        {:peer, callee},
+        "call",
+        "unknown",
+        _,
+        site,
+        {:unconditional}
+      ]) do
     Findings.new(
       :info,
       "init/1 blocks on a synchronous call",
@@ -384,7 +410,16 @@ defmodule Argus.Analyses.Startup do
     )
   end
 
-  def finding(:blocks_on_peer, [mod, "init", target, "sup", _, _, site, api_op]) do
+  def finding(:blocks_on_peer, [
+        mod,
+        "init",
+        {:peer, target},
+        "sup",
+        _,
+        _,
+        site,
+        {:management, api, op}
+      ]) do
     target_text =
       case target do
         "dynamic" -> "a supervisor chosen at runtime"
@@ -395,7 +430,7 @@ defmodule Argus.Analyses.Startup do
     Findings.new(
       :info,
       "init/1 makes a synchronous supervisor call",
-      "#{mod}.init/1 reaches #{api_op} on #{target_text}. Every " <>
+      "#{mod}.init/1 reaches #{api}.#{op} on #{target_text}. Every " <>
         "supervisor management call is a GenServer.call into the " <>
         "supervisor; start_child in particular does not return until the " <>
         "new child's init/1 has, so those inits now run inside this one, on " <>
@@ -411,7 +446,16 @@ defmodule Argus.Analyses.Startup do
     )
   end
 
-  def finding(:blocks_on_peer, [mod, "init", dep, "blocking_server", _, _, op_site, handler]) do
+  def finding(:blocks_on_peer, [
+        mod,
+        "init",
+        {:peer, dep},
+        "blocking_server",
+        _,
+        _,
+        op_site,
+        {:handler, handler}
+      ]) do
     Findings.new(
       :warning,
       "init/1 waits on a server whose handler can block",
@@ -435,7 +479,16 @@ defmodule Argus.Analyses.Startup do
     )
   end
 
-  def finding(:blocks_on_peer, [child, "init", dep, "call", "later", sup, sup_site, witness]) do
+  def finding(:blocks_on_peer, [
+        child,
+        "init",
+        {:peer, dep},
+        "call",
+        "later",
+        sup,
+        sup_site,
+        {:witness, witness}
+      ]) do
     Findings.new(
       :error,
       "Startup deadlock: init waits on a later sibling",
@@ -458,7 +511,16 @@ defmodule Argus.Analyses.Startup do
     )
   end
 
-  def finding(:blocks_on_peer, [child, "init", dep, "call", "after_tree", start, site, witness]) do
+  def finding(:blocks_on_peer, [
+        child,
+        "init",
+        {:peer, dep},
+        "call",
+        "after_tree",
+        start,
+        site,
+        {:witness, witness}
+      ]) do
     Findings.new(
       :error,
       "Startup deadlock: init waits on a later sibling",
@@ -485,7 +547,16 @@ defmodule Argus.Analyses.Startup do
     )
   end
 
-  def finding(:blocks_on_peer, [child, "init", dep, _kind, "later", sup, sup_site, witness]) do
+  def finding(:blocks_on_peer, [
+        child,
+        "init",
+        {:peer, dep},
+        _kind,
+        "later",
+        sup,
+        sup_site,
+        {:witness, witness}
+      ]) do
     Findings.new(
       :warning,
       "Child starts before its dependency",
@@ -505,7 +576,16 @@ defmodule Argus.Analyses.Startup do
     )
   end
 
-  def finding(:blocks_on_peer, [caller, "continue", callee, "call", "later", sup, site, _]) do
+  def finding(:blocks_on_peer, [
+        caller,
+        "continue",
+        {:peer, callee},
+        "call",
+        "later",
+        sup,
+        site,
+        _
+      ]) do
     Findings.new(
       :warning,
       "handle_continue races a later sibling",
@@ -532,8 +612,12 @@ defmodule Argus.Analyses.Startup do
     )
   end
 
-  def finding(:blocks_on_peer, [worker, "continue", sup, "parent", _, _, site, detail]) do
-    how = if detail == "", do: "sync-calls", else: "calls #{detail} on"
+  def finding(:blocks_on_peer, [worker, "continue", {:peer, sup}, "parent", _, _, site, detail]) do
+    how =
+      case detail do
+        {:sync_call} -> "sync-calls"
+        {:management, api, op} -> "calls #{api}.#{op} on"
+      end
 
     Findings.new(
       :warning,
@@ -557,11 +641,20 @@ defmodule Argus.Analyses.Startup do
     )
   end
 
-  def finding(:blocks_on_peer, [worker, "acked", sup, "parent", _, _, site, detail]) do
+  def finding(:blocks_on_peer, [
+        worker,
+        "acked",
+        {:peer, sup},
+        "parent",
+        _,
+        _,
+        site,
+        {:management, api, op}
+      ]) do
     Findings.new(
       :warning,
       "init/1 calls its own supervisor after acknowledging its start",
-      "#{worker}'s init/1 acknowledges its start and then calls #{detail} on its " <>
+      "#{worker}'s init/1 acknowledges its start and then calls #{api}.#{op} on its " <>
         "parent #{sup}, which has moved on to start the children after it and " <>
         "reads no mailbox until they are up. The worker blocks until the rest " <>
         "of the child list is up — and if any later child waits on #{worker}, " <>
@@ -645,14 +738,23 @@ defmodule Argus.Analyses.Startup do
   # connected nodes ("cluster"), this node's global server alone
   # ("local"), or a list the bytecode does not show ("unknown", reported
   # as the cluster-wide lock it may be, saying it is assumed).
-  def finding(:blocks_on_peer, [func, "init", nodes, kind, _, _, site, op])
+  def finding(:blocks_on_peer, [func, "init", {:nodes, nodes}, kind, _, _, site, {:op, op}])
       when kind in ["global", "global_assumed"] do
     init_lock(func, nodes, kind == "global_assumed", site, op)
   end
 
   # A positive retry count over other nodes: it gives up, but each try
   # waits on every node in the list.
-  def finding(:blocks_on_peer, [func, "init", nodes, "global_bounded", _, _, site, op]) do
+  def finding(:blocks_on_peer, [
+        func,
+        "init",
+        {:nodes, nodes},
+        "global_bounded",
+        _,
+        _,
+        site,
+        {:op, op}
+      ]) do
     assumed = nodes != "cluster"
 
     Findings.new(
@@ -679,7 +781,7 @@ defmodule Argus.Analyses.Startup do
     )
   end
 
-  def finding(:blocks_on_peer, [func, "init", _, "remote", _, _, site, op]) do
+  def finding(:blocks_on_peer, [func, "init", _, "remote", _, _, site, {:op, op}]) do
     Findings.new(
       :warning,
       "Distributed operation in init/1",

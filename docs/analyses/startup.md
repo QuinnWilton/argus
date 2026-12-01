@@ -34,7 +34,8 @@ same dependency.
 `blocks_on_peer` with `kind=call`, `ordering=unknown` · **info**
 
 Initialization waits on a peer whose readiness is not established. `detail`
-distinguishes unconditional calls from calls behind a branch in `init/1`.
+distinguishes unconditional calls (`unconditional()`) from calls behind a branch
+in `init/1` (`conditional()`).
 This is a dependency to inspect, not proof of a broken startup. The conditional
 classification examines the first call out of `init/1`; it can miss deeper guards.
 Known earlier peers and peers assumed to belong to separate running trees are

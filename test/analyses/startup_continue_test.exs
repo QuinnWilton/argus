@@ -47,7 +47,7 @@ defmodule Argus.Analyses.StartupContinueTest do
       hits = continue_to_later(results)
       assert hits != []
 
-      assert Enum.any?(hits, fn [caller, callee, sup] ->
+      assert Enum.any?(hits, fn [caller, {:peer, callee}, sup] ->
                sup == "Argus.Test.Fixtures.ContinueLateSiblingSupervisor" and
                  caller == "Argus.Test.Fixtures.ContinueLateCallerServer" and
                  callee == "Argus.Test.Fixtures.ContinueLateTargetServer"
@@ -90,9 +90,9 @@ defmodule Argus.Analyses.StartupContinueTest do
       assert [
                [
                  "Argus.Test.Fixtures.ContinueParentCallerServer",
-                 sup,
+                 {:peer, sup},
                  {:at, site},
-                 "Supervisor.which_children"
+                 {:management, "Supervisor", "which_children"}
                ]
              ] =
                Rows.where(results, :startup, "blocks_on_peer",

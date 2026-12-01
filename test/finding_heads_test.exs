@@ -214,17 +214,22 @@ defmodule Argus.FindingHeadsTest do
   defp field({:value, :func_id}, _types, _within), do: "M:f/1"
 
   # A value inside a value: of the first constructor that holds none of
-  # the types around it, so a type that holds itself ends.
+  # the types around it, so a type that holds itself ends. A type host
+  # code holds as text (a module, an object) is that text inside a value
+  # too, which is what a builder is handed.
   defp field({:value, type}, types, within) do
-    types
-    |> Map.fetch!(type)
-    |> Enum.find(fn %{fields: fields} ->
-      not Enum.any?(fields, fn {_field, kind} ->
-        match?({:value, inner} when inner == type, kind) or
-          (match?({:value, _inner}, kind) and elem(kind, 1) in within)
+    value =
+      types
+      |> Map.fetch!(type)
+      |> Enum.find(fn %{fields: fields} ->
+        not Enum.any?(fields, fn {_field, kind} ->
+          match?({:value, inner} when inner == type, kind) or
+            (match?({:value, _inner}, kind) and elem(kind, 1) in within)
+        end)
       end)
-    end)
-    |> sample(types, [type | within])
+      |> sample(types, [type | within])
+
+    if Argus.Values.spelled?(type), do: Argus.Values.spelling(type, value), else: value
   end
 
   defp cartesian([]), do: [[]]

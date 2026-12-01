@@ -41,7 +41,7 @@ defmodule Argus.Analyses.StartupInitTest do
 
       # SyncInitServer's init calls WorkerA on every init.
       assert Enum.any?(init_calls, fn [mod, _callee, kind] ->
-               mod == "Argus.Test.Fixtures.SyncInitServer" and kind == "unconditional"
+               mod == "Argus.Test.Fixtures.SyncInitServer" and kind == {:unconditional}
              end)
     end
 
@@ -49,7 +49,14 @@ defmodule Argus.Analyses.StartupInitTest do
       assert {:ok, results} =
                Memo.analyze([Argus.Test.Fixtures.StartsChildrenInInit], :startup)
 
-      assert [[mod, "Argus.Test.Fixtures.PoolSup", {:at, site}, "DynamicSupervisor.start_child"]] =
+      assert [
+               [
+                 mod,
+                 {:peer, "Argus.Test.Fixtures.PoolSup"},
+                 {:at, site},
+                 {:management, "DynamicSupervisor", "start_child"}
+               ]
+             ] =
                Rows.where(results, :startup, "blocks_on_peer",
                  kind: "sup",
                  drop: [:phase, :kind, :ordering, :supervisor]
@@ -72,7 +79,14 @@ defmodule Argus.Analyses.StartupInitTest do
       assert {:ok, results} =
                Memo.analyze([Argus.Test.Fixtures.StartupCalledCapture], :startup)
 
-      assert [[mod, "dynamic", {:at, site}, "DynamicSupervisor.start_child"]] =
+      assert [
+               [
+                 mod,
+                 {:peer, "dynamic"},
+                 {:at, site},
+                 {:management, "DynamicSupervisor", "start_child"}
+               ]
+             ] =
                Rows.where(results, :startup, "blocks_on_peer",
                  kind: "sup",
                  drop: [:phase, :kind, :ordering, :supervisor]
@@ -94,7 +108,12 @@ defmodule Argus.Analyses.StartupInitTest do
       assert {:ok, results} =
                Memo.analyze([Argus.Test.Fixtures.StartupPooledWorker], :startup)
 
-      assert [["Argus.Test.Fixtures.StartupTaskPool", "Task.Supervisor.async_nolink"]] =
+      assert [
+               [
+                 {:peer, "Argus.Test.Fixtures.StartupTaskPool"},
+                 {:management, "Task.Supervisor", "async_nolink"}
+               ]
+             ] =
                Rows.where(results, :startup, "blocks_on_peer",
                  kind: "sup",
                  drop: [:mod, :phase, :kind, :ordering, :supervisor, :site]
@@ -117,7 +136,9 @@ defmodule Argus.Analyses.StartupInitTest do
              end)
 
       # ...and the blocking handler is what makes it a finding anyway.
-      assert [[mod, dep, {:at, op_site}, handler]] = blocking_servers(results)
+      assert [[mod, {:peer, dep}, {:at, op_site}, {:handler, handler}]] =
+               blocking_servers(results)
+
       assert mod == "Argus.Test.Fixtures.WatchedPool"
       assert dep == "Argus.Test.Fixtures.BlockingWatcher"
       assert handler =~ "BlockingWatcher:handle_info/2"
@@ -155,7 +176,7 @@ defmodule Argus.Analyses.StartupInitTest do
 
       assert {:ok, results} = Memo.analyze(modules, :startup)
 
-      assert [[mod, dep, {:at, op_site}, _handler]] = blocking_servers(results)
+      assert [[mod, {:peer, dep}, {:at, op_site}, _handler]] = blocking_servers(results)
       assert mod == "Argus.Test.Fixtures.StatemCallWatchedPool"
       assert dep == "Argus.Test.Fixtures.StatemCallWatcher"
 
@@ -210,15 +231,15 @@ defmodule Argus.Analyses.StartupInitTest do
       kinds =
         Map.new(sync_calls(results), fn [mod, _callee, kind] -> {mod, kind} end)
 
-      assert kinds["Argus.Test.Fixtures.ConditionalInitServer"] == "conditional"
-      assert kinds["Argus.Test.Fixtures.SyncInitServer"] == "unconditional"
+      assert kinds["Argus.Test.Fixtures.ConditionalInitServer"] == {:conditional}
+      assert kinds["Argus.Test.Fixtures.SyncInitServer"] == {:unconditional}
     end
 
     test "a head match or a badmatch is no branch: its other side raises" do
       modules = [Argus.Test.Fixtures.HeadMatchInitServer, Argus.Test.Fixtures.WorkerA]
       assert {:ok, results} = Memo.analyze(modules, :startup)
 
-      assert [["Argus.Test.Fixtures.HeadMatchInitServer", _callee, "unconditional"]] =
+      assert [["Argus.Test.Fixtures.HeadMatchInitServer", _callee, {:unconditional}]] =
                sync_calls(results)
     end
 
@@ -232,14 +253,14 @@ defmodule Argus.Analyses.StartupInitTest do
       assert {:ok, results} = Memo.analyze(modules, :startup)
 
       kinds =
-        for ["Argus.Test.Fixtures.MixedInitServer", callee, kind] <- sync_calls(results),
+        for ["Argus.Test.Fixtures.MixedInitServer", {:peer, callee}, kind] <- sync_calls(results),
             into: %{},
             do: {callee, kind}
 
       # WorkerA's call is behind the branch; the unconditional call to
       # WorkerB used to make it look unconditional too.
-      assert kinds["Argus.Test.Fixtures.WorkerA"] == "conditional"
-      assert kinds["Argus.Test.Fixtures.WorkerB"] == "unconditional"
+      assert kinds["Argus.Test.Fixtures.WorkerA"] == {:conditional}
+      assert kinds["Argus.Test.Fixtures.WorkerB"] == {:unconditional}
     end
 
     test "a plug's init/1 is not a process's" do
@@ -301,7 +322,7 @@ defmodule Argus.Analyses.StartupInitTest do
       # WorkerA starts AFTER SyncInitServer — NOT safe, deadlock risk:
       # one finding, the later-sibling deadlock, not also a call of
       # unknown place beside it.
-      refute Enum.any?(sync_calls(results), fn [mod, callee, _kind] ->
+      refute Enum.any?(sync_calls(results), fn [mod, {:peer, callee}, _kind] ->
                mod == "Argus.Test.Fixtures.SyncInitServer" and
                  callee == "Argus.Test.Fixtures.WorkerA"
              end)
@@ -312,7 +333,16 @@ defmodule Argus.Analyses.StartupInitTest do
 
       assert deadlock_risks != []
 
-      assert Enum.any?(deadlock_risks, fn [child, _phase, dep, _kind, _ordering, sup, _site, _w] ->
+      assert Enum.any?(deadlock_risks, fn [
+                                            child,
+                                            _phase,
+                                            {:peer, dep},
+                                            _kind,
+                                            _ordering,
+                                            sup,
+                                            _site,
+                                            _w
+                                          ] ->
                sup == "Argus.Test.Fixtures.DeadlockOrderSupervisor" and
                  child == "Argus.Test.Fixtures.SyncInitServer" and
                  dep == "Argus.Test.Fixtures.WorkerA"

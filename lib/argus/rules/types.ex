@@ -539,4 +539,25 @@ defmodule Argus.Rules.Types do
   # `from` under the key `key`.
   type option_build ::
          merge(into: number, from: number) | put(into: number, key: number, from: number)
+
+  # What a start waits on: a peer process, by the module, the registry or the
+  # nothing its call names it with; the nodes a `:global` lock asks, by the word
+  # for its node list (`local`, `cluster`, `unknown`); or nothing a row names, a
+  # distributed operation that waits on whichever node answers it.
+  type waited_on :: peer(module: module) | nodes(list: symbol) | unnamed()
+
+  # What a row of a start that waits on a peer adds to its kind: that only some
+  # paths of `init/1` make the call, or every one; the supervisor management call
+  # made, by its module and its function's name; the peer's handler that blocks;
+  # the function that makes the call, a witness of the dependency; the `:global`
+  # or distributed operation, by its name; or nothing more than that the wait is a
+  # synchronous call.
+  type peer_detail ::
+         conditional()
+         | unconditional()
+         | management(api: module_name, operation: symbol)
+         | handler(func: func_id)
+         | witness(func: func_id)
+         | op(name: symbol)
+         | sync_call()
 end

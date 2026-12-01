@@ -420,7 +420,16 @@ defmodule Argus.FindingsTest do
             {Failure, :unhandled_failure,
              ["Foo.Bar:baz/1", "dynamic", "rpc", "case", {:unended}]},
             {Argus.Analyses.Startup, :blocks_on_peer,
-             ["Foo.Bar:baz/1", "init", "unknown", "global", "", "", "dynamic", "trans"]},
+             [
+               "Foo.Bar:baz/1",
+               "init",
+               {:nodes, "unknown"},
+               "global",
+               "",
+               "",
+               "dynamic",
+               {:op, "trans"}
+             ]},
             {Argus.Analyses.Startup, :post_start_initialization,
              ["Foo.Bar:baz/1", "", "X:y/0", ""]},
             {Argus.Analyses.Blocking, :partial_noproc_catch,

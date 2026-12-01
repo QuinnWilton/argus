@@ -556,6 +556,40 @@ defmodule Argus.Schema.Types do
           %{name: :merge, fields: [into: :number, from: :number]},
           %{name: :put, fields: [into: :number, key: :number, from: :number]}
         ]
+      },
+      %{
+        name: :waited_on,
+        doc: """
+        What a start waits on: a peer process, by the module, the registry or the
+        nothing its call names it with; the nodes a `:global` lock asks, by the word
+        for its node list (`local`, `cluster`, `unknown`); or nothing a row names, a
+        distributed operation that waits on whichever node answers it.
+        """,
+        constructors: [
+          %{name: :peer, fields: [module: {:value, :module}]},
+          %{name: :nodes, fields: [list: :symbol]},
+          %{name: :unnamed, fields: []}
+        ]
+      },
+      %{
+        name: :peer_detail,
+        doc: """
+        What a row of a start that waits on a peer adds to its kind: that only some
+        paths of `init/1` make the call, or every one; the supervisor management call
+        made, by its module and its function's name; the peer's handler that blocks;
+        the function that makes the call, a witness of the dependency; the `:global`
+        or distributed operation, by its name; or nothing more than that the wait is a
+        synchronous call.
+        """,
+        constructors: [
+          %{name: :conditional, fields: []},
+          %{name: :unconditional, fields: []},
+          %{name: :management, fields: [api: :module_name, operation: :symbol]},
+          %{name: :handler, fields: [func: {:value, :func_id}]},
+          %{name: :witness, fields: [func: {:value, :func_id}]},
+          %{name: :op, fields: [name: :symbol]},
+          %{name: :sync_call, fields: []}
+        ]
       }
     ])
   end

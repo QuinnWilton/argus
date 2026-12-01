@@ -459,6 +459,8 @@ supervisor_site(m, {:at, site})
   | facts: `shorthand_arg`, `shorthand_option` | `at`, a position's text or a function's ID | `at`, a `start_place`: `listed(pos)` or `started_by(func)` |
   | facts: `sink_arg_bounded` | `list_param`, `""`, `atom`, `atoms` or a position's text | `bound`, an `argument_bound`: `by_values()`, `atom_name()`, `of_atoms()` or `by_list_param(pos)` |
   | facts: `code_arg_identity` | `kind`, one of `param`, `literal`, `unknown`, and `value`, a position's text, a literal or `""` | `value`, an `arg_identity`: `param(pos)`, `literal(value)` or `derived()` |
+  | outputs: `blocks_on_peer` | `dependency`, a module's text, `dynamic`, `via:` and a registry, a lock's node list (`local`, `cluster`, `unknown`) or `""` | `dependency`, a `waited_on`: `peer(module)`, `nodes(list)` or `unnamed()` |
+  | outputs: `blocks_on_peer` | `detail`, one of `conditional` and `unconditional`, a glued `Api.operation`, a function's ID, an operation's name or `""`, by the row's kind | `detail`, a `peer_detail`: `conditional()`, `unconditional()`, `management(api, operation)`, `handler(func)`, `witness(func)`, `op(name)` or `sync_call()` |
 
   A synchronous call's literal timeout of `0` is `ms(0)`, where it was
   read as unread, and one that is the function's own parameter says
