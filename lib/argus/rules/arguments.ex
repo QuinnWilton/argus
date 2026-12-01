@@ -49,7 +49,6 @@ defmodule Argus.Rules.Arguments do
   output code_execution, file: "code_execution.facts"
   output rpc_call, file: "rpc_call.facts"
   output rpc_target, file: "rpc_target.facts"
-  output rpc_timeout_param, file: "rpc_timeout_param.facts"
   output rpc_arity, file: "rpc_arity.facts"
   output rpc_callee, file: "rpc_callee.facts"
   output rpc_mfa_param, file: "rpc_mfa_param.facts"

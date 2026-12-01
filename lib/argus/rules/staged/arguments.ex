@@ -22,8 +22,8 @@ defmodule Argus.Rules.Staged.Arguments do
   @doc "GenServer.call target detected in code."
   relation sync_call(caller_func: func_id, callee_mod: module), shared: true
 
-  @doc "GenServer.call timeout value at call site."
-  relation sync_call_timeout(caller_func: func_id, callee_mod: module, timeout_ms: int64),
+  @doc "A timeout a function's synchronous calls to a target wait with."
+  relation sync_call_timeout(caller_func: func_id, callee_mod: module, timeout: timeout),
     shared: true
 
   @doc """
@@ -34,7 +34,7 @@ defmodule Argus.Rules.Staged.Arguments do
              id: instr_id,
              caller_func: func_id,
              callee_mod: module,
-             timeout_ms: int64
+             timeout: timeout
            ),
            shared: true
 
@@ -103,19 +103,13 @@ defmodule Argus.Rules.Staged.Arguments do
   A remote call that waits for an answer, with its timeout. Includes multicalls and collection of earlier asynchronous requests via yield or receive-response APIs.
 
   """
-  relation rpc_call(id: instr_id, func: func_id, variant: symbol, timeout: int64), shared: true
+  relation rpc_call(id: instr_id, func: func_id, variant: symbol, timeout: timeout), shared: true
 
   @doc """
   What an `rpc_call` is asked to run. Response-collection sites such as yield or receive-response use `dynamic` because another site initiated the request.
 
   """
   relation rpc_target(id: instr_id, target: remote_target), shared: true
-
-  @doc """
-  An `rpc_call` whose timeout is a function parameter on every path. Its timeout column is 0 (unknown); `infinity_arg` identifies callers passing `:infinity`.
-
-  """
-  relation rpc_timeout_param(id: instr_id, param: number), shared: true
 
   @doc """
   The RPC argument-list length when the complete list is known on every path. Distinguishes remote function arities, which may have different timeout behavior.
@@ -197,8 +191,7 @@ defmodule Argus.Rules.Staged.Arguments do
   A blocking socket receive, connect, or TLS handshake and its timeout. `:gen_tcp.connect/3` relies on the operating system's connect timeout.
 
   """
-  relation socket_wait(id: instr_id, func: func_id, api: func_id, timeout: symbol, param: number),
-    shared: true
+  relation socket_wait(id: instr_id, func: func_id, api: func_id, timeout: timeout), shared: true
 
   @doc """
   A call whose argument a table of calls reads, where the argument could

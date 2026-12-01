@@ -434,10 +434,10 @@ defmodule Argus.Rules.Analyses.Blocking do
   # ── Timeout-aware sync dependency ──────────────────────────────────
 
   @doc """
-  `mod`'s handle_call/3 waits on another module's server for up to `ms`
-  (-1 for :infinity, 0 when the bytecode does not show it).
+  `mod`'s handle_call/3 waits on another module's server, with the
+  timeout of its call.
   """
-  relation handle_call_waits_on(mod: module_name, to: module, ms: int64)
+  relation handle_call_waits_on(mod: module_name, to: module, timeout: timeout)
 
   rule handle_call_waits_on(mod, to, ms) do
     handle_call_function(mod, h)
@@ -464,13 +464,11 @@ defmodule Argus.Rules.Analyses.Blocking do
          caller_ms: caller_ms,
          callee_ms: callee_ms
        ) do
-    handle_call_waits_on(caller, {:mod, callee}, caller_ms)
-    handle_call_waits_on(mod: callee, ms: callee_ms)
+    handle_call_waits_on(caller, {:mod, callee}, {:ms, caller_ms})
+    handle_call_waits_on(mod: callee, timeout: {:ms, callee_ms})
     # The caller's known finite timeout is strictly shorter than the callee's.
-    # Exclude infinity (-1), unknown (0), and equal timeouts. Equality commonly
-    # represents two default 5-second budgets, so it is not reported.
-    caller_ms > 0
-    callee_ms > 0
+    # Equality commonly represents two default 5-second budgets, so it is not
+    # reported.
     caller_ms < callee_ms
   end
 
@@ -491,7 +489,7 @@ defmodule Argus.Rules.Analyses.Blocking do
       callee_ms: callee_ms
     )
 
-    timed_wait(mod: caller, target: {:mod, callee}, ms: caller_ms, site: site)
+    timed_wait(mod: caller, target: {:mod, callee}, timeout: {:ms, caller_ms}, site: site)
   end
 
   # ── Output: infinity timeout in chain ──────────────────────────────
@@ -511,7 +509,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   @doc "The handle_call/3's wait on the server has an :infinity timeout."
   relation handle_call_waits_forever_on(mod: module_name, to: module), inline: true
 
-  rule handle_call_waits_forever_on(mod, to), do: handle_call_waits_on(mod, to, -1)
+  rule handle_call_waits_forever_on(mod, to), do: handle_call_waits_on(mod, to, {:forever})
 
   rule wait_found(
          func: {:mfa, caller, "handle_call", 3},
@@ -522,38 +520,38 @@ defmodule Argus.Rules.Analyses.Blocking do
          nodes: ""
        ) do
     infinite_wait_in_chain(caller, server)
-    timed_wait(mod: caller, target: {:mod, server}, ms: -1, site: site)
+    timed_wait(mod: caller, target: {:mod, server}, timeout: {:forever}, site: site)
   end
 
   @doc """
   The handler call site for a timed wait, including helper/API calls and targets
-  resolved by tags or points-to. Uses -1 for infinity. An empty site means the wait
+  resolved by tags or points-to. An empty site means the wait
   occurs in a closure without a handler call anchor; findings fall back to the
   function.
   """
-  relation timed_wait_site(mod: module_name, target: module, ms: int64, site: instr_id)
+  relation timed_wait_site(mod: module_name, target: module, timeout: timeout, site: instr_id)
 
-  rule timed_wait_site(mod: mod, target: t, ms: ms, site: id) do
+  rule timed_wait_site(mod: mod, target: t, timeout: ms, site: id) do
     handle_call_waits_on(mod, t, ms)
     handle_call_function(mod, h)
-    sync_call_site(id: id, caller_func: h, callee_mod: t, timeout_ms: ms)
+    sync_call_site(id: id, caller_func: h, callee_mod: t, timeout: ms)
   end
 
-  rule timed_wait_site(mod: mod, target: {:mod, t}, ms: ms, site: id) do
+  rule timed_wait_site(mod: mod, target: {:mod, t}, timeout: ms, site: id) do
     handle_call_waits_on(mod, {:mod, t}, ms)
     handle_call_function(mod, h)
-    tag_attributed_call(id: id, func: h, mod: t, timeout_ms: ms)
+    tag_attributed_call(id: id, func: h, mod: t, timeout: ms)
   end
 
-  rule timed_wait_site(mod: mod, target: t, ms: ms, site: anchor) do
+  rule timed_wait_site(mod: mod, target: t, timeout: ms, site: anchor) do
     handle_call_waits_on(mod, t, ms)
     handle_call_function(mod, h)
     process_call(func: h, anchor: anchor, site: site, api_kind: "call", process: p)
     server_process(p, t)
-    sync_call_site(id: site, timeout_ms: ms)
+    sync_call_site(id: site, timeout: ms)
   end
 
-  rule timed_wait_site(mod: mod, target: t, ms: ms, site: id) do
+  rule timed_wait_site(mod: mod, target: t, timeout: ms, site: id) do
     handle_call_waits_on(mod, t, ms)
     handle_call_function(mod, h)
     call_instr(h, g, id)
@@ -562,14 +560,14 @@ defmodule Argus.Rules.Analyses.Blocking do
   end
 
   @doc "A handler's timed wait at each of its sites, or once with an empty site when it has none."
-  relation timed_wait(mod: module_name, target: module, ms: int64, site: where),
-    prefer: [by: [:mod, :target, :ms]]
+  relation timed_wait(mod: module_name, target: module, timeout: timeout, site: where),
+    prefer: [by: [:mod, :target, :timeout]]
 
-  rule timed_wait(mod: mod, target: t, ms: ms, site: {:at, id}) do
-    timed_wait_site(mod: mod, target: t, ms: ms, site: id)
+  rule timed_wait(mod: mod, target: t, timeout: ms, site: {:at, id}) do
+    timed_wait_site(mod: mod, target: t, timeout: ms, site: id)
   end
 
-  rule timed_wait(mod: mod, target: t, ms: ms, site: {:nowhere}), tier: 1 do
+  rule timed_wait(mod: mod, target: t, timeout: ms, site: {:nowhere}), tier: 1 do
     handle_call_waits_on(mod, t, ms)
   end
 
@@ -1228,8 +1226,8 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   rule may_give_up(m) do
     direct_caller(server: m, witness: f)
-    sync_dependency_timeout(f, {:mod, m}, ms)
-    ms != -1
+    sync_dependency_timeout(f, {:mod, m}, timeout)
+    timeout != {:forever}
   end
 
   rule may_give_up(m) do
@@ -1600,13 +1598,13 @@ defmodule Argus.Rules.Analyses.Blocking do
   relation waits_on_socket_forever(site: instr_id, func: func_id, api: func_id, holder: func_id)
 
   rule waits_on_socket_forever(site: id, func: f, api: api, holder: f) do
-    socket_wait(id: id, func: f, api: api, timeout: "infinity")
+    socket_wait(id: id, func: f, api: api, timeout: {:forever})
   end
 
   # The caller spelling :infinity into the timeout parameter, through any chain of
   # callers handing it on (the values stage's param_origin), holds the wait.
   rule waits_on_socket_forever(site: id, func: f, api: api, holder: c) do
-    socket_wait(id: id, func: f, api: api, timeout: "param", param: n)
+    socket_wait(id: id, func: f, api: api, timeout: {:param, n})
     param_origin(func: f, pos: n, caller: c, value: ":infinity")
   end
 
@@ -1683,7 +1681,7 @@ defmodule Argus.Rules.Analyses.Blocking do
          nodes: ""
        ) do
     rpc_without_timeout(func, call, variant)
-    rpc_call(id: call, timeout: -1)
+    rpc_call(id: call, timeout: {:forever})
   end
 
   rule wait_found(
@@ -1709,7 +1707,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   """
   relation no_timeout(call: instr_id), inline: true
 
-  rule no_timeout(call), do: rpc_call(id: call, timeout: -1)
+  rule no_timeout(call), do: rpc_call(id: call, timeout: {:forever})
   rule no_timeout(call), do: rpc_infinity_caller(call: call)
 
   @doc """
@@ -1721,8 +1719,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   output rpc_infinity_caller
 
   rule rpc_infinity_caller(func, call, caller) do
-    rpc_call(id: call, func: func, timeout: 0)
-    rpc_timeout_param(call, p)
+    rpc_call(id: call, func: func, timeout: {:param, p})
     infinity_arg(caller, func, p)
   end
 
@@ -1977,14 +1974,12 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   rule answers_in_time(id) do
     out_call(func: f, id: id)
-    sync_call_site(id: id, caller_func: f, timeout_ms: t)
-    t > 0
+    sync_call_site(id: id, caller_func: f, timeout: {:ms, _})
   end
 
   rule answers_in_time(id) do
     out_call(func: f, id: id)
-    rpc_call(id: id, func: f, timeout: t)
-    t > 0
+    rpc_call(id: id, func: f, timeout: {:ms, _})
   end
 
   @doc """

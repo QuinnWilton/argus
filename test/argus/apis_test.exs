@@ -14,10 +14,8 @@ defmodule Argus.ApisTest do
   # A table's facts as `{module, function, arity}` with the rest of the
   # columns, read as `Argus.Apis` reads them.
   defp facts(relation) do
-    for %Herbrand.IR.Fact{relation: ^relation, args: args} <-
-          Argus.Rules.Clientlib.ApiTables.__herbrand__(:ir).statements do
-      [mod, name, arity | rest] = Enum.map(args, & &1.value)
-
+    for [mod, name, arity | rest] <-
+          Map.fetch!(Argus.Tables.rows(Argus.Rules.Clientlib.ApiTables), relation) do
       module =
         case mod do
           ":" <> erlang -> String.to_atom(erlang)

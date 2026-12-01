@@ -47,7 +47,7 @@ defmodule Argus.Rules.Clientlib.SocketCalls do
 
   rule connect_form_site(i) do
     remote_call(id: i, mod: m, func: n, arity: a)
-    socket_wait_api(mod: m, name: n, arity: a, timeout: -2)
+    socket_wait_api(mod: m, name: n, arity: a, timeout: {:if_upgrade, _})
   end
 
   @doc """
@@ -405,7 +405,7 @@ defmodule Argus.Rules.Clientlib.SocketCalls do
   # ── Waits ──────────────────────────────────────────────────────────
 
   @doc "A call that waits on a socket, with where its timeout sits."
-  relation socket_wait_site(id: instr_id, func: func_id, api: func_id, timeout: number)
+  relation socket_wait_site(id: instr_id, func: func_id, api: func_id, timeout: timeout_form)
 
   rule socket_wait_site(id: i, func: f, api: {:mfa, m, n, a}, timeout: t) do
     remote_call(id: i, caller: f, mod: m, func: n, arity: a)
@@ -415,61 +415,58 @@ defmodule Argus.Rules.Clientlib.SocketCalls do
   @doc "Such a call's timeout argument, where it has one."
   relation wait_arg(id: instr_id, pos: number)
 
-  rule wait_arg(i, p) do
-    socket_wait_site(id: i, timeout: p)
-    p >= 0
-  end
+  rule wait_arg(i, p), do: socket_wait_site(id: i, timeout: {:arg, p})
 
-  rule wait_arg(i, 2) do
-    socket_wait_site(id: i, timeout: -2)
+  rule wait_arg(i, p) do
+    socket_wait_site(id: i, timeout: {:if_upgrade, p})
     upgrade_form(i)
   end
 
   # `:ssl.handshake(socket, timeout)`, its second argument being no
   # literal list of options.
-  rule wait_arg(i, 1) do
-    socket_wait_site(id: i, timeout: -3)
-    not arg_term(id: i, pos: 1, kind: "list")
+  rule wait_arg(i, p) do
+    socket_wait_site(id: i, timeout: {:unless_options, p})
+    not arg_term(id: i, pos: p, kind: "list")
   end
 
-  @doc "How long a socket call waits, and the parameter its timeout is."
-  relation waits(id: instr_id, timeout: symbol, param: number)
+  @doc "How long a socket call waits."
+  relation waits(id: instr_id, timeout: timeout)
 
-  rule waits(i, "infinity", -1), do: socket_wait_site(id: i, timeout: -1)
+  rule waits(i, {:forever}), do: socket_wait_site(id: i, timeout: {:forever})
 
-  rule waits(i, "infinity", -1) do
-    socket_wait_site(id: i, timeout: -2)
+  rule waits(i, {:forever}) do
+    socket_wait_site(id: i, timeout: {:if_upgrade, _})
     host_form(i)
   end
 
-  rule waits(i, "dynamic", -1) do
-    socket_wait_site(id: i, timeout: -2)
+  rule waits(i, {:unread}) do
+    socket_wait_site(id: i, timeout: {:if_upgrade, _})
     not host_form(i)
     not upgrade_form(i)
   end
 
-  rule waits(i, "infinity", -1) do
-    socket_wait_site(id: i, timeout: -3)
-    arg_term(id: i, pos: 1, kind: "list")
+  rule waits(i, {:forever}) do
+    socket_wait_site(id: i, timeout: {:unless_options, p})
+    arg_term(id: i, pos: p, kind: "list")
   end
 
-  rule waits(i, "infinity", -1) do
+  rule waits(i, {:forever}) do
     wait_arg(i, p)
     arg_term(id: i, pos: p, kind: "atom", value: ":infinity")
   end
 
-  rule waits(i, "bounded", -1) do
+  rule waits(i, {:bounded}) do
     wait_arg(i, p)
     arg_term(id: i, pos: p, kind: k)
     (k = "int") or (k = "bigint")
   end
 
-  rule waits(i, "param", k) do
+  rule waits(i, {:param, k}) do
     wait_arg(i, p)
     arg_param(i, p, k)
   end
 
-  rule waits(i, "dynamic", -1) do
+  rule waits(i, {:unread}) do
     wait_arg(i, p)
     not arg_param(i, p, _)
     not literal_wait(i, p)
@@ -485,8 +482,8 @@ defmodule Argus.Rules.Clientlib.SocketCalls do
       arg_term(id: i, pos: p, kind: "atom", value: ":infinity")
   end
 
-  rule socket_wait(id: i, func: f, api: api, timeout: t, param: k) do
+  rule socket_wait(id: i, func: f, api: api, timeout: t) do
     socket_wait_site(id: i, func: f, api: api)
-    waits(i, t, k)
+    waits(i, t)
   end
 end

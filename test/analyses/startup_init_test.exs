@@ -140,7 +140,7 @@ defmodule Argus.Analyses.StartupInitTest do
       assert [[_mod, _dep, {:at, op_site}, _handler]] = blocking_servers(results)
 
       [call_b] =
-        for [id, _, "Argus.Test.Fixtures.WorkerB", "-1"] <- sync_call_sites(modules), do: id
+        for [id, _, "Argus.Test.Fixtures.WorkerB", {:forever}] <- sync_call_sites(modules), do: id
 
       assert op_site == call_b
     end
@@ -160,7 +160,7 @@ defmodule Argus.Analyses.StartupInitTest do
       assert dep == "Argus.Test.Fixtures.StatemCallWatcher"
 
       [call] =
-        for [id, _, "Argus.Test.Fixtures.WorkerB", "-1"] <- sync_call_sites(modules), do: id
+        for [id, _, "Argus.Test.Fixtures.WorkerB", {:forever}] <- sync_call_sites(modules), do: id
 
       assert op_site == call
     end

@@ -492,7 +492,7 @@ defmodule Argus.Rules.Analyses.Startup do
 
   rule handler_blocks(mod, h, site) do
     handler_function(mod, h)
-    sync_call_site(id: site, caller_func: h, timeout_ms: -1)
+    sync_call_site(id: site, caller_func: h, timeout: {:forever})
   end
 
   instance infinite_call_reach = Backward[target: symbol]
@@ -503,7 +503,7 @@ defmodule Argus.Rules.Analyses.Startup do
   end
 
   rule infinite_call_reach.seed(g, site) do
-    sync_call_site(id: site, caller_func: g, timeout_ms: -1)
+    sync_call_site(id: site, caller_func: g, timeout: {:forever})
   end
 
   rule handler_blocks(mod, h, site) do

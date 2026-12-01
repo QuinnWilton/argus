@@ -106,46 +106,42 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
 
   rule timeout_arg(i, p) do
     remote_call(id: i, mod: m, func: n, arity: a)
-    sync_call_api(mod: m, name: n, arity: a, timeout: p)
-    p >= 0
+    sync_call_api(mod: m, name: n, arity: a, timeout: {:arg, p})
   end
 
-  rule timeout_arg(i, p) do
-    rpc_site(id: i, timeout: p)
-    p >= 0
-  end
+  rule timeout_arg(i, p), do: rpc_site(id: i, timeout: {:arg, p})
 
   # `rpc:multicall(M, F, A, Timeout)`, when that is the form.
-  rule timeout_arg(i, 3), do: rpc_site(id: i, timeout: -2)
+  rule timeout_arg(i, p), do: rpc_site(id: i, timeout: {:unless_nodes, p})
 
   @doc """
-  The milliseconds a timeout argument holds, -1 for `:infinity`: the
+  What a timeout argument spells: its milliseconds, or `:infinity`. The
   term itself, or the `t` of `:gen_statem.call/3`'s `{:dirty_timeout,
   t}` and `{:clean_timeout, t}`. A timeout past 64 bits is none Erlang
-  accepts, and is not read.
+  accepts, and neither is one below zero: neither is read.
   """
-  relation read_timeout(id: instr_id, pos: number, ms: int64)
+  relation read_timeout(id: instr_id, pos: number, timeout: timeout)
 
-  rule read_timeout(i, p, ms) do
+  rule read_timeout(i, p, {:ms, ms}) do
     timeout_arg(i, p)
     arg_term(id: i, pos: p, kind: "int", value: digits)
     integer_text(digits, ms)
-    ms > 0
+    ms >= 0
   end
 
-  rule read_timeout(i, p, -1) do
+  rule read_timeout(i, p, {:forever}) do
     timeout_arg(i, p)
     arg_term(id: i, pos: p, kind: "atom", value: ":infinity")
   end
 
-  rule read_timeout(i, p, ms) do
+  rule read_timeout(i, p, {:ms, ms}) do
     tagged_timeout(i, p, tagged)
     term_element(term: tagged, index: 1, kind: "int", value: digits)
     integer_text(digits, ms)
-    ms > 0
+    ms >= 0
   end
 
-  rule read_timeout(i, p, -1) do
+  rule read_timeout(i, p, {:forever}) do
     tagged_timeout(i, p, tagged)
     term_element(term: tagged, index: 1, kind: "atom", value: ":infinity")
   end
@@ -161,36 +157,51 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
     (tag = ":dirty_timeout") or (tag = ":clean_timeout")
   end
 
-  @doc "A timeout argument as the facts spell one: its milliseconds, -1 for ever, 0 when it could not be read."
-  relation timeout(id: instr_id, pos: number, ms: int64)
+  @doc """
+  The timeout an argument holds: what it spells, the function's own
+  parameter where it is one on every path, and `unread` otherwise.
+  """
+  relation arg_timeout(id: instr_id, pos: number, timeout: timeout)
 
-  rule timeout(i, p, ms), do: read_timeout(i, p, ms)
+  rule arg_timeout(i, p, t), do: read_timeout(i, p, t)
 
-  rule timeout(i, p, 0) do
+  rule arg_timeout(i, p, {:param, k}) do
     timeout_arg(i, p)
     not read_timeout(i, p, _)
+    arg_param(i, p, k)
+  end
+
+  rule arg_timeout(i, p, {:unread}) do
+    timeout_arg(i, p)
+    not read_timeout(i, p, _)
+    not arg_param(i, p, _)
   end
 
   # ── Process calls ──────────────────────────────────────────────────
 
-  rule sync_call_site(id: i, caller_func: f, callee_mod: t, timeout_ms: ms) do
+  rule sync_call_site(id: i, caller_func: f, callee_mod: t, timeout: {:ms, ms}) do
     remote_call(id: i, caller: f, mod: m, func: n, arity: a)
-    sync_call_api(mod: m, name: n, arity: a, target: tp, timeout: -1, default: ms)
+    sync_call_api(mod: m, name: n, arity: a, target: tp, timeout: {:ms, ms})
     target(i, tp, t)
   end
 
-  rule sync_call_site(id: i, caller_func: f, callee_mod: t, timeout_ms: ms) do
+  rule sync_call_site(id: i, caller_func: f, callee_mod: t, timeout: {:forever}) do
     remote_call(id: i, caller: f, mod: m, func: n, arity: a)
-    sync_call_api(mod: m, name: n, arity: a, target: tp, timeout: p)
-    p >= 0
+    sync_call_api(mod: m, name: n, arity: a, target: tp, timeout: {:forever})
     target(i, tp, t)
-    timeout(i, p, ms)
+  end
+
+  rule sync_call_site(id: i, caller_func: f, callee_mod: t, timeout: w) do
+    remote_call(id: i, caller: f, mod: m, func: n, arity: a)
+    sync_call_api(mod: m, name: n, arity: a, target: tp, timeout: {:arg, p})
+    target(i, tp, t)
+    arg_timeout(i, p, w)
   end
 
   rule sync_call(f, t), do: sync_call_site(caller_func: f, callee_mod: t)
 
-  rule sync_call_timeout(f, t, ms),
-    do: sync_call_site(caller_func: f, callee_mod: t, timeout_ms: ms)
+  rule sync_call_timeout(f, t, w),
+    do: sync_call_site(caller_func: f, callee_mod: t, timeout: w)
 
   rule async_cast_site(i, f, t) do
     remote_call(id: i, caller: f, mod: m, func: n, arity: a)
@@ -617,7 +628,7 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
              id: instr_id,
              func: func_id,
              variant: symbol,
-             timeout: number,
+             timeout: timeout_form,
              target: symbol,
              mod_arg: number
            )
@@ -658,31 +669,45 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
       arg_term(id: i, pos: 3, kind: "atom", value: ":infinity")
   end
 
-  rule rpc_call(id: i, func: f, variant: v, timeout: -1),
-    do: rpc_site(id: i, func: f, variant: v, timeout: -1)
+  rule rpc_call(id: i, func: f, variant: v, timeout: {:forever}),
+    do: rpc_site(id: i, func: f, variant: v, timeout: {:forever})
 
-  rule rpc_call(id: i, func: f, variant: v, timeout: ms) do
-    rpc_site(id: i, func: f, variant: v, timeout: p)
-    p >= 0
-    timeout(i, p, ms)
+  rule rpc_call(id: i, func: f, variant: v, timeout: w) do
+    rpc_site(id: i, func: f, variant: v, timeout: {:arg, p})
+    arg_timeout(i, p, w)
   end
 
-  rule rpc_call(id: i, func: f, variant: v, timeout: -1) do
-    rpc_site(id: i, func: f, variant: v, timeout: -2)
+  rule rpc_call(id: i, func: f, variant: v, timeout: {:forever}) do
+    rpc_site(id: i, func: f, variant: v, timeout: {:unless_nodes, _})
     multicall_nodes(i)
   end
 
-  # A form the arguments do not tell waits as long as the fourth says,
-  # if it is the timeout: unknown.
-  rule rpc_call(id: i, func: f, variant: v, timeout: ms) do
-    rpc_site(id: i, func: f, variant: v, timeout: -2)
+  # A form the arguments do not tell waits as long as the last argument
+  # says, if it is the timeout: a parameter there is the timeout only in
+  # a call known to be that form.
+  rule rpc_call(id: i, func: f, variant: v, timeout: w) do
+    rpc_site(id: i, func: f, variant: v, timeout: {:unless_nodes, p})
     not multicall_nodes(i)
-    timeout(i, 3, ms)
+    arg_timeout(i, p, w)
+    w != {:param, _}
   end
 
-  rule rpc_call(id: i, func: f, variant: v, timeout: -1) do
+  rule rpc_call(id: i, func: f, variant: v, timeout: {:param, k}) do
+    rpc_site(id: i, func: f, variant: v, timeout: {:unless_nodes, p})
+    multicall_timeout(i)
+    arg_timeout(i, p, {:param, k})
+  end
+
+  rule rpc_call(id: i, func: f, variant: v, timeout: {:unread}) do
+    rpc_site(id: i, func: f, variant: v, timeout: {:unless_nodes, p})
+    not multicall_nodes(i)
+    not multicall_timeout(i)
+    arg_timeout(i, p, {:param, _})
+  end
+
+  rule rpc_call(id: i, func: f, variant: v, timeout: {:forever}) do
     element_site(id: i, func: f, mod: m, name: n)
-    rpc_api(mod: m, name: n, arity: 1, variant: v, timeout: -1)
+    rpc_api(mod: m, name: n, arity: 1, variant: v, timeout: {:forever})
   end
 
   @doc "The argument holding a remote call's module, where the call or its form says."
@@ -739,20 +764,6 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
   rule rpc_target(i, {:fun}) do
     element_site(id: i, mod: m, name: n)
     rpc_api(mod: m, name: n, arity: 1, target: "fun")
-  end
-
-  # A wrapper's `timeout \\ :infinity`: the rules ask whether a caller
-  # passes :infinity there.
-  rule rpc_timeout_param(i, k) do
-    rpc_site(id: i, timeout: p)
-    p >= 0
-    arg_param(i, p, k)
-  end
-
-  rule rpc_timeout_param(i, k) do
-    rpc_site(id: i, timeout: -2)
-    multicall_timeout(i)
-    arg_param(i, 3, k)
   end
 
   # How many arguments the remote function gets: the length of the list
@@ -840,6 +851,22 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
 
   # ── Where a value could not be read ────────────────────────────────
 
+  @doc """
+  A function with a call of `relation` whose timeout no literal spells:
+  one the bytecode does not show, or the function's own parameter.
+  """
+  relation timeout_unshown(func: func_id, relation: symbol)
+
+  rule timeout_unshown(f, "sync_call") do
+    sync_call_site(caller_func: f, timeout: w)
+    (w = {:unread}) or (w = {:param, _})
+  end
+
+  rule timeout_unshown(f, "rpc_call") do
+    rpc_call(func: f, timeout: w)
+    (w = {:unread}) or (w = {:param, _})
+  end
+
   rule call_imprecision(category: "genserver_callee", func: f, relation: r, reason: "dynamic") do
     sync_call_site(caller_func: f, callee_mod: {:dynamic})
     (r = "sync_call") or (r = "sync_call_timeout")
@@ -851,7 +878,7 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
          relation: "sync_call_timeout",
          reason: "dynamic"
        ),
-       do: sync_call_site(caller_func: f, timeout_ms: 0)
+       do: timeout_unshown(f, "sync_call")
 
   rule call_imprecision(
          category: "genserver_callee",
@@ -902,7 +929,7 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
          relation: "rpc_call",
          reason: "dynamic"
        ),
-       do: rpc_call(func: f, timeout: 0)
+       do: timeout_unshown(f, "rpc_call")
 
   rule call_imprecision(
          category: "unsafe_deserialization_safety",

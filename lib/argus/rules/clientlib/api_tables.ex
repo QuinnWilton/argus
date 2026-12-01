@@ -21,49 +21,48 @@ defmodule Argus.Rules.Clientlib.ApiTables do
 
   @doc """
   A synchronous call to a process: the argument naming the server
-  (`multi_call(nodes, name, request, timeout)` names it second), the
-  argument holding the timeout, and the timeout a call of this arity
-  waits when it has no such argument (-1 for ever: a gen_statem client
-  that leaves the timeout out waits for ever).
+  (`multi_call(nodes, name, request, timeout)` names it second), and
+  where its timeout is: an argument, or none, the call of this arity
+  waiting a default or for ever (a gen_statem client that leaves the
+  timeout out waits for ever).
   """
   relation sync_call_api(
              mod: symbol,
              name: symbol,
              arity: number,
              target: number,
-             timeout: number,
-             default: int64
+             timeout: timeout_form
            )
 
   facts sync_call_api: [
-          {"GenServer", "call", 2, 0, -1, 5000},
-          {":gen_server", "call", 2, 0, -1, 5000},
-          {"GenStage", "call", 2, 0, -1, 5000},
-          {"Agent", "get", 2, 0, -1, 5000},
-          {"Agent", "update", 2, 0, -1, 5000},
-          {"Agent", "get_and_update", 2, 0, -1, 5000},
-          {"Agent", "get", 4, 0, -1, 5000},
-          {"Agent", "update", 4, 0, -1, 5000},
-          {"Agent", "get_and_update", 4, 0, -1, 5000},
-          {":gen_statem", "call", 2, 0, -1, -1},
-          {"GenStateMachine", "call", 2, 0, -1, -1},
-          {"GenServer", "multi_call", 2, 0, -1, -1},
-          {"GenServer", "multi_call", 3, 1, -1, -1},
-          {"GenServer", "multi_call", 4, 1, 3, 0},
-          {":gen_server", "multi_call", 2, 0, -1, -1},
-          {":gen_server", "multi_call", 3, 1, -1, -1},
-          {":gen_server", "multi_call", 4, 1, 3, 0},
-          {"GenServer", "call", 3, 0, 2, 0},
-          {":gen_server", "call", 3, 0, 2, 0},
-          {":gen_statem", "call", 3, 0, 2, 0},
-          {"GenStateMachine", "call", 3, 0, 2, 0},
-          {"GenStage", "call", 3, 0, 2, 0},
-          {"Agent", "get", 3, 0, 2, 0},
-          {"Agent", "update", 3, 0, 2, 0},
-          {"Agent", "get_and_update", 3, 0, 2, 0},
-          {"Agent", "get", 5, 0, 4, 0},
-          {"Agent", "update", 5, 0, 4, 0},
-          {"Agent", "get_and_update", 5, 0, 4, 0}
+          {"GenServer", "call", 2, 0, {:ms, 5000}},
+          {":gen_server", "call", 2, 0, {:ms, 5000}},
+          {"GenStage", "call", 2, 0, {:ms, 5000}},
+          {"Agent", "get", 2, 0, {:ms, 5000}},
+          {"Agent", "update", 2, 0, {:ms, 5000}},
+          {"Agent", "get_and_update", 2, 0, {:ms, 5000}},
+          {"Agent", "get", 4, 0, {:ms, 5000}},
+          {"Agent", "update", 4, 0, {:ms, 5000}},
+          {"Agent", "get_and_update", 4, 0, {:ms, 5000}},
+          {":gen_statem", "call", 2, 0, {:forever}},
+          {"GenStateMachine", "call", 2, 0, {:forever}},
+          {"GenServer", "multi_call", 2, 0, {:forever}},
+          {"GenServer", "multi_call", 3, 1, {:forever}},
+          {"GenServer", "multi_call", 4, 1, {:arg, 3}},
+          {":gen_server", "multi_call", 2, 0, {:forever}},
+          {":gen_server", "multi_call", 3, 1, {:forever}},
+          {":gen_server", "multi_call", 4, 1, {:arg, 3}},
+          {"GenServer", "call", 3, 0, {:arg, 2}},
+          {":gen_server", "call", 3, 0, {:arg, 2}},
+          {":gen_statem", "call", 3, 0, {:arg, 2}},
+          {"GenStateMachine", "call", 3, 0, {:arg, 2}},
+          {"GenStage", "call", 3, 0, {:arg, 2}},
+          {"Agent", "get", 3, 0, {:arg, 2}},
+          {"Agent", "update", 3, 0, {:arg, 2}},
+          {"Agent", "get_and_update", 3, 0, {:arg, 2}},
+          {"Agent", "get", 5, 0, {:arg, 4}},
+          {"Agent", "update", 5, 0, {:arg, 4}},
+          {"Agent", "get_and_update", 5, 0, {:arg, 4}}
         ]
 
   @doc """
@@ -353,9 +352,10 @@ defmodule Argus.Rules.Clientlib.ApiTables do
         ]
 
   @doc """
-  A remote call that waits for an answer. `timeout` is the argument
-  holding the timeout, -1 where the arity leaves it out and the call
-  waits for ever, -2 where the call's form decides (`rpc:multicall/4`).
+  A remote call that waits for an answer. `timeout` is where its timeout
+  is: an argument; none, where the arity leaves it out and the call
+  waits for ever; or an argument in one of the call's two forms
+  (`rpc:multicall/4`).
   `target` says how the remote function is named: `mfa`, a module at
   argument `mod` and a function after it; `fun` for the forms that take
   a fun; `dynamic` where the site does not name it (a yield or
@@ -378,32 +378,32 @@ defmodule Argus.Rules.Clientlib.ApiTables do
              name: symbol,
              arity: number,
              variant: symbol,
-             timeout: number,
+             timeout: timeout_form,
              target: symbol,
              mod_arg: number
            )
 
   facts rpc_api: [
-          {":rpc", "call", 4, "rpc", -1, "mfa", 1},
-          {":rpc", "call", 5, "rpc", 4, "mfa", 1},
-          {":rpc", "block_call", 4, "block_call", -1, "mfa", 1},
-          {":rpc", "block_call", 5, "block_call", 4, "mfa", 1},
-          {":rpc", "multicall", 3, "multicall", -1, "mfa", 0},
-          {":rpc", "multicall", 4, "multicall", -2, "either", -1},
-          {":rpc", "multicall", 5, "multicall", 4, "mfa", 1},
-          {":rpc", "yield", 1, "yield", -1, "dynamic", -1},
-          {":rpc", "nb_yield", 2, "nb_yield", 1, "dynamic", -1},
-          {":erpc", "call", 2, "erpc", -1, "fun", -1},
-          {":erpc", "call", 3, "erpc", 2, "fun", -1},
-          {":erpc", "call", 4, "erpc", -1, "mfa", 1},
-          {":erpc", "call", 5, "erpc", 4, "mfa", 1},
-          {":erpc", "multicall", 2, "erpc_multicall", -1, "fun", -1},
-          {":erpc", "multicall", 3, "erpc_multicall", 2, "fun", -1},
-          {":erpc", "multicall", 4, "erpc_multicall", -1, "mfa", 1},
-          {":erpc", "multicall", 5, "erpc_multicall", 4, "mfa", 1},
-          {":erpc", "receive_response", 1, "erpc_receive", -1, "dynamic", -1},
-          {":erpc", "receive_response", 2, "erpc_receive", 1, "dynamic", -1},
-          {":erpc", "receive_response", 3, "erpc_receive", 1, "dynamic", -1}
+          {":rpc", "call", 4, "rpc", {:forever}, "mfa", 1},
+          {":rpc", "call", 5, "rpc", {:arg, 4}, "mfa", 1},
+          {":rpc", "block_call", 4, "block_call", {:forever}, "mfa", 1},
+          {":rpc", "block_call", 5, "block_call", {:arg, 4}, "mfa", 1},
+          {":rpc", "multicall", 3, "multicall", {:forever}, "mfa", 0},
+          {":rpc", "multicall", 4, "multicall", {:unless_nodes, 3}, "either", -1},
+          {":rpc", "multicall", 5, "multicall", {:arg, 4}, "mfa", 1},
+          {":rpc", "yield", 1, "yield", {:forever}, "dynamic", -1},
+          {":rpc", "nb_yield", 2, "nb_yield", {:arg, 1}, "dynamic", -1},
+          {":erpc", "call", 2, "erpc", {:forever}, "fun", -1},
+          {":erpc", "call", 3, "erpc", {:arg, 2}, "fun", -1},
+          {":erpc", "call", 4, "erpc", {:forever}, "mfa", 1},
+          {":erpc", "call", 5, "erpc", {:arg, 4}, "mfa", 1},
+          {":erpc", "multicall", 2, "erpc_multicall", {:forever}, "fun", -1},
+          {":erpc", "multicall", 3, "erpc_multicall", {:arg, 2}, "fun", -1},
+          {":erpc", "multicall", 4, "erpc_multicall", {:forever}, "mfa", 1},
+          {":erpc", "multicall", 5, "erpc_multicall", {:arg, 4}, "mfa", 1},
+          {":erpc", "receive_response", 1, "erpc_receive", {:forever}, "dynamic", -1},
+          {":erpc", "receive_response", 2, "erpc_receive", {:arg, 1}, "dynamic", -1},
+          {":erpc", "receive_response", 3, "erpc_receive", {:arg, 1}, "dynamic", -1}
         ]
 
   @doc """

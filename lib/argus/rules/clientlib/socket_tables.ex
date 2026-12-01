@@ -53,29 +53,29 @@ defmodule Argus.Rules.Clientlib.SocketTables do
         ]
 
   @doc """
-  A call that waits on a socket. `timeout` is the argument holding the
-  timeout; -1 where the arity leaves it out and the call waits for ever
+  A call that waits on a socket, and where its timeout is: an argument;
+  none, where the arity leaves it out and the call waits for ever
   (`:gen_tcp.connect/3` is bounded only by the operating system's
-  connect timeout, minutes on Linux); -2 for `:ssl.connect/3`, which is
-  `connect(host, port, options)` and waits for ever, or `connect(socket,
-  options, timeout)`; -3 for `:ssl.handshake/2`, which is
-  `handshake(socket, options)` and waits for ever, or `handshake(socket,
-  timeout)`.
+  connect timeout, minutes on Linux); or an argument in one of the
+  call's two forms. `:ssl.connect/3` is `connect(host, port, options)`
+  and waits for ever, or `connect(socket, options, timeout)`;
+  `:ssl.handshake/2` is `handshake(socket, options)` and waits for ever,
+  or `handshake(socket, timeout)`.
   """
-  relation socket_wait_api(mod: symbol, name: symbol, arity: number, timeout: number)
+  relation socket_wait_api(mod: symbol, name: symbol, arity: number, timeout: timeout_form)
 
   facts socket_wait_api: [
-          {":gen_tcp", "recv", 2, -1},
-          {":gen_tcp", "recv", 3, 2},
-          {":gen_tcp", "connect", 3, -1},
-          {":gen_tcp", "connect", 4, 3},
-          {":ssl", "recv", 2, -1},
-          {":ssl", "recv", 3, 2},
-          {":ssl", "connect", 2, -1},
-          {":ssl", "connect", 3, -2},
-          {":ssl", "connect", 4, 3},
-          {":ssl", "handshake", 1, -1},
-          {":ssl", "handshake", 2, -3},
-          {":ssl", "handshake", 3, 2}
+          {":gen_tcp", "recv", 2, {:forever}},
+          {":gen_tcp", "recv", 3, {:arg, 2}},
+          {":gen_tcp", "connect", 3, {:forever}},
+          {":gen_tcp", "connect", 4, {:arg, 3}},
+          {":ssl", "recv", 2, {:forever}},
+          {":ssl", "recv", 3, {:arg, 2}},
+          {":ssl", "connect", 2, {:forever}},
+          {":ssl", "connect", 3, {:if_upgrade, 2}},
+          {":ssl", "connect", 4, {:arg, 3}},
+          {":ssl", "handshake", 1, {:forever}},
+          {":ssl", "handshake", 2, {:unless_options, 1}},
+          {":ssl", "handshake", 3, {:arg, 2}}
         ]
 end

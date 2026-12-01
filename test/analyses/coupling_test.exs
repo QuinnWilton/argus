@@ -179,7 +179,7 @@ defmodule Argus.Analyses.CouplingTest do
           ],
           local_call: [["B:record/1#3", "B:record/1", "B:record/2", "2"]],
           sync_call: [["B:record/2", "B"]],
-          sync_call_site: [["B:record/2#4", "B:record/2", "B", "5000"]]
+          sync_call_site: [["B:record/2#4", "B:record/2", "B", {:ms, 5000}]]
         })
 
       assert ["A:init/1#1"] =
@@ -393,7 +393,7 @@ defmodule Argus.Analyses.CouplingTest do
           ["B:handle_call/3", "B", "handle_call", "3", "1"]
         ],
         sync_call: [["A:init/1", "B"]],
-        sync_call_site: [["A:init/1#2", "A:init/1", "B", "5000"]],
+        sync_call_site: [["A:init/1#2", "A:init/1", "B", {:ms, 5000}]],
         ets_operation: [["B:handle_call/3#4", "B:handle_call/3", "hooks", "insert", "write"]]
       }
     end

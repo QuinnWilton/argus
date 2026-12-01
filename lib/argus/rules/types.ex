@@ -404,4 +404,30 @@ defmodule Argus.Rules.Types do
   # fun; or neither that the bytecode names. `dynamic` is the word `module` and
   # `runs` have for what the bytecode does not name.
   type remote_target :: named(mod: symbol, name: symbol) | fun() | dynamic()
+
+  # How long a call waits for its answer: a number of milliseconds the call spells
+  # or its arity defaults to; for ever, where it spells `:infinity` or leaves out a
+  # timeout that has no default; whatever the function's own parameter holds, where
+  # the timeout is that parameter on every path; some bound whose length is not
+  # kept (a socket call's literal integer); or a timeout the bytecode does not
+  # show. `param` is the word `source`, `origin` and `ident` have for the
+  # function's own parameter.
+  type timeout :: ms(n: int64) | forever() | param(pos: number) | bounded() | unread()
+
+  # Where a table of calls says a call's timeout is: the argument at a position;
+  # nowhere, the call of this arity waiting a default number of milliseconds, or for
+  # ever; or the argument at a position in one of two forms of the call that share
+  # an arity, the other form waiting for ever. `if_upgrade` is `:ssl.connect/3`,
+  # `connect(socket, options, timeout)` beside `connect(host, port, options)`;
+  # `unless_options` is `:ssl.handshake/2`, `handshake(socket, timeout)` beside
+  # `handshake(socket, options)`; `unless_nodes` is `:rpc.multicall/4`,
+  # `multicall(M, F, A, Timeout)` beside `multicall(Nodes, M, F, A)`. `ms` and
+  # `forever` are the words `timeout` has for the same things.
+  type timeout_form ::
+         arg(pos: number)
+         | ms(n: int64)
+         | forever()
+         | if_upgrade(pos: number)
+         | unless_options(pos: number)
+         | unless_nodes(pos: number)
 end

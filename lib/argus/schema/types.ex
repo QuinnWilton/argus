@@ -296,6 +296,47 @@ defmodule Argus.Schema.Types do
           %{name: :fun, fields: []},
           %{name: :dynamic, fields: []}
         ]
+      },
+      %{
+        name: :timeout,
+        doc: """
+        How long a call waits for its answer: a number of milliseconds the call spells
+        or its arity defaults to; for ever, where it spells `:infinity` or leaves out a
+        timeout that has no default; whatever the function's own parameter holds, where
+        the timeout is that parameter on every path; some bound whose length is not
+        kept (a socket call's literal integer); or a timeout the bytecode does not
+        show. `param` is the word `source`, `origin` and `ident` have for the
+        function's own parameter.
+        """,
+        constructors: [
+          %{name: :ms, fields: [n: :int64]},
+          %{name: :forever, fields: []},
+          %{name: :param, fields: [pos: :number]},
+          %{name: :bounded, fields: []},
+          %{name: :unread, fields: []}
+        ]
+      },
+      %{
+        name: :timeout_form,
+        doc: """
+        Where a table of calls says a call's timeout is: the argument at a position;
+        nowhere, the call of this arity waiting a default number of milliseconds, or for
+        ever; or the argument at a position in one of two forms of the call that share
+        an arity, the other form waiting for ever. `if_upgrade` is `:ssl.connect/3`,
+        `connect(socket, options, timeout)` beside `connect(host, port, options)`;
+        `unless_options` is `:ssl.handshake/2`, `handshake(socket, timeout)` beside
+        `handshake(socket, options)`; `unless_nodes` is `:rpc.multicall/4`,
+        `multicall(M, F, A, Timeout)` beside `multicall(Nodes, M, F, A)`. `ms` and
+        `forever` are the words `timeout` has for the same things.
+        """,
+        constructors: [
+          %{name: :arg, fields: [pos: :number]},
+          %{name: :ms, fields: [n: :int64]},
+          %{name: :forever, fields: []},
+          %{name: :if_upgrade, fields: [pos: :number]},
+          %{name: :unless_options, fields: [pos: :number]},
+          %{name: :unless_nodes, fields: [pos: :number]}
+        ]
       }
     ])
   end

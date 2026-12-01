@@ -16,7 +16,13 @@ defmodule Argus.Tables do
   """
 
   @typedoc "A fact's columns, in the order its relation declares them."
-  @type row :: [String.t() | integer()]
+  @type row :: [column()]
+
+  @typedoc """
+  A column of a fact: text, a number, a function as its ID, or any other
+  union's value as the tuple a rule writes (`{:arg, 2}`, `{:forever}`).
+  """
+  @type column :: String.t() | integer() | tuple()
 
   @doc """
   The facts `module` states, by relation: each fact's columns as a list,
@@ -46,6 +52,11 @@ defmodule Argus.Tables do
          ]
        }),
        do: Argus.InstrId.func_id(mod, name, arity)
+
+  # Any other value is read as a rule writes it: a tuple that opens with
+  # its constructor's name (`{:arg, 2}`, `{:forever}`).
+  defp column(%Herbrand.IR.Construct{constructor: constructor, args: args}),
+    do: List.to_tuple([String.to_atom(constructor) | Enum.map(args, &column/1)])
 
   defp column(%{value: value}), do: value
 

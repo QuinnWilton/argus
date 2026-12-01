@@ -395,13 +395,13 @@ defmodule Argus.Rules.Clientlib.Calls do
 
   @doc """
   The sync call at `id` in `func` spells a target that names no module,
-  and its message tag attributes it to `mod`. `timeout_ms` is the call's.
+  and its message tag attributes it to `mod`. `timeout` is the call's.
   """
-  relation tag_attributed_call(id: instr_id, func: func_id, mod: module_name, timeout_ms: int64)
+  relation tag_attributed_call(id: instr_id, func: func_id, mod: module_name, timeout: timeout)
 
-  rule tag_attributed_call(id: id, func: f, mod: m, timeout_ms: ms) do
+  rule tag_attributed_call(id: id, func: f, mod: m, timeout: ms) do
     tag_resolved_site(id: id, func: f, kind: "call", mod: m)
-    sync_call_site(id: id, caller_func: f, callee_mod: t, timeout_ms: ms)
+    sync_call_site(id: id, caller_func: f, callee_mod: t, timeout: ms)
     unresolved_target(t)
   end
 
@@ -858,10 +858,10 @@ defmodule Argus.Rules.Clientlib.Calls do
   end
 
   @doc """
-  Dependency timeout: -1 means infinity and 0 unknown. Preserve the waiting wrapper's
+  The timeout a function's call waits on a server with. Preserve the waiting wrapper's
   timeout and pair points-to targets with that same call site.
   """
-  relation sync_dependency_timeout(func: func_id, mod: module, timeout_ms: int64)
+  relation sync_dependency_timeout(func: func_id, mod: module, timeout: timeout)
 
   # A spelled target, as sync_dependency's (a via or dynamic one names no module).
   rule sync_dependency_timeout(f, m, ms) do
@@ -872,7 +872,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   # The timeout of the very call the tag attributes, not of any unresolved
   # call in the same function.
   rule sync_dependency_timeout(f, {:mod, m}, ms) do
-    tag_attributed_call(func: f, mod: m, timeout_ms: ms)
+    tag_attributed_call(func: f, mod: m, timeout: ms)
   end
 
   # A call points-to resolves, with its own timeout: the helper's
@@ -880,7 +880,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   rule sync_dependency_timeout(f, m, ms) do
     process_call(func: f, site: site, api_kind: "call", process: p)
     server_process(p, m)
-    sync_call_site(id: site, timeout_ms: ms)
+    sync_call_site(id: site, timeout: ms)
   end
 
   rule sync_dependency_timeout(f, {:mod, m}, ms) do
@@ -893,7 +893,7 @@ defmodule Argus.Rules.Clientlib.Calls do
     fm != m
   end
 
-  relation reaches_sync_dependency_timeout(func: func_id, mod: module, timeout_ms: int64)
+  relation reaches_sync_dependency_timeout(func: func_id, mod: module, timeout: timeout)
 
   rule reaches_sync_dependency_timeout(f, m, ms), do: sync_dependency_timeout(f, m, ms)
 

@@ -7,7 +7,7 @@ defmodule Argus.TablesTest do
 
   test "a rule module's facts by relation, each row's columns in order" do
     rows = Tables.rows(Argus.Rules.Clientlib.ApiTables)
-    assert ["GenServer", "call", 2, 0, -1, 5000] in rows["sync_call_api"]
+    assert ["GenServer", "call", 2, 0, {:ms, 5000}] in rows["sync_call_api"]
     assert Enum.all?(rows["async_cast_api"], &match?([_mod, _name, _arity], &1))
   end
 

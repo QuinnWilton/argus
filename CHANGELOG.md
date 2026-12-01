@@ -433,6 +433,21 @@ supervisor_site(m, {:at, site})
   | `unchecked_result` | `api` | `call`, of the closed type `unchecked_call` |
   | `remote_pid_probe`, `remote_origin` | `api` | `giver`, a `pid_giver`: `function(func)` or `syn_resolver()` |
   | `rpc_target` | `target`, the text `Mod.fun`, `dynamic` or `fun` | `target`, a `remote_target`: `named(mod, name)`, `dynamic()` or `fun()` |
+- A number or a word that stood for something a column's values are
+  not is a constructor of a union, and a rule that compared the column
+  with the number does not compile:
+
+  | Relations | Was | Is |
+  |---|---|---|
+  | staged: `sync_call_site`, `sync_call_timeout` | `timeout_ms`, milliseconds, `-1` for `:infinity`, `0` unread | `timeout`, a `timeout`: `ms(n)`, `forever()`, `param(pos)`, `bounded()` or `unread()` |
+  | staged: `rpc_call` | `timeout`, the same numbers, with `rpc_timeout_param` beside it | `timeout`, a `timeout`; `rpc_timeout_param` is gone, and its position is `param(pos)` |
+  | staged: `socket_wait` | `timeout`, one of `infinity`, `bounded`, `dynamic`, `param`, and `param`, `-1` but for the last | `timeout`, a `timeout` (`dynamic` is `unread()`) |
+  | tables: `sync_call_api` | `timeout`, an argument or `-1`, and `default`, milliseconds or `-1` | `timeout`, a `timeout_form`: `arg(pos)`, `ms(n)` or `forever()` |
+  | tables: `rpc_api`, `socket_wait_api` | `timeout`, an argument, `-1`, or `-2` and `-3` for a call of two forms | `timeout`, a `timeout_form`: also `unless_nodes(pos)`, `if_upgrade(pos)`, `unless_options(pos)` |
+
+  A synchronous call's literal timeout of `0` is `ms(0)`, where it was
+  read as unread, and one that is the function's own parameter says
+  which.
 - A column of a closed type compared with a word the type does not list
   does not compile.
 - A relation argus marks `private: true` cannot be read from another

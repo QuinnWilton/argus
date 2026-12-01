@@ -67,7 +67,7 @@ defmodule Argus.Rules.IdiomsTest do
     setup do
       sites =
         for {target, index} <- Enum.with_index(["Srv", "dynamic", ":dynamic", "via:Registry"]) do
-          [id: "F:f/0##{index}", caller_func: "F:f/0", callee_mod: target, timeout_ms: 5000]
+          [id: "F:f/0##{index}", caller_func: "F:f/0", callee_mod: target, timeout: {:ms, 5000}]
         end
 
       # A wrapper hands its first parameter to a call as the target, and
@@ -85,7 +85,7 @@ defmodule Argus.Rules.IdiomsTest do
           "sync_call_site" => sites,
           "sync_call" => Enum.map(sites, &Keyword.take(&1, [:caller_func, :callee_mod])),
           "sync_call_timeout" =>
-            Enum.map(sites, &Keyword.take(&1, [:caller_func, :callee_mod, :timeout_ms])),
+            Enum.map(sites, &Keyword.take(&1, [:caller_func, :callee_mod, :timeout])),
           "async_cast_site" =>
             Enum.map(sites, &Keyword.take(&1, [:id, :caller_func, :callee_mod])),
           "async_cast" => Enum.map(sites, &Keyword.take(&1, [:caller_func, :callee_mod])),
@@ -101,7 +101,7 @@ defmodule Argus.Rules.IdiomsTest do
     test "is no dependency, site, request or timeout", %{rows: rows} do
       assert rows["sync_dependency"] == [["F:f/0", "Srv"], ["G:g/0", "Other"]]
       assert rows["async_dependency"] == [["F:f/0", "Srv"]]
-      assert rows["sync_dependency_timeout"] == [["F:f/0", "Srv", 5000]]
+      assert rows["sync_dependency_timeout"] == [["F:f/0", "Srv", {:ms, 5000}]]
       assert rows["async_request_at"] == [["F:f/0", {:at, "F:f/0#0"}, "Srv", "any"]]
     end
 
@@ -127,7 +127,12 @@ defmodule Argus.Rules.IdiomsTest do
 
       sites =
         for index <- [1, 2] do
-          [id: "F:asks/0##{index}", caller_func: "F:asks/0", callee_mod: "Srv", timeout_ms: 5000]
+          [
+            id: "F:asks/0##{index}",
+            caller_func: "F:asks/0",
+            callee_mod: "Srv",
+            timeout: {:ms, 5000}
+          ]
         end
 
       rows =

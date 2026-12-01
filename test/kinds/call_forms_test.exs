@@ -41,18 +41,15 @@ defmodule Argus.Kinds.CallFormsTest.Rules do
     impure_call(caller: f, category: category, mode: mode)
   end
 
-  relation waits(func: func_id, ms: int64)
+  relation waits(func: func_id, timeout: timeout)
   output waits
 
-  rule waits(f, ms), do: sync_call_site(caller_func: f, timeout_ms: ms)
+  rule waits(f, t), do: sync_call_site(caller_func: f, timeout: t)
 
-  relation timeout_param(func: func_id, param: number)
-  output timeout_param
+  relation rpc_waits(func: func_id, timeout: timeout)
+  output rpc_waits
 
-  rule timeout_param(f, k) do
-    rpc_timeout_param(i, k)
-    remote_call(id: i, caller: f)
-  end
+  rule rpc_waits(f, t), do: rpc_call(func: f, timeout: t)
 
   output started_as
 
@@ -140,17 +137,17 @@ defmodule Argus.Kinds.CallFormsTest do
   describe "a gen_statem call's tagged timeout" do
     defp waits(rows, name, arity) do
       function = func(Fixture.TaggedTimeout, name, arity)
-      for [^function, ms] <- rows["waits"], do: ms
+      for [^function, timeout] <- rows["waits"], do: timeout
     end
 
     test "is the timeout under :dirty_timeout, and for ever under :clean_timeout",
          %{rows: rows} do
-      assert waits(rows, :bounded, 1) == ["5000"]
-      assert waits(rows, :unbounded, 1) == ["-1"]
+      assert waits(rows, :bounded, 1) == [{:ms, 5000}]
+      assert waits(rows, :unbounded, 1) == [{:forever}]
     end
 
     test "under a tag handed in is unknown", %{rows: rows} do
-      assert waits(rows, :other_tag, 2) == ["0"]
+      assert waits(rows, :other_tag, 2) == [{:unread}]
     end
   end
 
@@ -173,7 +170,7 @@ defmodule Argus.Kinds.CallFormsTest do
     test "a multicall's timeout that is the caller's parameter is that parameter",
          %{rows: rows} do
       function = func(Fixture.TimeoutHandedIn, :flush, 2)
-      assert [[^function, "1"]] = rows["timeout_param"]
+      assert [function, {:param, 1}] in rows["rpc_waits"]
     end
   end
 

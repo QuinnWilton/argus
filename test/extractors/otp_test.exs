@@ -214,39 +214,42 @@ defmodule Argus.Extractors.OTPTest do
     test "each call with its target and its timeout" do
       for {mod, calls} <- [
             {F.MyGenServer,
-             [["get_value/1", "call", "dynamic", "5000"], ["set_value/2", "cast", "dynamic"]]},
+             [["get_value/1", "call", "dynamic", {:ms, 5000}], ["set_value/2", "cast", "dynamic"]]},
             # An Agent call is a GenServer.call with the same default.
             {F.AgentCaller,
              [
-               ["get_and_update/1", "call", "dynamic", "5000"],
-               ["get_state/1", "call", "dynamic", "5000"],
-               ["update_state/2", "call", "dynamic", "5000"]
+               ["get_and_update/1", "call", "dynamic", {:ms, 5000}],
+               ["get_state/1", "call", "dynamic", {:ms, 5000}],
+               ["update_state/2", "call", "dynamic", {:ms, 5000}]
              ]},
             {F.ErlangStyleCaller,
-             [["call_server/1", "call", "dynamic", "5000"], ["cast_server/1", "cast", "dynamic"]]},
+             [
+               ["call_server/1", "call", "dynamic", {:ms, 5000}],
+               ["cast_server/1", "cast", "dynamic"]
+             ]},
             # multi_call/2 has no timeout argument and waits forever.
-            {F.MultiCallModule, [["multi_call_nodes/2", "call", "dynamic", "-1"]]},
-            # A literal timeout is read in milliseconds, :infinity as -1.
+            {F.MultiCallModule, [["multi_call_nodes/2", "call", "dynamic", {:forever}]]},
+            # A literal timeout is read in milliseconds, :infinity as for ever.
             {F.ExplicitTimeoutCaller,
              [
-               ["call_with_default/1", "call", "dynamic", "5000"],
-               ["call_with_explicit/1", "call", "dynamic", "10000"],
-               ["call_with_infinity/1", "call", "dynamic", "-1"],
-               ["erlang_call_with_timeout/1", "call", "dynamic", "15000"]
+               ["call_with_default/1", "call", "dynamic", {:ms, 5000}],
+               ["call_with_explicit/1", "call", "dynamic", {:ms, 10000}],
+               ["call_with_infinity/1", "call", "dynamic", {:forever}],
+               ["erlang_call_with_timeout/1", "call", "dynamic", {:ms, 15000}]
              ]},
             # A literal {:via, Registry, {reg, key}} names the registry.
             {F.ViaTupleCaller,
              [
                ["cast_to/2", "cast", "via:MyApp.Registry"],
-               ["get/1", "call", "via:MyApp.Registry", "5000"]
+               ["get/1", "call", "via:MyApp.Registry", {:ms, 5000}]
              ]},
             # A supervisor call is no GenServer call. :gen_statem.call/2
-            # waits forever; /3's timeout is a parameter, unread ("0").
+            # waits forever; /3's timeout is a parameter, and says which.
             {F.SupCaller,
              [
                ["add/1", "Supervisor", "start_child", "Argus.Test.Fixtures.GoodSupervisor"],
-               ["ask/2", "call", "dynamic", "-1"],
-               ["ask/3", "call", "dynamic", "0"],
+               ["ask/2", "call", "dynamic", {:forever}],
+               ["ask/3", "call", "dynamic", {:param, 2}],
                ["drop/2", "DynamicSupervisor", "terminate_child", "dynamic"],
                ["run/1", "Task.Supervisor", "async_nolink", "via:MyApp.Registry"]
              ]}

@@ -7,14 +7,13 @@ defmodule Argus.Kinds.SocketFormsTest.Rules do
 
   relation mode(func: func_id, transport: symbol, mode: symbol, param: number)
   output mode
-  relation wait(func: func_id, api: func_id, timeout: symbol, param: number)
+  relation wait(func: func_id, api: func_id, timeout: timeout)
   output wait
 
   rule mode(func: f, transport: t, mode: m, param: k),
     do: socket_active(func: f, transport: t, mode: m, param: k)
 
-  rule wait(func: f, api: a, timeout: t, param: k),
-    do: socket_wait(func: f, api: a, timeout: t, param: k)
+  rule wait(func: f, api: a, timeout: t), do: socket_wait(func: f, api: a, timeout: t)
 end
 
 defmodule Argus.Kinds.SocketFormsTest do
@@ -42,40 +41,40 @@ defmodule Argus.Kinds.SocketFormsTest do
     for [^function, transport, mode, param] <- rows["mode"], do: {transport, mode, param}
   end
 
-  # How long it waits: {timeout, parameter}.
+  # How long it waits.
   defp wait(rows, name, arity) do
     function = func(Fixture, name, arity)
-    for [^function, _api, timeout, param] <- rows["wait"], do: {timeout, param}
+    for [^function, _api, timeout] <- rows["wait"], do: timeout
   end
 
   describe ":ssl.connect/3" do
     test "with a literal timeout upgrades a socket: its second argument is the options",
          %{rows: rows} do
       assert mode(rows, :upgrade_bounded, 1) == [{"ssl", "true", "-1"}]
-      assert wait(rows, :upgrade_bounded, 1) == [{"bounded", "-1"}]
+      assert wait(rows, :upgrade_bounded, 1) == [{:bounded}]
     end
 
     test "with literal options second upgrades too, and waits as long as it is handed",
          %{rows: rows} do
       assert mode(rows, :upgrade_timeout_handed_in, 2) == [{"ssl", "once", "-1"}]
-      assert wait(rows, :upgrade_timeout_handed_in, 2) == [{"param", "1"}]
+      assert wait(rows, :upgrade_timeout_handed_in, 2) == [{:param, 1}]
     end
 
     test "with a host and a port takes its options third, and waits for ever", %{rows: rows} do
       assert mode(rows, :connect_by_host, 1) == [{"ssl", "false", "-1"}]
-      assert wait(rows, :connect_by_host, 1) == [{"infinity", "-1"}]
+      assert wait(rows, :connect_by_host, 1) == [{:forever}]
     end
 
     test "with no argument that tells the form says nothing of the wait", %{rows: rows} do
-      assert wait(rows, :connect_unknown_form, 3) == [{"dynamic", "-1"}]
+      assert wait(rows, :connect_unknown_form, 3) == [{:unread}]
     end
   end
 
   describe "a wait's timeout" do
     test "looked up where the call is made says nothing; spelled, it bounds the wait",
          %{rows: rows} do
-      assert wait(rows, :recv_timeout_looked_up, 2) == [{"dynamic", "-1"}]
-      assert wait(rows, :recv_bounded, 1) == [{"bounded", "-1"}]
+      assert wait(rows, :recv_timeout_looked_up, 2) == [{:unread}]
+      assert wait(rows, :recv_bounded, 1) == [{:bounded}]
     end
   end
 
@@ -116,11 +115,11 @@ defmodule Argus.Kinds.SocketFormsTest do
   describe ":ssl.handshake/2" do
     test "waits as long as its second argument says when that is no option list",
          %{rows: rows} do
-      assert wait(rows, :handshake_timeout_handed_in, 2) == [{"param", "1"}]
+      assert wait(rows, :handshake_timeout_handed_in, 2) == [{:param, 1}]
     end
 
     test "waits for ever when its second argument is the options", %{rows: rows} do
-      assert wait(rows, :handshake_options, 1) == [{"infinity", "-1"}]
+      assert wait(rows, :handshake_options, 1) == [{:forever}]
     end
   end
 end

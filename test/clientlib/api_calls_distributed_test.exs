@@ -79,11 +79,6 @@ defmodule Argus.Clientlib.ApiCalls.DistributedTest do
           [func] = for [^id, func, _, _] <- facts[:rpc_call], do: func
           {short.(func), n}
         end),
-      timeout_param:
-        Map.new(facts[:rpc_timeout_param], fn [id, pos] ->
-          [func] = for [^id, func, _, _] <- facts[:rpc_call], do: func
-          {short.(func), pos}
-        end),
       sync:
         Map.new(facts[:sync_call_timeout], fn [func, callee, t] ->
           {short.(func), {callee, t}}
@@ -93,50 +88,50 @@ defmodule Argus.Clientlib.ApiCalls.DistributedTest do
 
   describe "extract/1 — timeouts at the signatures' positions" do
     test "rpc and erpc wait forever unless they name a timeout", %{rpc: rpc} do
-      assert rpc["rpc4/2"] == {"rpc", "-1"}
-      assert rpc["rpc5/2"] == {"rpc", "5000"}
-      assert rpc["erpc4/2"] == {"erpc", "-1"}
-      assert rpc["erpc5/2"] == {"erpc", "7000"}
-      assert rpc["erpc2/2"] == {"erpc", "-1"}
-      assert rpc["erpc3/2"] == {"erpc", "3000"}
-      assert rpc["emulti4/2"] == {"erpc_multicall", "-1"}
-      assert rpc["emulti3/2"] == {"erpc_multicall", "2000"}
+      assert rpc["rpc4/2"] == {"rpc", {:forever}}
+      assert rpc["rpc5/2"] == {"rpc", {:ms, 5000}}
+      assert rpc["erpc4/2"] == {"erpc", {:forever}}
+      assert rpc["erpc5/2"] == {"erpc", {:ms, 7000}}
+      assert rpc["erpc2/2"] == {"erpc", {:forever}}
+      assert rpc["erpc3/2"] == {"erpc", {:ms, 3000}}
+      assert rpc["emulti4/2"] == {"erpc_multicall", {:forever}}
+      assert rpc["emulti3/2"] == {"erpc_multicall", {:ms, 2000}}
     end
 
     test "rpc:multicall/4 is told apart by any argument that tells", ctx do
-      %{rpc: rpc, timeout_param: params, target: target} = ctx
+      %{rpc: rpc, target: target} = ctx
 
       # multicall(Nodes, M, F, A) waits forever: a function name third, a
       # node list first, an argument list fourth.
-      assert rpc["rmulti_nodes/2"] == {"multicall", "-1"}
-      assert rpc["rmulti_list/2"] == {"multicall", "-1"}
-      assert rpc["rmulti_args/3"] == {"multicall", "-1"}
+      assert rpc["rmulti_nodes/2"] == {"multicall", {:forever}}
+      assert rpc["rmulti_list/2"] == {"multicall", {:forever}}
+      assert rpc["rmulti_args/3"] == {"multicall", {:forever}}
 
       # multicall(M, F, A, Timeout): a timeout fourth, or a module first.
-      assert rpc["rmulti_timeout/1"] == {"multicall", "4000"}
-      assert rpc["rmulti_module/3"] == {"multicall", "0"}
-      assert params["rmulti_module/3"] == "2"
+      assert rpc["rmulti_timeout/1"] == {"multicall", {:ms, 4000}}
+      assert rpc["rmulti_module/3"] == {"multicall", {:param, 2}}
 
       # Four parameters say neither: how long it waits, what it runs and
       # which parameter is a timeout are unknown, and its argument list is
       # never taken for one.
-      assert rpc["rmulti_unknown/4"] == {"multicall", "0"}
+      assert rpc["rmulti_unknown/4"] == {"multicall", {:unread}}
       assert target["rmulti_unknown/4"] == {:dynamic}
-      refute Map.has_key?(params, "rmulti_unknown/4")
     end
 
     test "block_call, yield and receive_response wait forever without a timeout", %{rpc: rpc} do
-      assert rpc["block4/1"] == {"block_call", "-1"}
-      assert rpc["block5/1"] == {"block_call", "900"}
-      assert rpc["yield1/1"] == {"yield", "-1"}
-      assert rpc["nb_yield2/1"] == {"nb_yield", "-1"}
-      assert rpc["recv1/1"] == {"erpc_receive", "-1"}
-      assert rpc["recv2/1"] == {"erpc_receive", "600"}
+      assert rpc["block4/1"] == {"block_call", {:forever}}
+      assert rpc["block5/1"] == {"block_call", {:ms, 900}}
+      assert rpc["yield1/1"] == {"yield", {:forever}}
+      assert rpc["nb_yield2/1"] == {"nb_yield", {:forever}}
+      assert rpc["recv1/1"] == {"erpc_receive", {:forever}}
+      assert rpc["recv2/1"] == {"erpc_receive", {:ms, 600}}
     end
 
-    test "a timeout that is a parameter says which one", %{rpc: rpc, timeout_param: params} do
-      assert rpc["remote/5"] == {"rpc", "0"}
-      assert Map.delete(params, "rmulti_module/3") == %{"remote/5" => "4"}
+    test "a timeout that is a parameter says which one", %{rpc: rpc} do
+      assert rpc["remote/5"] == {"rpc", {:param, 4}}
+
+      assert for({func, {_variant, {:param, _}}} <- rpc, do: func) |> Enum.sort() ==
+               ["remote/5", "rmulti_module/3"]
     end
   end
 
@@ -187,12 +182,12 @@ defmodule Argus.Clientlib.ApiCalls.DistributedTest do
 
   describe "extract/1 — synchronous call timeouts" do
     test "multi_call names its server second and its timeout fourth", %{sync: sync} do
-      assert sync["multi3/1"] == {"Srv", "-1"}
-      assert sync["multi4/1"] == {"Srv", "900"}
+      assert sync["multi3/1"] == {"Srv", {:forever}}
+      assert sync["multi4/1"] == {"Srv", {:ms, 900}}
     end
 
     test "a gen_statem dirty timeout is its timeout", %{sync: sync} do
-      assert {_, "800"} = sync["dirty/1"]
+      assert {_, {:ms, 800}} = sync["dirty/1"]
     end
   end
 
