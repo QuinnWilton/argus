@@ -77,6 +77,26 @@ defmodule Argus.Rules do
   @spec entries() :: [module()]
   def entries, do: @analyses ++ Enum.flat_map(@stages, &elem(&1, 1))
 
+  # The rule modules written from the schema, by the part of it each
+  # declares: its types, and each layer of its relations.
+  @generated [
+    types: Argus.Rules.Types,
+    layer_1: Argus.Rules.Base,
+    layer_2: Argus.Rules.Layer2,
+    layer_3: Argus.Rules.Priors,
+    layer_4: Argus.Rules.Project
+  ]
+
+  @typedoc "A part of the schema that has a generated rule module: a layer, or the types."
+  @type layer :: :types | :layer_1 | :layer_2 | :layer_3 | :layer_4
+
+  @doc """
+  The rule module generated from the schema's types and from each of its
+  layers (`mix argus.gen.rules` writes them, and they are checked in).
+  """
+  @spec generated() :: [{layer(), module()}]
+  def generated, do: @generated
+
   @doc "The entry module of every built-in analysis's program."
   @spec analyses() :: [module()]
   def analyses, do: @analyses

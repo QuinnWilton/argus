@@ -180,7 +180,8 @@ defmodule Argus.ValuesRulesTest do
 
     # A layer declares no type: a column of a union names it, and only
     # the relations the schema lists as valued have one.
-    layers = for {layer, _module} <- Rules.targets(), layer != :types, do: Rules.render(layer)
+    layers =
+      for {layer, _module} <- Argus.Rules.generated(), layer != :types, do: Rules.render(layer)
 
     for %{name: name} <- types do
       refute Enum.any?(layers, &(&1 =~ "type #{name} ::"))

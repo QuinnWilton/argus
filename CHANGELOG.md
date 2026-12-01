@@ -434,6 +434,8 @@ a related frame of it.
 | a finding's `concern` | its `analysis`, which it has equalled since 0.20 |
 | `Argus.Dirs`, `Argus.Graph.store/0`, `Argus.Graph.store_root/0` | `Argus.Store`: `keep?/0`, `home/0`, `root/0`, `default/0`, `open/0`, `dir/1` |
 | `mix argus.flowlog clean` | `mix argus.gc`, which collects the toolchains of other versions with the store |
+| `mix argus.changes`, `mix argus.corpus`, `mix argus.gen.rules`, `Argus.Corpus`, `Argus.Changes` in a project that depends on argus | gone from such a build: they are argus's own tools, compiled in argus's repository alone. `mix argus.flowlog facts --checkout` says so there |
+| `Mix.Tasks.Argus.Gen.Rules.targets/0` | `Argus.Rules.generated/0` |
 | `Argus.FlowLog.Toolchain.stale/1`, `Argus.FlowLog.Prebuilt.stale/0` | `stale/2` and `stale/1`, each given the toolchain root it reads |
 
 An option a call does not take (`Argus.run_analyses/2`, `analyze/3`,

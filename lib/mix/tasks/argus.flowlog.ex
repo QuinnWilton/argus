@@ -356,8 +356,17 @@ defmodule Mix.Tasks.Argus.Flowlog do
     if beams == [], do: Mix.raise("argus: no beams to extract facts from"), else: beams
   end
 
+  # The corpus is argus's own, and no part of a build that depends on
+  # argus (`mix.exs`, `elixirc_paths/1`): named at run time, so such a
+  # build names no module it does not hold.
   defp checkout_beams(name) do
-    checkouts = Argus.Corpus.checkouts(Argus.Corpus.pairs())
+    corpus = Module.concat(Argus, Corpus)
+
+    unless Code.ensure_loaded?(corpus) do
+      Mix.raise("argus: --checkout names a checkout of argus's own corpus, in argus's repository")
+    end
+
+    checkouts = corpus.checkouts(corpus.pairs())
 
     case Enum.find(checkouts, fn {co, _pair, _side} -> co.name == name end) do
       nil ->
@@ -367,7 +376,7 @@ defmodule Mix.Tasks.Argus.Flowlog do
         )
 
       {_co, pair, side} ->
-        case Argus.Corpus.ensure(pair, side) do
+        case corpus.ensure(pair, side) do
           {:ok, beams} -> beams
           {:skip, why} -> Mix.raise("argus: #{name} cannot be built here: #{why}")
           {:error, why} -> Mix.raise("argus: #{name}: #{why}")

@@ -191,7 +191,7 @@ defmodule Argus.Lints do
 
   # The modules `mix argus.gen.rules` writes from the schema.
   defp generated_modules do
-    for {_layer, module} <- Mix.Tasks.Argus.Gen.Rules.targets(), do: module
+    for {_layer, module} <- Argus.Rules.generated(), do: module
   end
 
   defp declaration(linked, relation) do

@@ -29,7 +29,7 @@ defmodule Argus.DlDeclarationsTest do
   describe "generated rule modules" do
     # `mix argus.gen.rules --check`, as a test: each layer's committed
     # module is the one the schema prints now.
-    for {layer, module} <- Rules.targets() do
+    for {layer, module} <- Argus.Rules.generated() do
       test "#{inspect(module)} matches Argus.Schema's #{layer}" do
         file = Rules.file(unquote(module))
 
@@ -43,10 +43,10 @@ defmodule Argus.DlDeclarationsTest do
     # schema's columns in the schema's order, and nothing else but the
     # types it includes.
     test "each generated module is written as the schema's declarations" do
-      for {layer, module} <- Rules.targets(), layer != :types do
+      for {layer, module} <- Argus.Rules.generated(), layer != :types do
         assert {:ok, [_ | _] = declarations} = Text.declarations(Schema.datalog_decls(layer))
         assert {rest, ^declarations} = Text.inputs(written(module))
-        assert rest == written(Rules.targets()[:types])
+        assert rest == written(Argus.Rules.generated()[:types])
       end
     end
 
@@ -67,7 +67,7 @@ defmodule Argus.DlDeclarationsTest do
         included = closure(entry)
 
         layers =
-          for {layer, module} <- Rules.targets(),
+          for {layer, module} <- Argus.Rules.generated(),
               layer != :types,
               MapSet.member?(included, module) do
             {:ok, declarations} = Text.declarations(Schema.datalog_decls(layer))
@@ -92,7 +92,7 @@ defmodule Argus.DlDeclarationsTest do
     # are lowered to.
     test "the types module holds the schema's types, and every layer includes it" do
       types = fn text -> Regex.scan(~r/^\.type .*$/m, text) end
-      module = Rules.targets()[:types]
+      module = Argus.Rules.generated()[:types]
 
       unions = for %{name: name} <- Schema.types(), do: [".type #{name} <: id128"]
 
@@ -110,7 +110,7 @@ defmodule Argus.DlDeclarationsTest do
       assert types.(written(module)) == schema_types
       assert Argus.Rules.path(module) == Schema.types_file()
 
-      for {layer, generated} <- Rules.targets(), layer != :types do
+      for {layer, generated} <- Argus.Rules.generated(), layer != :types do
         assert generated.__herbrand__(:includes) == [module]
 
         assert for(

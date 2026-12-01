@@ -282,14 +282,14 @@ defmodule Argus.StoreTest do
   end
 
   describe "the environment" do
-    test "is read in `Argus.Env` and nowhere else under lib" do
+    test "is read in `Argus.Env` and nowhere else under lib or dev" do
       # `PATH` and `TERM` are the system's, read where a program is run
       # and a terminal asked about; an extractor's documentation names
       # the function it models.
       allowed = ~r/"(PATH|TERM)"|^\s*(#|.*`System\.get_env)/
 
       readers =
-        for path <- Path.wildcard("lib/**/*.ex"),
+        for path <- Path.wildcard("{lib,dev}/**/*.ex"),
             path != "lib/argus/env.ex",
             {line, number} <- Enum.with_index(File.stream!(path), 1),
             line =~ ~r/System\.(get_env|fetch_env|put_env|delete_env)/,

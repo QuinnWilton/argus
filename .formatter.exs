@@ -25,7 +25,7 @@ statements = [
 [
   plugins: [Breeze.HTMLFormatter],
   import_deps: [:presubmit, :breeze],
-  inputs: ["{mix,.formatter}.exs", "{config,examples,lib,test}/**/*.{ex,exs}"],
+  inputs: ["{mix,.formatter}.exs", "{config,dev,examples,lib,test}/**/*.{ex,exs}"],
   locals_without_parens: statements,
   # A project that writes rules with these macros takes them from here:
   # `import_deps: [:argus_beam]` in its own `.formatter.exs`.

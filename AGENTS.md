@@ -78,6 +78,17 @@ intended.
 `bin/argus` runs argus's analyses over argus itself with a pinned, released
 escript, so an edit that breaks an analysis cannot hide its own findings.
 
+What only work on argus needs is under `dev/`, compiled here in `:dev` and
+`:test` and never in a project that depends on argus: the corpus
+(`Argus.Corpus`, `mix argus.corpus`), `mix argus.changes` and `mix
+argus.gen.rules`. A module under `lib/` names nothing there: `MIX_ENV=prod mix
+compile --warnings-as-errors` is the build a dependent project makes.
+
+Nothing argus keeps is removed by a run: `mix argus.gc` collects the store
+and the toolchain directory (`Argus.Store`). The suite's own store is
+collected by the suite. Every environment variable `lib` reads is read in
+`Argus.Env`, which is also the table of them.
+
 ## How to
 
 **Add or change a rule.** Edit the rule module under `lib/argus/rules/`

@@ -21,7 +21,7 @@ defmodule Argus.FlowLog.DescribeErrorTest do
   @sources Path.wildcard("lib/argus/graph/**/*.ex") ++
              Path.wildcard("lib/argus/flowlog/*.ex") ++
              ~w(lib/argus/flowlog.ex lib/argus/graph.ex lib/argus/run.ex lib/argus/driver.ex) ++
-             ~w(lib/argus/stage_fallback.ex lib/argus/changes.ex lib/argus/analysis.ex) ++
+             ~w(lib/argus/stage_fallback.ex dev/argus/changes.ex lib/argus/analysis.ex) ++
              ~w(lib/argus/analysis/catalog.ex lib/argus/analysis/packaged.ex) ++
              ~w(lib/argus/analysis/extraction.ex)
 

@@ -32,20 +32,7 @@ defmodule Mix.Tasks.Argus.Gen.Rules do
   alias Argus.Schema
   alias Herbrand.Dl.Printer
 
-  @targets [
-    types: Argus.Rules.Types,
-    layer_1: Argus.Rules.Base,
-    layer_2: Argus.Rules.Layer2,
-    layer_3: Argus.Rules.Priors,
-    layer_4: Argus.Rules.Project
-  ]
-
-  @typedoc "A part of the schema that has a generated rule module: a layer, or the types."
-  @type layer :: :types | :layer_1 | :layer_2 | :layer_3 | :layer_4
-
-  @doc "The generated rule module of the schema's types and of each of its layers."
-  @spec targets() :: [{layer(), module()}]
-  def targets, do: @targets
+  @targets Argus.Rules.generated()
 
   @doc "The file a generated rule module is written to, relative to argus's root."
   @spec file(module()) :: Path.t()
@@ -54,7 +41,7 @@ defmodule Mix.Tasks.Argus.Gen.Rules do
   end
 
   @doc "The source of a layer's rule module, as the schema has it now."
-  @spec render(layer()) :: String.t()
+  @spec render(Argus.Rules.layer()) :: String.t()
   def render(layer) do
     text = if layer == :types, do: Schema.datalog_types(), else: Schema.datalog_decls(layer)
 
@@ -235,16 +222,7 @@ defmodule Mix.Tasks.Argus.Gen.Rules do
     end
   end
 
-  # The source tree of argus itself: regenerating a checked-in module
-  # only makes sense there, never in a project that depends on argus.
-  defp target_path(module) do
-    unless Mix.Project.config()[:app] == :argus_beam do
-      Mix.raise(
-        "mix argus.gen.rules regenerates argus's own checked-in rule modules and " <>
-          "must be run from the argus project, not from a project that depends on it."
-      )
-    end
-
-    Path.join(File.cwd!(), file(module))
-  end
+  # In argus's own source tree: the task is no part of a build that
+  # depends on argus (`mix.exs`, `elixirc_paths/1`).
+  defp target_path(module), do: Path.join(File.cwd!(), file(module))
 end

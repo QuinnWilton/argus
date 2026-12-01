@@ -106,9 +106,16 @@ defmodule Argus.MixProject do
 
   # Herbrand's tests that need neither FlowLog nor argus's rules are one
   # tree, test/herbrand, with the support they need under it.
+  #
+  # What only work on argus itself needs is under dev, compiled here in
+  # :dev and :test and never in a project that depends on argus (which
+  # builds it in :prod, as the escript is built): the corpus, which
+  # reads this repository's test tree, the record of what moved in a
+  # program, and the generator of the checked-in rule modules.
   defp elixirc_paths(:test),
-    do: ["lib", "test/fixtures", "test/support", "test/herbrand/support"]
+    do: ["lib", "dev", "test/fixtures", "test/support", "test/herbrand/support"]
 
+  defp elixirc_paths(:dev), do: ["lib", "dev"]
   defp elixirc_paths(_), do: ["lib"]
 
   # The race paper's examples are Erlang, and are kept in the paper's words.
