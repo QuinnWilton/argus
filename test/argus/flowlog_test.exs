@@ -1134,11 +1134,11 @@ defmodule Argus.FlowLogTest do
 
       store = Path.join(tmp, "store")
       modules = [Argus.Test.Fixtures.Quiet]
-      assert {:ok, %{"named" => rows}} = Argus.analyze(modules, {:custom, program}, store: store)
+      assert {:ok, %{"named" => rows}} = Argus.analyze(modules, {:dl, program}, store: store)
       assert rows != []
       assert rows == Enum.sort(rows)
       # Again, from the store's action cache: the same rows.
-      assert {:ok, %{"named" => ^rows}} = Argus.analyze(modules, {:custom, program}, store: store)
+      assert {:ok, %{"named" => ^rows}} = Argus.analyze(modules, {:dl, program}, store: store)
     end
   end
 

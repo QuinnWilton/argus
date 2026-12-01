@@ -22,7 +22,7 @@ defmodule Argus.Test.Rules do
   is `Argus.FlowLog.write/3` and then `Argus.FlowLog.run/3`, the two
   calls a caller of argus makes for a program of their own. `write!/2`
   is the first alone, for a test that hands the program's path on
-  (`{:custom, path}`).
+  (`{:dl, path}`).
   """
 
   @doc """

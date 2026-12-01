@@ -9,7 +9,7 @@ defmodule Argus.Graph.Programs do
   `:points_to_field_insensitive`, in place of the selective one), the
   values stage's (`:values`, and `:values_unknown` in its place past
   its budget), a built-in analysis's (its name), or a program of a
-  caller's own (`{:custom, path}`).
+  caller's own (`{:dl, path}`).
 
     * `program_files(program)` — the program's files, each by the name
       it is included by, its path under its tree and its content's
@@ -51,7 +51,7 @@ defmodule Argus.Graph.Programs do
           | :values
           | :values_unknown
           | atom()
-          | {:custom, Path.t()}
+          | {:dl, Path.t()}
 
   # The stages' programs by name, each with its file under the rules'
   # root (`Argus.Staged.programs/0`).
@@ -59,7 +59,7 @@ defmodule Argus.Graph.Programs do
 
   @doc "The file a program's solve runs, or an error for an unknown analysis."
   @spec rules_path(program()) :: {:ok, Path.t()} | {:error, term()}
-  def rules_path({:custom, path}), do: {:ok, Path.expand(path)}
+  def rules_path({:dl, path}), do: {:ok, Path.expand(path)}
 
   def rules_path(program) when is_map_key(@stage_programs, program),
     do: {:ok, Argus.Dl.path(Map.fetch!(@stage_programs, program))}
@@ -80,7 +80,7 @@ defmodule Argus.Graph.Programs do
   system's temporary one).
   """
   @spec tree(program()) :: tree()
-  def tree({:custom, path}), do: {:program, Path.expand(path)}
+  def tree({:dl, path}), do: {:program, Path.expand(path)}
   def tree(_builtin), do: Argus.Dl.path("") |> Path.expand()
 
   @doc """

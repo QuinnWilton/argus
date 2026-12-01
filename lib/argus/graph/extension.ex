@@ -10,7 +10,7 @@ defmodule Argus.Graph.Extension do
       pack like any producer's, and the relations it declares
       (`c:Argus.Extractor.declarations/0`) are relations a program may
       read, as the schema's are.
-    * A *stage* is a program (`{:custom, path}`) solved once for the
+    * A *stage* is a program (`{:dl, path}`) solved once for the
       programs that read what it publishes: its outputs written to a
       `.facts` file, by that file's name. Stages run in the order
       given, each reading the facts and what the stages before it
@@ -143,14 +143,14 @@ defmodule Argus.Graph.Extension do
   whose program writes the file as a published output. `:error` when
   none does, or the session has no extension.
   """
-  @spec stage_of(Roux.Database.t(), term(), String.t()) :: {:ok, {:custom, Path.t()}} | :error
+  @spec stage_of(Roux.Database.t(), term(), String.t()) :: {:ok, {:dl, Path.t()}} | :error
   def stage_of(db, reader, file) do
     case Path.extname(file) == ".facts" && get(db) do
       %{stages: [_ | _] = stages} ->
         stages
         |> before(reader)
         |> Enum.reverse()
-        |> Enum.find_value(:error, &if(publishes?(db, &1, file), do: {:ok, {:custom, &1}}))
+        |> Enum.find_value(:error, &if(publishes?(db, &1, file), do: {:ok, {:dl, &1}}))
 
       _none ->
         :error
@@ -159,7 +159,7 @@ defmodule Argus.Graph.Extension do
 
   @doc """
   The first of the extension's stages before `reader` whose program
-  cannot be read, with the reason (`{:error, {{:custom, path},
+  cannot be read, with the reason (`{:error, {{:dl, path},
   reason}}`, as a stage that failed is named to its readers), or `:none`.
 
   What such a stage publishes is unknown, so `stage_of/3` finds none of
@@ -168,16 +168,16 @@ defmodule Argus.Graph.Extension do
   first.
   """
   @spec unreadable_stage(Roux.Database.t(), term()) ::
-          {:error, {{:custom, Path.t()}, term()}} | :none
+          {:error, {{:dl, Path.t()}, term()}} | :none
   def unreadable_stage(db, reader) do
     case get(db) do
       %{stages: [_ | _] = stages} ->
         stages
         |> before(reader)
         |> Enum.find_value(:none, fn path ->
-          case Runtime.query(db, :program_io, {:custom, path}) do
+          case Runtime.query(db, :program_io, {:dl, path}) do
             {:ok, _io} -> nil
-            {:error, reason} -> {:error, {{:custom, path}, reason}}
+            {:error, reason} -> {:error, {{:dl, path}, reason}}
           end
         end)
 
@@ -187,14 +187,14 @@ defmodule Argus.Graph.Extension do
   end
 
   defp publishes?(db, path, file) do
-    case Runtime.query(db, :program_io, {:custom, path}) do
+    case Runtime.query(db, :program_io, {:dl, path}) do
       {:ok, %{outputs: outputs}} -> Enum.any?(outputs, fn {_name, written} -> written == file end)
       {:error, _reason} -> false
     end
   end
 
   # The stages a program may read: for a stage, those before it.
-  defp before(stages, {:custom, path}) do
+  defp before(stages, {:dl, path}) do
     expanded = Path.expand(path)
     Enum.take_while(stages, &(&1 != expanded))
   end

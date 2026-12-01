@@ -86,7 +86,7 @@ defmodule Argus.Analysis.RulesProgramTest do
     path = Argus.Test.Rules.write!(__MODULE__.Exported, Path.join(dir, "exported.dl"))
 
     assert {:ok, %{"exported_caller" => [_ | _] = rows}} = Argus.analyze(@modules, @rules)
-    assert Argus.analyze(@modules, {:custom, path}) == {:ok, %{"exported_caller" => rows}}
+    assert Argus.analyze(@modules, {:dl, path}) == {:ok, %{"exported_caller" => rows}}
 
     # Over a facts directory made for it, and the relations it reads.
     assert {:ok, facts} = Analysis.extract_facts(@modules, [@rules])
@@ -100,8 +100,8 @@ defmodule Argus.Analysis.RulesProgramTest do
   end
 
   test "is written once, under the store, in a directory its text names" do
-    assert {:ok, {:custom, path}} = Catalog.written(@rules)
-    assert Catalog.written(@rules) == {:ok, {:custom, path}}
+    assert {:ok, {:dl, path}} = Catalog.written(@rules)
+    assert Catalog.written(@rules) == {:ok, {:dl, path}}
     assert Catalog.rules_path(@rules) == {:ok, path}
 
     assert Path.basename(path) == "exported.dl"
@@ -114,13 +114,13 @@ defmodule Argus.Analysis.RulesProgramTest do
 
     # A built-in and a program's file are named as they are.
     assert Catalog.written(:mailbox) == {:ok, :mailbox}
-    assert Catalog.written({:custom, "x.dl"}) == {:ok, {:custom, "x.dl"}}
-    assert Catalog.written_each([:mailbox, @rules]) == {:ok, [:mailbox, {:custom, path}]}
+    assert Catalog.written({:dl, "x.dl"}) == {:ok, {:dl, "x.dl"}}
+    assert Catalog.written_each([:mailbox, @rules]) == {:ok, [:mailbox, {:dl, path}]}
   end
 
   test "two modules of the same program are each written, in the one directory" do
-    assert {:ok, {:custom, path}} = Catalog.written(@rules)
-    assert {:ok, {:custom, again}} = Catalog.written({:rules, __MODULE__.ExportedAgain})
+    assert {:ok, {:dl, path}} = Catalog.written(@rules)
+    assert {:ok, {:dl, again}} = Catalog.written({:rules, __MODULE__.ExportedAgain})
 
     assert Path.dirname(again) == Path.dirname(path)
     assert Path.basename(again) == "exported_again.dl"

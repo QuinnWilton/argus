@@ -286,7 +286,7 @@ defmodule Argus.Analysis do
 
   ### A program already written
 
-  `{:custom, path}` names a program that is FlowLog text in a file. It
+  `{:dl, path}` names a program that is FlowLog text in a file. It
   is how the query graph names a program argus does not ship: the file
   a rule module is written as (`Argus.Analysis.Catalog.written/3`),
   and a stage of a session's own (`Argus.Graph.extend/2`). It is no
@@ -430,7 +430,7 @@ defmodule Argus.Analysis do
 
   # Public API types.
 
-  @type analysis :: atom() | {:custom, Path.t()} | {:rules, module()}
+  @type analysis :: atom() | {:dl, Path.t()} | {:rules, module()}
 
   @typedoc """
   Rows for the inputs of a rule module's own, by relation: each row a
@@ -747,7 +747,7 @@ defmodule Argus.Analysis do
   is no declaration to filter against.
   """
   @spec filter_to_outputs(result(), analysis()) :: result()
-  def filter_to_outputs(results, {:custom, _path}), do: results
+  def filter_to_outputs(results, {:dl, _path}), do: results
   def filter_to_outputs(results, {:rules, _module}), do: results
 
   def filter_to_outputs(results, name) when is_atom(name) do

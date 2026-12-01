@@ -81,8 +81,8 @@ defmodule Argus.Analysis.Catalog do
 
   @doc """
   An analysis as the query graph names its program: a built-in by its
-  name, a program's file as `{:custom, path}`, and a rule module
-  (`{:rules, module}`) as the file it is written as, `{:custom, path}`.
+  name, a program's file as `{:dl, path}`, and a rule module
+  (`{:rules, module}`) as the file it is written as, `{:dl, path}`.
 
   A rule module is the program linked from it (`Herbrand.Rules`), which
   may include argus's own rule modules. It is lowered whole, as the
@@ -120,7 +120,7 @@ defmodule Argus.Analysis.Catalog do
   that lasts as long as the VM's script.
   """
   @spec written(Analysis.analysis(), Analysis.inputs() | nil, store: Roux.Blob.t() | Path.t()) ::
-          {:ok, atom() | {:custom, Path.t()}} | {:error, term()}
+          {:ok, atom() | {:dl, Path.t()}} | {:error, term()}
   def written(analysis, inputs \\ nil, opts \\ [])
 
   def written({:rules, module}, inputs, opts) when is_atom(module) do
@@ -141,7 +141,7 @@ defmodule Argus.Analysis.Catalog do
 
   @doc "`written/3` for each of `analyses` (with no inputs), or the first one's error."
   @spec written_each([Analysis.analysis()], store: Roux.Blob.t() | Path.t()) ::
-          {:ok, [atom() | {:custom, Path.t()}]} | {:error, term()}
+          {:ok, [atom() | {:dl, Path.t()}]} | {:error, term()}
   def written_each(analyses, opts \\ []) when is_list(analyses) do
     Enum.reduce_while(analyses, {:ok, []}, fn analysis, {:ok, acc} ->
       case written(analysis, nil, opts) do
@@ -173,7 +173,7 @@ defmodule Argus.Analysis.Catalog do
 
     {result, lowered?} =
       case kept(store, key, base, name) do
-        {:ok, path} -> {{:ok, {:custom, path}}, false}
+        {:ok, path} -> {{:ok, {:dl, path}}, false}
         :miss -> {lower(module, inputs, base, name, store, key), true}
       end
 
@@ -240,7 +240,7 @@ defmodule Argus.Analysis.Catalog do
         end
 
         with {:ok, key} <- key, do: Roux.Blob.remember(store, key, digest)
-        {:ok, {:custom, Path.join(dir, name)}}
+        {:ok, {:dl, Path.join(dir, name)}}
       else
         {:error, reason} -> {:error, {:rules_not_written, module, reason}}
       end
@@ -309,10 +309,10 @@ defmodule Argus.Analysis.Catalog do
   def rules_path(analysis, opts \\ [])
 
   def rules_path({:rules, module}, opts) do
-    with {:ok, {:custom, path}} <- written({:rules, module}, nil, opts), do: {:ok, path}
+    with {:ok, {:dl, path}} <- written({:rules, module}, nil, opts), do: {:ok, path}
   end
 
-  def rules_path({:custom, path}, _opts) do
+  def rules_path({:dl, path}, _opts) do
     if File.exists?(path) do
       {:ok, path}
     else

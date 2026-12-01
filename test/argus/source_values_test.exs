@@ -195,7 +195,7 @@ defmodule Argus.SourceValuesTest do
       assert Enum.sort(over_dir["handed_process"]) == Enum.sort(handed)
 
       # Its given rows are routed from the facts and from the stage.
-      {:ok, {:custom, path}} = Analysis.Catalog.written(@rules)
+      {:ok, {:dl, path}} = Analysis.Catalog.written(@rules)
       {:ok, plan} = Argus.FlowLog.Values.read(path)
       assert plan.reads == ["func_id", "object", "source"]
       assert is_map_key(plan.given, "source__load__given")
@@ -229,9 +229,9 @@ defmodule Argus.SourceValuesTest do
 
       for {path, relation} <- [{staged, "var_process"}, {fact, "return_var"}] do
         assert {:error, {:valued_relation, ^relation, ^path} = reason} =
-                 Argus.analyze(modules(), {:custom, path})
+                 Argus.analyze(modules(), {:dl, path})
 
-        assert {:error, ^reason} = Analysis.run_rules(dir, {:custom, path})
+        assert {:error, ^reason} = Analysis.run_rules(dir, {:dl, path})
         message = Argus.FlowLog.describe_error(reason)
         assert message =~ "reads `#{relation}`"
         assert message =~ "{:rules, Module}"
@@ -248,8 +248,8 @@ defmodule Argus.SourceValuesTest do
         followed(i) :- block_flow(i, _).
         """)
 
-      assert {:ok, %{"followed" => [_ | _] = rows}} = Argus.analyze(modules(), {:custom, plain})
-      assert Analysis.run_rules(dir, {:custom, plain}) == {:ok, %{"followed" => rows}}
+      assert {:ok, %{"followed" => [_ | _] = rows}} = Argus.analyze(modules(), {:dl, plain})
+      assert Analysis.run_rules(dir, {:dl, plain}) == {:ok, %{"followed" => rows}}
     end
   end
 

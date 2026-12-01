@@ -5,7 +5,7 @@ defmodule Argus.Dl.Program do
   an include, relative to the including file), and digests of them
   that name what decides a solve's outputs. A program argus ships is
   one file that includes nothing (`Argus.Rules`); the includes are
-  followed for a caller's own `.dl` text (`{:custom, path}`).
+  followed for a caller's own `.dl` text (`{:dl, path}`).
 
   `declared_digest/2` counts the declaration of an input relation only
   when the program loads the relation. A program argus ships is one

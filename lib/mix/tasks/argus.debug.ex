@@ -190,7 +190,7 @@ defmodule Mix.Tasks.Argus.Debug do
     Enum.find(Argus.Analysis.builtin_analyses(), &(Atom.to_string(&1) == name)) ||
       cond do
         File.regular?(name) ->
-          {:custom, Path.expand(name)}
+          {:dl, Path.expand(name)}
 
         rule_module?(name) ->
           {:rules, Module.concat([name])}

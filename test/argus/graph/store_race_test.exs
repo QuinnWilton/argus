@@ -37,7 +37,7 @@ defmodule Argus.Graph.StoreRaceTest do
       for _round <- 1..2 do
         sets
         |> Task.async_stream(
-          &Argus.analyze(&1, {:custom, rules}, store: store),
+          &Argus.analyze(&1, {:dl, rules}, store: store),
           max_concurrency: 8,
           timeout: :infinity
         )

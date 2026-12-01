@@ -492,11 +492,11 @@ defmodule Argus.Analysis.PackageTest do
       store = Path.join(dir, "store")
       write = fn -> Catalog.written({:rules, Package.Rules}, nil, store: store) end
 
-      assert {{:ok, {:custom, path}}, [{Package.Rules, true}]} = writes(store, write)
-      assert {{:ok, {:custom, ^path}}, [{Package.Rules, false}]} = writes(store, write)
+      assert {{:ok, {:dl, path}}, [{Package.Rules, true}]} = writes(store, write)
+      assert {{:ok, {:dl, ^path}}, [{Package.Rules, false}]} = writes(store, write)
 
       File.rm_rf!(Path.dirname(path))
-      assert {{:ok, {:custom, ^path}}, [{Package.Rules, true}]} = writes(store, write)
+      assert {{:ok, {:dl, ^path}}, [{Package.Rules, true}]} = writes(store, write)
       assert File.regular?(path)
     end
 
@@ -532,19 +532,19 @@ defmodule Argus.Analysis.PackageTest do
       module = compile_moving(0)
       write = fn -> Catalog.written({:rules, module}, nil, store: store) end
 
-      assert {{:ok, {:custom, first}}, [{^module, true}]} = writes(store, write)
+      assert {{:ok, {:dl, first}}, [{^module, true}]} = writes(store, write)
 
       # Compiled again as it was: the same module to the store.
       ^module = compile_moving(0)
-      assert {{:ok, {:custom, ^first}}, [{^module, false}]} = writes(store, write)
+      assert {{:ok, {:dl, ^first}}, [{^module, false}]} = writes(store, write)
 
       # Edited: another program, lowered; and the first again, found.
       ^module = compile_moving(1)
-      assert {{:ok, {:custom, second}}, [{^module, true}]} = writes(store, write)
+      assert {{:ok, {:dl, second}}, [{^module, true}]} = writes(store, write)
       assert second != first
 
       ^module = compile_moving(0)
-      assert {{:ok, {:custom, ^first}}, [{^module, false}]} = writes(store, write)
+      assert {{:ok, {:dl, ^first}}, [{^module, false}]} = writes(store, write)
     end
   end
 

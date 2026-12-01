@@ -136,7 +136,7 @@ defmodule Argus.Pipeline.ValuesTest do
 
     {:ok, path} = Argus.FlowLog.write(Herbrand.Link.trace!(Direct), Path.join(dir, "direct.dl"))
 
-    assert {:ok, answer} = Argus.Analysis.run_rules(facts, {:custom, path})
+    assert {:ok, answer} = Argus.Analysis.run_rules(facts, {:dl, path})
 
     {:ok, expected} = World.solve(Direct, to_reference(expected(raw(facts))))
     expected = from_reference(expected)
@@ -168,13 +168,13 @@ defmodule Argus.Pipeline.ValuesTest do
     assert Plan.uncounted(plan) == %{"callee" => 1}
     assert plan.limited == %{}
 
-    assert Argus.Analysis.run_rules(facts, {:custom, few}) ==
+    assert Argus.Analysis.run_rules(facts, {:dl, few}) ==
              {:error, {:value_limit, "callee", length(callees), 1}}
 
     {:ok, many} =
       Argus.FlowLog.write(Herbrand.Link.trace!(World.ManyCallees), Path.join(dir, "many.dl"))
 
-    assert {:ok, %{"same_target" => _rows}} = Argus.Analysis.run_rules(facts, {:custom, many})
+    assert {:ok, %{"same_target" => _rows}} = Argus.Analysis.run_rules(facts, {:dl, many})
   end
 
   @tag :flowlog
@@ -215,7 +215,7 @@ defmodule Argus.Pipeline.ValuesTest do
     {:ok, reader} =
       Argus.FlowLog.write(Herbrand.Link.trace!(World.Reader), Path.join(dir, "reader.dl"))
 
-    assert {:ok, answer} = Argus.Analysis.run_rules(facts, {:custom, reader})
+    assert {:ok, answer} = Argus.Analysis.run_rules(facts, {:dl, reader})
 
     assert Map.new(answer, fn {name, rows} -> {name, Enum.sort(rows)} end) ==
              Map.new(from_reference(World.reference(inputs)), fn {name, rows} ->

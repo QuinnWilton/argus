@@ -84,14 +84,14 @@ defmodule Argus.Graph.ValueStagesTest do
     {db, programs} = world(dir)
     inputs = expected()
 
-    assert {:ok, answer} = Findings.results(db, :test, {:custom, programs[Reader]})
+    assert {:ok, answer} = Findings.results(db, :test, {:dl, programs[Reader]})
 
     reference = reference(inputs)
     for {name, rows} <- reference, do: assert(rows != [], "#{name} has no rows to compare")
     assert sorted(answer) == sorted(reference)
 
     # The facts' values alone, read by pattern and whole.
-    assert {:ok, direct} = Findings.results(db, :test, {:custom, programs[Direct]})
+    assert {:ok, direct} = Findings.results(db, :test, {:dl, programs[Direct]})
     {:ok, reference} = solve(Direct, inputs)
     assert sorted(direct) == sorted(reference)
   end
@@ -124,8 +124,8 @@ defmodule Argus.Graph.ValueStagesTest do
 
   test "a stage hands its readers the rows of the constructors it wrote", %{tmp_dir: dir} do
     {db, programs} = world(dir)
-    a = {:custom, programs[StageA]}
-    b = {:custom, programs[StageB]}
+    a = {:dl, programs[StageA]}
+    b = {:dl, programs[StageB]}
 
     assert {:ok, %{outputs: outputs, mode: nil, values: %{plan: plan, files: files}}} =
              Solve.stage(db, {:test, a})
@@ -145,7 +145,7 @@ defmodule Argus.Graph.ValueStagesTest do
     assert {"reach", "reach.facts"} in io.inputs
 
     assert {:ok, %{outputs: _}} = Solve.stage(db, {:test, b})
-    {:ok, inputs} = Solve.analysis_inputs(db, {:test, {:custom, programs[Reader]}})
+    {:ok, inputs} = Solve.analysis_inputs(db, {:test, {:dl, programs[Reader]}})
     sources = Map.new(inputs, fn {relation, _file, source} -> {relation, source} end)
 
     assert {:stage, ^a, _} = sources["reach"]
@@ -181,13 +181,13 @@ defmodule Argus.Graph.ValueStagesTest do
       # The program joins two relations on a value and takes none
       # apart: it reads no constructor's rows but the functions' (its
       # output names two, and a function is a value).
-      {:ok, io} = Programs.program_io(db, {:custom, joined})
+      {:ok, io} = Programs.program_io(db, {:dl, joined})
 
       assert io.values.given == %{
                "func_id__mfa__given" => {"func_id", "mfa", [:symbol, :symbol, :int32]}
              }
 
-      assert {:ok, answer} = Findings.results(db, :test, {:custom, joined})
+      assert {:ok, answer} = Findings.results(db, :test, {:dl, joined})
       {:ok, reference} = solve(Joined, expected())
       assert sorted(answer) == sorted(reference)
     end
@@ -202,17 +202,17 @@ defmodule Argus.Graph.ValueStagesTest do
       assert length(callees) > 1
 
       few = write!(dir, World.FewCallees)
-      {:ok, io} = Programs.program_io(db, {:custom, few})
+      {:ok, io} = Programs.program_io(db, {:dl, few})
       # The program reads no row of the type, and counts none.
       refute Enum.any?(Map.keys(io.values.given), &String.starts_with?(&1, "callee__"))
       assert io.values.limited == %{}
       assert io.values.uncounted == %{"callee" => 1}
 
-      assert Findings.results(db, :test, {:custom, few}) ==
+      assert Findings.results(db, :test, {:dl, few}) ==
                {:error, {:value_limit, "callee", length(callees), 1}}
 
       many = write!(dir, World.ManyCallees)
-      assert {:ok, %{"same_target" => _rows}} = Findings.results(db, :test, {:custom, many})
+      assert {:ok, %{"same_target" => _rows}} = Findings.results(db, :test, {:dl, many})
     end
 
     test "that build no value of a limited type have a stage's values of it counted for them",
@@ -223,14 +223,14 @@ defmodule Argus.Graph.ValueStagesTest do
       assert length(hops) > 1
 
       few = write!(dir, World.FewHops)
-      {:ok, io} = Programs.program_io(db, {:custom, few})
+      {:ok, io} = Programs.program_io(db, {:dl, few})
       assert io.values.uncounted == %{"hop" => 1}
 
-      assert Findings.results(db, :test, {:custom, few}) ==
+      assert Findings.results(db, :test, {:dl, few}) ==
                {:error, {:value_limit, "hop", length(hops), 1}}
 
       many = write!(dir, World.ManyHops)
-      assert {:ok, %{"same_hop" => _rows}} = Findings.results(db, :test, {:custom, many})
+      assert {:ok, %{"same_hop" => _rows}} = Findings.results(db, :test, {:dl, many})
     end
 
     test "are given the rows of a value a stage handed on whole", %{tmp_dir: dir} do
@@ -241,15 +241,15 @@ defmodule Argus.Graph.ValueStagesTest do
       # The reader reads `Passed` alone, which built no value: it wrote
       # the rows of the `hop`s it publishes out with them, as it was
       # given them by the stage before it.
-      {:ok, inputs} = Solve.analysis_inputs(db, {:test, {:custom, reader}})
+      {:ok, inputs} = Solve.analysis_inputs(db, {:test, {:dl, reader}})
       sources = Map.new(inputs, fn {relation, _file, source} -> {relation, source} end)
-      assert {:stage, {:custom, ^passed}, _} = sources["kept"]
-      assert {:stage, {:custom, ^passed}, rows} = sources["hop__direct__given"]
+      assert {:stage, {:dl, ^passed}, _} = sources["kept"]
+      assert {:stage, {:dl, ^passed}, rows} = sources["hop__direct__given"]
 
-      {:ok, %{values: %{files: files}}} = Solve.stage(db, {:test, {:custom, a}})
-      assert Solve.stage_output(db, {:test, {:custom, a}, files["hop__direct"]}) == {:ok, rows}
+      {:ok, %{values: %{files: files}}} = Solve.stage(db, {:test, {:dl, a}})
+      assert Solve.stage_output(db, {:test, {:dl, a}, files["hop__direct"]}) == {:ok, rows}
 
-      assert {:ok, answer} = Findings.results(db, :test, {:custom, reader})
+      assert {:ok, answer} = Findings.results(db, :test, {:dl, reader})
 
       facts = to_reference(expected())
       {:ok, from_a} = World.solve(StageA, facts)
@@ -267,9 +267,9 @@ defmodule Argus.Graph.ValueStagesTest do
       assert Argus.Graph.extend(db, stages: [a, b])
 
       # Each stage holds one value, and the reader joins the two on it.
-      assert {:ok, _} = Solve.stage(db, {:test, {:custom, a}})
-      assert {:ok, _} = Solve.stage(db, {:test, {:custom, b}})
-      assert {:ok, %{"shared" => []}} = Findings.results(db, :test, {:custom, reader})
+      assert {:ok, _} = Solve.stage(db, {:test, {:dl, a}})
+      assert {:ok, _} = Solve.stage(db, {:test, {:dl, b}})
+      assert {:ok, %{"shared" => []}} = Findings.results(db, :test, {:dl, reader})
     end
   end
 
@@ -284,8 +284,8 @@ defmodule Argus.Graph.ValueStagesTest do
     # What the stage would publish is unknown, so the reader's input is
     # not called a relation nobody writes: the stage is named, with why
     # it has no program.
-    assert {:error, {{:custom, ^broken}, reason}} =
-             Findings.results(db, :test, {:custom, reader})
+    assert {:error, {{:dl, ^broken}, reason}} =
+             Findings.results(db, :test, {:dl, reader})
 
     refute match?(%Argus.MissingRelationError{}, reason)
   end
@@ -295,6 +295,6 @@ defmodule Argus.Graph.ValueStagesTest do
     db = Graph.new_db(paths(), store: :temporary)
 
     assert {:error, %Argus.MissingRelationError{reason: :unwritten}} =
-             Findings.results(db, :test, {:custom, direct})
+             Findings.results(db, :test, {:dl, direct})
   end
 end

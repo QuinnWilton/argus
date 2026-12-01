@@ -79,12 +79,14 @@ end
 Argus.analyze(modules, {:rules, MyApp.Rules.Wide})
 ```
 
-- `{:rules, module}` stands wherever `{:custom, path}` does:
+- `{:rules, module}` stands wherever `{:custom, path}` did:
   `Argus.analyze/3`, `Argus.Analysis.run_rules/3`, `extract_facts/3`,
   `input_relations/2`, `Argus.Debug.capture!/4` and `mix argus.debug
   capture MyApp.Rules.Wide DIR`.
-- `{:custom, path}` still runs FlowLog text, but only text that includes
-  nothing and declares every relation it reads, and it is refused any
+- `{:custom, path}` is `{:dl, path}`: a program that is FlowLog text in
+  a file, which is what it always named. It still runs such text, but
+  only text that includes nothing and declares every relation it reads,
+  and it is refused any
   relation with a function's column or another union value's
   (`{:error, {:valued_relation, relation, path}}`), which is most of the
   facts. Treat it as gone for a program that reads argus's facts.

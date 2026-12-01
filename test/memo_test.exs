@@ -40,7 +40,7 @@ defmodule Argus.Test.MemoTest do
   def query_started(
         _event,
         _measurements,
-        %{query_name: :solve, key: {_, {:custom, program}}},
+        %{query_name: :solve, key: {_, {:dl, program}}},
         {test, program}
       ),
       do: send(test, :solving)
@@ -57,7 +57,7 @@ defmodule Argus.Test.MemoTest do
           send(parent, {:ready, self()})
 
           receive do
-            :go -> Memo.analyze(@modules, {:custom, program})
+            :go -> Memo.analyze(@modules, {:dl, program})
           end
         end)
       end
@@ -74,23 +74,23 @@ defmodule Argus.Test.MemoTest do
     assert_received :solving
     refute_received :solving
 
-    assert Memo.analyze(@modules, {:custom, program}) == @answer
+    assert Memo.analyze(@modules, {:dl, program}) == @answer
     refute_received :solving
   end
 
   test "calls with options bypass the shared answer", %{program: program} do
     write_program(program)
-    assert Memo.analyze(@modules, {:custom, program}) == @answer
+    assert Memo.analyze(@modules, {:dl, program}) == @answer
     assert_received :solving
 
-    assert Memo.analyze(@modules, {:custom, program}, timeout: 30_000) == @answer
+    assert Memo.analyze(@modules, {:dl, program}, timeout: 30_000) == @answer
     assert_received :solving
   end
 
   test "failures are retried", %{program: program} do
-    assert {:error, _} = Memo.analyze(@modules, {:custom, program})
+    assert {:error, _} = Memo.analyze(@modules, {:dl, program})
     write_program(program)
-    assert Memo.analyze(@modules, {:custom, program}) == @answer
+    assert Memo.analyze(@modules, {:dl, program}) == @answer
   end
 
   defp write_program(path), do: Argus.Test.Rules.write!(__MODULE__.Probe, path)

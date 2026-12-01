@@ -61,7 +61,7 @@ defmodule Argus.Analysis.CatalogTest do
              Argus.analyze([:fake_module_xyz], :startup)
 
     assert {:error, {:rules_not_found, "/nonexistent/rules.dl"}} =
-             Argus.analyze([:lists], {:custom, "/nonexistent/rules.dl"})
+             Argus.analyze([:lists], {:dl, "/nonexistent/rules.dl"})
   end
 
   describe "rules_path/1" do
@@ -76,7 +76,7 @@ defmodule Argus.Analysis.CatalogTest do
       assert {:error, {:unknown_analysis, :nope}} = Catalog.rules_path(:nope)
 
       assert {:error, {:rules_not_found, "/nonexistent/rules.dl"}} =
-               Catalog.rules_path({:custom, "/nonexistent/rules.dl"})
+               Catalog.rules_path({:dl, "/nonexistent/rules.dl"})
     end
   end
 end

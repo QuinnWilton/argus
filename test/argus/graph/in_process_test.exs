@@ -55,7 +55,7 @@ defmodule Argus.Graph.InProcessTest do
   end
 
   test "a program of the caller's own solves over the base's rows", %{program: path, store: store} do
-    assert {:ok, results} = Argus.analyze(@modules, {:custom, path}, store: store)
+    assert {:ok, results} = Argus.analyze(@modules, {:dl, path}, store: store)
 
     assert length(results["op"]) == length(pipeline_rows(:instruction))
     assert length(results["step"]) == length(pipeline_rows(:next))
@@ -64,12 +64,12 @@ defmodule Argus.Graph.InProcessTest do
 
   test "extract_facts writes them for a program that reads them, and no other",
        %{program: path, store: store} do
-    {:ok, dir} = Analysis.extract_facts(@modules, [{:custom, path}], store: store)
+    {:ok, dir} = Analysis.extract_facts(@modules, [{:dl, path}], store: store)
 
     try do
       assert file_rows(dir, :instruction) == pipeline_rows(:instruction)
       assert file_rows(dir, :next) == pipeline_rows(:next)
-      assert {:ok, results} = Analysis.run_rules(dir, {:custom, path})
+      assert {:ok, results} = Analysis.run_rules(dir, {:dl, path})
       assert length(results["op"]) == length(pipeline_rows(:instruction))
 
       # The in-process relations the program does not read have no file.
@@ -87,7 +87,7 @@ defmodule Argus.Graph.InProcessTest do
       for relation <- Argus.Schema.in_process_only(),
           do: refute(File.exists?(Path.join(dir, "#{relation}.facts")), "#{relation}.facts")
 
-      assert {:error, _reason} = Analysis.run_rules(dir, {:custom, path})
+      assert {:error, _reason} = Analysis.run_rules(dir, {:dl, path})
     after
       Files.rm_rf!(Path.dirname(dir))
     end

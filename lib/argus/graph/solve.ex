@@ -17,7 +17,7 @@ defmodule Argus.Graph.Solve do
     * `stage({program, :values})` — which literals each parameter may
       hold (`Argus.Rules.Values`), or, past its budget, the program that
       knows none, over stage 0's call graph.
-    * `stage({program, {:custom, path}})` — a program of the session's
+    * `stage({program, {:dl, path}})` — a program of the session's
       extension solved as a stage (`Argus.Graph.Extension`), over the
       facts and what the extension's stages before it publish.
     * `stage_values({program, stage})` — what a stage hands its readers
@@ -87,7 +87,7 @@ defmodule Argus.Graph.Solve do
       :arguments -> single(db, program, :arguments)
       :points_to -> points_to(db, program)
       :values -> values(db, program)
-      {:custom, _path} = custom -> single(db, program, custom)
+      {:dl, _path} = written -> single(db, program, written)
     end
   end
 
@@ -231,7 +231,7 @@ defmodule Argus.Graph.Solve do
   stage knowing no value.
 
   `analyses` are the programs of the analyses a run reports for (a
-  built-in's name, a program's `{:custom, path}`). The stages they
+  built-in's name, a program's `{:dl, path}`). The stages they
   read are found from the programs, a stage's own reads among them, and
   each is asked of the graph: an answer the analyses' solves already
   demanded. A stage none of them reads is not asked, and so is neither
@@ -480,7 +480,7 @@ defmodule Argus.Graph.Solve do
     end
   end
 
-  defp reader_path({:custom, path}), do: path
+  defp reader_path({:dl, path}), do: path
   defp reader_path(program), do: program
 
   # The stages a program that holds values may hold an id from: each

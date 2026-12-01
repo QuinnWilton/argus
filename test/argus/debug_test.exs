@@ -48,7 +48,7 @@ defmodule Argus.DebugTest do
 
     Debug.capture!(
       [Argus.Test.Fixtures.CleansUpEnteringLoop],
-      {:custom, rules},
+      {:dl, rules},
       Path.join(tmp, "bundle"),
       opts
     )

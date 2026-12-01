@@ -45,20 +45,20 @@ defmodule Argus.Analysis.Package do
 
   @typedoc """
   A package's analysis ready to run: its module and name, its program
-  as written (`{:custom, path}`), its package's own extractors, and the
+  as written (`{:dl, path}`), its package's own extractors, and the
   microseconds its program took to write (`load_us`: none for an
   analysis whose program another of the run's had written already).
   """
   @type t :: %__MODULE__{
           module: module(),
           name: atom(),
-          program: {:custom, Path.t()},
+          program: {:dl, Path.t()},
           extractors: [module()],
           load_us: non_neg_integer()
         }
 
   @typedoc "What the query graph knows a package's analysis by: its module and its program."
-  @type key :: {module(), {:custom, Path.t()}}
+  @type key :: {module(), {:dl, Path.t()}}
 
   @doc """
   Whether `spec` names an analysis of a package's own: a loaded module

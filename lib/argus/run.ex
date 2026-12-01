@@ -385,7 +385,7 @@ defmodule Argus.Run do
   unless `points_to: :deferred`, and when an analysis reads it — the
   points-to stage, each a hard link into the store. The relations only
   the in-process passes read (`Argus.Schema.in_process_only/0`) have a
-  file only when a `{:custom, path}` program among `analyses` reads
+  file only when a `{:dl, path}` program among `analyses` reads
   them, holding the base's rows (the graph extracts them for it): a
   program reading one over a directory made for other analyses fails
   on the missing file, never solving over an empty relation. The
@@ -477,7 +477,7 @@ defmodule Argus.Run do
             %{}
           end
 
-        trees = for {:custom, path} <- analyses, do: Graph.Programs.tree({:custom, path})
+        trees = for {:dl, path} <- analyses, do: Graph.Programs.tree({:dl, path})
 
         # A session never kept has no use for the code directories'
         # stamps (`Argus.Graph.set_environment/2`); a kept one reads
@@ -689,7 +689,7 @@ defmodule Argus.Run do
   # The in-process relations the custom programs among `analyses` read,
   # as FlowLog resolves each program's inputs.
   defp in_process_read(analyses, in_process) do
-    for({:custom, path} <- analyses, do: path)
+    for({:dl, path} <- analyses, do: path)
     |> Enum.reduce_while({:ok, []}, fn path, {:ok, read} ->
       case Argus.FlowLog.input_relations(path) do
         {:ok, names} ->
@@ -717,7 +717,7 @@ defmodule Argus.Run do
     Enum.uniq([:base, Argus.Extractors.Arguments | extractors])
   end
 
-  defp analysis_module({:custom, _path}), do: :error
+  defp analysis_module({:dl, _path}), do: :error
   defp analysis_module(name), do: Analysis.Catalog.fetch(name)
 
   defp link_all(db, files, dir) do

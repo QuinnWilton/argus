@@ -137,7 +137,7 @@ defmodule Argus.Debug do
           )
 
         stages =
-          if Analysis.Extraction.reads_points_to?({:custom, path}, solver_opts) do
+          if Analysis.Extraction.reads_points_to?({:dl, path}, solver_opts) do
             restage_points_to!(run, facts, solver_opts)
             points_to = Path.join(run, "rules/points_to.dl")
             Map.merge(stages, Program.columns!(points_to, run, "points_to.relations.json"))
@@ -145,7 +145,7 @@ defmodule Argus.Debug do
             stages
           end
 
-        if Analysis.Extraction.reads_values?({:custom, path}, solver_opts) do
+        if Analysis.Extraction.reads_values?({:dl, path}, solver_opts) do
           values = Path.join(run, "rules/values.dl")
 
           unwrap!(
@@ -480,7 +480,7 @@ defmodule Argus.Debug do
   # built-in's entry, or a caller's own. A program given as a file is
   # text, and holds no value.
   defp entry_module({:rules, module}), do: module
-  defp entry_module({:custom, _path}), do: nil
+  defp entry_module({:dl, _path}), do: nil
 
   defp entry_module(analysis) when is_atom(analysis) do
     case Analysis.Catalog.fetch(analysis) do
@@ -601,7 +601,7 @@ defmodule Argus.Debug do
     Map.new(outputs, &{Atom.to_string(&1.name), definition(&1)})
   end
 
-  defp output_definitions({:custom, _}), do: %{}
+  defp output_definitions({:dl, _}), do: %{}
 
   defp sources(beams) do
     Map.new(beams, fn beam ->

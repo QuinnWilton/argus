@@ -69,8 +69,8 @@ defmodule Argus.CLIGcTest do
     File.touch!(stale, System.os_time(:second) - 2 * 24 * 60 * 60)
     own = Embedded.unpack!(unpacked)
 
-    {:ok, {:custom, used}} = Catalog.written({:rules, Package.Rules}, %{at_least: [[2]]})
-    {:ok, {:custom, unused}} = Catalog.written({:rules, Package.Rules}, %{at_least: [[3]]})
+    {:ok, {:dl, used}} = Catalog.written({:rules, Package.Rules}, %{at_least: [[2]]})
+    {:ok, {:dl, unused}} = Catalog.written({:rules, Package.Rules}, %{at_least: [[3]]})
     assert String.starts_with?(used, Path.join([store, "dl", "rules"]) <> "/")
     File.touch!(Path.dirname(unused), System.os_time(:second) - 8 * 24 * 60 * 60)
 
@@ -119,7 +119,7 @@ defmodule Argus.CLIGcTest do
 
   test "a rule module is written under a store root the store made", %{store: store} do
     refute File.exists?(store)
-    assert {:ok, {:custom, path}} = Catalog.written({:rules, Package.Rules}, %{at_least: [[2]]})
+    assert {:ok, {:dl, path}} = Catalog.written({:rules, Package.Rules}, %{at_least: [[2]]})
     assert String.starts_with?(path, Path.join([store, "dl", "rules"]) <> "/")
     assert %File.Stat{mode: mode} = File.stat!(store)
     assert Bitwise.band(mode, 0o777) == 0o700

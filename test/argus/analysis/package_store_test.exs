@@ -143,7 +143,7 @@ defmodule Argus.Analysis.PackageStoreTest do
     {default, path, again, text?} =
       Peer.run(peer, fn ->
         rules = {:rules, Package.Rules}
-        {:ok, {:custom, path}} = Catalog.written(rules)
+        {:ok, {:dl, path}} = Catalog.written(rules)
         {:ok, again} = Catalog.rules_path(rules)
         {Argus.Graph.store_root(), path, again, File.regular?(path)}
       end)

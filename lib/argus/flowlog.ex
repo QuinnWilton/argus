@@ -224,7 +224,7 @@ defmodule Argus.FlowLog do
   def describe_error({:crashed, banner}) when is_binary(banner), do: "it raised: " <> banner
 
   # A stage that failed, as its readers are answered it.
-  def describe_error({{:custom, path}, reason}),
+  def describe_error({{:dl, path}, reason}),
     do: "the stage #{path} failed: " <> describe_error(reason)
 
   def describe_error({:stage0, reason}),
@@ -813,7 +813,7 @@ defmodule Argus.FlowLog do
   Writes a Herbrand program where the query graph reads a program of a
   caller's own: its FlowLog text at `path`, and, when it holds union
   values or lists, its sidecar beside it (`Argus.FlowLog.Values`), by
-  which the graph reads a solve's ids back as values. `{:custom, path}` then names
+  which the graph reads a solve's ids back as values. `{:dl, path}` then names
   the program to `Argus.analyze/3` and to `Argus.run_analyses/2`.
 
   The program is a rule module (`Herbrand.Rules`: the program linked

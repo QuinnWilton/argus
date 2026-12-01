@@ -371,7 +371,7 @@ defmodule Argus.Graph do
         &GraphCode.digest([&1], db)
       )
 
-    trees = Enum.map(extension.stages, &Programs.tree({:custom, &1}))
+    trees = Enum.map(extension.stages, &Programs.tree({:dl, &1}))
 
     [
       set(db, :extension, :all, extension)

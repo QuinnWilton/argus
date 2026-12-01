@@ -125,7 +125,7 @@ defmodule Argus.FlowLog.DescribeErrorTest do
       {:link_failed, :call, :enoent},
       {:rules_not_written, String, {:unlowered, "no"}},
       {:rules_not_written, String, :enoent},
-      {{:custom, "/a/stage.dl"}, missing},
+      {{:dl, "/a/stage.dl"}, missing},
       {:points_to, {:missing_output, "var_points_to.facts"}},
       {:unreadable_given, "/facts/a__b__given.facts", :eisdir},
       {:plan_timeout, "analyses/races.dl"},

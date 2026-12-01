@@ -56,7 +56,7 @@ defmodule Argus.Graph.Findings do
   # name for both, and for one of a package's own
   # (`t:Argus.Analysis.Package.key/0`) its module and the program it was
   # written as.
-  defp named({module, {:custom, _path} = program}) when is_atom(module), do: {module, program}
+  defp named({module, {:dl, _path} = program}) when is_atom(module), do: {module, program}
   defp named(analysis), do: {analysis, analysis}
 
   @doc """
