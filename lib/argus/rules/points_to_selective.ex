@@ -14,5 +14,5 @@ defmodule Argus.Rules.PointsToSelective do
 
   include Argus.Rules.Clientlib.PointsToStage
 
-  fact stage_mode("selective")
+  fact points_to_mode("selective")
 end

@@ -14,7 +14,6 @@ defmodule Argus.Clientlib.HubObjectsTest.Forced do
   include Argus.Rules.PointsToSelective
 
   rule hub_object(p) do
-    stage_mode("selective")
     instance(p, b)
 
     process_start(

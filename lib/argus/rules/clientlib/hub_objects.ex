@@ -16,7 +16,30 @@ defmodule Argus.Rules.Clientlib.HubObjects do
 
   use Herbrand.Rules
 
-  relation stage_mode(mode: points_to_precision)
+  # Which of the stage's programs this is (points_to_mode, a fact each of
+  # them states of itself) decides two things here. Each is a condition
+  # named for what it decides, so that a rule's guard says why it is
+  # guarded, and written into the rules that read it.
+
+  @doc """
+  The stage runs the field-insensitive pass: it is the selective program
+  or the field-insensitive one. The full program derives no row of the
+  pass.
+  """
+  relation runs_field_insensitive_pass(), inline: true
+
+  rule runs_field_insensitive_pass() do
+    points_to_mode(mode)
+    mode != "full"
+  end
+
+  @doc """
+  The stage resolves every object with the field-insensitive pass, hub or
+  not: it is the field-insensitive program.
+  """
+  relation every_object_a_hub(), inline: true
+
+  rule every_object_a_hub(), do: points_to_mode("field_insensitive")
 
   # Where an object sits in a variable's value: Top is the value itself, Under is one
   # field, Below is deeper under that field, and Deep has an unknown path. Fields retain
@@ -28,12 +51,12 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   relation object(object: object)
 
   rule object(p) do
-    stage_mode("selective")
+    runs_field_insensitive_pass()
     process(p)
   end
 
   rule object(t) do
-    stage_mode("selective")
+    runs_field_insensitive_pass()
     table_allocation(table: t)
   end
 
@@ -67,7 +90,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
            private: true
 
   rule field_insensitive_term_shape(term: o, kind: kind, tag: tag, arity: ar) do
-    stage_mode("selective")
+    runs_field_insensitive_pass()
     term_allocation(term: o, shape: kind, tag: tag, arity: ar)
   end
 
@@ -86,7 +109,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
          reach: {"top", {"", "", "", ""}},
          object: p
        ) do
-    stage_mode("selective")
+    runs_field_insensitive_pass()
     process_start(func: f, process: p)
   end
 
@@ -96,7 +119,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
          reach: {"top", {"", "", "", ""}},
          object: p
        ) do
-    stage_mode("selective")
+    runs_field_insensitive_pass()
     self_pid(f, p)
   end
 
@@ -106,7 +129,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
          reach: {"top", {"", "", "", ""}},
          object: t
        ) do
-    stage_mode("selective")
+    runs_field_insensitive_pass()
     table_allocation(func: f, table: t)
   end
 
@@ -186,7 +209,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   relation field_insensitive_update_base(func: func_id, source: source), private: true
 
   rule field_insensitive_update_base(f, s) do
-    stage_mode("selective")
+    runs_field_insensitive_pass()
     term_update_base(func: f, source: s)
   end
 
@@ -374,13 +397,13 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   relation fresh_route(func: func_id, source: source), private: true
 
   rule fresh_route(g, {:term, t}) do
-    stage_mode("selective")
+    runs_field_insensitive_pass()
     return_var(g, {:term, t})
     start_term(term: t)
   end
 
   rule fresh_route(g, {:process, b}) do
-    stage_mode("selective")
+    runs_field_insensitive_pass()
     return_var(g, {:process, b})
     process_start(func: g, process: b)
   end
@@ -450,7 +473,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
          reach: {"top", {"", "", "", ""}},
          object: i
        ) do
-    stage_mode("selective")
+    runs_field_insensitive_pass()
     kept_fresh(c, f, x)
     kept_instance(c, i)
     process_start(process: x)
@@ -462,7 +485,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
          reach: {"under", {"{1}", "", "", ""}},
          object: i
        ) do
-    stage_mode("selective")
+    runs_field_insensitive_pass()
     kept_fresh(c, f, x)
     kept_instance(c, i)
     start_term(term: x)
@@ -498,17 +521,17 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   relation field_insensitive_returns_read(func: func_id), private: true
 
   rule field_insensitive_returns_read(g) do
-    stage_mode("selective")
+    runs_field_insensitive_pass()
     state_out(func: g)
   end
 
   rule field_insensitive_returns_read(g) do
-    stage_mode("selective")
+    runs_field_insensitive_pass()
     statem_data_out(func: g)
   end
 
   rule field_insensitive_returns_read(h) do
-    stage_mode("selective")
+    runs_field_insensitive_pass()
     callback_function(callback: "handle_call", func: h)
   end
 
@@ -530,12 +553,12 @@ defmodule Argus.Rules.Clientlib.HubObjects do
     private: true
 
   rule field_insensitive_state_slot_wanted(tag, n, sel) do
-    stage_mode("selective")
+    runs_field_insensitive_pass()
     state_slot(tag, n, sel)
   end
 
   rule field_insensitive_state_slot_wanted(tag, n, sel) do
-    stage_mode("selective")
+    runs_field_insensitive_pass()
     statem_data_slot(tag, n, sel)
   end
 
@@ -655,7 +678,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   end
 
   rule field_insensitive_named_pid(n, p) do
-    stage_mode("selective")
+    runs_field_insensitive_pass()
     supervisor_child_name(s, pos, n)
     supervisor_child(supervisor: s, position: pos, child_mod: m)
     supervised_process(p, s, pos)
@@ -665,7 +688,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   # The module-level guess only for a name no registration or child spec
   # resolves, as Argus.Rules.Clientlib.Processes's named_pid.
   rule field_insensitive_named_pid(n, p) do
-    stage_mode("selective")
+    runs_field_insensitive_pass()
     named_process(mod, n)
     not resolved_name(n)
     server_process(p, {:mod, mod})
@@ -676,14 +699,14 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   #
 
   rule field_insensitive_field_reads_asked(func: f, source: s, field: sel) do
-    stage_mode("selective")
+    runs_field_insensitive_pass()
     pid_use(func: f, source: {:load, l})
     field_load(func: f, load: l, field: sel, source: s)
     s != {:param, _}
   end
 
   rule field_insensitive_field_reads_asked(func: f, source: s, field: sel) do
-    stage_mode("selective")
+    runs_field_insensitive_pass()
     targets_field(func: g, pos: k, field: sel)
     call_arg_var(caller: f, callee: g, arg_pos: k, via: "call", source: s)
     s != {:param, _}
@@ -775,13 +798,13 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   end
 
   rule field_insensitive_entry_field_reads_asked(f, k, sel) do
-    stage_mode("selective")
+    runs_field_insensitive_pass()
     pid_use(func: f, source: {:load, l})
     field_load(func: f, load: l, field: sel, source: {:param, k})
   end
 
   rule field_insensitive_entry_field_reads_asked(f, j, sel) do
-    stage_mode("selective")
+    runs_field_insensitive_pass()
     targets_field(func: g, pos: k, field: sel)
     call_arg_var(caller: f, callee: g, arg_pos: k, via: "call", source: {:param, j})
   end
@@ -963,35 +986,35 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   relation program_var(func: func_id, source: source), private: true
 
   rule program_var(g, {:param, k}) do
-    stage_mode("selective")
+    runs_field_insensitive_pass()
     call_arg_var(callee: g, arg_pos: k)
   end
 
   rule program_var(f, s) do
-    stage_mode("selective")
+    runs_field_insensitive_pass()
     call_arg_var(caller: f, source: s)
     s != {:literal, _}
   end
 
   rule program_var(f, {:load, l}) do
-    stage_mode("selective")
+    runs_field_insensitive_pass()
     field_load(func: f, load: l)
   end
 
   rule program_var(f, {:term, o}) do
-    stage_mode("selective")
+    runs_field_insensitive_pass()
     term_allocation(func: f, term: o)
   end
 
   rule program_var(f, {:result, c}) do
-    stage_mode("selective")
+    runs_field_insensitive_pass()
     call_result_var(id: c, func: f)
   end
 
   relation program_var_count(vars: number), private: true
 
   rule program_var_count(n) do
-    stage_mode("selective")
+    runs_field_insensitive_pass()
     n = count(program_var(f, s))
   end
 
@@ -1006,7 +1029,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
 
   # The field-insensitive stage (Argus.Rules.PointsToFieldInsensitive) resolves every object so.
   rule hub_object(x) do
-    stage_mode("field_insensitive")
+    every_object_a_hub()
     object(x)
   end
 

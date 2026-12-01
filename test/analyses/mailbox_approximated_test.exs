@@ -10,7 +10,7 @@ defmodule Argus.Analyses.MailboxApproximatedTest do
 
   The field-insensitive resolution is forced by a copy of the rules
   whose full stage is the field-insensitive one
-  (`stage_mode("field_insensitive")`), over the same fixtures the full
+  (`points_to_mode("field_insensitive")`), over the same fixtures the full
   stage resolves.
   """
   # Not async: the copy of the rules is argus's own for the test's length
@@ -35,21 +35,15 @@ defmodule Argus.Analyses.MailboxApproximatedTest do
     root = Path.join(tmp, "dl")
     File.cp_r!(Argus.RuleTree.root(), root)
 
-    # Each of the stage's programs holds the full stage's rules itself,
-    # its mode with them: the copy gives each the modes.
+    # Each of the stage's programs states its mode, one fact: the copy
+    # has each say it is the field-insensitive one.
     for program <- ~w(points_to.dl points_to_selective.dl points_to_field_insensitive.dl) do
       path = Path.join(root, program)
       text = File.read!(path)
-      assert text =~ ~s|stage_mode("full").|
+      stated = ~r/^points_to_mode\("\w+"\)\.$/m
+      assert [_one] = Regex.scan(stated, text)
 
-      File.write!(
-        path,
-        String.replace(
-          text,
-          ~s|stage_mode("full").|,
-          ~s|stage_mode("full").\nstage_mode("selective").\nstage_mode("field_insensitive").|
-        )
-      )
+      File.write!(path, Regex.replace(stated, text, ~s|points_to_mode("field_insensitive").|))
     end
 
     Application.put_env(:argus_beam, :dl_root, root)

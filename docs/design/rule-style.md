@@ -155,9 +155,11 @@ nothing (`Argus.Rules.Clientlib.CallgraphRules`) stay a fragment, declared by
 their includer. Which relations each stage publishes is
 computed from the stage's program (`Argus.Staged`), and a facts directory's
 derivation, the query graph's routing, the debug tooling and the tests all ask
-it: there is no list to add the relation to. A stage's fallback programs
-(`Argus.Rules.PointsToSelective`, `Argus.Rules.ValuesUnknown`) include the
-stage's own, and so write it too.
+it: there is no list to add the relation to. A stage's fallback programs include
+what the stage's own does, and so write it too: `Argus.Rules.ValuesUnknown`
+includes `Argus.Rules.Values`, and the points-to stage's three programs each
+include `Argus.Rules.Clientlib.PointsToStage` and state their own
+`points_to_mode`.
 
 Every compile checks that the programs close (`Argus.Lints.Closure`): each
 input of each shipped program is a relation of the schema or one a stage that

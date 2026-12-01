@@ -19,18 +19,20 @@ defmodule Argus.Rules.PointsTo do
   Outputs are written as `.facts`, the format the analyses read.
 
   This is the stage as it runs by default, the full one: every object
-  resolved field-sensitively, within a budget (below). A program whose
+  resolved field-sensitively, within the budget the shared program states. A program whose
   full fixpoint outgrows it runs `Argus.Rules.PointsToSelective` instead
-  (Argus.Analysis.Extraction.derive_points_to/2): this program with
-  stage_mode("selective"), which resolves the hub objects a
+  (Argus.Analysis.Extraction.derive_points_to/2): the same program
+  (`Argus.Rules.Clientlib.PointsToStage`) in selective mode, which resolves the hub objects a
   field-insensitive pass finds with that pass (`Argus.Rules.Clientlib.HubObjects`)
   and every other one as here; and one that outgrows even that runs
   `Argus.Rules.PointsToFieldInsensitive`, which resolves every object with it.
-  All three write the same relations, and points_to_mode says which one
-  wrote them.
+  All three write the same relations, and points_to_mode, the one fact
+  each states of itself, says which one wrote them.
   """
 
   use Herbrand.Rules
 
   include Argus.Rules.Clientlib.PointsToStage
+
+  fact points_to_mode("full")
 end

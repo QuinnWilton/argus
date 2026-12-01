@@ -317,6 +317,12 @@ stage 0.
   engine enforces by refusing the solve. A relation that holds exactly
   its limit of rows now fits, where it ran the smaller program before:
   the stage falls back one row later.
+- `stage_mode` is gone. Each of the points-to stage's programs states
+  its `points_to_mode` itself, one fact, and the stage's shared rules are
+  `Argus.Rules.Clientlib.PointsToStage`, which the three programs
+  include (`Argus.Rules.PointsToSelective` no longer includes
+  `Argus.Rules.PointsTo`). A rule of yours that read
+  `stage_mode("selective")` reads `points_to_mode`.
 
 #### Rules that read argus's relations
 

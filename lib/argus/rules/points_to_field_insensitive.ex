@@ -12,14 +12,11 @@ defmodule Argus.Rules.PointsToFieldInsensitive do
   the objects, never with the terms. It writes the same relations,
   points_to_mode saying "field_insensitive", and every object as a hub
   (hub_object.csv).
-
-  The stage modes are cumulative: this one is the selective stage with
-  every object selected, so it holds stage_mode("selective") too.
   """
 
   use Herbrand.Rules
 
   include Argus.Rules.Clientlib.PointsToStage
 
-  facts stage_mode: [{"selective"}, {"field_insensitive"}]
+  fact points_to_mode("field_insensitive")
 end

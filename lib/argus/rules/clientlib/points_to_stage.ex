@@ -21,8 +21,6 @@ defmodule Argus.Rules.Clientlib.PointsToStage do
   include Argus.Rules.Clientlib.HubObjects
   include Argus.Rules.Clientlib.TaskHandles
 
-  fact stage_mode("full")
-
   # ── The budget ──────────────────────────────────────────────────────
   #
   # What a variable may point to (var_points_to) and what a term's field may
@@ -55,19 +53,8 @@ defmodule Argus.Rules.Clientlib.PointsToStage do
   limit var_points_to, 100_000
   limit field_points_to, 100_000
 
-  # points_to_mode.
-  rule points_to_mode("full") do
-    stage_mode("full")
-    not stage_mode("selective")
-  end
-
-  rule points_to_mode("selective") do
-    stage_mode("selective")
-    not stage_mode("field_insensitive")
-  end
-
-  rule points_to_mode("field_insensitive"), do: stage_mode("field_insensitive")
-
+  # points_to_mode: each of the stage's programs states its own, a fact
+  # beside its include of this module.
   output points_to_mode, file: "points_to_mode.facts"
   output hub_object, file: "hub_object.csv"
 
