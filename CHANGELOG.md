@@ -376,10 +376,11 @@ supervisor_site(m, {:at, site})
   | `table_ident` | `field(mod, path)` | `read_from(mod, path)` |
   | `ident` | `table(table)`, `part(index, of)` | `ets_table(table)`, `element_of(index, of)` |
 
-  The facts format is 3: an id is computed from these names, so a facts
-  directory an earlier build wrote is extracted again.
+  An id is computed from these names, so a facts directory an earlier
+  build wrote is extracted again (the facts format is 9, for this and
+  for the fact columns below that changed what they hold).
 - A parameter's position and an arity are numbers wherever a relation
-  holds one, and the facts format is 4. Rules and host code that wrote
+  holds one. Rules and host code that wrote
   one as text (`arg_pos: "0"`, `{:param, "2"}`, `arity: "3"`) write the
   number, and a `to_string` that met such a column goes:
 
@@ -400,8 +401,7 @@ supervisor_site(m, {:at, site})
   ETS analysis's `table_param` is gone: `ets_operation_param` holds the
   same rows.
 - The function a call calls is a function (`func_id`) wherever a
-  relation named it as the text `Mod.fun/arity`, and the facts format
-  is 5. A rule matches its parts (`impure_call(api: {:mfa, ":gen_tcp",
+  relation named it as the text `Mod.fun/arity`. A rule matches its parts (`impure_call(api: {:mfa, ":gen_tcp",
   "connect", _})`) where it matched the text with `matches?` or `=`,
   and a table keyed by the text is keyed by the value
   (`{{:mfa, "System", "cmd", 2}}`). Host code is handed the function's
@@ -473,10 +473,8 @@ supervisor_site(m, {:at, site})
   A synchronous call's literal timeout of `0` is `ms(0)`, where it was
   read as unread, and one that is the function's own parameter says
   which.
-  The facts format is 9: a fact column of the table holds a value where
-  a directory of format 8 holds the word.
 - A message is a value (`message`) where a relation held the text a
-  finding shows, and the facts format is 7. A rule matches the
+  finding shows. A rule matches the
   constructor it means where it compared the text, glued a tag into
   `"{" <> tag <> ", …}"` or tested for a tuple with `matches?`:
 
