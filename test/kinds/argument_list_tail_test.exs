@@ -7,7 +7,7 @@ defmodule Argus.Kinds.ArgumentListTailTest.Rules do
   relation starts(func: func_id, runs: func_id)
   output starts
 
-  rule starts(f, g), do: process_start(func: f, runs: {:runs_function, g})
+  rule starts(f, g), do: process_start(func: f, runs: {:function, g})
 end
 
 defmodule Argus.Kinds.ArgumentListTailTest do

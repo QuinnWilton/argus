@@ -21,7 +21,11 @@ defmodule Argus.Facts.Format do
 
   # 2: an id is the first 128 bits of the value's hash. A directory with
   # no marker was written before there was one, when an id was 64 bits.
-  @format 2
+  # 3: an id is computed from the names of its value's type and
+  # constructor, and constructors were renamed (`runs`'s `function`,
+  # `module`'s `dynamic` and those renamed with them): a directory of
+  # format 2 holds the old names' ids.
+  @format 3
 
   @file_name "facts.format"
 
@@ -83,7 +87,8 @@ defmodule Argus.Facts.Format do
       end
 
     "the facts directory #{dir} #{says}, and this version of argus reads format " <>
-      "#{@format}, in which a value's id is 128 bits: the ids in its files are not the ids " <>
+      "#{@format}, in which a value's id is 128 bits computed from its type's and its " <>
+      "constructor's names as this version declares them: the ids in its files are not the ids " <>
       "the program computes, so no row that holds a value would join. Extract the facts " <>
       "again (`mix argus.flowlog facts`, `Argus.Pipeline.run/3`); a directory written by " <>
       "hand in this format says so with `Argus.Facts.Format.mark/1`"

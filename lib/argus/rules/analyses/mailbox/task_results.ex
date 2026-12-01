@@ -154,7 +154,7 @@ defmodule Argus.Rules.Analyses.Mailbox.TaskResults do
   rule expects_yield_exit(owner) do
     yields_on_task(owner: owner)
     enclosing_function(f, owner)
-    not process_start(runs: {:runs_function, f})
+    not process_start(runs: {:function, f})
     call_edge(f, callee)
     enclosing_function(g, callee)
     compares_exit(g)
@@ -181,7 +181,7 @@ defmodule Argus.Rules.Analyses.Mailbox.TaskResults do
     starts_linked_task(start: start)
     process_start(id: start, runs: runs)
     task_body_fails(f)
-    runs = {:runs_function, f}
+    runs = {:function, f}
   end
 
   rule task_can_fail(start) do
@@ -206,7 +206,7 @@ defmodule Argus.Rules.Analyses.Mailbox.TaskResults do
     starts_linked_task(start: start)
     process_start(id: start, runs: runs)
     function_def(func: f)
-    runs = {:runs_function, f}
+    runs = {:function, f}
   end
 
   rule task_body(g) do

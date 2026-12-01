@@ -355,7 +355,7 @@ The checker is what reads them:
 
 **A module's name is a sealed subtype**: `type module_name :: subtype(symbol),
 made_by: [module_named]`. It is the field of a function's module, of
-`mod(name)`, `via_registry(registry)` and `runs_module(mod)`, and the type of
+`mod(name)`, `via_registry(registry)` and `module(mod)`, and the type of
 every fact column that holds a module's name and nothing else
 (`function_def.mod`, `remote_call.mod`, `supervisor_child.supervisor`). A
 fact column that holds a module or the word for none
@@ -383,7 +383,7 @@ Sealed means no rule reads text as a name by saying so: `as(text,
 module_name)` and a name built with `<>` are `H0507` everywhere but in
 `module_named(text, name)` (`Argus.Rules.Clientlib.Functions`), which holds
 any text but `dynamic` to be a name. `spelled_module(text, module)` is built
-on it and answers `dynamic_module()` for the word. A rule with a text that
+on it and answers `dynamic()` for the word. A rule with a text that
 names a module reads one of the two; one that joins the text against a column
 of names (`function_def(mod: m)`) has a name already, as with any subtype.
 

@@ -38,7 +38,7 @@ defmodule Argus.Rules.Clientlib.Functions do
   end
 
   rule module_text(m, text) do
-    m = {:dynamic_module}
+    m = {:dynamic}
     text = "dynamic"
   end
 
@@ -67,7 +67,7 @@ defmodule Argus.Rules.Clientlib.Functions do
 
   rule spelled_module(text, m) do
     text = "dynamic"
-    m = {:dynamic_module}
+    m = {:dynamic}
   end
 
   rule spelled_module(text, m) do
@@ -83,13 +83,13 @@ defmodule Argus.Rules.Clientlib.Functions do
   relation runs_server(runs: runs, server: module), inline: true
 
   rule runs_server(runs, server) do
-    runs = {:runs_module, name}
+    runs = {:module, name}
     server = {:mod, name}
   end
 
   rule runs_server(runs, server) do
-    runs = {:runs_dynamic}
-    server = {:dynamic_module}
+    runs = {:dynamic}
+    server = {:dynamic}
   end
 
   @doc """
@@ -99,14 +99,14 @@ defmodule Argus.Rules.Clientlib.Functions do
   relation runs_text(runs: runs, text: symbol), inline: true
 
   rule runs_text(runs, text) do
-    runs = {:runs_function, func}
+    runs = {:function, func}
     func_text(func, text)
   end
 
-  rule runs_text(runs, text), do: runs = {:runs_module, text}
+  rule runs_text(runs, text), do: runs = {:module, text}
 
   rule runs_text(runs, text) do
-    runs = {:runs_dynamic}
+    runs = {:dynamic}
     text = "dynamic"
   end
 
@@ -117,5 +117,5 @@ defmodule Argus.Rules.Clientlib.Functions do
   """
   relation runs_defined(runs: runs)
 
-  rule runs_defined({:runs_function, f}), do: function_def(func: f)
+  rule runs_defined({:function, f}), do: function_def(func: f)
 end

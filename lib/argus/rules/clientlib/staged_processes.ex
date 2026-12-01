@@ -68,7 +68,7 @@ defmodule Argus.Rules.Clientlib.StagedProcesses do
   rule holding_edge(f, g), do: own_stack_edge(f, g)
   # The task's function is the reader's: a walk reads this edge from a function it
   # has reached, and `runs` is that function or none.
-  rule holding_edge(f, g), do: awaits_task(func: f, runs: {:runs_function, g})
+  rule holding_edge(f, g), do: awaits_task(func: f, runs: {:function, g})
 
   @doc "`holding_edge` inside one module: what holds a function up until it returns."
   relation same_module_holding_edge(func: func_id, callee: func_id), inline: true

@@ -43,7 +43,11 @@ defmodule Argus.Test.Idioms do
     end
 
     {:ok, rows} = Reference.solve(Herbrand.TestCheck.check!(program), inputs)
-    Map.new(rows, fn {name, rows} -> {name, for(row <- rows, do: Enum.map(row, &id/1))} end)
+
+    Map.new(rows, fn {name, rows} ->
+      types = Enum.map(Map.fetch!(declared, name), & &1.type)
+      {name, for(row <- rows, do: Enum.zip_with(types, row, &read/2))}
+    end)
   end
 
   defp positional(relation, fields, row) do
@@ -90,20 +94,21 @@ defmodule Argus.Test.Idioms do
   defp value(_type, value), do: value
 
   # A function inside a value is the value too.
-  defp inner({:runs_function, id}) when is_binary(id),
-    do: {:runs_function, Argus.Values.function(id)}
+  defp inner({:function, id}) when is_binary(id),
+    do: {:function, Argus.Values.function(id)}
 
   defp inner(value), do: value
 
+  # A module and what a process runs are read by the column's type:
+  # their constructors' names are other unions' too (`{:dynamic}` is an
+  # `ident` as well), and only the type says which text one is. Neither
+  # is held inside another value, so the column is the one place to ask.
+  defp read({:named, "module"}, value), do: Argus.Values.spelling(:module, value)
+  defp read({:named, "runs"}, {:function, function}), do: id(function)
+  defp read({:named, "runs"}, value), do: Argus.Values.spelling(:runs, value)
+  defp read(_type, value), do: id(value)
+
   defp id({:mfa, _mod, _name, _arity} = function), do: Argus.Values.function_id(function)
-
-  defp id({tag, _} = value) when tag in [:mod, :via_registry],
-    do: Argus.Values.spelling(:module, value)
-
-  defp id({:dynamic_module}), do: "dynamic"
-  defp id({:runs_function, function}), do: id(function)
-  defp id({:runs_module, mod}), do: mod
-  defp id({:runs_dynamic}), do: "dynamic"
 
   defp id(value) when is_tuple(value) do
     read = value |> Tuple.to_list() |> Enum.map(&id/1) |> List.to_tuple()
@@ -118,8 +123,8 @@ defmodule Argus.Test.Idioms do
   defp blank(type) when type in [:int32, :int64], do: 0
   defp blank({:named, "label"}), do: 0
   defp blank({:named, "func_id"}), do: {:mfa, "", "", 0}
-  defp blank({:named, "module"}), do: {:dynamic_module}
-  defp blank({:named, "runs"}), do: {:runs_dynamic}
+  defp blank({:named, "module"}), do: {:dynamic}
+  defp blank({:named, "runs"}), do: {:dynamic}
   defp blank({:named, "object"}), do: {:alloc, ""}
   defp blank(_type), do: ""
 end

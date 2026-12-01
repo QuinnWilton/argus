@@ -283,7 +283,7 @@ defmodule Argus.ValuesTest do
              [":gen_server", "Demo.Server"]
 
     assert [[_, "Demo.Registry"]] = encoded.module__via_registry__given
-    assert [[_]] = encoded.module__dynamic_module__given
+    assert [[_]] = encoded.module__dynamic__given
 
     # A reader of rows is given the text again.
     assert Values.decode(encoded, declared).asks == facts.asks
@@ -294,14 +294,14 @@ defmodule Argus.ValuesTest do
     starts = %{starts: [["a", "Demo:loop/1"], ["b", "Demo.Server"], ["c", "dynamic"]]}
     held = Values.encode(starts, started)
 
-    assert [[_, function]] = held.runs__runs_function__given
+    assert [[_, function]] = held.runs__function__given
     assert [[^function, "Demo", "loop", "1"]] = held.func_id__mfa__given
-    assert [[_, "Demo.Server"]] = held.runs__runs_module__given
-    assert [[_]] = held.runs__runs_dynamic__given
+    assert [[_, "Demo.Server"]] = held.runs__module__given
+    assert [[_]] = held.runs__dynamic__given
     assert Values.decode(held, started).starts == starts.starts
 
     # The value itself is accepted where a producer hands one.
-    assert Values.encode(%{asks: [["d", {:dynamic_module}]]}, declared).asks ==
+    assert Values.encode(%{asks: [["d", {:dynamic}]]}, declared).asks ==
              Values.encode(%{asks: [["d", "dynamic"]]}, declared).asks
   end
 

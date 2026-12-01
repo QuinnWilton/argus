@@ -250,7 +250,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   """
   relation unresolved_target(target: module), inline: true
 
-  rule unresolved_target(t), do: t = {:dynamic_module}
+  rule unresolved_target(t), do: t = {:dynamic}
   rule unresolved_target(t), do: t = {:via_registry, _}
 
   # The atom `:dynamic` written as a module, or a registry's name that came
@@ -419,7 +419,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   rule reaches_tag_dependency(f, m) do
     awaits_task(func: f, runs: runs)
     reaches_tag_dependency(g, m)
-    runs = {:runs_function, g}
+    runs = {:function, g}
   end
 
   rule sync_dependency(f, {:mod, m}), do: tag_dependency(f, m)
@@ -448,7 +448,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   rule reaches_sync_dependency(f, m) do
     awaits_task(func: f, runs: runs)
     reaches_sync_dependency(g, m)
-    runs = {:runs_function, g}
+    runs = {:function, g}
   end
 
   # Request tags
@@ -637,7 +637,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   rule reaches_sync_request(f, m, tag) do
     awaits_task(func: f, runs: runs)
     reaches_sync_request(g, m, tag)
-    runs = {:runs_function, g}
+    runs = {:function, g}
   end
 
   # Clause-sensitive request sites
@@ -806,7 +806,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   rule site_request(func: f, site: {:at, id}, mod: m, tag: tag) do
     awaits_task(f, id, runs)
     reaches_sync_request(g, m, tag)
-    runs = {:runs_function, g}
+    runs = {:function, g}
   end
 
   rule site_request(func: f, site: {:nowhere}, mod: {:mod, m}, tag: tag) do
@@ -888,7 +888,7 @@ defmodule Argus.Rules.Clientlib.Calls do
     not side_call(f, g)
     genserver_sync_api(g, m)
     sync_call_timeout(g, callee, ms)
-    (callee = {:mod, m}) or (callee = {:dynamic_module})
+    (callee = {:mod, m}) or (callee = {:dynamic})
     function_def(func: f, mod: fm)
     fm != m
   end
@@ -914,7 +914,7 @@ defmodule Argus.Rules.Clientlib.Calls do
     task_handled(func: f, site: wait, operation: op, process: p)
     task_wait(op)
     arg_term(id: wait, pos: 1, kind: "atom", value: ":infinity")
-    process_start(process: p, kind: "spawn", runs: {:runs_function, g})
+    process_start(process: p, kind: "spawn", runs: {:function, g})
     reaches_sync_dependency_timeout(g, m, ms)
   end
 

@@ -94,7 +94,7 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
 
   rule target(i, p, t), do: named_target_arg(i, p, t)
 
-  rule target(i, p, {:dynamic_module}) do
+  rule target(i, p, {:dynamic}) do
     target_arg(i, p)
     not named_target_arg(i, p, _)
   end
@@ -279,7 +279,7 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
     module_named(spelled, manager)
   end
 
-  rule event_call(f, r, {:dynamic_module}) do
+  rule event_call(f, r, {:dynamic}) do
     remote_call(id: i, caller: f, mod: m, func: n, arity: a)
     event_call_api(mod: m, name: n, arity: a, relation: r)
     not arg_term(id: i, pos: 0, kind: "atom")
@@ -841,7 +841,7 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
   # ── Where a value could not be read ────────────────────────────────
 
   rule call_imprecision(category: "genserver_callee", func: f, relation: r, reason: "dynamic") do
-    sync_call_site(caller_func: f, callee_mod: {:dynamic_module})
+    sync_call_site(caller_func: f, callee_mod: {:dynamic})
     (r = "sync_call") or (r = "sync_call_timeout")
   end
 
@@ -859,10 +859,10 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
          relation: "async_cast",
          reason: "dynamic"
        ),
-       do: async_cast_site(_, f, {:dynamic_module})
+       do: async_cast_site(_, f, {:dynamic})
 
   rule call_imprecision(category: "genserver_callee", func: f, relation: r, reason: "dynamic"),
-    do: event_call(f, r, {:dynamic_module})
+    do: event_call(f, r, {:dynamic})
 
   rule call_imprecision(
          category: "supervisor_target",
@@ -870,7 +870,7 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
          relation: "supervisor_call",
          reason: "dynamic"
        ),
-       do: supervisor_call(func: f, target: {:dynamic_module})
+       do: supervisor_call(func: f, target: {:dynamic})
 
   rule call_imprecision(
          category: "global_register_name",

@@ -65,7 +65,7 @@ defmodule Argus.Rules.Analyses.Shutdown.OsProcesses do
 
   rule task_program_reach.root(body, body) do
     kills_task(p: p)
-    process_start(process: p, kind: "spawn", runs: {:runs_function, body})
+    process_start(process: p, kind: "spawn", runs: {:function, body})
     function_def(func: body)
   end
 
@@ -97,7 +97,7 @@ defmodule Argus.Rules.Analyses.Shutdown.OsProcesses do
          via: via
        ) do
     kills_task(f: owner, kill: kill, p: p, how: how)
-    process_start(id: start, process: p, kind: "spawn", runs: {:runs_function, body})
+    process_start(id: start, process: p, kind: "spawn", runs: {:function, body})
     task_program_reach.reaches(body, via)
     port_program_call(program, via, api)
   end

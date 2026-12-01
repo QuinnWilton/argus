@@ -189,7 +189,7 @@ defmodule Argus.Rules.Analyses.Mailbox.Replies do
     sync_call_site(id: id, caller_func: f, callee_mod: callee)
     function_def(func: f, mod: mod)
     callee != {:mod, mod}
-    callee != {:dynamic_module}
+    callee != {:dynamic}
     not registered_as(mod, callee)
   end
 

@@ -893,7 +893,7 @@ defmodule Argus.Rules.Analyses.Failure do
 
   rule started_in_view(sup) do
     task_supervisor_cap(supervisor: sup)
-    sup != {:dynamic_module}
+    sup != {:dynamic}
   end
 
   rule unchecked_result(func: func, site: start, api: "Task.Supervisor.start_child", name: "") do
@@ -1091,7 +1091,7 @@ defmodule Argus.Rules.Analyses.Failure do
   @doc "`ends_at_ack`'s function as what a started process runs."
   relation ends_at_ack_named(runs: runs)
 
-  rule ends_at_ack_named({:runs_function, g}), do: ends_at_ack(g)
+  rule ends_at_ack_named({:function, g}), do: ends_at_ack(g)
 
   @doc """
   After acknowledgement, the function neither calls nor receives. It returns and its

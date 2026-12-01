@@ -2,7 +2,7 @@ defmodule Argus.Rules.ModuleNamesTest do
   @moduledoc """
   A module's name is a sealed type (`module_name`, `Argus.Schema.sealed/0`):
   the field of `mod(name)`, of `via_registry(registry)`, of
-  `runs_module(mod)` and of a function's `mfa(mod, name, arity)`. A rule
+  `module(mod)` and of a function's `mfa(mod, name, arity)`. A rule
   that wraps a column of text as one does not compile, whatever the text
   holds, so the word a fact writes for none (`"dynamic"`) cannot become
   a module spelled so; text is read as a name through `module_named`
@@ -60,12 +60,12 @@ defmodule Argus.Rules.ModuleNamesTest do
             "rule pool({:mod, m}), do: extraction_error(mod: m)",
             "rule pool({:mod, m}), do: macro_generated(by: m)",
             "rule pool({:via_registry, m}), do: arg_term(value: m)",
-            "rule ran({:runs_module, m}), do: macro_generated(by: m)",
+            "rule ran({:module, m}), do: macro_generated(by: m)",
             "rule started({:mfa, m, n, a}), do: spawn_call(func: n, arity: a) and arg_term(value: m)",
             # Through an equality, and through a relation that matches a
             # module, read the other way round.
             "rule pool(p), do: macro_generated(by: m) and (p = {:mod, m})",
-            "rule pool(p), do: macro_generated(by: m) and runs_server({:runs_module, m}, p)"
+            "rule pool(p), do: macro_generated(by: m) and runs_server({:module, m}, p)"
           ] do
         assert codes(source) == ["H0503"], source
       end
@@ -97,7 +97,7 @@ defmodule Argus.Rules.ModuleNamesTest do
             "rule pool({:mod, sup}), do: dynamic_child(supervisor: sup)",
             "rule pool({:mod, sup}), do: added_child(supervisor: sup)",
             "rule pool({:via_registry, sup}), do: dynamic_child(supervisor: sup)",
-            "rule ran({:runs_module, m}), do: spawn_call(mod: m)",
+            "rule ran({:module, m}), do: spawn_call(mod: m)",
             "rule started({:mfa, m, n, a}), do: spawn_call(mod: m, func: n, arity: a)",
             "rule pool({:mod, sup}), do: dynamic_child(supervisor: sup) and supervisor(mod: sup)"
           ] do
@@ -108,7 +108,7 @@ defmodule Argus.Rules.ModuleNamesTest do
              rule pool(sup), do: dynamic_child(supervisor: sup)
              rule pool({:mod, sup}), do: dynamic_child(supervisor: {:mod, sup}) and supervisor(mod: sup)
              rule started({:mfa, m, n, a}), do: spawn_call(mod: {:mod, m}, func: n, arity: a)
-             rule ran({:runs_module, m}), do: added_child(supervisor: {:mod, m})
+             rule ran({:module, m}), do: added_child(supervisor: {:mod, m})
              """) == []
     end
   end
@@ -119,7 +119,7 @@ defmodule Argus.Rules.ModuleNamesTest do
              rule pool({:mod, sup}), do: supervisor_child(supervisor: sup)
              rule pool({:mod, m}), do: function_def(func: {:mfa, m, _, _})
              rule started({:mfa, m, "init", 1}), do: implements_behaviour(mod: m)
-             rule ran({:runs_module, m}), do: remote_call(mod: m)
+             rule ran({:module, m}), do: remote_call(mod: m)
              """) == []
     end
 

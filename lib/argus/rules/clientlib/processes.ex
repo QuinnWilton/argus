@@ -1060,7 +1060,7 @@ defmodule Argus.Rules.Clientlib.Processes do
 
   rule self_pid(f, p) do
     instance(p, b)
-    process_start(process: b, kind: "spawn", runs: {:runs_function, f})
+    process_start(process: b, kind: "spawn", runs: {:function, f})
   end
 
   rule self_pid(g, p) do

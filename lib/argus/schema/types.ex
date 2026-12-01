@@ -35,12 +35,14 @@ defmodule Argus.Schema.Types do
         The module a row names, as `inspect/1` spells it; the registry a process is
         named through, where a call names it with a `via` tuple; or none, where the
         bytecode names neither. Host code holds it as the text an extractor writes
-        (`"Demo.Server"`, `"via:Demo.Registry"`, `"dynamic"`).
+        (`"Demo.Server"`, `"via:Demo.Registry"`, `"dynamic"`). `dynamic` is the one
+        word of every type here for what the bytecode does not name, and a term of it
+        is of the type its place asks for.
         """,
         constructors: [
           %{name: :mod, fields: [name: :module_name]},
           %{name: :via_registry, fields: [registry: :module_name]},
-          %{name: :dynamic_module, fields: []}
+          %{name: :dynamic, fields: []}
         ]
       },
       %{
@@ -49,12 +51,14 @@ defmodule Argus.Schema.Types do
         What a started process runs: the function a spawn enters, the callback module a
         server or an agent is started with, or neither, where the start names none. Host
         code holds it as the text an extractor writes: the function's ID, the module's
-        name, or `"dynamic"`.
+        name, or `"dynamic"`. `dynamic` is the word the type `module` has for
+        the same thing. The constructor `module` holds the callback module's name, not
+        a value of the type `module`, which may be a registry or none.
         """,
         constructors: [
-          %{name: :runs_function, fields: [func: {:value, :func_id}]},
-          %{name: :runs_module, fields: [mod: :module_name]},
-          %{name: :runs_dynamic, fields: []}
+          %{name: :function, fields: [func: {:value, :func_id}]},
+          %{name: :module, fields: [mod: :module_name]},
+          %{name: :dynamic, fields: []}
         ]
       },
       %{

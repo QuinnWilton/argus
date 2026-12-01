@@ -106,7 +106,7 @@ defmodule Argus.Rules.Analyses.Shutdown.ForeignChildren do
 
   rule starts_children_under(mod, sup, start) do
     outlives_starter(supervisor: sup, start: start)
-    sup != {:dynamic_module}
+    sup != {:dynamic}
     starter_process(mod, start)
   end
 

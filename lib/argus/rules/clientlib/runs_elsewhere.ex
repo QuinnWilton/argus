@@ -32,7 +32,7 @@ defmodule Argus.Rules.Clientlib.RunsElsewhere do
   # handed both to `Task.start/1` and to a helper that calls it runs on
   # this stack too.
   rule runs_elsewhere(f, g) do
-    process_start(func: f, kind: kind, runs: {:runs_function, g})
+    process_start(func: f, kind: kind, runs: {:function, g})
     kind != "server"
     not runs_beside_start(f, g)
     not call_instr(func: f, callee: g)
@@ -105,7 +105,7 @@ defmodule Argus.Rules.Clientlib.RunsElsewhere do
   relation fun_sink(callee: func_id, how: symbol)
 
   rule fun_sink(h, "start") do
-    process_start(func: h, kind: kind, runs: {:runs_dynamic})
+    process_start(func: h, kind: kind, runs: {:dynamic})
     kind != "server"
   end
 
@@ -141,7 +141,7 @@ defmodule Argus.Rules.Clientlib.RunsElsewhere do
   relation hands_funs_off(func: func_id)
 
   rule hands_funs_off(f) do
-    process_start(func: f, kind: kind, runs: {:runs_dynamic})
+    process_start(func: f, kind: kind, runs: {:dynamic})
     kind != "server"
   end
 

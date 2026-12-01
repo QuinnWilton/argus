@@ -44,15 +44,15 @@ defmodule Argus.Values do
   (`"Demo.Server"`, `":gen_server"`), `"via:Registry"` for a process
   named through a registry, or `"dynamic"` where the bytecode names
   none. To a rule it is the value `mod(name)`, `via_registry(registry)`
-  or `dynamic_module()` of the type `module`, so that the three cannot
+  or `dynamic()` of the type `module`, so that the three cannot
   be confused with each other or joined by accident: `encode/2` reads
   the text as the value (`spelled/2`) and `value/3` and `decode/2`
   answer the text again (`spelling/2`).
 
   What a started process runs (`process_start.runs`) is the third: the
   ID of the function a spawn enters, a server's callback module, or
-  `"dynamic"`, as text here, and to a rule the value `runs_function(func)`,
-  `runs_module(mod)` or `runs_dynamic()` of the type `runs`. Text that
+  `"dynamic"`, as text here, and to a rule the value `function(func)`,
+  `module(mod)` or `dynamic()` of the type `runs`. Text that
   spells a function's ID is the function.
 
   ## An object
@@ -294,13 +294,13 @@ defmodule Argus.Values do
       {:via_registry, "Demo.Registry"}
 
       iex> Argus.Values.spelled(:module, "dynamic")
-      {:dynamic_module}
+      {:dynamic}
 
       iex> Argus.Values.spelled(:runs, "Demo:loop/1")
-      {:runs_function, "Demo:loop/1"}
+      {:function, "Demo:loop/1"}
 
       iex> Argus.Values.spelled(:runs, "Demo.Server")
-      {:runs_module, "Demo.Server"}
+      {:module, "Demo.Server"}
 
       iex> Argus.Values.spelled(:object, "Demo:run/1#3")
       {:alloc, "Demo:run/1#3"}
@@ -316,12 +316,12 @@ defmodule Argus.Values do
   """
   @spec spelled(:func_id | :module | :runs | :object, String.t()) :: tuple()
   def spelled(:func_id, id), do: function(id)
-  def spelled(:runs, "dynamic"), do: {:runs_dynamic}
+  def spelled(:runs, "dynamic"), do: {:dynamic}
 
   def spelled(:runs, text) when is_binary(text),
-    do: if(function?(text), do: {:runs_function, text}, else: {:runs_module, text})
+    do: if(function?(text), do: {:function, text}, else: {:module, text})
 
-  def spelled(:module, "dynamic"), do: {:dynamic_module}
+  def spelled(:module, "dynamic"), do: {:dynamic}
   def spelled(:module, "via:" <> registry), do: {:via_registry, registry}
   def spelled(:module, name) when is_binary(name), do: {:mod, name}
 
@@ -425,11 +425,11 @@ defmodule Argus.Values do
   """
   @spec spelling(:func_id | :module | :runs | :object, tuple()) :: String.t()
   def spelling(:func_id, value), do: function_id(value)
-  def spelling(:runs, {:runs_dynamic}), do: "dynamic"
-  def spelling(:runs, {:runs_module, mod}) when is_binary(mod), do: mod
-  def spelling(:runs, {:runs_function, id}) when is_binary(id), do: id
+  def spelling(:runs, {:dynamic}), do: "dynamic"
+  def spelling(:runs, {:module, mod}) when is_binary(mod), do: mod
+  def spelling(:runs, {:function, id}) when is_binary(id), do: id
 
-  def spelling(:module, {:dynamic_module}), do: "dynamic"
+  def spelling(:module, {:dynamic}), do: "dynamic"
 
   def spelling(:module, {:via_registry, registry}) when is_binary(registry),
     do: "via:" <> registry
@@ -492,7 +492,7 @@ defmodule Argus.Values do
   a type `object` or `module` that is none of argus's, and its values
   are read back as any other type's.
 
-      iex> Argus.Values.spelled_type("module", [{"mod", [:text]}, {"via_registry", [:text]}, {"dynamic_module", []}])
+      iex> Argus.Values.spelled_type("module", [{"mod", [:text]}, {"via_registry", [:text]}, {"dynamic", []}])
       :module
 
       iex> Argus.Values.spelled_type("module", [{"unit", [:text, :number]}])

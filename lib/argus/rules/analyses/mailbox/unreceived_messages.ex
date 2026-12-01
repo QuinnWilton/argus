@@ -112,7 +112,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnreceivedMessages do
 
   rule spawned_reach.root(r, g) do
     sends_to_spawned(runs: r)
-    r = {:runs_function, g}
+    r = {:function, g}
   end
 
   @doc "A receive the process runs."

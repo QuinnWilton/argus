@@ -93,7 +93,7 @@ bytecode says. Host code spells the three in one column of text
 with the words. To the rules they are the type `module`:
 
 ```elixir
-type module :: mod(name: module_name) | via_registry(registry: module_name) | dynamic_module()
+type module :: mod(name: module_name) | via_registry(registry: module_name) | dynamic()
 ```
 
 A rule that wants the module matches it (`sync_call(f, {:mod, m})`), and so
@@ -106,7 +106,7 @@ dependency relations' `to_mod`): `mix argus.changes` lists the relations
 programs share that hold one.
 
 A module's name, in `mod(name)`, in `via_registry(registry)`, in
-`runs_module(mod)` and in a function's `mfa(mod, name, arity)`, is the sealed
+`module(mod)` and in a function's `mfa(mod, name, arity)`, is the sealed
 subtype `module_name` (`Argus.Schema.sealed/0`; `docs/design/rule-style.md`,
 "Types"). A fact column that holds names and nothing else is declared
 `:module_name` and is text in a fact file. A fact column that
@@ -115,10 +115,10 @@ holds a name or `"dynamic"` is a `module` (`{:value, :module}`:
 `dynamic_child_restart`, `shorthand_arg`, `shorthand_option`,
 `task_supervisor_start` and `task_supervisor_cap`): the producer writes the
 text, which is read as the value where its rows are taken, so
-`"dynamic"` is `dynamic_module()` and a rule that wants the name matches
+`"dynamic"` is `dynamic()` and a rule that wants the name matches
 `mod(name)`. A generic text (an argument's atom) is text to the rules, and a
 rule cannot wrap it as a module: it reads `module_named`, or
-`spelled_module`, which answers `dynamic_module()` for the word. So no rule
+`spelled_module`, which answers `dynamic()` for the word. So no rule
 makes a module spelled `dynamic`, and the compiler is what says so.
 
 Host code holds a module as text, as it holds a
@@ -138,10 +138,10 @@ callback module, or `"dynamic"`, in one column of text. To the rules it is the
 type
 
 ```elixir
-type runs :: runs_function(func: func_id) | runs_module(mod: module_name) | runs_dynamic()
+type runs :: function(func: func_id) | module(mod: module_name) | dynamic()
 ```
 
-so a rule matches what it wants (`process_start(runs: {:runs_function, g})`)
+so a rule matches what it wants (`process_start(runs: {:function, g})`)
 and the columns that carry a start's `runs` on carry the value. Host code
 hands and reads the text; text that spells a function's ID is the function.
 The inline `runs_server` reads a server's start as the `module` a call's

@@ -94,7 +94,7 @@ defmodule Argus.Rules.Analyses.Ets do
         ]
 
   rule process_root(root: g, process: {:spawned, g}, mod: m, kind: "spawn") do
-    process_start(kind: kind, runs: {:runs_function, g})
+    process_start(kind: kind, runs: {:function, g})
     kind != "server"
     function_def(func: g, mod: m)
     not own_start(g, m)
@@ -131,7 +131,7 @@ defmodule Argus.Rules.Analyses.Ets do
     kind != "server"
     start_function(s, m)
     function_def(func: g, mod: m)
-    runs = {:runs_function, g}
+    runs = {:function, g}
     return_var(s, {:term, {:alloc, id}})
   end
 
@@ -140,7 +140,7 @@ defmodule Argus.Rules.Analyses.Ets do
     kind != "server"
     start_function(s, m)
     function_def(func: g, mod: m)
-    runs = {:runs_function, g}
+    runs = {:function, g}
     return_var(s, {:process, p})
   end
 
@@ -149,7 +149,7 @@ defmodule Argus.Rules.Analyses.Ets do
     kind != "server"
     start_function(s, m)
     function_def(func: g, mod: m)
-    runs = {:runs_function, g}
+    runs = {:function, g}
     not process_start(func: s, kind: "server")
   end
 
@@ -159,7 +159,7 @@ defmodule Argus.Rules.Analyses.Ets do
     behaves_as(m, ":supervisor_bridge")
     callback_function(m, "init", s)
     function_def(func: g, mod: m)
-    runs = {:runs_function, g}
+    runs = {:function, g}
   end
 
   relation start_function(func: func_id, mod: module_name)
@@ -175,7 +175,7 @@ defmodule Argus.Rules.Analyses.Ets do
   rule known_root(c), do: process_entry(func: c)
 
   rule known_root(g) do
-    process_start(kind: kind, runs: {:runs_function, g})
+    process_start(kind: kind, runs: {:function, g})
     kind != "server"
   end
 
@@ -932,7 +932,7 @@ defmodule Argus.Rules.Analyses.Ets do
   relation linked_by(q: root, starter: root)
 
   rule linked_by({:spawned, g}, r) do
-    process_start(id: id, func: s, kind: "spawn", runs: {:runs_function, g})
+    process_start(id: id, func: s, kind: "spawn", runs: {:function, g})
     spawn_call(id: id, caller: s, variant: "spawn_link")
     owner_reaches(process: r, func: s)
   end

@@ -596,15 +596,15 @@ defmodule Argus.Rules.Analyses.Coupling do
   @doc "func calls or casts to a pid the extractor could not name."
   relation calls_unknown_pid(func: func_id), inline: true
 
-  rule calls_unknown_pid(func), do: sync_call(func, {:dynamic_module})
-  rule calls_unknown_pid(func), do: async_cast(func, {:dynamic_module})
+  rule calls_unknown_pid(func), do: sync_call(func, {:dynamic})
+  rule calls_unknown_pid(func), do: async_cast(func, {:dynamic})
 
   # The handler hands the pid to a helper of its module, which calls it.
   rule calls_unknown_pid(func) do
     call_edge(func, helper)
     in_module(func, mod)
     in_module(helper, mod)
-    sync_call(helper, {:dynamic_module}) or async_cast(helper, {:dynamic_module})
+    sync_call(helper, {:dynamic}) or async_cast(helper, {:dynamic})
   end
 
   # A supervisor with no site of its own is not reported.
@@ -760,7 +760,7 @@ defmodule Argus.Rules.Analyses.Coupling do
          holder_pos: holder_pos,
          basis: "inferred"
        ) do
-    supervisor_management_call(id: start, api: api, target: {:dynamic_module})
+    supervisor_management_call(id: start, api: api, target: {:dynamic})
     sole_earlier_sibling_of_kind(supervisor: sup, pos: holder_pos, api: api, owner_pos: owner_pos)
   end
 

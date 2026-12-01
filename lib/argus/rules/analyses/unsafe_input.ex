@@ -1270,12 +1270,12 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   rule site_server(id: id, func: f, kind: "call", mod: m) do
     sync_call_site(id: id, caller_func: f, callee_mod: m)
-    m != {:dynamic_module}
+    m != {:dynamic}
   end
 
   rule site_server(id: id, func: f, kind: "cast", mod: m) do
     async_cast_site(id, f, m)
-    m != {:dynamic_module}
+    m != {:dynamic}
   end
 
   rule site_server(id: id, func: f, kind: kind, mod: m) do

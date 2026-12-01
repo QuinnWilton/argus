@@ -19,7 +19,7 @@ defmodule Argus.Clientlib.HubObjectsTest.Forced do
     process_start(
       process: b,
       kind: "server",
-      runs: {:runs_module, "Argus.Test.Fixtures.PidFlow.TargetA"}
+      runs: {:module, "Argus.Test.Fixtures.PidFlow.TargetA"}
     )
   end
 

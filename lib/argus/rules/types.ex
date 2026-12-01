@@ -235,14 +235,18 @@ defmodule Argus.Rules.Types do
   # The module a row names, as `inspect/1` spells it; the registry a process is
   # named through, where a call names it with a `via` tuple; or none, where the
   # bytecode names neither. Host code holds it as the text an extractor writes
-  # (`"Demo.Server"`, `"via:Demo.Registry"`, `"dynamic"`).
-  type module :: mod(name: module_name) | via_registry(registry: module_name) | dynamic_module()
+  # (`"Demo.Server"`, `"via:Demo.Registry"`, `"dynamic"`). `dynamic` is the one
+  # word of every type here for what the bytecode does not name, and a term of it
+  # is of the type its place asks for.
+  type module :: mod(name: module_name) | via_registry(registry: module_name) | dynamic()
 
   # What a started process runs: the function a spawn enters, the callback module a
   # server or an agent is started with, or neither, where the start names none. Host
   # code holds it as the text an extractor writes: the function's ID, the module's
-  # name, or `"dynamic"`.
-  type runs :: runs_function(func: func_id) | runs_module(mod: module_name) | runs_dynamic()
+  # name, or `"dynamic"`. `dynamic` is the word the type `module` has for
+  # the same thing. The constructor `module` holds the callback module's name, not
+  # a value of the type `module`, which may be a registry or none.
+  type runs :: function(func: func_id) | module(mod: module_name) | dynamic()
 
   # An abstract object, what a variable may hold: a term built at an instruction,
   # or a part of one a call builds inside its result (by its path inside the

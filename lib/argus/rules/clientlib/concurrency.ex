@@ -47,7 +47,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     rule walk.seed(s, s) do
       spawned(starter: s, runs: runs)
       walk.reaches(r, t)
-      runs = {:runs_function, r}
+      runs = {:function, r}
       seed(t)
     end
 
@@ -66,7 +66,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     rule entry_reaches({:entry_process, p}, t) do
       spawned(process: p, runs: runs)
       walk.reaches(r, t)
-      runs = {:runs_function, r}
+      runs = {:function, r}
       seed(t)
     end
 
@@ -157,7 +157,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     rule outside_caller(c) do
       library_face(c)
       not process_entry(func: c)
-      not process_start(runs: {:runs_function, c})
+      not process_start(runs: {:function, c})
     end
 
     @doc """
@@ -210,7 +210,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     rule up_reaches({:entry_process, p}, t) do
       spawned(process: p, runs: runs)
       walk.reaches(r, t)
-      runs = {:runs_function, r}
+      runs = {:function, r}
       seed(t)
     end
 
@@ -252,7 +252,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     rule report_site(process: p, entry: m, tag: t, site: id) do
       loader(p, m, runs)
       last_send(id, r)
-      runs = {:runs_function, r}
+      runs = {:function, r}
       process_send_var(id: id, func: r, message: msg)
       message_tag(msg, t)
       process_call(func: r, anchor: id, site: id, api_kind: "info", process: proc)
@@ -265,7 +265,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     rule sent_elsewhere(id, r, m) do
       loader(entry: m, runs: runs)
       last_send(id, r)
-      runs = {:runs_function, r}
+      runs = {:function, r}
       process_call(func: r, anchor: id, site: id, api_kind: "info", process: proc)
       not server_process(proc, {:mod, m})
     end
