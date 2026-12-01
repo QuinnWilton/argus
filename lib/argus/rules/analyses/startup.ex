@@ -8,6 +8,7 @@ defmodule Argus.Rules.Analyses.Startup do
   use Herbrand.Rules
 
   include Argus.Rules.Clientlib.Imports
+  include Argus.Rules.Clientlib.SiteCalls
   include Argus.Rules.Clientlib.Otp
   include Argus.Rules.Clientlib.ProcessStatem
   include Argus.Rules.Clientlib.ResolvedCalls
@@ -550,14 +551,12 @@ defmodule Argus.Rules.Analyses.Startup do
   relation unbounded_socket_read(func: func_id, site: instr_id)
 
   rule unbounded_socket_read(f, id) do
-    remote_call(id: id, caller: f, mod: m, func: "recv", arity: 3)
-    (m = ":gen_tcp") or (m = ":ssl")
-    call_arg(caller: f, callee: {:mfa, as(m, symbol), "recv", 3}, arg_pos: 2, value: ":infinity")
+    socket_read_call(id: id, func: f, api: api, timeout: {:arg, p})
+    call_arg(caller: f, callee: api, arg_pos: p, value: ":infinity")
   end
 
   rule unbounded_socket_read(f, id) do
-    remote_call(id: id, caller: f, mod: m, func: "recv", arity: 2)
-    (m = ":gen_tcp") or (m = ":ssl")
+    socket_read_call(id: id, func: f, timeout: {:absent})
   end
 
   rule unbounded_socket_read(f, id), do: infinity_into_receive(f, id)
@@ -695,8 +694,7 @@ defmodule Argus.Rules.Analyses.Startup do
   relation enters_loop_at(func: func_id, entry: instr_id)
 
   rule enters_loop_at(f, id) do
-    remote_call(id: id, caller: f, mod: m, func: "enter_loop")
-    (m = ":gen_server") or (m = ":gen_statem")
+    loop_entry_call(id, f)
     not start_acked(id, f)
   end
 
