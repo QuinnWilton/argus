@@ -18,7 +18,7 @@ defmodule Argus.Rules.Clientlib.SocketActivation do
   # forwarded through its own parameters.
   #
 
-  rule socket_options_at_asked(g, p), do: socket_active(func: g, mode: "param", param: p)
+  rule socket_options_at_asked(g, p), do: socket_active(func: g, mode: {:param, p})
 
   rule socket_options_at_asked(f, q) do
     socket_options_at_asked(g, p)
@@ -51,12 +51,12 @@ defmodule Argus.Rules.Clientlib.SocketActivation do
   relation socket_activation(func: func_id, site: instr_id, transport: symbol)
 
   rule socket_activation(f, id, t) do
-    socket_active(id: id, func: f, transport: t, mode: mode)
+    socket_active(id: id, func: f, transport: t, mode: {:says, mode})
     socket_active_mode(mode)
   end
 
   rule socket_activation(c, id, t) do
-    socket_active(func: g, transport: t, mode: "param", param: p)
+    socket_active(func: g, transport: t, mode: {:param, p})
     socket_options_at(func: g, pos: p, site: id, caller: c, mode: mode)
     socket_active_mode(mode)
   end

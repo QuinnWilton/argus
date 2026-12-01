@@ -5,13 +5,12 @@ defmodule Argus.Kinds.SocketFormsTest.Rules do
   include Argus.Rules.Clientlib.Imports
   include Argus.Rules.Staged.Arguments
 
-  relation mode(func: func_id, transport: symbol, mode: symbol, param: number)
+  relation mode(func: func_id, transport: symbol, mode: socket_mode)
   output mode
   relation wait(func: func_id, api: func_id, timeout: timeout)
   output wait
 
-  rule mode(func: f, transport: t, mode: m, param: k),
-    do: socket_active(func: f, transport: t, mode: m, param: k)
+  rule mode(func: f, transport: t, mode: m), do: socket_active(func: f, transport: t, mode: m)
 
   rule wait(func: f, api: a, timeout: t), do: socket_wait(func: f, api: a, timeout: t)
 end
@@ -35,10 +34,10 @@ defmodule Argus.Kinds.SocketFormsTest do
     %{rows: rows([Fixture], __MODULE__.Rules)}
   end
 
-  # What the one call in `name/arity` says: {transport, mode, parameter}.
+  # What the one call in `name/arity` says: {transport, mode}.
   defp mode(rows, name, arity) do
     function = func(Fixture, name, arity)
-    for [^function, transport, mode, param] <- rows["mode"], do: {transport, mode, param}
+    for [^function, transport, mode] <- rows["mode"], do: {transport, mode}
   end
 
   # How long it waits.
@@ -50,18 +49,18 @@ defmodule Argus.Kinds.SocketFormsTest do
   describe ":ssl.connect/3" do
     test "with a literal timeout upgrades a socket: its second argument is the options",
          %{rows: rows} do
-      assert mode(rows, :upgrade_bounded, 1) == [{"ssl", "true", "-1"}]
+      assert mode(rows, :upgrade_bounded, 1) == [{"ssl", {:says, "true"}}]
       assert wait(rows, :upgrade_bounded, 1) == [{:bounded}]
     end
 
     test "with literal options second upgrades too, and waits as long as it is handed",
          %{rows: rows} do
-      assert mode(rows, :upgrade_timeout_handed_in, 2) == [{"ssl", "once", "-1"}]
+      assert mode(rows, :upgrade_timeout_handed_in, 2) == [{"ssl", {:says, "once"}}]
       assert wait(rows, :upgrade_timeout_handed_in, 2) == [{:param, 1}]
     end
 
     test "with a host and a port takes its options third, and waits for ever", %{rows: rows} do
-      assert mode(rows, :connect_by_host, 1) == [{"ssl", "false", "-1"}]
+      assert mode(rows, :connect_by_host, 1) == [{"ssl", {:says, "false"}}]
       assert wait(rows, :connect_by_host, 1) == [{:forever}]
     end
 
@@ -80,35 +79,35 @@ defmodule Argus.Kinds.SocketFormsTest do
 
   describe "an :active entry" do
     test "of a positive count is a mode of its own, and of zero is passive", %{rows: rows} do
-      assert mode(rows, :counted, 1) == [{"inet", "n", "-1"}]
-      assert mode(rows, :counted_none, 1) == [{"inet", "false", "-1"}]
+      assert mode(rows, :counted, 1) == [{"inet", {:says, "n"}}]
+      assert mode(rows, :counted_none, 1) == [{"inet", {:says, "false"}}]
     end
 
     test "of a value handed in decides nothing", %{rows: rows} do
-      assert mode(rows, :mode_handed_in, 2) == [{"inet", "dynamic", "-1"}]
+      assert mode(rows, :mode_handed_in, 2) == [{"inet", {:says, "dynamic"}}]
     end
 
     test "before an option the code does not show is not the last word", %{rows: rows} do
-      assert mode(rows, :passive_then_unknown, 2) == [{"inet", "dynamic", "-1"}]
-      assert mode(rows, :active_then_unknown, 2) == [{"inet", "dynamic_active", "-1"}]
+      assert mode(rows, :passive_then_unknown, 2) == [{"inet", {:says, "dynamic"}}]
+      assert mode(rows, :active_then_unknown, 2) == [{"inet", {:says, "dynamic_active"}}]
     end
   end
 
   describe "an :active entry's value that is no mode" do
     test "decides nothing", %{rows: rows} do
-      assert mode(rows, :mode_misspelled, 1) == [{"inet", "dynamic", "-1"}]
+      assert mode(rows, :mode_misspelled, 1) == [{"inet", {:says, "dynamic"}}]
     end
   end
 
   describe "options joined with ++" do
     test "may be active when a spelled part turns the mode on, one join down or two",
          %{rows: rows} do
-      assert mode(rows, :joined_active, 2) == [{"inet", "dynamic_active", "-1"}]
-      assert mode(rows, :joined_twice, 3) == [{"inet", "dynamic_active", "-1"}]
+      assert mode(rows, :joined_active, 2) == [{"inet", {:says, "dynamic_active"}}]
+      assert mode(rows, :joined_twice, 3) == [{"inet", {:says, "dynamic_active"}}]
     end
 
     test "say nothing when the spelled part leaves the socket passive", %{rows: rows} do
-      assert mode(rows, :joined_passive, 2) == [{"inet", "dynamic", "-1"}]
+      assert mode(rows, :joined_passive, 2) == [{"inet", {:says, "dynamic"}}]
     end
   end
 

@@ -12,8 +12,8 @@ defmodule Argus.Clientlib.SocketCallsTest do
   # {function, transport, mode, param} per socket_active row.
   defp active(module) do
     rows =
-      for [_id, func, t, mode, param] <- Map.get(facts(module), :socket_active, []),
-          do: {name(func), t, mode, param}
+      for [_id, func, t, mode] <- Map.get(facts(module), :socket_active, []),
+          do: {name(func), t, mode}
 
     Enum.sort(rows)
   end
@@ -30,30 +30,30 @@ defmodule Argus.Clientlib.SocketCallsTest do
 
   describe "socket_active" do
     test "a connect's literal :active entry, and active: true where it leaves the entry out" do
-      assert {"handle_continue/2", "tcp", "true", "-1"} in active(F.ActiveTcp)
-      assert {"handle_continue/2", "tcp", "false", "-1"} in active(F.PassiveTcp)
-      assert {"init/1", "tcp", "default", "-1"} in active(F.DefaultActive)
-      assert {"init/1", "ssl", "once", "-1"} in active(F.TlsTakesTcpClose)
+      assert {"handle_continue/2", "tcp", {:says, "true"}} in active(F.ActiveTcp)
+      assert {"handle_continue/2", "tcp", {:says, "false"}} in active(F.PassiveTcp)
+      assert {"init/1", "tcp", {:says, "default"}} in active(F.DefaultActive)
+      assert {"init/1", "ssl", {:says, "once"}} in active(F.TlsTakesTcpClose)
     end
 
     test "a UDP open's literal :active entry, and the default where it leaves options out" do
-      assert {"init/1", "udp", "true", "-1"} in active(F.ActiveUdp)
-      assert {"init/1", "udp", "false", "-1"} in active(F.PassiveUdp)
-      assert {"init/1", "udp", "default", "-1"} in active(F.PassiveUdp)
+      assert {"init/1", "udp", {:says, "true"}} in active(F.ActiveUdp)
+      assert {"init/1", "udp", {:says, "false"}} in active(F.PassiveUdp)
+      assert {"init/1", "udp", {:says, "default"}} in active(F.PassiveUdp)
     end
 
     test "a setopts through :inet, :ssl, or a transport module in a variable" do
-      assert {"handle_info/2", "inet", "once", "-1"} in active(F.InetTcp)
-      assert {"handle_info/2", "ssl", "once", "-1"} in active(F.TlsTakesTcpClose)
-      assert {"handle_info/2", "any", "once", "-1"} in active(F.ThroughTransport)
+      assert {"handle_info/2", "inet", {:says, "once"}} in active(F.InetTcp)
+      assert {"handle_info/2", "ssl", {:says, "once"}} in active(F.TlsTakesTcpClose)
+      assert {"handle_info/2", "any", {:says, "once"}} in active(F.ThroughTransport)
     end
 
     test "a wrapper's options are its parameter, and :ssl.connect/3's by what the call hands it" do
       assert active(F.Wrapped.Socket) == [
-               {"create/4", "ssl", "param", "2"},
-               {"create/4", "tcp", "param", "2"},
-               {"setopts/2", "inet", "param", "1"},
-               {"setopts/2", "ssl", "param", "1"}
+               {"create/4", "ssl", {:param, 2}},
+               {"create/4", "tcp", {:param, 2}},
+               {"setopts/2", "inet", {:param, 1}},
+               {"setopts/2", "ssl", {:param, 1}}
              ]
     end
   end

@@ -442,6 +442,7 @@ supervisor_site(m, {:at, site})
   | staged: `sync_call_site`, `sync_call_timeout` | `timeout_ms`, milliseconds, `-1` for `:infinity`, `0` unread | `timeout`, a `timeout`: `ms(n)`, `forever()`, `param(pos)`, `bounded()` or `unread()` |
   | staged: `rpc_call` | `timeout`, the same numbers, with `rpc_timeout_param` beside it | `timeout`, a `timeout`; `rpc_timeout_param` is gone, and its position is `param(pos)` |
   | staged: `socket_wait` | `timeout`, one of `infinity`, `bounded`, `dynamic`, `param`, and `param`, `-1` but for the last | `timeout`, a `timeout` (`dynamic` is `unread()`) |
+  | staged: `socket_active` | `mode`, a word, and `param`, `-1` but under the word `param` | `mode`, a `socket_mode`: `says(mode)` or `param(pos)` |
   | tables: `sync_call_api` | `timeout`, an argument or `-1`, and `default`, milliseconds or `-1` | `timeout`, a `timeout_form`: `arg(pos)`, `ms(n)` or `forever()` |
   | tables: `rpc_api`, `socket_wait_api` | `timeout`, an argument, `-1`, or `-2` and `-3` for a call of two forms | `timeout`, a `timeout_form`: also `unless_nodes(pos)`, `if_upgrade(pos)`, `unless_options(pos)` |
   | tables: `deserialization_api`, `propagator_api` | `arity`, `-1` for every arity | `arity`, an `arities`: `arity(n)` or `any_arity()` |

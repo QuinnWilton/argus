@@ -268,13 +268,13 @@ defmodule Argus.Rules.Clientlib.SocketCalls do
     not upgrade_form(i)
   end
 
-  @doc "The mode a socket call's options give, and the parameter they are."
-  relation options_mode(id: instr_id, mode: symbol, param: number)
+  @doc "The mode a socket call's options give, or the parameter they are."
+  relation options_mode(id: instr_id, mode: socket_mode)
 
   # An open that takes no options opens with the defaults.
-  rule options_mode(i, "default", -1), do: option_site(id: i, options: {:absent})
+  rule options_mode(i, {:says, "default"}), do: option_site(id: i, options: {:absent})
 
-  rule options_mode(i, says, -1) do
+  rule options_mode(i, {:says, says}) do
     options_arg(id: i, pos: p)
     arg_term(id: i, pos: p, kind: "list", value: t)
     list_says(t, says)
@@ -283,7 +283,7 @@ defmodule Argus.Rules.Clientlib.SocketCalls do
 
   # A part of the list the bytecode does not show, with no entry after
   # it, leaves the mode unknown.
-  rule options_mode(i, "dynamic_active", -1) do
+  rule options_mode(i, {:says, "dynamic_active"}) do
     options_arg(id: i, pos: p)
     arg_term(id: i, pos: p, kind: "list", value: t)
     list_says(t, "hole")
@@ -291,38 +291,38 @@ defmodule Argus.Rules.Clientlib.SocketCalls do
     not asked_mode(t, _, "false")
   end
 
-  rule options_mode(i, "dynamic", -1) do
+  rule options_mode(i, {:says, "dynamic"}) do
     options_arg(id: i, pos: p)
     arg_term(id: i, pos: p, kind: "list", value: t)
     list_says(t, "hole")
     asked_mode(t, _, "false")
   end
 
-  rule options_mode(i, "dynamic", -1) do
+  rule options_mode(i, {:says, "dynamic"}) do
     options_arg(id: i, pos: p)
     arg_term(id: i, pos: p, kind: "list", value: t)
     list_says(t, "hole")
     not asks_active(t)
   end
 
-  rule options_mode(i, "default", -1) do
+  rule options_mode(i, {:says, "default"}) do
     options_arg(i, "open", p)
     arg_term(id: i, pos: p, kind: "list", value: t)
     not list_says(t, _)
   end
 
-  rule options_mode(i, "unset", -1) do
+  rule options_mode(i, {:says, "unset"}) do
     options_arg(i, "setopts", p)
     arg_term(id: i, pos: p, kind: "list", value: t)
     not list_says(t, _)
   end
 
-  rule options_mode(i, "param", k) do
+  rule options_mode(i, {:param, k}) do
     options_arg(id: i, pos: p)
     arg_param(i, p, k)
   end
 
-  rule options_mode(i, "dynamic_active", -1) do
+  rule options_mode(i, {:says, "dynamic_active"}) do
     join(c, c, 4)
     options_arg(id: i, pos: p)
     arg_result(i, p, c)
@@ -330,21 +330,21 @@ defmodule Argus.Rules.Clientlib.SocketCalls do
     not join_says(c, "false")
   end
 
-  rule options_mode(i, "dynamic", -1) do
+  rule options_mode(i, {:says, "dynamic"}) do
     join(c, c, 4)
     options_arg(id: i, pos: p)
     arg_result(i, p, c)
     join_says(c, "false")
   end
 
-  rule options_mode(i, "dynamic", -1) do
+  rule options_mode(i, {:says, "dynamic"}) do
     join(c, c, 4)
     options_arg(id: i, pos: p)
     arg_result(i, p, c)
     not join_asks_active(c)
   end
 
-  rule options_mode(i, "dynamic", -1) do
+  rule options_mode(i, {:says, "dynamic"}) do
     options_arg(id: i, pos: p)
     not arg_term(id: i, pos: p, kind: "list")
     not arg_param(i, p, _)
@@ -360,9 +360,9 @@ defmodule Argus.Rules.Clientlib.SocketCalls do
     join(c, c, 4)
   end
 
-  rule socket_active(id: i, func: f, transport: t, mode: m, param: k) do
+  rule socket_active(id: i, func: f, transport: t, mode: m) do
     option_site(id: i, func: f, transport: t)
-    options_mode(i, m, k)
+    options_mode(i, m)
   end
 
   # ── Options handed down ────────────────────────────────────────────

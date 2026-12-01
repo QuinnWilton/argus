@@ -169,8 +169,7 @@ defmodule Argus.Rules.Staged.Arguments do
              id: instr_id,
              func: func_id,
              transport: symbol,
-             mode: symbol,
-             param: number
+             mode: socket_mode
            ),
            shared: true
 

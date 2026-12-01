@@ -489,6 +489,21 @@ defmodule Argus.Schema.Types do
         ]
       },
       %{
+        name: :socket_mode,
+        doc: """
+        What a socket call's options say of the `:active` mode: a word for what they
+        say (`true`, `false`, `once`, `n` for a count; `default` for an open that says
+        nothing and `unset` for a setopts that says nothing; `dynamic` where the
+        bytecode does not show it, `dynamic_active` where a part it does show turns
+        the mode on), or the function's own parameter the options are. `param` is the
+        word `source` and `origin` have for the function's own parameter.
+        """,
+        constructors: [
+          %{name: :says, fields: [mode: :symbol]},
+          %{name: :param, fields: [pos: :number]}
+        ]
+      },
+      %{
         name: :option_build,
         doc: """
         How a table of calls says a call builds an option list or map of its

@@ -1501,8 +1501,8 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   rule socket_messages(m, "handle_info") do
     socket_active(func: f, mode: mode)
-    mode != "false"
-    mode != "unset"
+    mode != {:says, "false"}
+    mode != {:says, "unset"}
     function_def(func: f, mod: m)
   end
 

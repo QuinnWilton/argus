@@ -27,7 +27,7 @@ defmodule Argus.Rules.Clientlib.RequestSocket do
   end
 
   rule request_entry(func, "raw_socket") do
-    socket_active(func: opener, mode: "dynamic_active")
+    socket_active(func: opener, mode: {:says, "dynamic_active"})
     function_def(func: opener, mod: mod)
     callback_function(mod, "handle_info", func)
   end

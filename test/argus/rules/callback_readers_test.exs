@@ -219,8 +219,7 @@ defmodule Argus.Rules.CallbackReadersTest do
               id: "Conn:open/0#2",
               func: "Conn:open/0",
               transport: "tcp",
-              mode: "dynamic_active",
-              param: -1
+              mode: {:says, "dynamic_active"}
             ]
           ]
         })
