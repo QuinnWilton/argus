@@ -27,8 +27,8 @@ defmodule Argus.Schema.SharedStore do
           {:caller, :func_id, "the caller"},
           {:callee, :func_id, "the callee"},
           {:position, :number, "0-based argument position"},
-          {:transform, {:value, :some_func},
-           "pure function applied to the argument, or `no_func()`"},
+          {:transform, {:value, :func_or_none},
+           "pure function applied to the argument, or `none()` for one passed as it is"},
           {:value, {:value, :ident}, "what names the argument, or the transform's input"}
         ],
         doc:

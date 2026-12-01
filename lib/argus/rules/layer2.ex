@@ -446,7 +446,7 @@ defmodule Argus.Rules.Layer2 do
           func: func_id,
           pos: number,
           param: number,
-          callee: some_func,
+          callee: func_or_none,
           path: symbol
         )
 
@@ -962,10 +962,10 @@ defmodule Argus.Rules.Layer2 do
         )
 
   @doc """
-  A way `func` can raise that no try taking every class covers: an instruction of its own, a failing clause head included (`own_code()`), a call through a fun or an apply (`dynamic_callee()`), or a call to `via`, which raises out of `func` when it raises. A function with no row raises nothing; whether its callees do is the rules' question (`Argus.Extractors.ErrorHandling.RaiseSources`).
+  A way `func` can raise that no try taking every class covers: an instruction of its own, a failing clause head included (`own_code()`), a call through a fun or an apply (`dynamic()`), or a call to `via`, which raises out of `func` when it raises. A function with no row raises nothing; whether its callees do is the rules' question (`Argus.Extractors.ErrorHandling.RaiseSources`).
 
   """
-  input raise_source(func: func_id, via: via)
+  input raise_source(func: func_id, via: acts_through)
 
   @doc """
   A receive clause accepting every reason for `:DOWN` from a monitor created in the same function. The pinned reference must come from that monitor on every path, with no intervening demonitor. Other restrictions on the message disqualify it. The receive cannot outlast the monitored process.
@@ -1206,7 +1206,7 @@ defmodule Argus.Rules.Layer2 do
           caller: func_id,
           callee: func_id,
           position: number,
-          transform: some_func,
+          transform: func_or_none,
           value: ident
         )
 
@@ -1469,10 +1469,10 @@ defmodule Argus.Rules.Layer2 do
   input statem_module(mod: module_name, callback_mode: callback_mode)
 
   @doc """
-  A function of a `state_functions` machine that may return a callee's result. Local calls name the callee; remote calls, applies, and throws are `dynamic_callee()`. gen_statem treats a thrown value as the callback result.
+  A function of a `state_functions` machine that may return a callee's result. Local calls name the callee; remote calls, applies, and throws are `dynamic()`. gen_statem treats a thrown value as the callback result.
 
   """
-  input statem_returns_call(mod: module_name, func: func_id, callee: via)
+  input statem_returns_call(mod: module_name, func: func_id, callee: acts_through)
 
   @doc "State in a gen_statem state machine."
   input statem_state(mod: module_name, state: symbol, site: symbol)

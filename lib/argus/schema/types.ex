@@ -228,29 +228,31 @@ defmodule Argus.Schema.Types do
         ]
       },
       %{
-        name: :some_func,
+        name: :func_or_none,
         doc: """
-        A function a row names, or none: the callback that runs an exit (none for a
-        spawn), the function whose call starts a child (none for a child list), the
-        helper an argument is passed through (none for one passed as it is), the call a
-        value is projected out of (none for a parameter).
+        A function, by its ID, or none. The type says only that a column may name no
+        function: what none means there (no helper in between, no callback, no call)
+        is for the column's own doc to say, and a column whose "none" is more than
+        one thing wants a type of its own (`acts_through`). `function` is the
+        constructor `runs` has too, for the same thing.
         """,
         constructors: [
-          %{name: :func, fields: [func: {:value, :func_id}]},
-          %{name: :no_func, fields: []}
+          %{name: :function, fields: [func: {:value, :func_id}]},
+          %{name: :none, fields: []}
         ]
       },
       %{
-        name: :via,
+        name: :acts_through,
         doc: """
         What a function acts through: a callee it names; its own code, where no call
         is in between; or a call whose callee the bytecode does not name (a fun, an
-        apply, a remote call or a throw, as the relation says).
+        apply, a remote call or a throw, as the relation says). `dynamic` is the word
+        `module` and `runs` have for what the bytecode does not name.
         """,
         constructors: [
           %{name: :callee, fields: [func: {:value, :func_id}]},
           %{name: :own_code, fields: []},
-          %{name: :dynamic_callee, fields: []}
+          %{name: :dynamic, fields: []}
         ]
       }
     ])

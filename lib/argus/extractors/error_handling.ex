@@ -1171,7 +1171,7 @@ defmodule Argus.Extractors.ErrorHandling do
 
   # A raise source as the facts hold it (the schema's `via`).
   defp via("self"), do: {:own_code}
-  defp via("dynamic"), do: {:dynamic_callee}
+  defp via("dynamic"), do: {:dynamic}
   defp via(callee) when is_binary(callee), do: {:callee, callee}
 
   defp try_or_catch?({op, _reg, {:f, _label}}) when op in [:try, :catch], do: true

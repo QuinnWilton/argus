@@ -229,7 +229,7 @@ defmodule Argus.Rules.Analyses.Mailbox.TaskResults do
 
   rule task_body_fails(f) do
     task_body(f)
-    raise_source(f, {:dynamic_callee})
+    raise_source(f, {:dynamic})
   end
 
   rule task_body_fails(f) do

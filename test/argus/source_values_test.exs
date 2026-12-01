@@ -103,7 +103,7 @@ defmodule Argus.SourceValuesTest do
 
       # The directory is one analysis's: it holds the facts that
       # analysis's programs read. A type none of those relations holds
-      # (a `some_func`, which the shared-store and term-validation
+      # (a `func_or_none`, which the shared-store and term-validation
       # extractors hand and shutdown reads no relation of) has no given
       # row there, though a run of every extractor gives some.
       held =
@@ -114,7 +114,7 @@ defmodule Argus.SourceValuesTest do
             uniq: true,
             do: type
 
-      assert :source in held and :some_func not in held
+      assert :source in held and :func_or_none not in held
 
       handed =
         for %{name: relation, type: type} <- Argus.Values.given(Argus.Schema.types()),

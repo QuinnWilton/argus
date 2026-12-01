@@ -91,7 +91,7 @@ defmodule Argus.Extractor.TermValidationTest do
           extractors: [TermValidation]
         )
 
-      # The callee is a `some_func`, held as its id: read back, and
+      # The callee is a `func_or_none`, held as its id: read back, and
       # spelled as the text the column held, a function's ID or none.
       decoded = TestFacts.decode(facts)
 
@@ -99,8 +99,8 @@ defmodule Argus.Extractor.TermValidationTest do
         for [_id, func, pos, param, callee, path] <- decoded.decoded_bytes_value do
           callee =
             case callee do
-              {:func, name} -> name
-              {:no_func} -> ""
+              {:function, name} -> name
+              {:none} -> ""
             end
 
           {func |> String.split(".") |> List.last(), pos, param, callee, path}

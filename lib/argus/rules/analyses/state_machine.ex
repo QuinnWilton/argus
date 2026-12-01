@@ -310,7 +310,7 @@ defmodule Argus.Rules.Analyses.StateMachine do
   # An external returned call may transition anywhere. A visible non-machine module's
   # returned result is treated as keeping the state; unseen callees remain dynamic.
   rule may_return_transition(mod, func, "dynamic") do
-    statem_returns_call(mod, func, {:dynamic_callee})
+    statem_returns_call(mod, func, {:dynamic})
     not returns_program_handler(mod, func)
   end
 
@@ -326,7 +326,7 @@ defmodule Argus.Rules.Analyses.StateMachine do
   relation returns_program_handler(mod: module_name, func: func_id)
 
   rule returns_program_handler(mod, func) do
-    statem_returns_call(mod, func, {:dynamic_callee})
+    statem_returns_call(mod, func, {:dynamic})
     call_instr(func, g, id)
     tail_call(id)
     function_def(func: g, mod: m2)

@@ -30,8 +30,8 @@ defmodule Argus.Schema.TermValidation do
           {:func, :func_id, "calling function ID"},
           {:pos, :number, "argument position: 0 at a decoder, the parameter's at a local call"},
           {:param, :number, "the caller's parameter the argument is, else -1"},
-          {:callee, {:value, :some_func},
-           "the remote callee whose result it is projected from, else `no_func()`"},
+          {:callee, {:value, :func_or_none},
+           "the remote callee whose result it is projected from, else `none()`"},
           {:path, :symbol, "the projection out of that result (tuple:1/map:key), else empty"}
         ],
         doc: """

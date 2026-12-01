@@ -53,7 +53,7 @@ defmodule Argus.Rules.Analyses.Failure do
              site: instr_id,
              kind: symbol,
              target: symbol,
-             callback: some_func
+             callback: func_or_none
            )
 
   output orphan_process
@@ -433,7 +433,7 @@ defmodule Argus.Rules.Analyses.Failure do
          site: exit,
          kind: "exit",
          target: target,
-         callback: {:func, callback}
+         callback: {:function, callback}
        ) do
     exit_past_supervisor(func: func, exit: exit, target: target, callback: callback)
   end
@@ -443,7 +443,7 @@ defmodule Argus.Rules.Analyses.Failure do
          site: exit,
          kind: "exit_supervised",
          target: child,
-         callback: {:func, callback}
+         callback: {:function, callback}
        ) do
     exit_to_supervised_child(func: func, exit: exit, child: child, callback: callback)
   end
@@ -1034,7 +1034,7 @@ defmodule Argus.Rules.Analyses.Failure do
          site: spawn,
          kind: "spawn",
          target: "",
-         callback: {:no_func}
+         callback: {:none}
        ) do
     unwatched_spawn(func, spawn)
   end
@@ -1056,7 +1056,7 @@ defmodule Argus.Rules.Analyses.Failure do
          site: start,
          kind: "start",
          target: "",
-         callback: {:no_func}
+         callback: {:none}
        ) do
     unwatched_start(func, start)
   end

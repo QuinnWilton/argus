@@ -75,11 +75,11 @@ defmodule Argus.Extractors.GenStatemTest do
               {func |> String.split(":") |> List.last(),
                case callee do
                  {:callee, callee} -> {:callee, callee |> String.split(":") |> List.last()}
-                 {:dynamic_callee} -> {:dynamic_callee}
+                 {:dynamic} -> {:dynamic}
                end}
 
       assert {"connected/3", {:callee, "disconnect/2"}} in calls
-      assert {"waiting/3", {:dynamic_callee}} in calls
+      assert {"waiting/3", {:dynamic}} in calls
       refute Enum.any?(calls, fn {func, _} -> func in ["connecting/3", "disconnected/3"] end)
     end
 

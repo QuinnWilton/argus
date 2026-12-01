@@ -30,13 +30,13 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
 
   rule shared_claim.lift(caller: f, callee: g, ident: {:param, n}, lifted: v) do
     shared_claim.needs(g, {:param, n})
-    shared_store_argument(caller: f, callee: g, position: n, transform: {:no_func}, value: v)
+    shared_store_argument(caller: f, callee: g, position: n, transform: {:none}, value: v)
     v != {:dynamic}
   end
 
   rule shared_claim.lift(caller: f, callee: g, ident: {:param, n}, lifted: {:mapped, t, v}) do
     shared_claim.needs(g, {:param, n})
-    shared_store_argument(caller: f, callee: g, position: n, transform: {:func, t}, value: v)
+    shared_store_argument(caller: f, callee: g, position: n, transform: {:function, t}, value: v)
     v != {:dynamic}
   end
 
@@ -47,7 +47,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
          lifted: {:mapped, t, v}
        ) do
     shared_claim.needs(g, {:mapped, t, {:param, n}})
-    shared_store_argument(caller: f, callee: g, position: n, transform: {:no_func}, value: v)
+    shared_store_argument(caller: f, callee: g, position: n, transform: {:none}, value: v)
     v != {:dynamic}
   end
 
@@ -73,7 +73,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
   rule shared_claim.lift(caller: f, callee: g, ident: {:element, i, n}, lifted: {:part, i, v}) do
     shared_claim.needs(g, {:element, i, n})
     liftable_index(i)
-    shared_store_argument(caller: f, callee: g, position: n, transform: {:no_func}, value: v)
+    shared_store_argument(caller: f, callee: g, position: n, transform: {:none}, value: v)
     whole_value(v)
   end
 
@@ -85,7 +85,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
        ) do
     shared_claim.needs(g, {:mapped, t, {:element, i, n}})
     liftable_index(i)
-    shared_store_argument(caller: f, callee: g, position: n, transform: {:no_func}, value: v)
+    shared_store_argument(caller: f, callee: g, position: n, transform: {:none}, value: v)
     whole_value(v)
   end
 
@@ -171,24 +171,24 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
   end
 
   rule shared_store_site_lift(site, {:param, p}, v) do
-    shared_store_argument(site: site, position: p, transform: {:no_func}, value: v)
+    shared_store_argument(site: site, position: p, transform: {:none}, value: v)
     v != {:dynamic}
   end
 
   rule shared_store_site_lift(site, {:param, p}, {:mapped, t, v}) do
-    shared_store_argument(site: site, position: p, transform: {:func, t}, value: v)
+    shared_store_argument(site: site, position: p, transform: {:function, t}, value: v)
     v != {:dynamic}
   end
 
   rule shared_store_site_lift(site, {:mapped, t, {:param, p}}, {:mapped, t, v}) do
     shared_store_transform(t)
-    shared_store_argument(site: site, position: p, transform: {:no_func}, value: v)
+    shared_store_argument(site: site, position: p, transform: {:none}, value: v)
     v != {:dynamic}
   end
 
   rule shared_store_site_lift(site, {:element, i, p}, {:element, i, q}) do
     liftable_index(i)
-    shared_store_argument(site: site, position: p, transform: {:no_func}, value: {:param, q})
+    shared_store_argument(site: site, position: p, transform: {:none}, value: {:param, q})
   end
 
   rule shared_store_site_lift(
@@ -198,19 +198,19 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
        ) do
     shared_store_transform(t)
     liftable_index(i)
-    shared_store_argument(site: site, position: p, transform: {:no_func}, value: {:param, q})
+    shared_store_argument(site: site, position: p, transform: {:none}, value: {:param, q})
   end
 
   rule shared_store_site_lift(site, {:element, i, p}, {:part, i, v}) do
     liftable_index(i)
-    shared_store_argument(site: site, position: p, transform: {:no_func}, value: v)
+    shared_store_argument(site: site, position: p, transform: {:none}, value: v)
     whole_value(v)
   end
 
   rule shared_store_site_lift(site, {:mapped, t, {:element, i, p}}, {:mapped, t, {:part, i, v}}) do
     shared_store_transform(t)
     liftable_index(i)
-    shared_store_argument(site: site, position: p, transform: {:no_func}, value: v)
+    shared_store_argument(site: site, position: p, transform: {:none}, value: v)
     whole_value(v)
   end
 

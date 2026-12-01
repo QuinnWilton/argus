@@ -365,14 +365,16 @@ defmodule Argus.Rules.Types do
   # handler takes; or the wrapper function whose call the failure is reported at.
   type span_end :: ends_at(site: instr_id) | unended() | wrapper(func: func_id)
 
-  # A function a row names, or none: the callback that runs an exit (none for a
-  # spawn), the function whose call starts a child (none for a child list), the
-  # helper an argument is passed through (none for one passed as it is), the call a
-  # value is projected out of (none for a parameter).
-  type some_func :: func(func: func_id) | no_func()
+  # A function, by its ID, or none. The type says only that a column may name no
+  # function: what none means there (no helper in between, no callback, no call)
+  # is for the column's own doc to say, and a column whose "none" is more than
+  # one thing wants a type of its own (`acts_through`). `function` is the
+  # constructor `runs` has too, for the same thing.
+  type func_or_none :: function(func: func_id) | none()
 
   # What a function acts through: a callee it names; its own code, where no call
   # is in between; or a call whose callee the bytecode does not name (a fun, an
-  # apply, a remote call or a throw, as the relation says).
-  type via :: callee(func: func_id) | own_code() | dynamic_callee()
+  # apply, a remote call or a throw, as the relation says). `dynamic` is the word
+  # `module` and `runs` have for what the bytecode does not name.
+  type acts_through :: callee(func: func_id) | own_code() | dynamic()
 end

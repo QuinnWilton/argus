@@ -135,7 +135,7 @@ other column. `Argus.Analysis`, "What a row holds", has the table.
 |---|---|---|
 | `where` | `{:at, id}`, `{:nowhere}`, `{:somewhere}` | the ID, `""`, `"dynamic"` |
 | `span_end` | `{:ends_at, id}`, `{:unended}`, `{:wrapper, func}` | the ID, `""`, a function's ID |
-| `some_func` | `{:func, id}`, `{:no_func}` | the ID, `""` |
+| `func_or_none` | `{:function, id}`, `{:none}` | the ID, `""` |
 | `source` | `{:param, "0"}`, `{:result, id}`, `{:self}`, ... | two columns, `var_kind` and `var` |
 | `origin` | `{:param, 0}`, `{:call, func}`, `{:site, id}` | two columns, `kind` and `source` |
 | `ident` | `{:literal, ":cache"}`, `{:param, 0}`, `{:field, key}`, ... | two columns, a source word and a value |
@@ -156,7 +156,7 @@ The built-in analyses' outputs that changed:
   and `structure` (`consumer_supervisor_permanent_child`);
 - a `span_end`, in `unhandled_failure.span_end`, `handling_site.guard_end`
   (`failure`) and `partial_noproc_catch.guard_end` (`blocking`);
-- a `some_func`, in `orphan_process.callback` (`failure`) and
+- a `func_or_none`, in `orphan_process.callback` (`failure`) and
   `own_spec_registered_as_worker.via` (`structure`);
 - in `races`, `registry_race` holds one `key` (an `ident`) where
   `key_source` and `key` stood, `ets_publish_order.published_in` and
@@ -244,9 +244,9 @@ assemble. The facts' own text, ids and all, is the new
     `timer_cancel` and the `shared_store_*` relations;
   - `where` in `supervisor_site.site`; `span_end` in
     `bare_rescue.guard_end`, `try_call.guard_end` and
-    `catch_class.span_end`; `some_func` in
+    `catch_class.span_end`; `func_or_none` in
     `shared_store_argument.transform` and `decoded_bytes_value.callee`;
-    `via` (`{:callee, func}`, `{:own_code}`, `{:dynamic_callee}`) in
+    `acts_through` (`{:callee, func}`, `{:own_code}`, `{:dynamic}`) in
     `raise_source.via` and `statem_returns_call.callee`.
 
   A module that may be `"dynamic"` or `"via:Name"` (`spawn_call.mod`,

@@ -49,11 +49,11 @@ defmodule Argus.Analyses.StructureTest do
              )
 
       assert rows == [
-               [inspect(Specs.TenantSup), inspect(Specs.ShorthandTenants), {:no_func}],
+               [inspect(Specs.TenantSup), inspect(Specs.ShorthandTenants), {:none}],
                [
                  inspect(Specs.TenantSup),
                  inspect(Specs.TenantPool),
-                 {:func, "#{inspect(Specs.Tenants)}:start_tenant/1"}
+                 {:function, "#{inspect(Specs.Tenants)}:start_tenant/1"}
                ]
              ]
     end

@@ -278,7 +278,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   rule server_authored_bytes(id, func) do
     unsafe_deserialization(id: id, func: func)
-    decoded_bytes_value(id: id, func: func, pos: 0, param: q, callee: {:no_func})
+    decoded_bytes_value(id: id, func: func, pos: 0, param: q, callee: {:none})
     q >= 0
     authenticated_param(func, q)
   end
@@ -295,7 +295,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
       func: func,
       pos: pos,
       param: -1,
-      callee: {:func, api},
+      callee: {:function, api},
       path: path
     )
 
@@ -318,7 +318,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   rule decoded_param(f, q) do
     unsafe_deserialization(id: id, func: f)
-    decoded_bytes_value(id: id, func: f, pos: 0, param: q, callee: {:no_func})
+    decoded_bytes_value(id: id, func: f, pos: 0, param: q, callee: {:none})
     q >= 0
   end
 

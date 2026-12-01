@@ -42,7 +42,12 @@ defmodule Argus.Rules.Analyses.Structure do
   A supervisor's own child_spec/1 leaves its type to the worker default,
   and a supervisor starts it by that spec.
   """
-  relation own_spec_registered_as_worker(child: module_name, supervisor: module, via: some_func)
+  relation own_spec_registered_as_worker(
+             child: module_name,
+             supervisor: module,
+             via: func_or_none
+           )
+
   output own_spec_registered_as_worker
 
   rule own_spec_registered_as_worker(child, sup, via) do
@@ -92,12 +97,17 @@ defmodule Argus.Rules.Analyses.Structure do
   position or dynamic start identity; via is the dynamic caller, empty for static
   lists. Exclude the parent's own module spec.
   """
-  relation started_by_own_spec(child: module_name, supervisor: module, via: some_func, at: symbol)
+  relation started_by_own_spec(
+             child: module_name,
+             supervisor: module,
+             via: func_or_none,
+             at: symbol
+           )
 
   rule started_by_own_spec(
          child: child,
          supervisor: {:mod, sup},
-         via: {:no_func},
+         via: {:none},
          at: to_string(position)
        ) do
     supervisor_child(supervisor: sup, position: position, child_mod: child)
@@ -105,7 +115,7 @@ defmodule Argus.Rules.Analyses.Structure do
     child != sup
   end
 
-  rule started_by_own_spec(child: child, supervisor: sup, via: {:func, via}, at: text) do
+  rule started_by_own_spec(child: child, supervisor: sup, via: {:function, via}, at: text) do
     dynamic_child(sup, child, via)
     func_text(via, text)
   end
