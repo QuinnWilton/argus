@@ -76,17 +76,26 @@ defmodule Argus.Tables do
 
   @doc """
   The call a row names in its first three columns (module, function,
-  arity) as a quoted pattern over `{module, function, arity}`: an arity
-  of -1 is every arity.
+  arity) as a quoted pattern over `{module, function, arity}`: a row of
+  every arity (`{:any_arity}`) matches the function at any.
   """
   @spec call_pattern(row()) :: Macro.t()
   def call_pattern([mod, name, arity | _columns]) do
-    arity = if arity == -1, do: quote(do: _), else: arity
+    arity =
+      case arity do
+        {:any_arity} -> quote(do: _)
+        {:arity, arity} -> arity
+        arity when is_integer(arity) and arity >= 0 -> arity
+      end
+
     quote(do: {unquote(module(mod)), unquote(String.to_atom(name)), unquote(arity)})
   end
 
   @doc "The call a row names in its first three columns, as a value: no row of every arity."
   @spec call(row()) :: mfa()
+  def call([mod, name, {:arity, arity} | _columns]),
+    do: {module(mod), String.to_atom(name), arity}
+
   def call([mod, name, arity | _columns]) when is_integer(arity) and arity >= 0,
     do: {module(mod), String.to_atom(name), arity}
 

@@ -110,9 +110,6 @@ defmodule Argus.Test.ApiForms do
   defp spread(:columns, [mod, name, arity | rest]) when is_integer(arity) and arity >= 0,
     do: [mod, name, arity | rest]
 
-  # A table yet to say so with an `arities` writes -1 for every arity.
-  defp spread(:columns, [mod, name, -1 | rest]), do: [mod, name, :any | rest]
-
   defp spread(:arities, [mod, name, {:arity, arity} | rest]), do: [mod, name, arity | rest]
   defp spread(:arities, [mod, name, {:any_arity} | rest]), do: [mod, name, :any | rest]
 
@@ -437,11 +434,6 @@ defmodule Argus.Test.ApiForms do
       rule api_form_hit(unquote(relation), f) do
         api_form_call(func: f, mod: m, name: n, arity: a)
         unquote(table)(mod: m, name: n, arity: a)
-      end
-
-      rule api_form_hit(unquote(relation), f) do
-        api_form_call(func: f, mod: m, name: n)
-        unquote(table)(mod: m, name: n, arity: -1)
       end
 
       rule api_form_hit(unquote(relation), f) do

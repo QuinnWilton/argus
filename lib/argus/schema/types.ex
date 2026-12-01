@@ -337,6 +337,17 @@ defmodule Argus.Schema.Types do
           %{name: :unless_options, fields: [pos: :number]},
           %{name: :unless_nodes, fields: [pos: :number]}
         ]
+      },
+      %{
+        name: :arities,
+        doc: """
+        The arities a row of a table of calls is of: one, or every arity the function
+        has.
+        """,
+        constructors: [
+          %{name: :arity, fields: [n: :number]},
+          %{name: :any_arity, fields: []}
+        ]
       }
     ])
   end

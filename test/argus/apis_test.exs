@@ -22,12 +22,19 @@ defmodule Argus.ApisTest do
           elixir -> Module.concat([elixir])
         end
 
+      arity =
+        case arity do
+          {:arity, arity} -> arity
+          {:any_arity} -> :any
+          arity when is_integer(arity) -> arity
+        end
+
       {{module, String.to_atom(name), arity}, rest}
     end
   end
 
-  # An arity of -1 in a table is every arity: asked here at two.
-  defp concrete({mod, name, -1}), do: [{mod, name, 1}, {mod, name, 7}]
+  # A row of every arity is asked here at two.
+  defp concrete({mod, name, :any}), do: [{mod, name, 1}, {mod, name, 7}]
   defp concrete(call), do: [call]
 
   test "every sink of the sink tables is a sink, and of its own kind" do
@@ -141,7 +148,7 @@ defmodule Argus.ApisTest do
 
     unlisted =
       for {{mod, name, _arity} = call, []} <- facts("allocation_decoder_api"),
-          call not in listed and {mod, name, -1} not in listed,
+          call not in listed and {mod, name, :any} not in listed,
           do: call
 
     assert unlisted == []

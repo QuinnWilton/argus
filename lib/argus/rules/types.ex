@@ -430,4 +430,8 @@ defmodule Argus.Rules.Types do
          | if_upgrade(pos: number)
          | unless_options(pos: number)
          | unless_nodes(pos: number)
+
+  # The arities a row of a table of calls is of: one, or every arity the function
+  # has.
+  type arities :: arity(n: number) | any_arity()
 end

@@ -12,9 +12,15 @@ defmodule Argus.TablesTest do
   end
 
   test "a row's call as a value and as a pattern" do
-    assert Tables.call([":gen_server", "call", 3, 0, 2, 0]) == {:gen_server, :call, 3}
+    assert Tables.call([":gen_server", "call", 3, 0, {:arg, 2}]) == {:gen_server, :call, 3}
 
-    assert Macro.to_string(Tables.call_pattern(["Task.Supervisor", "async", -1])) ==
+    assert Tables.call([":erlang", "binary_to_term", {:arity, 1}]) ==
+             {:erlang, :binary_to_term, 1}
+
+    assert Macro.to_string(Tables.call_pattern(["Task.Supervisor", "async", {:any_arity}])) ==
              "{Task.Supervisor, :async, _}"
+
+    assert Macro.to_string(Tables.call_pattern(["Task.Supervisor", "async", {:arity, 3}])) ==
+             "{Task.Supervisor, :async, 3}"
   end
 end

@@ -325,12 +325,12 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
 
   rule decoder_site(id: i, func: f, api: {:mfa, m, n, a}, safety: s) do
     remote_call(id: i, caller: f, mod: m, func: n, arity: a)
-    deserialization_api(mod: m, name: n, arity: a, safety: s)
+    deserialization_api(mod: m, name: n, arity: {:arity, a}, safety: s)
   end
 
   rule decoder_site(id: i, func: f, api: {:mfa, m, n, a}, safety: s) do
     remote_call(id: i, caller: f, mod: m, func: n, arity: a)
-    deserialization_api(mod: m, name: n, arity: -1, safety: s)
+    deserialization_api(mod: m, name: n, arity: {:any_arity}, safety: s)
   end
 
   rule unsafe_deserialization(id: i, func: f, api: api, safety: s) do
@@ -340,13 +340,13 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
 
   rule unsafe_deserialization(id: i, func: f, api: {:mfa, m, n, 1}, safety: s) do
     element_site(id: i, func: f, mod: m, name: n)
-    deserialization_api(mod: m, name: n, arity: 1, safety: s)
+    deserialization_api(mod: m, name: n, arity: {:arity, 1}, safety: s)
     s != "options"
   end
 
   rule unsafe_deserialization(id: i, func: f, api: {:mfa, m, n, 1}, safety: s) do
     element_site(id: i, func: f, mod: m, name: n)
-    deserialization_api(mod: m, name: n, arity: -1, safety: s)
+    deserialization_api(mod: m, name: n, arity: {:any_arity}, safety: s)
   end
 
   # `binary_to_term(bin, opts)`: `:safe` among literal options refuses

@@ -31,21 +31,32 @@ defmodule Argus.PropagatorTable do
   @type entry :: {module(), [atom()] | :any, arity() | :any, [non_neg_integer()]}
 
   @doc """
-  The propagators (`propagator_api`), one entry for each module,
-  function and arity the table names, in the table's order: the
-  positions whose data reaches the result. `:any` stands for every
-  function of the module, and for every arity.
+  The propagators, one entry for each module, function and arity
+  `propagator_api` names, in the table's order, and then one for each
+  module `propagator_module` names: the positions whose data reaches
+  the result. `:any` stands for every function of the module, and for
+  every arity.
   """
   @spec propagators() :: [entry()]
   def propagators do
     unquote(
       Macro.escape(
-        tables["propagator_api"]
-        |> Enum.chunk_by(&Enum.take(&1, 3))
-        |> Enum.map(fn [[mod, name, arity, _from] | _] = rows ->
-          {Tables.module(mod), if(name == "*", do: :any, else: [String.to_atom(name)]),
-           if(arity == -1, do: :any, else: arity), Enum.map(rows, &List.last/1)}
-        end)
+        (tables["propagator_api"]
+         |> Enum.chunk_by(&Enum.take(&1, 3))
+         |> Enum.map(fn [[mod, name, arities, _from] | _] = rows ->
+           arity =
+             case arities do
+               {:any_arity} -> :any
+               {:arity, arity} -> arity
+             end
+
+           {Tables.module(mod), [String.to_atom(name)], arity, Enum.map(rows, &List.last/1)}
+         end)) ++
+          (tables["propagator_module"]
+           |> Enum.chunk_by(&hd/1)
+           |> Enum.map(fn [[mod, _from] | _] = rows ->
+             {Tables.module(mod), :any, :any, Enum.map(rows, &List.last/1)}
+           end))
       )
     )
   end

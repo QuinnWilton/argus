@@ -19,10 +19,18 @@ defmodule Argus.PropagatorTableTest do
   defp fresh(calls), do: calls |> Enum.reject(&carried/1) |> Enum.sort()
 
   test "every propagator fact is answered, for one function or a module's every one" do
-    for [mod, name, arity, from] <- @tables["propagator_api"] do
-      name = if name == "*", do: "no_such_function", else: name
-      arity = if arity == -1, do: from + 1, else: arity
+    for [mod, name, arities, from] <- @tables["propagator_api"] do
+      arity =
+        case arities do
+          {:any_arity} -> from + 1
+          {:arity, arity} -> arity
+        end
+
       if from < arity, do: assert(from in Propagators.positions(mod, name, arity))
+    end
+
+    for [mod, from] <- @tables["propagator_module"] do
+      assert from in Propagators.positions(mod, "no_such_function", from + 1)
     end
 
     assert Propagators.positions(":binary", "part", 3) == [0]

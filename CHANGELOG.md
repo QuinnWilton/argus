@@ -444,6 +444,8 @@ supervisor_site(m, {:at, site})
   | staged: `socket_wait` | `timeout`, one of `infinity`, `bounded`, `dynamic`, `param`, and `param`, `-1` but for the last | `timeout`, a `timeout` (`dynamic` is `unread()`) |
   | tables: `sync_call_api` | `timeout`, an argument or `-1`, and `default`, milliseconds or `-1` | `timeout`, a `timeout_form`: `arg(pos)`, `ms(n)` or `forever()` |
   | tables: `rpc_api`, `socket_wait_api` | `timeout`, an argument, `-1`, or `-2` and `-3` for a call of two forms | `timeout`, a `timeout_form`: also `unless_nodes(pos)`, `if_upgrade(pos)`, `unless_options(pos)` |
+  | tables: `deserialization_api`, `propagator_api` | `arity`, `-1` for every arity | `arity`, an `arities`: `arity(n)` or `any_arity()` |
+  | tables: `propagator_api` | `name`, `*` for every function of the module | such a row is a row of `propagator_module(mod, from)` |
 
   A synchronous call's literal timeout of `0` is `ms(0)`, where it was
   read as unread, and one that is the function's own parameter says

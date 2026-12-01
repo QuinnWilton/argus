@@ -211,17 +211,16 @@ defmodule Argus.Rules.Clientlib.ApiTables do
   A call that decodes the external term format its first argument
   holds. `safety` is `unsafe`, `validated` for a decoder that refuses
   what would run, or `options` when the options at argument 1 say
-  (`:safe`). An `arity` of -1 is every arity, and such a call is spelled
-  without one.
+  (`:safe`). A call of a row of every arity is spelled without one.
   """
-  relation deserialization_api(mod: symbol, name: symbol, arity: number, safety: symbol)
+  relation deserialization_api(mod: symbol, name: symbol, arity: arities, safety: symbol)
 
   facts deserialization_api: [
-          {":erlang", "binary_to_term", 1, "unsafe"},
-          {":erlang", "binary_to_term", 2, "options"},
-          {"Plug.Crypto", "non_executable_binary_to_term", -1, "validated"},
-          {"Plug.Crypto", "safe_binary_to_term", -1, "validated"},
-          {"Ash.Helpers", "non_executable_binary_to_term", -1, "validated"}
+          {":erlang", "binary_to_term", {:arity, 1}, "unsafe"},
+          {":erlang", "binary_to_term", {:arity, 2}, "options"},
+          {"Plug.Crypto", "non_executable_binary_to_term", {:any_arity}, "validated"},
+          {"Plug.Crypto", "safe_binary_to_term", {:any_arity}, "validated"},
+          {"Ash.Helpers", "non_executable_binary_to_term", {:any_arity}, "validated"}
         ]
 
   @doc """
