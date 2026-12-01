@@ -62,7 +62,7 @@ exhausted instead of exposing an incomplete result as a solved function.
 Emission occurs after convergence. Objects are emitted only if they transitively
 contain a non-closure, non-literal source; source-free cycles emit no objects. Rows
 are sorted and deduplicated. Shared stages resolve these function summaries
-across functions: points-to (`lib/argus/rules/points_to.ex`) follows the processes and
+across functions: points-to (`lib/argus/rules/clientlib/points_to_stage.ex`) follows the processes and
 tables a variable holds through calls, callback state, messages, registries,
 replies and dictionary contents, a literal name as the process it names; the
 values stage (`lib/argus/rules/values.ex`) follows the literals a parameter holds through

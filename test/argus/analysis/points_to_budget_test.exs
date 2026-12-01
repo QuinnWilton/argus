@@ -2,7 +2,7 @@ defmodule Argus.Analysis.PointsToBudgetTest do
   @moduledoc """
   Which points-to stage runs is a function of the facts
   (`Argus.Analysis.Extraction.derive_points_to/2`): the full stage
-  within its row budget (`Argus.Rules.PointsTo`'s limits, which the
+  within its row budget (`Argus.Rules.Clientlib.PointsToStage`'s limits, which the
   engine enforces by refusing the solve), the selective one past it, the
   field-insensitive one past even that, and a failure, never a switch of stage,
   when the engine runs out of time.

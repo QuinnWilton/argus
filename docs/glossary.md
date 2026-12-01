@@ -148,7 +148,7 @@ call is a sink. `Argus.Extractors.TermFlow.Library` holds the collection models.
 
 ## Points-to
 
-**Points-to analysis** (`lib/argus/rules/points_to.ex`, `clientlib/processes.ex`). Which
+**Points-to analysis** (`lib/argus/rules/clientlib/points_to_stage.ex`, `clientlib/processes.ex`). Which
 objects a variable may hold, across functions. Argus's is *inclusion-based*
 (Andersen-style), *field-sensitive* (a term's fields are kept apart) and
 *flow-insensitive* across functions.

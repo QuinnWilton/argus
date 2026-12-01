@@ -11,7 +11,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   The full stage's budget, not an object's spread, triggers the fallback. In full mode
   these rules produce no rows; in field-insensitive mode (`Argus.Rules.PointsToFieldInsensitive`),
   which runs when even the selective stage exceeds its budget, every object is a hub.
-  Included by `Argus.Rules.PointsTo`, with `Argus.Rules.Clientlib.Processes`.
+  Included by `Argus.Rules.Clientlib.PointsToStage`, with `Argus.Rules.Clientlib.Processes`.
   """
 
   use Herbrand.Rules

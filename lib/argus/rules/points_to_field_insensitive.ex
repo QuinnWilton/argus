@@ -19,7 +19,7 @@ defmodule Argus.Rules.PointsToFieldInsensitive do
 
   use Herbrand.Rules
 
-  include Argus.Rules.PointsTo
+  include Argus.Rules.Clientlib.PointsToStage
 
   facts stage_mode: [{"selective"}, {"field_insensitive"}]
 end

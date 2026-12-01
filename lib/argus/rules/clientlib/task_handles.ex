@@ -14,7 +14,7 @@ defmodule Argus.Rules.Clientlib.TaskHandles do
   field-insensitively by the selective stage. A task neither handled nor escaped is one whose every use
   value flow saw, and none of them handles it.
 
-  Included by `Argus.Rules.PointsTo`, with `Argus.Rules.Clientlib.Processes`,
+  Included by `Argus.Rules.Clientlib.PointsToStage`, with `Argus.Rules.Clientlib.Processes`,
   `Argus.Rules.Clientlib.RunsElsewhere` and `Argus.Rules.Clientlib.HubObjects`.
   """
 

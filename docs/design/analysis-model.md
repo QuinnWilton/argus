@@ -16,7 +16,7 @@ are part of the model: a finding explains evidence, not every possible execution
 - `lib/argus/rules/stage0.ex` derives shared call information.
 - `lib/argus/rules/arguments.ex` derives what each call is handed and what that
   makes it.
-- `lib/argus/rules/points_to.ex` resolves process and table flow for later analyses.
+- `lib/argus/rules/clientlib/points_to_stage.ex` resolves process and table flow for later analyses.
 - `lib/argus/rules/values.ex` resolves which literals each parameter may hold, which
   call spells each, and whether that set is complete.
 - `lib/argus/rules/clientlib/` supplies shared concepts and reachability components.

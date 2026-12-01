@@ -5,7 +5,7 @@ defmodule Argus.StageFallback do
   outgrows its budget, and the field-insensitive one when even the
   selective one does (`Argus.Analysis.Extraction.derive_points_to/2`
   says why). Which one runs is a function of the facts, never of time:
-  the budget is the programs' `limit` statements (`Argus.Rules.PointsTo`)
+  the budget is the programs' `limit` statements (`Argus.Rules.Clientlib.PointsToStage`)
   and nothing else, and the engine refuses a solve in which a relation
   holds more rows than its limit (`{:refused, {:limitsize, ...}}`,
   `Argus.FlowLog.Refusal`). That refusal is the budget outgrown; a

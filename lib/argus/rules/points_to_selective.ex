@@ -12,7 +12,7 @@ defmodule Argus.Rules.PointsToSelective do
 
   use Herbrand.Rules
 
-  include Argus.Rules.PointsTo
+  include Argus.Rules.Clientlib.PointsToStage
 
   fact stage_mode("selective")
 end

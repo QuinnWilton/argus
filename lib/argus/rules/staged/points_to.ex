@@ -95,7 +95,7 @@ defmodule Argus.Rules.Staged.PointsTo do
   the program, and the points-to of an arbitrary one is what the stage
   otherwise never needs: do not export intermediate terms or arbitrary
   var_points_to rows. A rule that asks about other variables adds them
-  to the stage (`Argus.Rules.PointsTo`).
+  to the stage (`Argus.Rules.Clientlib.PointsToStage`).
   """
   relation var_process(func: func_id, source: source, process: object),
     shared: true
