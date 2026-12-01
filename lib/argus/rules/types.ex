@@ -207,6 +207,11 @@ defmodule Argus.Rules.Types do
   # How a spawned process is tied to the one that spawns it.
   type spawn_variant :: one_of("spawn", "spawn_link", "spawn_monitor", "start", "spawn_opt")
 
+  # What a function's name says wrote it: an anonymous function, an Erlang
+  # comprehension, another function a compiler lifted out and named with a leading
+  # `-`, an Elixir macro, a `__name__` function, or a function the program names.
+  type function_kind :: one_of("closure", "comprehension", "lifted", "macro", "dunder", "plain")
+
   # How far a spawn's arguments say what the process runs.
   type spawn_source :: one_of("closure", "fun", "param", "mfa", "dynamic")
 

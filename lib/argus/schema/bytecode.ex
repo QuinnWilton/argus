@@ -21,6 +21,41 @@ defmodule Argus.Schema.Bytecode do
         ],
         doc: "Function definition within a module."
       },
+      %{
+        name: :function_kind,
+        layer: 1,
+        fields: [
+          {:func, :func_id, "a function of function_def"},
+          {:kind, {:one_of, :function_kind},
+           "closure | comprehension | lifted | macro | dunder | plain"}
+        ],
+        doc: """
+        What a function's name says wrote it, one row for each function of \
+        `function_def` (`Argus.Pipeline.Emit.function_kind/1`). The compilers lift an \
+        anonymous function out of the function it is written in under a name that says \
+        so (`-run/1-fun-0-`), and so they do a comprehension of Erlang's \
+        (`-run/1-lc$^0/1-0-`); any other name that begins with `-` is `lifted` too, \
+        whatever the compiler made it for (`-inlined-__info__/1-`). Elixir compiles a \
+        macro to `MACRO-name`, and keeps `__name__` for what the compiler and libraries \
+        define. A rule asks the kind here and never tests a name's text.
+        """
+      },
+      %{
+        name: :closure_of,
+        layer: 1,
+        fields: [
+          {:closure, :func_id, "an anonymous function, of kind closure"},
+          {:parent, :func_id, "the named function whose source it is written in"}
+        ],
+        doc: """
+        An anonymous function and the function it is written inside, at any depth: a \
+        closure inside a closure is named after the function that holds both, so its \
+        parent is that function and never the outer closure. Read from the closure's \
+        name, so the parent may have no `function_def` (a helper read at its callers). \
+        `closure_def` is where a function value is built, which is another question: \
+        `&run/1` has a row there and none here.
+        """
+      },
 
       # Keep the numeric entry label separate from `function_def`: body edits can
       # renumber labels without changing function signatures. Only `Argus.Cfg` needs the

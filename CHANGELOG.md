@@ -521,6 +521,14 @@ supervisor_site(m, {:at, site})
   `func`, `ident` (`needs`), and `func`, `field`, `resource`
   (`under_field`). A rule of an instance that named `r:`, `k:`, `f:`,
   `c:`, `a:`, `g:`, `h:`, `s:` or `s2:` names the word.
+- What a function's name says of it is a fact, and no rule tests a
+  name's text: `function_kind(func, kind)` holds `closure`,
+  `comprehension`, `lifted` (any other name a compiler wrote with a
+  leading `-`), `macro`, `dunder` or `plain` for every function, and
+  `closure_of(closure, parent)` the named function an anonymous one is
+  written inside. `lifted_function(func)` is the first three kinds, and
+  `erlang_atom(text)` the test for a text that spells an Erlang atom
+  (both inline, in `Argus.Rules.Clientlib.Functions`).
 
 #### Labels
 

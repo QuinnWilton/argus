@@ -42,6 +42,12 @@ defmodule Argus.Rules.Base do
   input closure_def(parent_func: func_id, closure_func: func_id)
 
   @doc """
+  An anonymous function and the function it is written inside, at any depth: a closure inside a closure is named after the function that holds both, so its parent is that function and never the outer closure. Read from the closure's name, so the parent may have no `function_def` (a helper read at its callers). `closure_def` is where a function value is built, which is another question: `&run/1` has a row there and none here.
+
+  """
+  input closure_of(closure: func_id, parent: func_id)
+
+  @doc """
   A call absent from at least one path that returns or tail-calls (`Argus.Cfg.Function.completing_blocks/1`). Raising paths do not count. If no path completes, uses control dependence on any branch instead.
 
   """
@@ -91,6 +97,12 @@ defmodule Argus.Rules.Base do
 
   @doc "Entry label of a function — positional, split from function_def."
   input function_entry(func: func_id, entry: label)
+
+  @doc """
+  What a function's name says wrote it, one row for each function of `function_def` (`Argus.Pipeline.Emit.function_kind/1`). The compilers lift an anonymous function out of the function it is written in under a name that says so (`-run/1-fun-0-`), and so they do a comprehension of Erlang's (`-run/1-lc$^0/1-0-`); any other name that begins with `-` is `lifted` too, whatever the compiler made it for (`-inlined-__info__/1-`). Elixir compiles a macro to `MACRO-name`, and keeps `__name__` for what the compiler and libraries define. A rule asks the kind here and never tests a name's text.
+
+  """
+  input function_kind(func: func_id, kind: function_kind)
 
   @doc """
   An instruction of a helper read where the helper is called (Argus.Pipeline.Forwarders): the analyses read a private function that does one straight thing as its callers' own code, and this is the record of it. Every instruction of a function that is a helper's and not the function's own has a row at depth 0, and one more for each helper its own was read through. The instructions of one call share `at`, and stand for the one call instruction the file holds there, so a caller's indexes in the file are counted back from these rows. Empty for a module extracted as compiled.

@@ -957,6 +957,15 @@ defmodule Argus.Schema.Types do
         members: ["spawn", "spawn_link", "spawn_monitor", "start", "spawn_opt"]
       },
       %{
+        name: :function_kind,
+        doc: """
+        What a function's name says wrote it: an anonymous function, an Erlang
+        comprehension, another function a compiler lifted out and named with a leading
+        `-`, an Elixir macro, a `__name__` function, or a function the program names.
+        """,
+        members: ["closure", "comprehension", "lifted", "macro", "dunder", "plain"]
+      },
+      %{
         name: :spawn_source,
         doc: """
         How far a spawn's arguments say what the process runs.

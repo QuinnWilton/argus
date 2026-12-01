@@ -49,7 +49,64 @@ defmodule Argus.Pipeline.EmitTest do
       assert List.last(public) == "1"
       assert List.last(private) == "0"
     end
+
+    test "emits a function_kind for every function, read from its name" do
+      names = [
+        {:run, "plain"},
+        {:"-run/1-fun-0-", "closure"},
+        {:"-run/1-lc$^0/1-0-", "comprehension"},
+        {:"-run/1-lbc$^0/1-0-", "comprehension"},
+        {:"-run/1-after$^0/0-0-", "lifted"},
+        {:"-inlined-__info__/1-", "lifted"},
+        {:"MACRO-__using__", "macro"},
+        {:__struct__, "dunder"},
+        {:__x, "plain"}
+      ]
+
+      functions =
+        for {{name, _kind}, label} <- Enum.with_index(names, 1),
+            do: {:function, name, 1, label, [{:label, label}, :return]}
+
+      facts = Emit.emit_module(MyMod, [], functions)
+
+      assert Enum.sort(facts[:function_kind]) ==
+               Enum.sort(for {name, kind} <- names, do: ["MyMod:#{name}/1", kind])
+
+      assert Enum.sort(Enum.map(facts[:function_kind], &hd/1)) ==
+               Enum.sort(Enum.map(facts[:function_def], &hd/1))
+    end
+
+    test "emits closure_of with the function a closure's name says holds it" do
+      functions =
+        for {name, label} <-
+              Enum.with_index(
+                [
+                  :run,
+                  :"-run/1-fun-0-",
+                  # A closure inside a closure is named after the function that holds both.
+                  :"-run/1-fun-1-",
+                  :"MACRO-run",
+                  # A macro's closure is the macro's, whatever function shares its name.
+                  :"-MACRO-run/1-fun-0-",
+                  :"-run/1-lc$^0/1-0-",
+                  :"-gone/2-fun-0-"
+                ],
+                1
+              ),
+            do: {:function, name, 1, label, [{:label, label}, :return]}
+
+      facts = Emit.emit_module(MyMod, [], functions)
+
+      assert Enum.sort(facts[:closure_of]) == [
+               ["MyMod:-MACRO-run/1-fun-0-/1", "MyMod:MACRO-run/1"],
+               ["MyMod:-gone/2-fun-0-/1", "MyMod:gone/2"],
+               ["MyMod:-run/1-fun-0-/1", "MyMod:run/1"],
+               ["MyMod:-run/1-fun-1-/1", "MyMod:run/1"]
+             ]
+    end
   end
+
+  doctest Argus.Pipeline.Emit, only: [function_kind: 1, closure_parent: 1]
 
   describe "instruction facts" do
     test "emits instruction for each instruction" do

@@ -39,7 +39,11 @@ defmodule Argus.Facts.Format do
   # `receive_shape`'s `shape`), and so is a clause's tuple size
   # (`callback_open`'s and `callback_tag_shape`'s `arity`): a directory
   # of format 6 holds the text a finding showed and a number or -1.
-  @format 7
+  # 8: a function's kind and the function a closure is written in are
+  # facts (`function_kind`, `closure_of`), which the rules read where
+  # they tested a name's text: a directory of format 7 has neither, and
+  # every rule that asks a kind would find none.
+  @format 8
 
   @file_name "facts.format"
 

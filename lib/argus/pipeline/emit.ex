@@ -135,6 +135,8 @@ defmodule Argus.Pipeline.Emit do
             to_string(arity),
             exported
           ])
+          |> add_fact(:function_kind, [func_id, function_kind(InstrId.name(name))])
+          |> add_closure_of(module, func_id, InstrId.name(name))
         end
 
       # Positional, and split out for that reason — see Schema.
@@ -146,6 +148,79 @@ defmodule Argus.Pipeline.Emit do
       normalized = Normalize.normalize_function(module, func)
       emit_instructions(acc, func_id, normalized, table_of.({name, arity}), mode)
     end)
+  end
+
+  # The compilers' names, each matched whole. A closure's is read before a
+  # comprehension's: a name both patterns take ends as a closure's does.
+  @closure_name ~r/\A-.*-fun-[0-9]+-\z/
+  @closure_parent ~r/\A-(.+)\/([0-9]+)-fun-[0-9]+-\z/
+  @comprehension_name ~r/\A-.*-l[b]?c[$].*\z/
+  @dunder_name ~r/\A__.*__\z/
+
+  @typedoc "What a function's name says wrote it (the schema's `function_kind`)."
+  @type function_kind :: String.t()
+
+  @doc """
+  What a function's name says wrote it, as the `function_kind` fact
+  holds it.
+
+      iex> Argus.Pipeline.Emit.function_kind("-run/1-fun-0-")
+      "closure"
+
+      iex> Argus.Pipeline.Emit.function_kind("-run/1-lc$^0/1-0-")
+      "comprehension"
+
+      iex> Argus.Pipeline.Emit.function_kind("-inlined-__info__/1-")
+      "lifted"
+
+      iex> Argus.Pipeline.Emit.function_kind("MACRO-__using__")
+      "macro"
+
+      iex> Argus.Pipeline.Emit.function_kind("__struct__")
+      "dunder"
+
+      iex> Argus.Pipeline.Emit.function_kind("run")
+      "plain"
+  """
+  @spec function_kind(String.t()) :: function_kind()
+  def function_kind(name) when is_binary(name) do
+    cond do
+      name =~ @closure_name -> "closure"
+      name =~ @comprehension_name -> "comprehension"
+      String.starts_with?(name, "-") -> "lifted"
+      String.starts_with?(name, "MACRO-") -> "macro"
+      name =~ @dunder_name -> "dunder"
+      true -> "plain"
+    end
+  end
+
+  @doc """
+  The name and arity of the function a closure's name says it is written
+  in, or `:error` for a name that is no closure's. A closure inside a
+  closure names the function that holds both.
+
+      iex> Argus.Pipeline.Emit.closure_parent("-run/1-fun-0-")
+      {:ok, {"run", 1}}
+
+      iex> Argus.Pipeline.Emit.closure_parent("run")
+      :error
+  """
+  @spec closure_parent(String.t()) :: {:ok, {String.t(), arity()}} | :error
+  def closure_parent(name) when is_binary(name) do
+    case Regex.run(@closure_parent, name) do
+      [_, parent, arity] -> {:ok, {parent, String.to_integer(arity)}}
+      nil -> :error
+    end
+  end
+
+  defp add_closure_of(acc, module, closure, name) do
+    case closure_parent(name) do
+      {:ok, {parent, arity}} ->
+        add_fact(acc, :closure_of, [closure, InstrId.func_id(module, parent, arity)])
+
+      :error ->
+        acc
+    end
   end
 
   @doc "Source locations alone, using the same marker and exception-region rules as emission."
