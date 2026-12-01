@@ -43,7 +43,8 @@ defmodule Argus.Rules.Analyses.Mailbox.TimerLoops do
              site: instr_id,
              arm: instr_id,
              loop_arm: instr_id
-           )
+           ),
+           private: true
 
   rule unstoppable_loop_armed_again(
          mod: mod,
@@ -69,7 +70,8 @@ defmodule Argus.Rules.Analyses.Mailbox.TimerLoops do
              arm: instr_id,
              loop_arm: instr_id,
              key: symbol
-           )
+           ),
+           private: true
 
   rule kept_loop_armed_again(
          mod: mod,
@@ -131,7 +133,7 @@ defmodule Argus.Rules.Analyses.Mailbox.TimerLoops do
   Loop behaviours that handle info in handle_info/2, including GenServer, GenStage,
   Channel, LiveView and gen_server2. Exclude gen_statem's state-function handlers.
   """
-  relation looping_server(mod: module_name, handler: func_id)
+  relation looping_server(mod: module_name, handler: func_id), private: true
 
   rule looping_server(mod, h) do
     otp_callback(func: h, mod: mod, callback: "handle_info", behaviour: b)
@@ -144,7 +146,8 @@ defmodule Argus.Rules.Analyses.Mailbox.TimerLoops do
   A self-timer's literal message and callback tag, resolved at the site or from caller
   arguments. Caller-supplied atom messages use the atom as tag.
   """
-  relation self_arm_tag(site: instr_id, func: func_id, literal: symbol, tag: symbol)
+  relation self_arm_tag(site: instr_id, func: func_id, literal: symbol, tag: symbol),
+    private: true
 
   rule self_arm_tag(site: a, func: f, literal: lit, tag: tag) do
     armed_literal(site: a, func: f, target: "self", message: lit)
@@ -158,7 +161,7 @@ defmodule Argus.Rules.Analyses.Mailbox.TimerLoops do
   end
 
   @doc "A literal message some timer of the module's arms for its own process."
-  relation self_timer_tag(mod: module_name, tag: symbol)
+  relation self_timer_tag(mod: module_name, tag: symbol), private: true
 
   rule self_timer_tag(mod, tag) do
     self_arm_tag(func: f, tag: tag)
@@ -190,7 +193,7 @@ defmodule Argus.Rules.Analyses.Mailbox.TimerLoops do
 
   # A call of a looping server's function that is made only on an error
   # branch: the tick's path does not follow it.
-  relation off_working_path(func: func_id, callee: func_id)
+  relation off_working_path(func: func_id, callee: func_id), private: true
 
   rule off_working_path(g, h) do
     looping_server(mod: mod)
@@ -200,7 +203,7 @@ defmodule Argus.Rules.Analyses.Mailbox.TimerLoops do
   end
 
   @doc "`func` calls `callee` somewhere off an error branch (error_branch_call)."
-  relation working_call(func: func_id, callee: func_id)
+  relation working_call(func: func_id, callee: func_id), private: true
 
   rule working_call(g, h) do
     call_instr(g, h, c)
@@ -218,7 +221,8 @@ defmodule Argus.Rules.Analyses.Mailbox.TimerLoops do
              site: instr_id,
              func: func_id,
              via: instr_id
-           )
+           ),
+           private: true
 
   rule loop_arm(mod: mod, literal: lit, site: a, func: h, via: a) do
     looping_server(mod, h)
@@ -235,7 +239,7 @@ defmodule Argus.Rules.Analyses.Mailbox.TimerLoops do
   end
 
   @doc "The clause the loop runs in: of the handler, for the loop's tag."
-  relation tick_clause(id: instr_id, handler: func_id, literal: symbol)
+  relation tick_clause(id: instr_id, handler: func_id, literal: symbol), private: true
 
   rule tick_clause(id, h, lit) do
     loop_arm(mod: mod, literal: lit, site: a)
@@ -248,7 +252,7 @@ defmodule Argus.Rules.Analyses.Mailbox.TimerLoops do
   Callbacks that may run repeatedly, including handle_continue/2. Exclude startup
   callbacks and individual sites classified once_site.
   """
-  relation rearm_entry(mod: module_name, entry: func_id)
+  relation rearm_entry(mod: module_name, entry: func_id), private: true
 
   rule rearm_entry(mod, e) do
     looping_server(mod: mod)
@@ -260,7 +264,7 @@ defmodule Argus.Rules.Analyses.Mailbox.TimerLoops do
   `site` sends literal lit to self by timer or send. Constructed tuple messages use
   {:tag, …}, which does not equal a full literal.
   """
-  relation self_arm(site: instr_id, func: func_id, literal: symbol), inline: true
+  relation self_arm(site: instr_id, func: func_id, literal: symbol), inline: true, private: true
 
   rule self_arm(b, g, lit), do: armed_literal(site: b, func: g, target: "self", message: lit)
   rule self_arm(b, g, lit), do: process_send_var(id: b, func: g, message: lit, source: {:self})
@@ -293,7 +297,8 @@ defmodule Argus.Rules.Analyses.Mailbox.TimerLoops do
              site: instr_id,
              func: func_id,
              arm_site: instr_id
-           )
+           ),
+           private: true
 
   rule second_arm(mod: mod, literal: lit, entry: e, site: b, func: e, arm_site: b) do
     loop_arm(mod: mod, literal: lit)
@@ -318,7 +323,14 @@ defmodule Argus.Rules.Analyses.Mailbox.TimerLoops do
   several messages arms, on one path, the one that path hands it (nebulex's
   start_timer/3, armed with :heartbeat by a reset and with :cleanup by the cleanup).
   """
-  relation path_arm(entry: func_id, call: instr_id, func: func_id, arm: instr_id, literal: symbol)
+  relation path_arm(
+             entry: func_id,
+             call: instr_id,
+             func: func_id,
+             arm: instr_id,
+             literal: symbol
+           ),
+           private: true
 
   rule path_arm(entry: e, call: c, func: g, arm: b, literal: lit) do
     rearm_entry(entry: e)
@@ -353,7 +365,7 @@ defmodule Argus.Rules.Analyses.Mailbox.TimerLoops do
   The loop either discards its timer reference or retains it under a state key,
   directly or through a caller (timer_key).
   """
-  relation loop_drops_ref(mod: module_name, literal: symbol, site: instr_id)
+  relation loop_drops_ref(mod: module_name, literal: symbol, site: instr_id), private: true
 
   rule loop_drops_ref(mod, lit, a) do
     loop_arm(mod: mod, literal: lit, site: a, func: f)
@@ -380,7 +392,8 @@ defmodule Argus.Rules.Analyses.Mailbox.TimerLoops do
   The re-arm stores its reference under key. If any arm discards the reference,
   unstoppable_loop_armed_again reports it instead to avoid duplicates.
   """
-  relation loop_keeps_ref_under(mod: module_name, literal: symbol, site: instr_id, key: symbol)
+  relation loop_keeps_ref_under(mod: module_name, literal: symbol, site: instr_id, key: symbol),
+    private: true
 
   rule loop_keeps_ref_under(mod: mod, literal: lit, site: a, key: key) do
     loop_arm(mod: mod, literal: lit, site: a, func: f)
@@ -397,7 +410,7 @@ defmodule Argus.Rules.Analyses.Mailbox.TimerLoops do
   `site` cancels the timer stored under key, directly or through a helper receiving
   that field.
   """
-  relation cancels_param(func: func_id, pos: number)
+  relation cancels_param(func: func_id, pos: number), private: true
 
   rule cancels_param(g, pos), do: timer_cancel(func: g, ref: {:param, pos})
 
@@ -406,7 +419,7 @@ defmodule Argus.Rules.Analyses.Mailbox.TimerLoops do
     cancels_param(h, hpos)
   end
 
-  relation cancel_call(func: func_id, site: instr_id, key: symbol)
+  relation cancel_call(func: func_id, site: instr_id, key: symbol), private: true
 
   rule cancel_call(f, s, key), do: timer_cancel(id: s, func: f, ref: {:field, key})
 
@@ -425,12 +438,12 @@ defmodule Argus.Rules.Analyses.Mailbox.TimerLoops do
   merged, so cancellation in one can suppress an arm in another. Periodic loop clauses
   have known tags.
   """
-  relation has_clause(site: instr_id)
+  relation has_clause(site: instr_id), private: true
 
   rule has_clause(s), do: clause_call(id: s)
 
   @doc "Inline so consumers restrict the pair to a cancellation and an arming site."
-  relation same_clause(func: func_id, first: instr_id, then: instr_id)
+  relation same_clause(func: func_id, first: instr_id, then: instr_id), private: true
 
   rule same_clause(f, s, t) do
     clause_call(s, f, tag)
@@ -448,7 +461,7 @@ defmodule Argus.Rules.Analyses.Mailbox.TimerLoops do
   The loop cancels its stored timer before re-arming, merging duplicate chains at the
   next tick. Recognize cancellation in the tag's clause or re-arming function.
   """
-  relation idempotent_loop(mod: module_name, literal: symbol, key: symbol)
+  relation idempotent_loop(mod: module_name, literal: symbol, key: symbol), private: true
 
   rule idempotent_loop(mod, lit, key) do
     loop_keeps_ref_under(mod: mod, literal: lit, site: a, key: key)
@@ -469,7 +482,7 @@ defmodule Argus.Rules.Analyses.Mailbox.TimerLoops do
   The second path cancels the loop's kept timer before it arms: in the
   callback's clause that arms, or in the function holding the arm.
   """
-  relation cancels_before(entry: func_id, site: instr_id, key: symbol)
+  relation cancels_before(entry: func_id, site: instr_id, key: symbol), private: true
 
   rule cancels_before(e, c, key) do
     second_arm(entry: e, site: c, func: g)
@@ -482,7 +495,7 @@ defmodule Argus.Rules.Analyses.Mailbox.TimerLoops do
   The called function both cancels and arms timers. Those operations may be on separate
   branches, so evaluate the call as an arming path.
   """
-  relation cancels_in_arming(func: func_id, site: instr_id, arm: func_id)
+  relation cancels_in_arming(func: func_id, site: instr_id, arm: func_id), private: true
 
   rule cancels_in_arming(e, s, g) do
     helper_cancels_field(caller: e, site: s, cancel: cancel)
@@ -504,7 +517,7 @@ defmodule Argus.Rules.Analyses.Mailbox.TimerLoops do
   reference, doing nothing while one is held (field_nil_test). The branch containing
   the arm is not checked, so this may over-suppress.
   """
-  relation arms_when_empty(entry: func_id, site: instr_id, key: symbol)
+  relation arms_when_empty(entry: func_id, site: instr_id, key: symbol), private: true
 
   rule arms_when_empty(e, c, key) do
     second_arm(entry: e, site: c, func: g)

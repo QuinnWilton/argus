@@ -22,7 +22,7 @@ defmodule Argus.Rules.Analyses.Mailbox.RepeatedSubscriptions do
   A repeated callback subscribes on every run without unsubscribing, accumulating
   subscriptions.
   """
-  relation subscribes_again(entry: func_id, subscription: instr_id)
+  relation subscribes_again(entry: func_id, subscription: instr_id), private: true
 
   rule subscribes_again(entry, subscription) do
     callback_runs_again(entry)
@@ -41,12 +41,12 @@ defmodule Argus.Rules.Analyses.Mailbox.RepeatedSubscriptions do
   A callback that runs again and again, whenever its request or message
   comes (again_root, `Argus.Rules.Clientlib.Runs`).
   """
-  relation callback_runs_again(entry: func_id), inline: true
+  relation callback_runs_again(entry: func_id), inline: true, private: true
 
   rule callback_runs_again(e), do: again_root(e, "callback")
 
   @doc "The call at `subscription` subscribes (subscription_call)."
-  relation subscribes(subscription: instr_id)
+  relation subscribes(subscription: instr_id), private: true
 
   rule subscribes(id), do: subscription_call(site: id, operation: "subscribe")
 
@@ -54,7 +54,7 @@ defmodule Argus.Rules.Analyses.Mailbox.RepeatedSubscriptions do
   `entry` reaches the subscription on its own stack without crossing a once-only site
   or state-dependent call. See repeat_reach.
   """
-  relation reached_every_run(entry: func_id, subscription: symbol), inline: true
+  relation reached_every_run(entry: func_id, subscription: symbol), inline: true, private: true
 
   rule reached_every_run(e, id), do: repeat_reach.reaches(e, id)
 
@@ -62,7 +62,7 @@ defmodule Argus.Rules.Analyses.Mailbox.RepeatedSubscriptions do
 
   rule subscription_reach.seed(f, id), do: subscription_call(site: id, func: f)
 
-  relation entry_unsubscribes(entry: func_id)
+  relation entry_unsubscribes(entry: func_id), private: true
 
   rule entry_unsubscribes(e) do
     subscription_reach.reaches(e, id)
@@ -95,7 +95,7 @@ defmodule Argus.Rules.Analyses.Mailbox.RepeatedSubscriptions do
   reference is dropped is not held so (state_decided alone excuses it): a gate another
   handler opens again is most often opened by that monitor's own `:DOWN`.
   """
-  relation subscription_decided(site: instr_id)
+  relation subscription_decided(site: instr_id), private: true
 
   rule subscription_decided(s) do
     state_decided(s)

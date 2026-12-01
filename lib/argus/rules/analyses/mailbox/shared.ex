@@ -42,7 +42,7 @@ defmodule Argus.Rules.Analyses.Mailbox.Shared do
 
   facts kind_callback: [{"call", "handle_call"}, {"cast", "handle_cast"}]
 
-  relation state_param(func: func_id, pos: number)
+  relation state_param(func: func_id, pos: number), private: true
 
   rule state_param(e, a - 1) do
     again_root(e, "callback")

@@ -30,7 +30,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   A monitor wait returns without releasing the monitor, so a later run may monitor the
   same process again.
   """
-  relation monitor_kept_by_wait(monitor: instr_id)
+  relation monitor_kept_by_wait(monitor: instr_id), private: true
 
   rule monitor_kept_by_wait(monitor) do
     monitor_taken_again(monitor)
@@ -45,7 +45,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   A wait in the monitoring function is read clause by clause
   (`monitor_released_after`), the reply's clause among them.
   """
-  relation reply_wait_unseen(monitor: instr_id)
+  relation reply_wait_unseen(monitor: instr_id), private: true
 
   rule reply_wait_unseen(s) do
     monitor_option(id: s, func: f, option: "alias", value: "reply_demonitor")
@@ -56,7 +56,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   The server removes a live process from its records without releasing its monitor.
   Registering it again adds another monitor.
   """
-  relation monitor_kept_past_record(monitor: instr_id)
+  relation monitor_kept_past_record(monitor: instr_id), private: true
 
   rule monitor_kept_past_record(monitor) do
     monitor_taken_again(monitor)
@@ -67,7 +67,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   The monitor reference is discarded without checking for an existing monitor. Repeated
   registrations add monitors for the same process.
   """
-  relation monitor_taken_unasked(monitor: instr_id)
+  relation monitor_taken_unasked(monitor: instr_id), private: true
 
   rule monitor_taken_unasked(monitor) do
     monitor_taken_again(monitor)
@@ -91,7 +91,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   end
 
   @doc "The monitor call `monitor` is in `func`, of `mod`."
-  relation monitor_in(monitor: instr_id, mod: module_name, func: func_id)
+  relation monitor_in(monitor: instr_id, mod: module_name, func: func_id), private: true
 
   rule monitor_in(s, m, f) do
     monitor_call(id: s, func: f)
@@ -105,7 +105,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   started by this run, and no guaranteed release. A monitor whose options are unknown
   (`monitor_option`) is not asked: its end may arrive under another tag, or at a reply.
   """
-  relation monitor_taken_again(monitor: instr_id)
+  relation monitor_taken_again(monitor: instr_id), private: true
 
   rule monitor_taken_again(s) do
     monitor_call(id: s, func: f)
@@ -124,7 +124,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   already_started payloads. A fresh target on each run cannot accumulate repeated
   monitors on the same process.
   """
-  relation starts_its_target(site: instr_id)
+  relation starts_its_target(site: instr_id), private: true
 
   rule starts_its_target(s) do
     monitor_answer(id: s)
@@ -137,7 +137,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   The monitored PID may refer to a process this run did not start, including unresolved
   origins, deeply nested payloads or incompletely known call results.
   """
-  relation target_maybe_old(site: instr_id)
+  relation target_maybe_old(site: instr_id), private: true
 
   rule target_maybe_old(s) do
     monitor_answer(id: s, call: c)
@@ -157,7 +157,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   end
 
   @doc "The call at `site` starts a process and answers it."
-  relation process_starting_call(site: instr_id)
+  relation process_starting_call(site: instr_id), private: true
 
   rule process_starting_call(o), do: process_start(id: o)
 
@@ -173,7 +173,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   Every return path consumes DOWN or demonitors the reference, or every incoming path
   passes a caller that releases it after the call.
   """
-  relation released_by_run(site: instr_id, func: func_id)
+  relation released_by_run(site: instr_id, func: func_id), private: true
 
   rule released_by_run(s, f) do
     monitor_call(id: s, func: f)
@@ -197,7 +197,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
     not run_unreleased(g)
   end
 
-  relation hands_back_monitor(site: instr_id, func: func_id)
+  relation hands_back_monitor(site: instr_id, func: func_id), private: true
 
   rule hands_back_monitor(s, g) do
     monitor_call(id: s, func: g)
@@ -209,7 +209,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
     answers_call(g, s, 0)
   end
 
-  relation run_unreleased(func: func_id)
+  relation run_unreleased(func: func_id), private: true
 
   rule run_unreleased(g) do
     element_fun(id: c, caller: f, fun: g)
@@ -228,7 +228,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   rule uncollected.seed(g, g), do: monitor_call(func: g)
   rule uncollected.guarded(id), do: monitor_released_after(call: id)
 
-  relation collection_exposed(func: func_id)
+  relation collection_exposed(func: func_id), private: true
 
   rule collection_exposed(g) do
     uncollected.reaches(f, g)
@@ -245,7 +245,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
     runs_elsewhere(callee: h)
   end
 
-  relation collected_by_callers(func: func_id)
+  relation collected_by_callers(func: func_id), private: true
 
   rule collected_by_callers(g) do
     uncollected.reaches(h, g)
@@ -276,7 +276,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
 
   rule down_wait.seed(f), do: receive_takes_down(func: f)
 
-  relation waits_for_down(monitor: instr_id)
+  relation waits_for_down(monitor: instr_id), private: true
 
   rule waits_for_down(s) do
     monitor_call(id: s, func: f)
@@ -310,7 +310,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   receive marker bound to it: the function that takes the monitor and
   binds the marker, or one whose last call is to such a function.
   """
-  relation answers_marked_ref(func: func_id, monitor: instr_id)
+  relation answers_marked_ref(func: func_id, monitor: instr_id), private: true
 
   rule answers_marked_ref(f, s) do
     monitor_call(id: s, func: f)
@@ -340,7 +340,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   # (once_site, Argus.Rules.Clientlib.Runs).
   rule unasked.guarded(c), do: once_site(site: c)
 
-  relation taken_without_asking_state(monitor: symbol)
+  relation taken_without_asking_state(monitor: symbol), private: true
 
   rule taken_without_asking_state(s) do
     unasked.reaches(r, s)
@@ -348,7 +348,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   end
 
   @doc "The monitor's ref is thrown away (monitor_ref_dropped)."
-  relation throws_ref_away(monitor: instr_id), inline: true
+  relation throws_ref_away(monitor: instr_id), inline: true, private: true
 
   rule throws_ref_away(s), do: monitor_ref_dropped(id: s)
 
@@ -365,7 +365,8 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
              mod: module_name,
              record: symbol,
              holds: monitor_holds
-           )
+           ),
+           private: true
 
   rule monitor_record_holding(site: s, mod: m, record: k, holds: held) do
     monitor_kept(id: s, func: f, kind: "field", where: k, holds: held)
@@ -390,7 +391,9 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
     function_def(func: h, mod: m)
   end
 
-  relation monitor_record(site: instr_id, mod: module_name, record: symbol), inline: true
+  relation monitor_record(site: instr_id, mod: module_name, record: symbol),
+    inline: true,
+    private: true
 
   rule monitor_record(s, m, k), do: monitor_record_holding(site: s, mod: m, record: k)
 
@@ -399,7 +402,8 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   element. Follow helpers returning that result; otherwise preserve unknown element
   location.
   """
-  relation kept_through(site: instr_id, func: func_id, piece: symbol, holds: monitor_holds)
+  relation kept_through(site: instr_id, func: func_id, piece: symbol, holds: monitor_holds),
+    private: true
 
   rule kept_through(site: s, func: f, piece: p, holds: held) do
     monitor_kept(id: s, func: f, kind: "returned", where: p, holds: held)
@@ -415,7 +419,9 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   A call returns callee's result directly or through a higher-order consumer whose
   result contains the passed fun's return, such as a fold.
   """
-  relation answered_at(func: func_id, callee: func_id, site: instr_id), inline: true
+  relation answered_at(func: func_id, callee: func_id, site: instr_id),
+    inline: true,
+    private: true
 
   rule answered_at(h, g, c), do: call_instr(h, g, c)
   rule answered_at(h, g, c), do: fun_handed(id: c, caller: h, callee: g)
@@ -426,7 +432,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   store; dropping another record is insufficient. Without such a check, removing any
   relationship record may allow repeated acquisition.
   """
-  relation monitor_asks(site: instr_id, mod: module_name, store: symbol)
+  relation monitor_asks(site: instr_id, mod: module_name, store: symbol), private: true
 
   rule monitor_asks(s, m, k) do
     monitored_arg(s, f, j)
@@ -438,7 +444,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   The argument of the monitor call that names the process:
   `:erlang.monitor/2,3`'s second. `Process.monitor/1,2` compiles to it.
   """
-  relation monitored_arg(site: instr_id, func: func_id, arg: number)
+  relation monitored_arg(site: instr_id, func: func_id, arg: number), private: true
 
   rule monitored_arg(s, f, 1) do
     monitor_call(id: s, func: f)
@@ -449,7 +455,9 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   Stores whose removal permits another monitor: the store checked by registration, or
   every record when registration checks none.
   """
-  relation consulted_store(site: instr_id, mod: module_name, store: symbol), prefer: [by: [:site]]
+  relation consulted_store(site: instr_id, mod: module_name, store: symbol),
+    prefer: [by: [:site]],
+    private: true
 
   rule consulted_store(s, m, k), do: monitor_asks(s, m, k)
   rule consulted_store(s, m, k), tier: 1, do: monitor_record(s, m, k)
@@ -467,7 +475,8 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
              func: func_id,
              callback: func_id,
              tag: symbol
-           )
+           ),
+           private: true
 
   rule record_drop(mod: m, record: k, func: h, callback: h, tag: tag) do
     consulted_store(mod: m, store: k)
@@ -534,7 +543,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   the pid and the reference was discarded. Other retained reference records prevent
   this conclusion.
   """
-  relation forgotten_at_reset(site: instr_id, mod: module_name, record: symbol)
+  relation forgotten_at_reset(site: instr_id, mod: module_name, record: symbol), private: true
 
   rule forgotten_at_reset(s, m, k) do
     consulted_store(s, m, k)
@@ -549,7 +558,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   end
 
   @doc "A record of the monitor at `site` other than `record` holds its ref."
-  relation ref_kept_elsewhere(site: instr_id, record: symbol)
+  relation ref_kept_elsewhere(site: instr_id, record: symbol), private: true
 
   rule ref_kept_elsewhere(s, k) do
     monitor_record_holding(site: s, record: k, holds: "ref")
@@ -561,7 +570,8 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   A callback clause or returned helper resets the last monitor record. Exclude resets
   in the monitor's own :DOWN clause because that target has already exited.
   """
-  relation reset_forgets(site: instr_id, func: func_id, callback: func_id, tag: symbol)
+  relation reset_forgets(site: instr_id, func: func_id, callback: func_id, tag: symbol),
+    private: true
 
   rule reset_forgets(site: s, func: h, callback: h, tag: tag) do
     forgotten_at_reset(s, m, k)
@@ -587,7 +597,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   A DOWN handler clause, identified by its calls or returned state. For gen_statem, use
   :info/:DOWN clause_event facts.
   """
-  relation down_clause(func: func_id, tag: symbol)
+  relation down_clause(func: func_id, tag: symbol), private: true
 
   rule down_clause(h, ":DOWN"), do: clause_call(func: h, tag: ":DOWN")
   rule down_clause(h, ":DOWN"), do: returned_update(func: h, tag: ":DOWN")
@@ -614,7 +624,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   end
 
   @doc "A tag a monitor taken in `mod` names for the message of its end (`monitor_option`)."
-  relation down_tag(mod: module_name, tag: symbol)
+  relation down_tag(mod: module_name, tag: symbol), private: true
 
   rule down_tag(m, t) do
     monitor_option(func: f, option: "tag", value: t)
@@ -622,7 +632,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   end
 
   @doc "A field set to an empty collection: every record in it goes."
-  relation emptied(value: symbol)
+  relation emptied(value: symbol), private: true
 
   facts emptied: [{"%{}"}, {"[]"}, {"\#{}"}]
 
@@ -638,7 +648,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   rule release_reach.seed(g), do: demonitor_call(func: g)
   rule release_reach.seed(g), do: stop_site(func: g)
 
-  relation stop_site(site: instr_id, func: func_id)
+  relation stop_site(site: instr_id, func: func_id), private: true
 
   rule stop_site(x, g), do: supervisor_call(id: x, func: g, operation: "terminate_child")
   rule stop_site(x, g), do: process_signal_var(id: x, func: g, signal: "exit")
@@ -650,7 +660,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
       (gm = "Supervisor") or (gm = ":supervisor") or (gm = "DynamicSupervisor") or (gm = "Agent")
   end
 
-  relation clause_releases(callback: func_id, tag: symbol)
+  relation clause_releases(callback: func_id, tag: symbol), private: true
 
   rule clause_releases(h, tag) do
     demonitor_call(id: x, func: h)
@@ -680,7 +690,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   A callback or helper drops the consulted store or last monitor record while the
   target may live, without releasing the monitor in that function or clause.
   """
-  relation drops_record_of(func: func_id, monitor: instr_id)
+  relation drops_record_of(func: func_id, monitor: instr_id), private: true
 
   rule drops_record_of(g, s) do
     ends_record_of(site: s, func: g, callback: h, tag: tag)
@@ -699,7 +709,8 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   `site` consults (record_drop), or resets a field that forgets it
   (reset_forgets).
   """
-  relation ends_record_of(site: instr_id, func: func_id, callback: func_id, tag: symbol)
+  relation ends_record_of(site: instr_id, func: func_id, callback: func_id, tag: symbol),
+    private: true
 
   rule ends_record_of(site: s, func: g, callback: h, tag: tag) do
     consulted_store(s, m, k)

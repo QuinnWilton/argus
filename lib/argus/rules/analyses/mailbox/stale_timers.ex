@@ -16,7 +16,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   include Argus.Rules.Analyses.Mailbox.Shared
 
   @doc "The map key the ref armed in `a` ends up under."
-  relation timer_key(arm: func_id, key: symbol)
+  relation timer_key(arm: func_id, key: symbol), private: true
 
   rule timer_key(a, key), do: timer_ref(func: a, flow: "stored", key: key)
 
@@ -29,7 +29,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   A literal message in a timer targeting self, supplied directly or through a caller's
   argument.
   """
-  relation armed_message(arm: func_id, message: symbol), inline: true
+  relation armed_message(arm: func_id, message: symbol), inline: true, private: true
 
   rule armed_message(a, lit), do: armed_literal(func: a, target: "self", message: lit)
 
@@ -39,7 +39,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   even when they share an arming helper. If the arming function stores the reference
   itself, use literals from its callers.
   """
-  relation stored_message(key: symbol, arm: func_id, message: symbol)
+  relation stored_message(key: symbol, arm: func_id, message: symbol), private: true
 
   rule stored_message(key, a, lit) do
     timer_key(a, key)
@@ -74,7 +74,8 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
              to: func_id,
              pos: symbol,
              literal: symbol
-           )
+           ),
+           private: true
 
   rule literal_toward(from: f, callee: a, to: a, pos: p, literal: lit) do
     timer_store(func: f, callee: a)
@@ -96,7 +97,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   A wrapper returning what arming function `to` returns hands its own parameter `pos`
   on unchanged to `to`'s parameter `to_pos`.
   """
-  relation handed_toward(func: func_id, pos: symbol, to: func_id, to_pos: symbol)
+  relation handed_toward(func: func_id, pos: symbol, to: func_id, to_pos: symbol), private: true
 
   rule handed_toward(func: w, pos: wp, to: a, to_pos: p) do
     timer_arm(func: a, target: "self", message: "param")
@@ -114,7 +115,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   A literal a wrapper returning what arming function `to` returns spells, itself or
   in a wrapper it returns, that reaches `to`'s parameter `pos`.
   """
-  relation spelled_toward(func: func_id, to: func_id, pos: symbol, literal: symbol)
+  relation spelled_toward(func: func_id, to: func_id, pos: symbol, literal: symbol), private: true
 
   rule spelled_toward(func: w, to: a, pos: p, literal: lit) do
     timer_arm(func: a, target: "self", message: "param")
@@ -151,7 +152,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   The cancel_timer instruction reads its reference from key, directly or through a
   caller that passes the field value.
   """
-  relation cancel_site(cancel: func_id, key: symbol, id: instr_id)
+  relation cancel_site(cancel: func_id, key: symbol, id: instr_id), private: true
 
   rule cancel_site(c, key, id), do: timer_cancel(id: id, func: c, ref: {:field, key})
 
@@ -168,8 +169,8 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   - handle_info clauses processing the timer's own literal message, which has already
   arrived.
   """
-  relation terminate_helper(func: func_id)
-  relation called_outside_terminate(func: func_id)
+  relation terminate_helper(func: func_id), private: true
+  relation called_outside_terminate(func: func_id), private: true
 
   rule called_outside_terminate(g) do
     call_edge(f, g)
@@ -182,8 +183,8 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
     not called_outside_terminate(g)
   end
 
-  relation terminate_helper2(func: func_id)
-  relation called_outside_terminate2(func: func_id)
+  relation terminate_helper2(func: func_id), private: true
+  relation called_outside_terminate2(func: func_id), private: true
 
   rule called_outside_terminate2(h) do
     call_edge(g, h)
@@ -197,7 +198,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
     not called_outside_terminate2(h)
   end
 
-  relation runs_only_on_the_way_out(func: func_id)
+  relation runs_only_on_the_way_out(func: func_id), private: true
 
   rule runs_only_on_the_way_out(c), do: terminate_callback(func: c)
   rule runs_only_on_the_way_out(c), do: terminate_helper(c)
@@ -207,7 +208,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   The cancel is in the handle_info/2 clause of the timer's own message:
   the message is the one being handled, not one left behind.
   """
-  relation handles_that_message(cancel: instr_id, message: symbol), inline: true
+  relation handles_that_message(cancel: instr_id, message: symbol), inline: true, private: true
 
   rule handles_that_message(cancel, msg), do: cancel_clause(id: cancel, message: msg)
 
@@ -218,7 +219,8 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   message. `cancel` and `arm` identify the operations; output function columns identify
   their common owner.
   """
-  relation local_cancel_without_flush(cancel: instr_id, arm: instr_id, message: symbol)
+  relation local_cancel_without_flush(cancel: instr_id, arm: instr_id, message: symbol),
+    private: true
 
   rule local_cancel_without_flush(cancel, arm, message) do
     cancels_timer_kept_in_local(cancel, arm)
@@ -232,7 +234,8 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   Init cancels its local watchdog without flushing, and handle_info accepts its
   message. A previously delivered message can trigger the handler after init returns.
   """
-  relation init_cancel_without_flush(cancel: instr_id, arm: instr_id, message: symbol)
+  relation init_cancel_without_flush(cancel: instr_id, arm: instr_id, message: symbol),
+    private: true
 
   rule init_cancel_without_flush(cancel, arm, message) do
     cancels_timer_kept_in_local(cancel, arm)
@@ -275,7 +278,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   Handling the same message is not an exemption: this timer was armed after the current
   message arrived.
   """
-  relation cancels_timer_kept_in_local(cancel: instr_id, arm: instr_id)
+  relation cancels_timer_kept_in_local(cancel: instr_id, arm: instr_id), private: true
 
   rule cancels_timer_kept_in_local(cancel, arm) do
     timer_cancel(id: cancel, func: c, ref: {:local, arm})
@@ -286,7 +289,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   The timer armed at `arm` carries the literal `message` (armed_literal,
   `Argus.Rules.Clientlib.TimerFlush`).
   """
-  relation carries_message(arm: instr_id, message: symbol), inline: true
+  relation carries_message(arm: instr_id, message: symbol), inline: true, private: true
 
   rule carries_message(arm, lit), do: armed_literal(site: arm, target: "self", message: lit)
 
@@ -294,7 +297,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   init/1 runs once, so its cancelled watchdog cannot affect another init run. Its
   message is handled or dropped normally after initialization.
   """
-  relation cancelled_in_init(cancel: instr_id)
+  relation cancelled_in_init(cancel: instr_id), private: true
 
   rule cancelled_in_init(cancel) do
     timer_cancel(id: cancel, func: c)
@@ -305,7 +308,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   The module of the cancel has a handle_info/2 whose clauses compare the
   message (callback_tag).
   """
-  relation server_has_clause_for(cancel: instr_id, message: symbol)
+  relation server_has_clause_for(cancel: instr_id, message: symbol), private: true
 
   rule server_has_clause_for(cancel, message) do
     timer_cancel(id: cancel, func: c)
@@ -320,7 +323,8 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   A timer reference stored under one key is cancelled and rearmed without a matching
   flush. The key pairs sites; the message identifies what must be removed.
   """
-  relation cancel_without_flush(cancel: instr_id, rearm: instr_id, key: symbol, message: symbol)
+  relation cancel_without_flush(cancel: instr_id, rearm: instr_id, key: symbol, message: symbol),
+    private: true
 
   rule cancel_without_flush(cancel: cancel, rearm: rearm, key: key, message: message) do
     cancels_timer_kept_under(cancel, key)
@@ -383,7 +387,8 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
              message: symbol,
              cancel_site: instr_id,
              arm_site: instr_id
-           )
+           ),
+           private: true
 
   rule timer_pair(
          mod: mod,
@@ -415,7 +420,8 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
              message: symbol,
              cancel_site: instr_id,
              arm_site: instr_id
-           )
+           ),
+           private: true
 
   rule timer_ranked(
          mod: mod,
@@ -462,7 +468,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   end
 
   @doc "Some cancel under the key runs outside the tests."
-  relation cancel_off_test(mod: module_name, key: symbol)
+  relation cancel_off_test(mod: module_name, key: symbol), private: true
 
   rule cancel_off_test(mod, key) do
     timer_pair(mod: mod, key: key, cancel_site: cancel_site)
@@ -470,7 +476,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   end
 
   @doc "Some arm of the ranked rows runs outside the tests."
-  relation arm_off_test(mod: module_name, key: symbol)
+  relation arm_off_test(mod: module_name, key: symbol), private: true
 
   rule arm_off_test(mod, key) do
     timer_ranked(mod: mod, key: key, arm_site: arm_site)
@@ -481,7 +487,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   A cancel or arm site whose function runs only under test, or is a
   callback every request for which comes from code that does.
   """
-  relation site_under_test(site: instr_id)
+  relation site_under_test(site: instr_id), private: true
 
   rule site_under_test(id) do
     cancel_site(cancel: c, id: id)
@@ -508,8 +514,8 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   Over-approximated callback tags mean any production request matching a compared atom
   disqualifies it.
   """
-  relation requested_only_under_test(callback: func_id)
-  relation requested_outside_tests(callback: func_id)
+  relation requested_only_under_test(callback: func_id), private: true
+  relation requested_outside_tests(callback: func_id), private: true
 
   rule requested_outside_tests(h) do
     kind_callback(kind, cb)
@@ -542,7 +548,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   The cancel_timer `cancel` takes the ref kept under `key` (cancel_site
   above).
   """
-  relation cancels_timer_kept_under(cancel: instr_id, key: symbol), inline: true
+  relation cancels_timer_kept_under(cancel: instr_id, key: symbol), inline: true, private: true
 
   rule cancels_timer_kept_under(cancel, key), do: cancel_site(key: key, id: cancel)
 
@@ -551,7 +557,9 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   follow cancellation; an init-only arm followed by a later cancellation merely stops
   the timer.
   """
-  relation rearms_timer_kept_under(rearm: instr_id, key: symbol, message: symbol), inline: true
+  relation rearms_timer_kept_under(rearm: instr_id, key: symbol, message: symbol),
+    inline: true,
+    private: true
 
   rule rearms_timer_kept_under(rearm, key, msg) do
     rearm_site(arm_site: rearm, key: key, message: msg)
@@ -561,7 +569,8 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   The send_after at `arm_site` in `arm` keeps its ref under `key`, and
   the timer carries `message`; an arm in init/1 does not re-arm.
   """
-  relation rearm_site(arm_site: instr_id, arm: func_id, key: symbol, message: symbol)
+  relation rearm_site(arm_site: instr_id, arm: func_id, key: symbol, message: symbol),
+    private: true
 
   rule rearm_site(arm_site: arm_site, arm: a, key: key, message: msg) do
     timer_key(a, key)
@@ -572,7 +581,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   end
 
   @doc "The functions holding the cancel and the arm are in one module."
-  relation in_same_module(cancel: instr_id, arm: instr_id)
+  relation in_same_module(cancel: instr_id, arm: instr_id), private: true
 
   rule in_same_module(cancel, arm) do
     cancel_site(cancel: c, id: cancel)
@@ -582,7 +591,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   end
 
   @doc "The cancel is in terminate/2, or a helper only it runs."
-  relation cancelled_on_the_way_out(cancel: instr_id)
+  relation cancelled_on_the_way_out(cancel: instr_id), private: true
 
   rule cancelled_on_the_way_out(cancel) do
     timer_cancel(id: cancel, func: c)
@@ -593,7 +602,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   The old message is consumed by a post-cancel flush or is the message currently
   handled by the cancelling handle_info clause.
   """
-  relation takes_old_message(cancel: instr_id, message: symbol)
+  relation takes_old_message(cancel: instr_id, message: symbol), private: true
 
   rule takes_old_message(cancel, msg), do: flushes_after_cancel(cancel, msg)
   rule takes_old_message(cancel, msg), do: handles_that_message(cancel, msg)
@@ -604,7 +613,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   must connect the sites; an earlier receive or unrelated clause does not flush this
   cancellation.
   """
-  relation flushes_after_cancel(cancel: instr_id, message: symbol)
+  relation flushes_after_cancel(cancel: instr_id, message: symbol), private: true
 
   # The cancel's own function flushes after it: every caller's path
   # passes it.
@@ -621,7 +630,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
     not unflushed_caller(cancel, msg)
   end
 
-  relation unflushed_caller(cancel: instr_id, message: symbol)
+  relation unflushed_caller(cancel: instr_id, message: symbol), private: true
 
   rule unflushed_caller(cancel, msg) do
     helper_cancel(cancel, g, site)
@@ -634,7 +643,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   A matching receive follows site, locally or in a helper called later on the same
   process stack.
   """
-  relation flushes_after(site: instr_id, message: symbol)
+  relation flushes_after(site: instr_id, message: symbol), private: true
 
   rule flushes_after(site, msg) do
     after_cancel.runs_after(site, recv)
@@ -656,7 +665,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   The receive `recv` takes the message: a clause names it, or matches
   anything.
   """
-  relation takes_message(receive: instr_id, message: symbol)
+  relation takes_message(receive: instr_id, message: symbol), private: true
 
   rule takes_message(recv, msg), do: receive_pattern(id: recv, message: msg)
 
@@ -669,7 +678,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   The call executes h on the caller's stack, directly or through a passed closure.
   Exclude detached work and side_call paths.
   """
-  relation calls_in_process(call: instr_id, callee: func_id)
+  relation calls_in_process(call: instr_id, callee: func_id), private: true
 
   rule calls_in_process(call, h) do
     call_instr(f, h, call)
@@ -687,7 +696,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   `f`, or what it runs in its own process, has a receive that takes the
   message.
   """
-  relation flushes_in(func: func_id, message: symbol)
+  relation flushes_in(func: func_id, message: symbol), private: true
 
   rule flushes_in(f, msg) do
     flush_scope.reaches(f, g)
@@ -711,7 +720,9 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   A helper cancellation reached at site: the caller supplies the reference or invokes a
   same-module helper that reads and cancels the state field.
   """
-  relation helper_cancel(cancel: instr_id, func: func_id, site: instr_id), inline: true
+  relation helper_cancel(cancel: instr_id, func: func_id, site: instr_id),
+    inline: true,
+    private: true
 
   rule helper_cancel(cancel, g, site), do: hands_down_ref(cancel, g, site)
 
@@ -723,8 +734,8 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   A caller passes the cancellation reference from its state or parameter. Argument
   facts are function-level, so associate every call to the receiving helper.
   """
-  relation hands_down_ref(cancel: instr_id, func: func_id, site: instr_id)
-  relation ref_param(cancel: instr_id, func: func_id, pos: number)
+  relation hands_down_ref(cancel: instr_id, func: func_id, site: instr_id), private: true
+  relation ref_param(cancel: instr_id, func: func_id, pos: number), private: true
 
   rule ref_param(cancel, c, pos) do
     timer_cancel(id: cancel, func: c, ref: {:param, pos})

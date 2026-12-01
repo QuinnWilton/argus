@@ -27,7 +27,7 @@ defmodule Argus.Rules.Analyses.Mailbox.TaskResults do
   caller outside the program, is not reported. Partial handlers can crash; logging
   catch-alls discard the result.
   """
-  relation unawaited_task(func: func_id, start: instr_id)
+  relation unawaited_task(func: func_id, start: instr_id), private: true
 
   rule unawaited_task(func, start) do
     starts_linked_task(func, start)
@@ -123,7 +123,7 @@ defmodule Argus.Rules.Analyses.Mailbox.TaskResults do
   crash kills it before yield can report the failure, and the code that expects that
   report is dead.
   """
-  relation yield_on_linked_task(owner: func_id, start: instr_id)
+  relation yield_on_linked_task(owner: func_id, start: instr_id), private: true
 
   rule yield_on_linked_task(owner, start) do
     starts_linked_task_in(owner, start)
@@ -142,7 +142,7 @@ defmodule Argus.Rules.Analyses.Mailbox.TaskResults do
   task as Task.await would, and nothing is dead. The comparison is function-level, so
   one made for another value counts too.
   """
-  relation expects_yield_exit(owner: func_id)
+  relation expects_yield_exit(owner: func_id), private: true
 
   rule expects_yield_exit(owner) do
     yields_on_task(owner: owner)
@@ -175,7 +175,7 @@ defmodule Argus.Rules.Analyses.Mailbox.TaskResults do
   (ash_hooks' :inet.gethostbyname/2) cannot. A start whose body is not
   known can.
   """
-  relation task_can_fail(start: instr_id)
+  relation task_can_fail(start: instr_id), private: true
 
   rule task_can_fail(start) do
     starts_linked_task(start: start)
@@ -200,7 +200,7 @@ defmodule Argus.Rules.Analyses.Mailbox.TaskResults do
   task starts on, and the callees of its calls no catch-all covers
   (raise_source).
   """
-  relation task_body(func: func_id)
+  relation task_body(func: func_id), private: true
 
   rule task_body(f) do
     starts_linked_task(start: start)
@@ -220,7 +220,7 @@ defmodule Argus.Rules.Analyses.Mailbox.TaskResults do
   own, a call through a fun, a library call that may raise, or a call to
   a function of the program that does.
   """
-  relation task_body_fails(func: func_id)
+  relation task_body_fails(func: func_id), private: true
 
   rule task_body_fails(f) do
     task_body(f)
@@ -251,7 +251,7 @@ defmodule Argus.Rules.Analyses.Mailbox.TaskResults do
   The linked task's owner is its starting function or the enclosing function of its
   starting closure, allowing collection outside an Enum callback to match the start.
   """
-  relation starts_linked_task_in(owner: func_id, start: instr_id)
+  relation starts_linked_task_in(owner: func_id, start: instr_id), private: true
 
   rule starts_linked_task_in(owner, start) do
     starts_linked_task(f, start)
@@ -263,7 +263,7 @@ defmodule Argus.Rules.Analyses.Mailbox.TaskResults do
   `owner`, or a closure it defines, calls Task.yield or Task.yield_many
   at `site`.
   """
-  relation yields_on_task(owner: func_id, site: instr_id)
+  relation yields_on_task(owner: func_id, site: instr_id), private: true
 
   rule yields_on_task(owner, id) do
     remote_call(id: id, caller: g, mod: "Task", func: "yield")
@@ -279,7 +279,7 @@ defmodule Argus.Rules.Analyses.Mailbox.TaskResults do
   The caller traps exits at the task start, through a preceding flag set or server
   callback context. A trapping module's client API does not imply its callers trap.
   """
-  relation starts_trapping(start: instr_id)
+  relation starts_trapping(start: instr_id), private: true
 
   rule starts_trapping(start) do
     starts_linked_task(f, start)
@@ -307,7 +307,7 @@ defmodule Argus.Rules.Analyses.Mailbox.TaskResults do
   collects it, exposing that caller to exits. Answering the task to the caller instead
   (an escape: task_escapes) makes the link part of the explicit API result.
   """
-  relation linked_task_in_library(owner: func_id, start: instr_id)
+  relation linked_task_in_library(owner: func_id, start: instr_id), private: true
 
   rule linked_task_in_library(owner, start) do
     starts_linked_task_in(owner, start)
@@ -326,7 +326,7 @@ defmodule Argus.Rules.Analyses.Mailbox.TaskResults do
   The task starts in the caller's process: its function is library code or a process
   module's client API, outside that module's server stack.
   """
-  relation runs_in_callers(func: func_id)
+  relation runs_in_callers(func: func_id), private: true
 
   rule runs_in_callers(func) do
     task_owner(func, mod)
@@ -339,7 +339,7 @@ defmodule Argus.Rules.Analyses.Mailbox.TaskResults do
     not server_side(mod, func)
   end
 
-  relation task_owner(func: func_id, mod: module_name)
+  relation task_owner(func: func_id, mod: module_name), private: true
 
   rule task_owner(owner, mod) do
     starts_linked_task(func: f)

@@ -22,7 +22,7 @@ defmodule Argus.Rules.Analyses.Mailbox.Replies do
   The module calls or casts its own server with a tag no handler clause accepts, and no
   catch-all exists. The request crashes the server.
   """
-  relation unhandled_own_request(request: instr_id, kind: symbol, tag: symbol)
+  relation unhandled_own_request(request: instr_id, kind: symbol, tag: symbol), private: true
 
   rule unhandled_own_request(request, kind, tag) do
     sends_own_server(request, kind, tag)
@@ -48,7 +48,7 @@ defmodule Argus.Rules.Analyses.Mailbox.Replies do
   The call or cast at `request` sends `tag` to its module's own server
   (to_own_server, below).
   """
-  relation sends_own_server(request: instr_id, kind: symbol, tag: symbol)
+  relation sends_own_server(request: instr_id, kind: symbol, tag: symbol), private: true
 
   rule sends_own_server(request, kind, tag) do
     call_tag(id: request, kind: kind, tag: tag)
@@ -59,7 +59,7 @@ defmodule Argus.Rules.Analyses.Mailbox.Replies do
   A request of `kind` from `request` enters `handler`: the sender's
   module's handle_call/3 for a call, its handle_cast/2 for a cast.
   """
-  relation request_enters(request: instr_id, kind: symbol, handler: func_id)
+  relation request_enters(request: instr_id, kind: symbol, handler: func_id), private: true
 
   rule request_enters(request, kind, h) do
     call_tag(id: request, caller: sender, kind: kind)
@@ -69,7 +69,7 @@ defmodule Argus.Rules.Analyses.Mailbox.Replies do
   end
 
   @doc "Some clause of the handler compares the tag (callback_tag)."
-  relation has_clause_for(handler: func_id, kind: symbol, tag: symbol)
+  relation has_clause_for(handler: func_id, kind: symbol, tag: symbol), private: true
 
   rule has_clause_for(h, kind, tag) do
     kind_callback(kind, callback)
@@ -77,7 +77,7 @@ defmodule Argus.Rules.Analyses.Mailbox.Replies do
   end
 
   @doc "The handler has a catch-all (callback_total)."
-  relation takes_any(handler: func_id, kind: symbol)
+  relation takes_any(handler: func_id, kind: symbol), private: true
 
   rule takes_any(h, kind) do
     kind_callback(kind, callback)
@@ -93,7 +93,7 @@ defmodule Argus.Rules.Analyses.Mailbox.Replies do
   also a clause testing is_binary, which takes no atom, errs quiet. A
   tuple open clause takes a tuple of the arity it tests, or of any.
   """
-  relation open_to_request(handler: func_id, kind: symbol, request: instr_id)
+  relation open_to_request(handler: func_id, kind: symbol, request: instr_id), private: true
 
   rule open_to_request(h, kind, request) do
     call_tag(id: request, kind: kind)
@@ -118,7 +118,7 @@ defmodule Argus.Rules.Analyses.Mailbox.Replies do
     callback_open(func: h, callback: callback, shape: "tuple", arity: -1)
   end
 
-  relation handler(mod: module_name, callback: server_handler, func: func_id)
+  relation handler(mod: module_name, callback: server_handler, func: func_id), private: true
 
   rule handler(mod, "handle_call", func), do: handle_call_function(mod, func)
   rule handler(mod, "handle_cast", func), do: handle_cast_function(mod, func)
@@ -130,7 +130,7 @@ defmodule Argus.Rules.Analyses.Mailbox.Replies do
   tag identifies another server. Classify each site independently; unrelated calls in the same function do not
   change its target.
   """
-  relation to_own_server(mod: module_name, id: instr_id)
+  relation to_own_server(mod: module_name, id: instr_id), private: true
 
   rule to_own_server(mod, id) do
     call_tag(id: id, caller: f, kind: kind)
@@ -153,7 +153,7 @@ defmodule Argus.Rules.Analyses.Mailbox.Replies do
   The call or cast at `id` may reach a process that is not one of `mod`'s
   servers.
   """
-  relation targets_elsewhere(id: instr_id, mod: module_name)
+  relation targets_elsewhere(id: instr_id, mod: module_name), private: true
 
   rule targets_elsewhere(id, mod) do
     call_tag(id: id, caller: f, kind: kind)
@@ -171,7 +171,7 @@ defmodule Argus.Rules.Analyses.Mailbox.Replies do
   end
 
   @doc "A name `mod` registers a process under, as a call's target spells it."
-  relation registered_as(mod: module_name, name: module)
+  relation registered_as(mod: module_name, name: module), private: true
 
   rule registered_as(mod, {:mod, name}) do
     named_process(mod, spelled)
@@ -182,7 +182,7 @@ defmodule Argus.Rules.Analyses.Mailbox.Replies do
   The literal target names another server, rather than a name registered by the
   caller's own module.
   """
-  relation names_other_server(id: instr_id)
+  relation names_other_server(id: instr_id), private: true
 
   rule names_other_server(id) do
     call_tag(id: id, caller: f, kind: "call")
@@ -202,7 +202,7 @@ defmodule Argus.Rules.Analyses.Mailbox.Replies do
     not named_process(mod, n)
   end
 
-  relation tag_elsewhere(id: instr_id)
+  relation tag_elsewhere(id: instr_id), private: true
 
   rule tag_elsewhere(id) do
     call_tag(id: id, caller: f, kind: kind, tag: tag)
@@ -224,7 +224,7 @@ defmodule Argus.Rules.Analyses.Mailbox.Replies do
   without ever reading `from`: nothing can send that reply, and the
   caller waits.
   """
-  relation unsendable_reply(func: func_id, return: instr_id)
+  relation unsendable_reply(func: func_id, return: instr_id), private: true
 
   rule unsendable_reply(func, return) do
     defers_reply(func: func, id: return)

@@ -29,7 +29,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaticRender do
   A callback reachable during static rendering registers for messages without a
   successful connected?/1 check, registering the HTTP connection's process.
   """
-  relation registered_on_static_render(entry: func_id, registration: instr_id)
+  relation registered_on_static_render(entry: func_id, registration: instr_id), private: true
 
   rule registered_on_static_render(entry, registration) do
     runs_on_static_render(entry)
@@ -47,7 +47,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaticRender do
   The callback runs on the static render as well as the connected one
   (static_render_callback, `Argus.Rules.Clientlib.LiveView`).
   """
-  relation runs_on_static_render(entry: func_id), inline: true
+  relation runs_on_static_render(entry: func_id), inline: true, private: true
 
   rule runs_on_static_render(e), do: static_render_callback(func: e)
 
@@ -55,7 +55,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaticRender do
   The call at `registration` registers the process for later messages
   (process_registration).
   """
-  relation registers_process(registration: instr_id), inline: true
+  relation registers_process(registration: instr_id), inline: true, private: true
 
   rule registers_process(id), do: process_registration(site: id)
 
@@ -63,11 +63,13 @@ defmodule Argus.Rules.Analyses.Mailbox.StaticRender do
   `entry` reaches the registration in its own process along calls not on
   a true arm of connected?/1 (render_reach).
   """
-  relation reaches_unconnected(entry: func_id, registration: symbol), inline: true
+  relation reaches_unconnected(entry: func_id, registration: symbol), inline: true, private: true
 
   rule reaches_unconnected(e, id), do: render_reach.reaches(e, id)
 
-  relation process_registration(site: instr_id, func: func_id, kind: symbol), inline: true
+  relation process_registration(site: instr_id, func: func_id, kind: symbol),
+    inline: true,
+    private: true
 
   rule process_registration(id, f, "subscribe"), do: mailbox_writer(id, f, "pubsub")
   rule process_registration(id, f, "subscribe"), do: subscription_call(id, f, "subscribe")

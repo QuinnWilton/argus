@@ -48,7 +48,8 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
              source: symbol,
              handler: func_id,
              fallback: fallback
-           )
+           ),
+           private: true
 
   rule unhandled_message(
          server: server,
@@ -70,7 +71,8 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   A trapping server handles some EXIT messages but lacks a clause accepting every exit
   reason from a linked process.
   """
-  relation unhandled_exit(server: module_name, link: instr_id, message: symbol, handler: func_id)
+  relation unhandled_exit(server: module_name, link: instr_id, message: symbol, handler: func_id),
+    private: true
 
   rule unhandled_exit(server: server, link: link, message: message, handler: handler) do
     trapped_exit(server: {:mod, server}, link: link, message: message)
@@ -89,7 +91,8 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
              receive: instr_id,
              message: symbol,
              handler: func_id
-           )
+           ),
+           private: true
 
   rule late_message_unhandled(server: server, receive: recv, message: message, handler: handler) do
     left_by_timed_receive(server: {:mod, server}, receive: recv, message: message)
@@ -108,7 +111,8 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
              message: symbol,
              handler: func_id,
              fallback: fallback
-           )
+           ),
+           private: true
 
   rule timer_shape_unhandled(
          server: server,
@@ -134,7 +138,8 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
              site: instr_id,
              message: symbol,
              callback: func_id
-           )
+           ),
+           private: true
 
   rule statem_message_unhandled(
          machine: machine,
@@ -157,7 +162,8 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
              receive: instr_id,
              message: symbol,
              callback: func_id
-           )
+           ),
+           private: true
 
   rule statem_late_message_unhandled(
          machine: machine,
@@ -278,7 +284,8 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
              site: instr_id,
              message: symbol,
              source: symbol
-           )
+           ),
+           private: true
 
   rule sent_to_server(server: m, func: f, site: id, message: msg, source: source) do
     info_message(server: m, func: f, site: id, message: msg, source: source)
@@ -294,8 +301,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
              func: func_id,
              receive: instr_id,
              message: symbol
-           ),
-           inline: true
+           ), inline: true, private: true
 
   rule left_by_timed_receive(server: m, func: g, receive: r, message: msg) do
     info_message(server: m, func: g, site: r, message: msg, source: "late")
@@ -306,7 +312,8 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   traps exits (info_message's source "exit").
   """
   relation trapped_exit(server: module, func: func_id, link: instr_id, message: symbol),
-    inline: true
+    inline: true,
+    private: true
 
   rule trapped_exit(server: m, func: f, link: id, message: msg) do
     info_message(server: m, func: f, site: id, message: msg, source: "exit")
@@ -317,7 +324,8 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   source "timer").
   """
   relation timer_to_itself(server: module, func: func_id, arm: instr_id, message: symbol),
-    inline: true
+    inline: true,
+    private: true
 
   rule timer_to_itself(server: m, func: f, arm: id, message: msg) do
     info_message(server: m, func: f, site: id, message: msg, source: "timer")
@@ -327,7 +335,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   The server takes its messages in handle_info/2: a gen_server-like
   behaviour's, not a gen_statem's.
   """
-  relation runs_gen_server(server: module_name)
+  relation runs_gen_server(server: module_name), private: true
 
   rule runs_gen_server(m) do
     gen_server_like(m)
@@ -344,7 +352,8 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
              site: instr_id,
              message: symbol,
              source: symbol
-           )
+           ),
+           private: true
 
   rule info_message(server: m, func: f, site: id, message: msg, source: "send") do
     send_target(id: id, func: f, message: msg, process: p)
@@ -368,7 +377,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   end
 
   @doc "The send at `id` may reach a process that is not one of `mod`'s servers."
-  relation sends_elsewhere(id: instr_id, mod: module)
+  relation sends_elsewhere(id: instr_id, mod: module), private: true
 
   rule sends_elsewhere(id, m) do
     send_target(id: id, func: f, process: p)
@@ -485,7 +494,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   The monitor's end does not arrive as `{:DOWN, …}`, or may not: it was taken with a
   `tag`, or with options that are unknown (`monitor_option`).
   """
-  relation retagged(id: instr_id)
+  relation retagged(id: instr_id), private: true
 
   rule retagged(id), do: monitor_option(id: id, option: "tag")
   rule retagged(id), do: monitor_option(id: id, option: "unknown")
@@ -494,7 +503,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   Process and port monitors send DOWN. Treat unknown monitor types as potentially
   either; :time_offset monitors instead send CHANGE.
   """
-  relation sends_down(type: symbol)
+  relation sends_down(type: symbol), private: true
 
   facts sends_down: [{"process"}, {"port"}, {"dynamic"}]
 
@@ -502,7 +511,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   The :DOWN the runtime sends for the monitor at `id`, and the monitor's
   type: a monitor's own, or, for an async_nolink task, a process's.
   """
-  relation down_type_at(id: instr_id, type: symbol)
+  relation down_type_at(id: instr_id, type: symbol), private: true
 
   rule down_type_at(id, t) do
     info_message(site: id, message: "{:DOWN, …}", source: "monitor")
@@ -518,7 +527,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   Reference, object, and state restrictions are allowed; reason restrictions leave
   messages unhandled. Unknown monitor types are treated as process monitors.
   """
-  relation down_taken(handler: func_id, id: instr_id)
+  relation down_taken(handler: func_id, id: instr_id), private: true
 
   rule down_taken(h, id) do
     down_type_at(id, t)
@@ -561,7 +570,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   handle goes where value flow cannot follow (`Argus.Rules.Clientlib.TaskHandles`): its reply
   and :DOWN are not known to reach handle_info/2.
   """
-  relation nolink_settled(id: instr_id)
+  relation nolink_settled(id: instr_id), private: true
 
   rule nolink_settled(id) do
     process_start(id: id, process: p)
@@ -588,7 +597,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
 
   rule subscribe_reach.seed(f), do: mailbox_writer(func: f, kind: "pubsub")
 
-  relation late_wait(receive: instr_id, func: func_id, message: symbol)
+  relation late_wait(receive: instr_id, func: func_id, message: symbol), private: true
 
   rule late_wait(r, g, "{ref, …}") do
     receive_start(id: r, caller: g, blocking: 0)
@@ -628,7 +637,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   flags do not establish a source. Open ports deliver `{port, {:data, data}}`. Exclude
   functions transferring the port or receiving its output locally.
   """
-  relation node_events(id: instr_id, func: func_id, message: symbol)
+  relation node_events(id: instr_id, func: func_id, message: symbol), private: true
 
   rule node_events(id, f, "{:nodeup, …}") do
     remote_call(id: id, caller: f, mod: ":net_kernel", func: "monitor_nodes")
@@ -685,7 +694,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
 
   # `Port.open/2` compiles to `:erlang.open_port/2`, and `Port.connect/2`,
   # called or captured, to `:erlang.port_connect/2`.
-  relation port_opened(id: instr_id, func: func_id), inline: true
+  relation port_opened(id: instr_id, func: func_id), inline: true, private: true
 
   rule port_opened(id, f) do
     remote_call(id: id, caller: f, mod: ":erlang", func: "open_port", arity: 2)
@@ -695,7 +704,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   `func`, a function it calls in its process, or the function a closure of it is
   written in hands a port to another process.
   """
-  relation hands_port_off(func: func_id)
+  relation hands_port_off(func: func_id), private: true
 
   rule hands_port_off(f), do: port_handoff.reaches(f)
 
@@ -738,7 +747,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   catch-all can leave stale socket state.
   A function that connects, or sets options on, a socket of a known kind.
   """
-  relation socket_opened(func: func_id, transport: symbol)
+  relation socket_opened(func: func_id, transport: symbol), private: true
 
   rule socket_opened(f, t) do
     socket_active(func: f, transport: t)
@@ -749,7 +758,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   `func`, a function it calls in its process (a helper), or the function a closure of
   it is written in hands a socket to another process.
   """
-  relation hands_socket_off(func: func_id)
+  relation hands_socket_off(func: func_id), private: true
 
   rule hands_socket_off(f), do: socket_handoff.reaches(f)
 
@@ -776,18 +785,19 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
     do: fun_handed(caller: f, callee: {:mfa, ":ssl", "controlling_process", 2})
 
   @doc "The kinds of socket a server's process connects."
-  relation server_holds(server: module_name, transport: symbol)
+  relation server_holds(server: module_name, transport: symbol), private: true
 
   rule server_holds(m, t) do
     socket_opened(f, t)
     runs_in_server(m, f)
   end
 
-  relation socket_close(transport: symbol, message: symbol)
+  relation socket_close(transport: symbol, message: symbol), private: true
 
   facts socket_close: [{"tcp", "{:tcp_closed, …}"}, {"ssl", "{:ssl_closed, …}"}]
 
-  relation activation_close(func: func_id, site: instr_id, server: module_name, message: symbol)
+  relation activation_close(func: func_id, site: instr_id, server: module_name, message: symbol),
+    private: true
 
   rule activation_close(func: f, site: id, server: m, message: msg) do
     socket_activation(f, id, t)
@@ -818,7 +828,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   Match atoms or tuple-head tags using construction with cat, not string parsing. Timer
   messages use timer_tag because literal tuples may be stored as whole terms.
   """
-  relation tag_of(message: symbol, tag: symbol)
+  relation tag_of(message: symbol, tag: symbol), private: true
 
   rule tag_of(msg, tag) do
     info_message(site: id, message: msg, source: "timer")
@@ -860,7 +870,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   one hand-written wait for a reply does not answer for every message
   the server is sent.
   """
-  relation server_receives(mod: module_name, message: symbol)
+  relation server_receives(mod: module_name, message: symbol), private: true
 
   rule server_receives(m, msg) do
     info_message(server: {:mod, m}, message: msg)
@@ -899,7 +909,8 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   end
 
   @doc "Where the message goes instead of a clause of its own."
-  relation info_fallback(mod: module_name, message: symbol, handler: func_id, fallback: fallback)
+  relation info_fallback(mod: module_name, message: symbol, handler: func_id, fallback: fallback),
+    private: true
 
   rule info_fallback(mod: m, message: msg, handler: h, fallback: "crash") do
     info_message(server: {:mod, m}, message: msg)
@@ -926,7 +937,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   A clause may accept the message by comparing its tag or matching a compatible shape
   without a tag restriction.
   """
-  relation info_taken(handler: func_id, message: symbol)
+  relation info_taken(handler: func_id, message: symbol), private: true
 
   rule info_taken(h, msg) do
     info_fallback(message: msg, handler: h)
@@ -971,7 +982,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   Match monitor and task DOWN messages by a handler accepting every reason ("reason");
   match other messages by tag or shape ("tag").
   """
-  relation taken_by(id: instr_id, message: symbol, how: symbol)
+  relation taken_by(id: instr_id, message: symbol, how: symbol), private: true
 
   rule taken_by(id, msg, "reason") do
     down_type_at(id: id)
@@ -1005,7 +1016,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   The handler accepts the source's message: all-reason :DOWN handling or open tuples,
   matching tags/shapes for program messages, or reference-headed task replies.
   """
-  relation taken_at(handler: func_id, id: instr_id, message: symbol)
+  relation taken_at(handler: func_id, id: instr_id, message: symbol), private: true
 
   rule taken_at(h, id, msg) do
     taken_by(id, msg, "reason")
@@ -1058,7 +1069,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   rules. Dropping/default handlers are checked only for sends, timers, monitors, and
   socket closes.
   """
-  relation fallback_judged(source: symbol, fallback: fallback)
+  relation fallback_judged(source: symbol, fallback: fallback), private: true
 
   facts fallback_judged: [
           {"send", "crash"},
@@ -1088,7 +1099,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   The handler recognizes a timer tag only at incompatible shapes or arities. Exclude
   body-only tag comparisons and compatible shape-only clauses.
   """
-  relation timer_refused(handler: func_id, id: instr_id)
+  relation timer_refused(handler: func_id, id: instr_id), private: true
 
   rule timer_refused(h, id) do
     timer_tag(id, tag, ar)
@@ -1106,7 +1117,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   because sends may be state-specific. Dropping catch-alls are not classified for state
   machines.
   """
-  relation statem_takes(mod: module_name, message: symbol)
+  relation statem_takes(mod: module_name, message: symbol), private: true
 
   rule statem_takes(m, msg) do
     info_message(server: {:mod, m}, message: msg)
@@ -1139,7 +1150,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   A callback of the machine's that crashes on an :info it has no clause
   for: a state function, or handle_event/4.
   """
-  relation statem_info_partial(mod: module_name, func: func_id)
+  relation statem_info_partial(mod: module_name, func: func_id), private: true
 
   rule statem_info_partial(m, h) do
     statem_process(m)
