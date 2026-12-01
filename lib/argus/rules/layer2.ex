@@ -973,10 +973,10 @@ defmodule Argus.Rules.Layer2 do
   input receive_marker(call: instr_id, func: func_id, how: marker_how)
 
   @doc """
-  A receive clause's literal atom pattern, or `any` for other patterns. Used to check whether a flush after `cancel_timer/1` accepts the timer message.
+  A receive clause's literal atom pattern, or `any()` for other patterns. Used to check whether a flush after `cancel_timer/1` accepts the timer message.
 
   """
-  input receive_pattern(id: instr_id, func: func_id, message: symbol)
+  input receive_pattern(id: instr_id, func: func_id, message: message)
 
   @doc """
   A waiting receive clause's complete message shape: atom, tagged tuple, tuple with a pinned first element, map, arbitrary tuple, or `any`. Unlike `receive_pattern`, reads the whole head. Excludes `after 0` polls (`Argus.Extractors.CallbackTag.MessageClauses.receive_shapes/2`).

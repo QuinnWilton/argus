@@ -825,8 +825,8 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   rule server_receives(m, msg) do
     info_message(server: {:mod, m}, message: msg)
     server_side(m, g)
-    receive_pattern(func: g, message: name)
-    msg = {:atom, name}
+    receive_pattern(func: g, message: msg)
+    msg = {:atom, _}
   end
 
   rule server_receives(m, msg) do

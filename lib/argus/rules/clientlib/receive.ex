@@ -41,10 +41,10 @@ defmodule Argus.Rules.Clientlib.Receive do
   end
 
   @doc """
-  A receive in the module has a clause for this literal message, or
-  one that matches anything ("any").
+  A receive in the module has a clause for this atom (`atom(name)`), or
+  one that matches anything (`any()`).
   """
-  relation receives_message(mod: symbol, message: symbol), library: true
+  relation receives_message(mod: symbol, message: message), library: true
 
   rule receives_message(mod, message) do
     receive_pattern(func: f, message: message)

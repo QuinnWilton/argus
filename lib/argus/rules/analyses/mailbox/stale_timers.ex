@@ -665,10 +665,10 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   """
   relation takes_message(receive: instr_id, message: symbol), private: true
 
-  rule takes_message(recv, msg), do: receive_pattern(id: recv, message: msg)
+  rule takes_message(recv, msg), do: receive_pattern(id: recv, message: {:atom, msg})
 
   rule takes_message(recv, msg) do
-    receive_pattern(id: recv, message: "any")
+    receive_pattern(id: recv, message: {:any})
     armed_message(message: msg)
   end
 

@@ -132,19 +132,18 @@ defmodule Argus.Rules.Analyses.Mailbox.UnreceivedMessages do
 
   rule receive_takes(r, {:atom, name}) do
     spawned_reach.reaches(r, g)
-    receive_pattern(func: g, message: name)
-    name != "any"
+    receive_pattern(func: g, message: {:atom, name})
   end
 
   @doc """
   A clause of a receive the process runs matches anything receive_pattern
-  reads as "any" (a variable, a tuple pattern, a guard).
+  reads as `any()` (a variable, a tuple pattern, a guard).
   """
   relation receive_takes_anything(runs: runs), private: true
 
   rule receive_takes_anything(r) do
     spawned_reach.reaches(r, g)
-    receive_pattern(func: g, message: "any")
+    receive_pattern(func: g, message: {:any})
   end
 
   @doc """

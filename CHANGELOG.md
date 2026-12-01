@@ -460,6 +460,7 @@ supervisor_site(m, {:at, site})
   | facts: `sink_arg_bounded` | `list_param`, `""`, `atom`, `atoms` or a position's text | `bound`, an `argument_bound`: `by_values()`, `atom_name()`, `of_atoms()` or `by_list_param(pos)` |
   | facts: `code_arg_identity` | `kind`, one of `param`, `literal`, `unknown`, and `value`, a position's text, a literal or `""` | `value`, an `arg_identity`: `param(pos)`, `literal(value)` or `derived()` |
   | facts: `continue_return` (`clause`, `tag`), `timeout_return` (`clause`), `statem_insert` (`clause`, `type`, `content`), `returned_update` (`tag`), `state_return` (`clause`) | a tag's text, or `*` for every clause or a tag not spelled | a `clause_tag`: `tag(name)` or `any()` |
+  | facts: `receive_pattern` | `message`, an atom's text or `any` for a pattern that is none | `message`, a `message`: `atom(name)` or `any()` |
   | facts: `catch_tuple_tag` | `tag`, an atom's text or `*` for any tuple | `tag`, a `clause_tag` |
   | rules: `self_message`, `produced` (`part`, `tag`), `enters` (`part`), `requested`, `request_tag`, `kept`, `field_reset` | `tag` or `part`, a tag's text or `*`; `produced.part` the module's name under `start()` and `again()` | a `clause_tag`; `produced.part` is `any()` under `start()` and `again()` |
   | outputs: `orphan_process`, `exit_target_owner` | `target`, a supervised child's module, `other` or `""` | `target`, an `exit_recipient`: `supervised(mod)`, `a_process()` or `nobody()` |

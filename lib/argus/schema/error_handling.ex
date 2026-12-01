@@ -566,10 +566,11 @@ defmodule Argus.Schema.ErrorHandling do
         fields: [
           {:id, :instr_id, "the receive's loop_rec"},
           {:func, :func_id, "the function"},
-          {:message, :symbol, "an inspected atom a clause matches, or 'any'"}
+          {:message, {:value, :message},
+           "the atom a clause matches, `atom(name)`, or `any()` for a pattern that is none"}
         ],
         doc: """
-        A receive clause's literal atom pattern, or `any` for other patterns. Used to \
+        A receive clause's literal atom pattern, or `any()` for other patterns. Used to \
         check whether a flush after `cancel_timer/1` accepts the timer message.
         """
       },

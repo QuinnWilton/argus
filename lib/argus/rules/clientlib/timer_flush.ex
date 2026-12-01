@@ -69,11 +69,11 @@ defmodule Argus.Rules.Clientlib.TimerFlush do
 
   relation takes_timer_message(receive: instr_id), private: true
 
-  rule takes_timer_message(id), do: receive_pattern(id: id, message: "any")
-  rule takes_timer_message(id), do: receive_pattern(id: id, message: ":timeout")
+  rule takes_timer_message(id), do: receive_pattern(id: id, message: {:any})
+  rule takes_timer_message(id), do: receive_pattern(id: id, message: {:atom, ":timeout"})
 
   rule takes_timer_message(id) do
-    receive_pattern(id, f, lit)
+    receive_pattern(id, f, {:atom, lit})
     function_def(func: f, mod: mod)
     timer_message(mod, lit)
   end

@@ -32,7 +32,8 @@ defmodule Argus.ClientlibTest.Rules do
     func_text(f, f_text)
   end
 
-  rule out("takes", m, msg), do: receives_message(m, msg)
+  rule out("takes", m, name), do: receives_message(m, {:atom, name})
+  rule out("takes", m, "any"), do: receives_message(m, {:any})
 
   rule out("catches", f_text, c) do
     catches_class(f, c)
@@ -117,7 +118,7 @@ defmodule Argus.ClientlibTest do
       ~w(M:g/0 M:g_c2/0)
     ],
     "receive_start" => [~w(r1 M:f/0 1 0), ~w(r2 M:g/0 0 0)],
-    "receive_pattern" => [~w(r1 M:f/0 :tick), ~w(r2 M:g/0 any)],
+    "receive_pattern" => [["r1", "M:f/0", {:atom, ":tick"}], ["r2", "M:g/0", {:any}]],
     "catch_total" => [~w(t1 M:f/0 exit), ~w(t2 M:g/0 *)],
     "callback_total" => [~w(T:handle_info/2 handle_info)],
     "supervisor_child" => [~w(Sup 0 M permanent worker), ~w(Sup 1 W permanent worker)],

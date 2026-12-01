@@ -1533,7 +1533,7 @@ defmodule Argus.Extractors.ErrorHandling do
   defp returned_callee(_instr, _next, _mod), do: :none
 
   # What each receive in the function matches: a literal atom per
-  # clause, or "any" for a clause whose pattern is not an atom (a tuple,
+  # clause, or `any()` for a clause whose pattern is not an atom (a tuple,
   # a wildcard, a guard on the message). Clause heads are found by
   # following each test's failure label from the loop_rec; a body
   # reached without a test on the message is a catch-all.
@@ -1606,26 +1606,27 @@ defmodule Argus.Extractors.ErrorHandling do
 
   defp recv_head({:select_val, src, {:f, l}, {:list, entries}}, instrs, _idx, labels, seen) do
     if register(src) == {:x, 0},
-      do: for({:atom, a} <- entries, do: inspect(a)) ++ recv_fail(instrs, l, labels, seen),
+      do:
+        for({:atom, a} <- entries, do: {:atom, inspect(a)}) ++ recv_fail(instrs, l, labels, seen),
       else: recv_fail(instrs, l, labels, seen)
   end
 
   defp recv_head({:test, _op, {:f, l}, args}, instrs, _idx, labels, seen) when is_list(args) do
     if Enum.any?(args, &(register(&1) == {:x, 0})),
-      do: ["any" | recv_fail(instrs, l, labels, seen)],
+      do: [{:any} | recv_fail(instrs, l, labels, seen)],
       else: recv_fail(instrs, l, labels, seen)
   end
 
   defp recv_head({:test, _op, {:f, l}, src, _fields}, instrs, _idx, labels, seen) do
     if register(src) == {:x, 0},
-      do: ["any" | recv_fail(instrs, l, labels, seen)],
+      do: [{:any} | recv_fail(instrs, l, labels, seen)],
       else: recv_fail(instrs, l, labels, seen)
   end
 
   defp recv_head({:select_tuple_arity, _src, {:f, l}, _}, instrs, _idx, labels, seen),
-    do: ["any" | recv_fail(instrs, l, labels, seen)]
+    do: [{:any} | recv_fail(instrs, l, labels, seen)]
 
-  defp recv_head(_body, _instrs, _idx, _labels, _seen), do: ["any"]
+  defp recv_head(_body, _instrs, _idx, _labels, _seen), do: [{:any}]
 
   defp recv_fail(instrs, label, labels, seen) do
     case Map.fetch(labels, label) do
@@ -1634,8 +1635,8 @@ defmodule Argus.Extractors.ErrorHandling do
     end
   end
 
-  defp pattern_of({:atom, a}), do: inspect(a)
-  defp pattern_of(_other), do: "any"
+  defp pattern_of({:atom, a}), do: {:atom, inspect(a)}
+  defp pattern_of(_other), do: {:any}
 
   defp timer_target(_ctx, :self), do: "self"
 
