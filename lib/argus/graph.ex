@@ -351,7 +351,7 @@ defmodule Argus.Graph do
       reads the facts and what the stages before it publish, and any
       other program reads what they publish;
     * `:analyses` — analysis modules of a package's own
-      (`Argus.Analysis.Package`), each held by the digest of its code:
+      (`Argus.Analysis.Packaged`), each held by the digest of its code:
       what `located/4` builds a package's findings with.
 
   Also sets each stage's `dl_tree`. Returns whether anything moved.
@@ -387,7 +387,7 @@ defmodule Argus.Graph do
   its name and its key.
   """
   @spec stage_notices(Roux.Database.t(), term(), [
-          atom() | {atom(), Argus.Analysis.Package.key()}
+          atom() | {atom(), Argus.Analysis.Packaged.key()}
         ]) :: [Argus.Findings.notice()]
   def stage_notices(db, program, analyses) do
     programs =
@@ -445,7 +445,7 @@ defmodule Argus.Graph do
   degraded with `{:crashed, banner}`, and the others still report.
 
   An analysis is a built-in's name, or `{name, key}` for one of a
-  package's own (`Argus.Analysis.Package.key/1`), which the session's
+  package's own (`Argus.Analysis.Packaged.key/1`), which the session's
   extension names (`extend/2`); the answer is by name.
 
   `:concurrency` bounds how many analyses solve at once (default: the
@@ -454,7 +454,7 @@ defmodule Argus.Graph do
   @spec located(
           Roux.Database.t(),
           term(),
-          [atom() | {atom(), Argus.Analysis.Package.key()}],
+          [atom() | {atom(), Argus.Analysis.Packaged.key()}],
           keyword()
         ) ::
           %{optional(atom()) => {:ok, [Argus.Located.t()]} | {:error, term()}}
@@ -473,7 +473,7 @@ defmodule Argus.Graph do
   @spec located_timed(
           Roux.Database.t(),
           term(),
-          [atom() | {atom(), Argus.Analysis.Package.key()}],
+          [atom() | {atom(), Argus.Analysis.Packaged.key()}],
           keyword()
         ) ::
           {%{optional(atom()) => {:ok, [Argus.Located.t()]} | {:error, term()}},

@@ -84,7 +84,7 @@ defmodule Argus.Package do
   its relation and the analyses that declare it.
   """
 
-  alias Argus.Analysis.Package
+  alias Argus.Analysis.Packaged
 
   @typedoc "A package where a run names its analyses: its module, or its module and options."
   @type spec :: module() | {module(), keyword()}
@@ -132,7 +132,7 @@ defmodule Argus.Package do
 
   @doc """
   A selection with each package in it replaced by the analyses it runs
-  by default (`default/1`), as `t:Argus.Analysis.Package.spec/0`s, in
+  by default (`default/1`), as `t:Argus.Analysis.Packaged.spec/0`s, in
   its place. Anything else (a name, a set, an analysis module) is left
   as it is, and so is a selection that is no list.
 
@@ -155,7 +155,7 @@ defmodule Argus.Package do
   with the rows its options give: what `c:default/1` answers, and every
   one of `analyses/1` for a package without it.
   """
-  @spec default(spec()) :: [Package.spec()]
+  @spec default(spec()) :: [Packaged.spec()]
   def default(module) when is_atom(module), do: default({module, []})
 
   def default({module, options} = spec) when is_atom(module) do
@@ -165,14 +165,14 @@ defmodule Argus.Package do
       default = module.default(options)
 
       unless is_list(default) and Enum.all?(default, &is_atom/1) and
-               default -- Enum.map(offered, &Package.module/1) == [] do
+               default -- Enum.map(offered, &Packaged.module/1) == [] do
         raise ArgumentError,
               "#{inspect(module)}.default/1 answers the analyses that run when none is " <>
                 "named, each one of those analyses/1 answers " <>
-                "(#{inspect(Enum.map(offered, &Package.module/1))}), got: #{inspect(default)}"
+                "(#{inspect(Enum.map(offered, &Packaged.module/1))}), got: #{inspect(default)}"
       end
 
-      Enum.filter(offered, &(Package.module(&1) in default))
+      Enum.filter(offered, &(Packaged.module(&1) in default))
     else
       offered
     end
@@ -182,7 +182,7 @@ defmodule Argus.Package do
   Every analysis one package offers, each with the rows its options
   give: those it runs by default (`default/1`) and those a run names.
   """
-  @spec analyses(spec()) :: [Package.spec()]
+  @spec analyses(spec()) :: [Packaged.spec()]
   def analyses(module) when is_atom(module), do: analyses({module, []})
 
   def analyses({module, options}) when is_atom(module) do
@@ -193,7 +193,7 @@ defmodule Argus.Package do
 
     analyses = module.analyses(options)
 
-    unless is_list(analyses) and analyses != [] and Enum.all?(analyses, &Package.package?/1) and
+    unless is_list(analyses) and analyses != [] and Enum.all?(analyses, &Packaged.package?/1) and
              Enum.all?(analyses, &is_atom/1) do
       raise ArgumentError,
             "#{inspect(module)}.analyses/1 answers the package's analysis modules (each " <>
@@ -213,23 +213,23 @@ defmodule Argus.Package do
   (`Argus.analyze/3`, with its `opts`: `store:` among them), and each
   row of an output relation that every analysis the package offers
   (`analyses/1`, whether or not it runs by default) skips
-  (`Argus.Analysis.Package.unclaimed/2`). `{:ok, []}` when each row is
+  (`Argus.Analysis.Packaged.unclaimed/2`). `{:ok, []}` when each row is
   some analysis's; `{:error, reason}` when a program could not be
   solved.
   """
   @spec unclaimed(spec(), [atom() | String.t()], keyword()) ::
-          {:ok, [Package.unclaimed()]} | {:error, term()}
+          {:ok, [Packaged.unclaimed()]} | {:error, term()}
   def unclaimed(package, modules, opts \\ []) when is_list(modules) and is_list(opts) do
     package
     |> analyses()
-    |> Enum.group_by(&Package.module(&1).rules())
+    |> Enum.group_by(&Packaged.module(&1).rules())
     |> Enum.sort()
     |> Enum.reduce_while({:ok, []}, fn {_rules, [first | _] = specs}, {:ok, unclaimed} ->
       # One solve answers every output of the program, whichever of
       # its analyses asks.
       case Argus.analyze(modules, first, opts) do
         {:ok, rows} ->
-          skipped = Package.unclaimed(Enum.map(specs, &Package.module/1), rows)
+          skipped = Packaged.unclaimed(Enum.map(specs, &Packaged.module/1), rows)
           {:cont, {:ok, unclaimed ++ skipped}}
 
         {:error, _} = error ->

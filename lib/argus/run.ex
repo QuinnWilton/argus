@@ -46,7 +46,7 @@ defmodule Argus.Run do
       `analyze/3` takes both and `extract_facts/3` the first.
       `run_analyses/2` takes neither: an analysis of a package's own
       named there brings its extractors and its inputs itself
-      (`Argus.Analysis.Package`).
+      (`Argus.Analysis.Packaged`).
     * `:stamps` — the code directories' stamps
       (`Argus.Graph.set_environment/2`): read when the call keeps a
       manifest, unless given (`Argus.Graph.Environment.stamps/1`, read
@@ -90,7 +90,7 @@ defmodule Argus.Run do
   """
 
   alias Argus.Analysis
-  alias Argus.Analysis.Package
+  alias Argus.Analysis.Packaged
   alias Argus.Analysis.Selection
   alias Argus.Analysis.Sets
   alias Argus.Findings
@@ -129,7 +129,7 @@ defmodule Argus.Run do
     with_store(opts, fn store, opts ->
       with {:ok, requests} <- Sets.resolve(builtin),
            :ok <- ensure_engine() do
-        loaded = Package.load_each(Enum.map(own, &elem(&1, 1)), store: store)
+        loaded = Packaged.load_each(Enum.map(own, &elem(&1, 1)), store: store)
         packages = for {:ok, package} <- loaded, do: package
 
         unwritten =
@@ -141,7 +141,7 @@ defmodule Argus.Run do
         # the time its program took to write.
         entries =
           Enum.map(requests, &{&1.name(), &1.name(), 0}) ++
-            Enum.map(packages, &{&1.name, Package.key(&1), &1.load_us})
+            Enum.map(packages, &{&1.name, Packaged.key(&1), &1.load_us})
 
         found =
           if entries == [] do
@@ -186,10 +186,10 @@ defmodule Argus.Run do
   end
 
   @doc "`Argus.analyze/3` over the graph: the analysis's output rows."
-  @spec analyze([atom() | String.t()], Analysis.analysis() | Package.spec(), keyword()) ::
+  @spec analyze([atom() | String.t()], Analysis.analysis() | Packaged.spec(), keyword()) ::
           {:ok, Analysis.result()} | {:error, term()}
   def analyze(modules, analysis, opts) do
-    if Package.package?(analysis),
+    if Packaged.package?(analysis),
       do: analyze_package(modules, analysis, opts),
       else: analyze_program(modules, analysis, opts)
   end
@@ -202,7 +202,7 @@ defmodule Argus.Run do
 
     if Keyword.has_key?(opts, :extractors) do
       raise ArgumentError,
-            ":extractors: #{inspect(Package.module(analysis))} names its own extractors " <>
+            ":extractors: #{inspect(Packaged.module(analysis))} names its own extractors " <>
               "(`extractors/0`): `extractors:` goes with a rule module (`{:rules, module}`)"
     end
 
@@ -222,7 +222,7 @@ defmodule Argus.Run do
       end
 
     with_store(opts, fn store, opts ->
-      with {:ok, package} <- Package.load(spec, store: store) do
+      with {:ok, package} <- Packaged.load(spec, store: store) do
         in_session(modules, [package.program], [package], opts, fn db ->
           Graph.Findings.results(db, @program, package.program)
         end)
@@ -505,7 +505,7 @@ defmodule Argus.Run do
     end
   end
 
-  defp extension([%Package{} | _] = packages), do: Package.extension(packages)
+  defp extension([%Packaged{} | _] = packages), do: Packaged.extension(packages)
   defp extension(extractors), do: {extractors, []}
 
   defp priors(opts) do

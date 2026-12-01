@@ -2,7 +2,7 @@
 
 How an analysis written outside argus runs and reports as argus's own
 do. The API is `Argus.Analysis` ("An analysis of a package's own") and
-`Argus.Analysis.Package`; this note says why it is shaped so.
+`Argus.Analysis.Packaged`; this note says why it is shaped so.
 
 ## What a package brings
 
@@ -62,7 +62,7 @@ they are is the question, and the analysis answers it.
 ### In the query graph
 
 A package's analysis is keyed by its module and its written program
-(`Argus.Analysis.Package.key/1`):
+(`Argus.Analysis.Packaged.key/1`):
 
 - its **program** is the rule module written with its inputs as facts
   (`Argus.Analysis.Catalog.written/3`), under the run's store
@@ -162,7 +162,7 @@ assert {:ok, []} = Argus.Package.unclaimed(MyPkg, fixture_modules, store: tmp_di
 `unclaimed/3` solves each of the package's programs once
 (`Argus.analyze/3`) and answers every row of a finding relation that
 each analysis declaring it skips, with the relation and those
-analyses' names; `Argus.Analysis.Package.unclaimed/2` is the same over
+analyses' names; `Argus.Analysis.Packaged.unclaimed/2` is the same over
 rows already solved. It is as good as the fixtures: a kind no fixture
 produces is not seen. A static check (which texts can reach a column)
 needs a reader of the linked program's rules, which is the IR
@@ -193,7 +193,7 @@ argus: [analyses: [:default, {MyPkg, unsupported_types: [:c128]}]]
   where the package converts one to the other, once for all its
   analyses, so they cannot be given different rows by accident.
 - **Analyses over one program are given the same rows**
-  (`Argus.Analysis.Package.same_rows!/1`). Two entries that name one
+  (`Argus.Analysis.Packaged.same_rows!/1`). Two entries that name one
   rule module with different rows would be a second program and a
   second solve with no word, so they are an error at the configuration,
   which names both modules and the relations that differ. A package

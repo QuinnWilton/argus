@@ -284,7 +284,7 @@ defmodule Argus.Findings do
     a set's name, which stands for its members (`[:default, :ets]`), an
     analysis of a package's own as its module, alone or with rows for
     its inputs (`{MyApp.Analyses.Slow, inputs: %{threshold: [[500]]}}`:
-    `Argus.Analysis.Package`), a package, alone or with its options
+    `Argus.Analysis.Packaged`), a package, alone or with its options
     (`{MyPkg, unsupported_types: [:c128]}`: `Argus.Package`), which
     stands for the analyses it runs by default, or the name of an
     analysis a package in the list offers. A package's extractors run,

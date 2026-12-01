@@ -174,7 +174,7 @@ defmodule Argus.CLI do
   `config` with the command line's overrides: its analyses (validated
   as the configuration's are) or every analysis, and `--include-deps`.
   An analysis of a package's own the configuration names
-  (`Argus.Analysis.Package`), or that a package it names offers
+  (`Argus.Analysis.Packaged`), or that a package it names offers
   (`Argus.Package`), is selected by its name, and is one of every
   analysis, whether or not the configuration runs it.
   """
@@ -356,7 +356,7 @@ defmodule Argus.CLI do
       packaged
       |> Enum.sort()
       |> Enum.map_join("\n", fn {name, spec} ->
-        module = Argus.Analysis.Package.module(spec)
+        module = Argus.Analysis.Packaged.module(spec)
         marker = if name in configured, do: "*", else: " "
         "  #{marker} #{name} — #{module.description()} (#{inspect(module)})"
       end)

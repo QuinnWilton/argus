@@ -174,7 +174,7 @@ defmodule Argus.Analysis.PackageTest do
   alias Argus.Test.Package
   alias Argus.Test.Projects
 
-  doctest Argus.Analysis.Package
+  doctest Argus.Analysis.Packaged
   doctest Argus.Package
 
   @moduletag :flowlog
@@ -245,10 +245,10 @@ defmodule Argus.Analysis.PackageTest do
     # of the shipped tree, and a package's is the package's own.
     for builtin <- Argus.Analysis.builtin_analysis_modules() do
       assert builtin.rules() in Argus.Rules.analyses()
-      refute Argus.Analysis.Package.package?(builtin)
+      refute Argus.Analysis.Packaged.package?(builtin)
     end
 
-    assert Argus.Analysis.Package.package?(__MODULE__.Analysis)
+    assert Argus.Analysis.Packaged.package?(__MODULE__.Analysis)
     refute __MODULE__.Analysis.rules() in Argus.Rules.entries()
 
     assert {:ok, rows} = analyze(%{at_least: [[2]], skipped: []})
@@ -479,7 +479,7 @@ defmodule Argus.Analysis.PackageTest do
       specs = [Package.Shapes, Package.Arities, __MODULE__.Analysis]
 
       {loaded, written} =
-        writes(store, fn -> Analysis.Package.load_each(specs, store: store) end)
+        writes(store, fn -> Analysis.Packaged.load_each(specs, store: store) end)
 
       assert [{:ok, shapes}, {:ok, arities}, {:ok, other}] = loaded
       assert shapes.program == arities.program
@@ -659,7 +659,7 @@ defmodule Argus.Analysis.PackageTest do
         Package.Shapes.finding(:shape, hd(rows["shape"]))
       end
 
-      assert Analysis.Package.unclaimed([Package.Shapes], rows) == []
+      assert Analysis.Packaged.unclaimed([Package.Shapes], rows) == []
     end
   end
 
@@ -667,7 +667,7 @@ defmodule Argus.Analysis.PackageTest do
     test "is its analyses, each given the rows the options mean", %{tmp_dir: dir} do
       assert Argus.Package.package?(Package)
       refute Argus.Package.package?(Package.Wide)
-      refute Analysis.Package.package?(Package)
+      refute Analysis.Packaged.package?(Package)
 
       assert Argus.Package.expand([:structure, {Package, wide_from: 2}]) == [
                :structure,
@@ -889,7 +889,7 @@ defmodule Argus.Analysis.PackageTest do
       assert %{packaged: %{wide_shapes: _, nullary_shapes: _}} =
                Argus.Config.load(analyses: Enum.drop(same, 1) ++ [:structure])
 
-      assert :ok = Analysis.Package.same_rows!(Argus.Package.expand(same))
+      assert :ok = Analysis.Packaged.same_rows!(Argus.Package.expand(same))
     end
   end
 

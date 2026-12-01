@@ -9,7 +9,7 @@ defmodule Argus.Analysis.Selection do
     * the name of one of argus's analyses (`:mailbox`);
     * a set's name, which stands for its members (`:default`);
     * an analysis module of a package's own, alone or with rows for its
-      inputs (`Argus.Analysis.Package`);
+      inputs (`Argus.Analysis.Packaged`);
     * a package, alone or with its user's options (`Argus.Package`),
       which stands for the analyses it runs by default;
     * the name of an analysis a package in the list offers, whether or
@@ -31,7 +31,7 @@ defmodule Argus.Analysis.Selection do
   """
 
   alias Argus.Analysis
-  alias Argus.Analysis.Package
+  alias Argus.Analysis.Packaged
 
   @enforce_keys [:analyses, :packaged]
   defstruct [:analyses, :packaged]
@@ -42,7 +42,7 @@ defmodule Argus.Analysis.Selection do
   """
   @type t :: %__MODULE__{
           analyses: [atom()],
-          packaged: %{optional(atom()) => Package.spec()}
+          packaged: %{optional(atom()) => Packaged.spec()}
         }
 
   @typedoc """
@@ -65,7 +65,7 @@ defmodule Argus.Analysis.Selection do
   known already (a configuration's, for a selection made apart from it:
   the command line's), each selectable by its name.
   """
-  @spec resolve(term(), %{optional(atom()) => Package.spec()}) :: {:ok, t()} | {:error, fault()}
+  @spec resolve(term(), %{optional(atom()) => Packaged.spec()}) :: {:ok, t()} | {:error, fault()}
   def resolve(selection, packaged \\ %{})
 
   def resolve(set, packaged) when is_atom(set) and set not in [nil, true, false] do
@@ -77,7 +77,7 @@ defmodule Argus.Analysis.Selection do
 
   def resolve(entries, packaged) when is_list(entries) and is_map(packaged) do
     with {:ok, entries, offered} <- expand(entries),
-         specs = Enum.filter(entries ++ offered, &Package.package?/1),
+         specs = Enum.filter(entries ++ offered, &Packaged.package?/1),
          {:ok, packaged} <- packaged(specs, packaged),
          :ok <- same_rows(Enum.uniq(specs ++ Map.values(packaged))) do
       names(entries, packaged)
@@ -118,7 +118,7 @@ defmodule Argus.Analysis.Selection do
     {:ok, Argus.Package.default(entry), Argus.Package.analyses(entry)}
   rescue
     error in ArgumentError ->
-      module = Package.module(entry)
+      module = Packaged.module(entry)
       message = Exception.message(error)
 
       if String.contains?(message, inspect(module)),
@@ -130,11 +130,11 @@ defmodule Argus.Analysis.Selection do
   # known already.
   defp packaged(specs, known) do
     Enum.reduce_while(specs, {:ok, known}, fn spec, {:ok, packaged} ->
-      module = Package.module(spec)
+      module = Packaged.module(spec)
 
       case name(module) do
         {:ok, name} when is_map_key(packaged, name) and :erlang.map_get(name, packaged) != spec ->
-          other = Package.module(Map.fetch!(packaged, name))
+          other = Packaged.module(Map.fetch!(packaged, name))
 
           {:halt,
            {:error,
@@ -152,15 +152,15 @@ defmodule Argus.Analysis.Selection do
   end
 
   defp name(module) do
-    {:ok, Package.name!(module)}
+    {:ok, Packaged.name!(module)}
   rescue
     error in ArgumentError -> {:error, Exception.message(error)}
   end
 
   # Analyses over one program are given the same rows
-  # (`Argus.Analysis.Package.same_rows!/1`).
+  # (`Argus.Analysis.Packaged.same_rows!/1`).
   defp same_rows(specs) do
-    Package.same_rows!(specs)
+    Packaged.same_rows!(specs)
   rescue
     error in ArgumentError -> {:error, {:refused, specs, Exception.message(error)}}
   end
@@ -173,7 +173,9 @@ defmodule Argus.Analysis.Selection do
 
     named =
       Enum.map(entries, fn entry ->
-        if Package.package?(entry), do: [Package.name!(Package.module(entry))], else: named(entry)
+        if Packaged.package?(entry),
+          do: [Packaged.name!(Packaged.module(entry))],
+          else: named(entry)
       end)
 
     unknown =

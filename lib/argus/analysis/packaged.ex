@@ -1,4 +1,4 @@
-defmodule Argus.Analysis.Package do
+defmodule Argus.Analysis.Packaged do
   @moduledoc """
   An analysis of a package's own, as a run takes it: a module outside
   argus that implements `Argus.Analysis` and names its program as a
@@ -67,10 +67,10 @@ defmodule Argus.Analysis.Package do
   (`Argus.Analysis.Catalog.modules/0`), whose programs are shipped and
   not written.
 
-      iex> Argus.Analysis.Package.package?(Argus.Analyses.Mailbox)
+      iex> Argus.Analysis.Packaged.package?(Argus.Analyses.Mailbox)
       false
 
-      iex> Argus.Analysis.Package.package?(:mailbox)
+      iex> Argus.Analysis.Packaged.package?(:mailbox)
       false
   """
   @spec package?(term()) :: boolean()
@@ -265,10 +265,10 @@ defmodule Argus.Analysis.Package do
   answers anything but `:skip` has not skipped it.
 
       iex> rows = %{"shape" => [["Mod:run/3", "wide", "3"], ["Mod:stop/0", "nullary", "0"]]}
-      iex> Argus.Analysis.Package.unclaimed([Argus.Test.Package.Wide], rows)
+      iex> Argus.Analysis.Packaged.unclaimed([Argus.Test.Package.Wide], rows)
       [%{relation: :shape, row: ["Mod:stop/0", "nullary", "0"], analyses: [:wide_shapes]}]
       iex> both = [Argus.Test.Package.Wide, Argus.Test.Package.Nullary]
-      iex> Argus.Analysis.Package.unclaimed(both, rows)
+      iex> Argus.Analysis.Packaged.unclaimed(both, rows)
       []
   """
   @spec unclaimed([module()], Analysis.result()) :: [unclaimed()]

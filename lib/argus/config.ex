@@ -51,7 +51,7 @@ defmodule Argus.Config do
 
   An analysis of a package's own stands in `analyses:` as its module,
   alone or with rows for its program's inputs
-  (`Argus.Analysis.Package`):
+  (`Argus.Analysis.Packaged`):
 
       argus: [analyses: [:default, MyApp.Analyses.Wide]]
       argus: [analyses: [:default, {MyApp.Analyses.Wide, inputs: %{at_least: [[3]]}}]]
@@ -119,7 +119,7 @@ defmodule Argus.Config do
   `Argus.Run` says what else a run writes.
   """
 
-  alias Argus.Analysis.Package
+  alias Argus.Analysis.Packaged
   alias Argus.Analysis.Selection
   alias Argus.ConfigError
 
@@ -161,7 +161,7 @@ defmodule Argus.Config do
           # Every analysis of a package's own the configuration knows,
           # by name: those it runs (`analyses`) and those a package it
           # names offers besides.
-          packaged: %{optional(atom()) => Argus.Analysis.Package.spec()},
+          packaged: %{optional(atom()) => Argus.Analysis.Packaged.spec()},
           severity: %{optional(atom()) => :error | :warning | :info},
           ignore_modules: [Regex.t() | module()],
           ignore_files: [String.t()],
@@ -351,7 +351,7 @@ defmodule Argus.Config do
   package's own a configuration names (`t:t/0`'s `packaged`), each
   selectable by its name.
   """
-  @spec analyses([atom()], origin(), %{optional(atom()) => Argus.Analysis.Package.spec()}) ::
+  @spec analyses([atom()], origin(), %{optional(atom()) => Argus.Analysis.Packaged.spec()}) ::
           [atom()]
   def analyses(names, origin \\ :cli, packaged \\ %{}),
     do: select!(ConfigError.context(origin), names, packaged).analyses
@@ -478,7 +478,7 @@ defmodule Argus.Config do
 
   # An analysis module of a package's own takes rows and nothing else.
   defp spec_options!(ctx, {module, opts} = entry) when is_atom(module) do
-    if Package.package?(module) and
+    if Packaged.package?(module) and
          not (Keyword.keyword?(opts) and Keyword.keys(opts) -- [:inputs] == []) do
       fail(
         ctx,

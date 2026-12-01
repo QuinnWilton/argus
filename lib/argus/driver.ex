@@ -32,7 +32,7 @@ defmodule Argus.Driver do
   tries it again.
   """
 
-  alias Argus.Analysis.Package
+  alias Argus.Analysis.Packaged
   alias Argus.Driver.Result
   alias Argus.Graph
   alias Roux.Input
@@ -209,7 +209,7 @@ defmodule Argus.Driver do
 
   # The run's analyses as the graph is asked for them: argus's own by
   # name, and each of a package's own (`config.packaged`,
-  # `Argus.Analysis.Package`) by its name and its key, its program
+  # `Argus.Analysis.Packaged`) by its name and its key, its program
   # written and the session extended with its extractors and its
   # module. One whose program cannot be written degrades with the
   # reason, as one whose solve fails does, and the others still report.
@@ -222,7 +222,7 @@ defmodule Argus.Driver do
   # and clearing a kept one would only cost the next run what it kept.
   defp packaged(db, config) do
     named = for name <- config.analyses, spec = config.packaged[name], do: {name, spec}
-    loaded = Package.load_each(Enum.map(named, &elem(&1, 1)), store: db.blob)
+    loaded = Packaged.load_each(Enum.map(named, &elem(&1, 1)), store: db.blob)
 
     {packages, unwritten} =
       for {{name, _spec}, loaded} <- Enum.zip(named, loaded), reduce: {[], %{}} do
@@ -234,10 +234,10 @@ defmodule Argus.Driver do
       end
 
     packages = Enum.reverse(packages)
-    {producers, analyses} = Package.extension(packages)
+    {producers, analyses} = Packaged.extension(packages)
     _moved = Graph.run_extension(db, producers, analyses)
 
-    keys = Map.new(packages, &{&1.name, Package.key(&1)})
+    keys = Map.new(packages, &{&1.name, Packaged.key(&1)})
 
     entries =
       for name <- config.analyses, not is_map_key(unwritten, name) do

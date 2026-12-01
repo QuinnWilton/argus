@@ -69,7 +69,7 @@ defmodule Mix.Tasks.Argus do
   end
 
   # The analyses of packages the project's configuration names
-  # (`Argus.Package`, `Argus.Analysis.Package`), for `--list`. Their
+  # (`Argus.Package`, `Argus.Analysis.Packaged`), for `--list`. Their
   # modules are the project's own or its dependencies', so the project
   # is compiled before the configuration is read; one that names
   # argus's analyses alone is listed without compiling anything.

@@ -19,7 +19,7 @@ defmodule Argus.Graph.Extension do
       argus's own stages publishes is never an extension's.
 
     * An *analysis* is a module of a package's own that implements
-      `Argus.Analysis` (`Argus.Analysis.Package`). The graph reaches its
+      `Argus.Analysis` (`Argus.Analysis.Packaged`). The graph reaches its
       code by name, as it does a built-in's, so the module's digest is
       held here: its findings read it (`analysis_code`,
       `Argus.Graph.Code`), and are built again when its prose or its

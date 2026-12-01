@@ -194,7 +194,7 @@ defmodule Argus.Analysis do
   ### An analysis of a package's own
 
   A module outside argus that implements this behaviour is an analysis
-  as argus's own are (`Argus.Analysis.Package`), and names its program
+  as argus's own are (`Argus.Analysis.Packaged`), and names its program
   as they do, with `c:rules/0`: it is solved
   on the query graph, its findings are built by its `c:finding/2` with
   the program's own table of instructions, placed in the source, and
@@ -253,7 +253,7 @@ defmodule Argus.Analysis do
   when they are named (`c:Argus.Package.default/1`). Analyses that name
   one rule module are one program and are given the same rows;
   different rows for two of them are refused
-  (`Argus.Analysis.Package.same_rows!/1`).
+  (`Argus.Analysis.Packaged.same_rows!/1`).
 
   Where it is named:
 
@@ -307,7 +307,7 @@ defmodule Argus.Analysis do
 
   alias Argus.Analysis.Catalog
   alias Argus.Analysis.Extraction
-  alias Argus.Analysis.Package
+  alias Argus.Analysis.Packaged
   alias Argus.Analysis.Sets
 
   # Behaviour callbacks.
@@ -369,7 +369,7 @@ defmodule Argus.Analysis do
   The extractors whose facts the program reads. Argus's own all run for
   every analysis; an analysis of a package's own names its package's
   here (`Argus.Extractor`), and a run that names the analysis runs them
-  (`Argus.Analysis.Package`).
+  (`Argus.Analysis.Packaged`).
   """
   @callback extractors() :: [module()]
   @callback output_relations() :: [output_relation()]
@@ -610,11 +610,11 @@ defmodule Argus.Analysis do
   rule module `:extractors` and `:inputs` (see "With an extractor and
   options of its own" above); the batch pipeline's went with it in 0.20
   and raise (`Argus.Run.check_options!/1`). An analysis module of a
-  package's own (`Argus.Analysis.Package`) is solved with the
+  package's own (`Argus.Analysis.Packaged`) is solved with the
   extractors and the inputs it names, and takes `:inputs` to replace a
   relation's rows.
   """
-  @spec run(modules :: [atom() | String.t()], analysis() | Package.spec(), keyword()) ::
+  @spec run(modules :: [atom() | String.t()], analysis() | Packaged.spec(), keyword()) ::
           {:ok, result()} | {:error, term()}
   def run(modules, analysis, opts \\ []), do: Argus.Run.analyze(modules, analysis, opts)
 

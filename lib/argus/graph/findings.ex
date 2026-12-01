@@ -18,7 +18,7 @@ defmodule Argus.Graph.Findings do
       (`Argus.Graph.Code`'s `analysis_code`), whose prose and identity
       rules build them: an edit to one analysis rebuilds its findings
       alone. An analysis of a package's own is keyed by its module
-      and its program (`Argus.Analysis.Package.key/1`): its rows are
+      and its program (`Argus.Analysis.Packaged.key/1`): its rows are
       that program's solve, and its code the digest the session's
       extension holds.
     * `extraction_errors(program)` — each module extraction could not
@@ -54,7 +54,7 @@ defmodule Argus.Graph.Findings do
 
   # What an analysis's code is asked by, and its program: a built-in's
   # name for both, and for one of a package's own
-  # (`t:Argus.Analysis.Package.key/0`) its module and the program it was
+  # (`t:Argus.Analysis.Packaged.key/0`) its module and the program it was
   # written as.
   defp named({module, {:dl, _path} = program}) when is_atom(module), do: {module, program}
   defp named(analysis), do: {analysis, analysis}

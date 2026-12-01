@@ -41,7 +41,7 @@ defmodule Argus do
   """
   @spec analyze(
           [atom() | String.t()],
-          Argus.Analysis.analysis() | Argus.Analysis.Package.spec(),
+          Argus.Analysis.analysis() | Argus.Analysis.Packaged.spec(),
           keyword()
         ) ::
           {:ok, Argus.Analysis.result()} | {:error, term()}
