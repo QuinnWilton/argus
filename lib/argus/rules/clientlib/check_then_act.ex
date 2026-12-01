@@ -81,15 +81,15 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
   relation crosses_calls(ident: ident), private: true, inline: true
 
   rule crosses_calls(s) do
-    (s = {:literal, _}) or (s = {:any}) or (s = {:table, {:new, _}}) or
-      (s = {:table, {:slice, _, _}}) or (s = {:table, {:handed_in, _, _}})
+    (s = {:literal, _}) or (s = {:any}) or (s = {:ets_table, {:new, _}}) or
+      (s = {:ets_table, {:slice, _, _}}) or (s = {:ets_table, {:handed_in, _, _}})
   end
 
   @doc """
   The half of an identity a row shows beside what kind of identity it is: a literal's
   spelling, a parameter's position, a field's key, the instruction that made a local
   value, a tuple's spelling, and nothing for the calling process, `dynamic()` and
-  `any()`. A `part` and a `mapped` show what the identity inside shows. An analysis whose
+  `any()`. An `element_of` and a `mapped` show what the identity inside shows. An analysis whose
   output holds a key so asks for it with a rule of `shown_key`. A table has none: an
   analysis shows a table by its own words.
   """
@@ -97,7 +97,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
 
   relation shown_key(key: ident)
 
-  rule shown_key(k), do: shown_key({:part, _, k})
+  rule shown_key(k), do: shown_key({:element_of, _, k})
   rule shown_key(k), do: shown_key({:mapped, _, k})
 
   rule key_text(k, text), do: shown_key(k) and (k = {:literal, text})
@@ -120,7 +120,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
 
   rule key_text(k, text) do
     shown_key(k)
-    (k = {:part, _, inner}) or (k = {:mapped, _, inner})
+    (k = {:element_of, _, inner}) or (k = {:mapped, _, inner})
     key_text(inner, text)
   end
 
@@ -178,7 +178,7 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
     # key is function-local and does not cross.
     rule lift(caller: f, callee: g, ident: s, lifted: s) do
       needs(g, s)
-      s = {:table, {:field, _, _}}
+      s = {:ets_table, {:read_from, _, _}}
       call_edge(f, g)
       function_def(func: f, mod: m)
       function_def(func: g, mod: m)
@@ -375,7 +375,8 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
       present(s)
 
       (s = {:field, _}) or (s = {:local, _}) or (s = {:held, _, _}) or (s = {:self}) or
-        (s = {:tuple, _}) or (s = {:dynamic}) or (s = {:table, _}) or (s = {:part, _, _}) or
+        (s = {:tuple, _}) or (s = {:dynamic}) or (s = {:ets_table, _}) or
+        (s = {:element_of, _, _}) or
         (s = {:mapped, _, _})
     end
 

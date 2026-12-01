@@ -100,7 +100,7 @@ defmodule Argus.Analyses.Races do
   A table is what `Argus.Rules.Clientlib.Tables` says an operation may touch:
   `named` and its name, `new` and the `:ets.new/2` site that made it
   (followed as points-to follows a pid), or, where neither is
-  known, `field` and the module and map path it is read under. A site
+  known, `read_from` and the module and map path it is read under. A site
   that makes a table per element of a collection (in a closure or a
   comprehension body, or a function calling itself) and whose tables are
   read from different struct or map fields is one table per field here,
@@ -336,7 +336,7 @@ defmodule Argus.Analyses.Races do
           {:named, String.t()}
           | {:new, String.t()}
           | {:slice, String.t(), String.t()}
-          | {:field, String.t(), String.t()}
+          | {:read_from, String.t(), String.t()}
           | {:handed_in, non_neg_integer(), String.t()}
 
   @typedoc "How a finding names an ETS table, a value of the schema's type `table_shown`."
@@ -792,7 +792,7 @@ defmodule Argus.Analyses.Races do
 
   # A field table's module is left out: the prose has it.
   @spec describe_table(table_ident()) :: String.t()
-  defp describe_table({:field, _mod, path}), do: "the table held under #{path}"
+  defp describe_table({:read_from, _mod, path}), do: "the table held under #{path}"
   defp describe_table({:new, site}), do: "the table made at #{site}"
   defp describe_table({:slice, site, field}), do: "the table made at #{site} #{field}"
 
@@ -809,7 +809,7 @@ defmodule Argus.Analyses.Races do
   # A label sits beside the code, which shows the map the table is read
   # from, so it names a field table by its path alone (`:reverse`), as it
   # names a named table by its name.
-  defp label_table({:field, _mod, path}), do: path
+  defp label_table({:read_from, _mod, path}), do: path
   defp label_table(table), do: describe_table(table)
 
   # The name as the function sees it.

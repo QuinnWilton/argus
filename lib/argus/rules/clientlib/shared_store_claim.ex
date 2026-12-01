@@ -23,7 +23,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
   # both the read and the write does not make their independently computed keys
   # different rows, and the identity inside stays explicit so caller substitution
   # preserves the mapping. Projecting an element from one exact caller value retains
-  # that value's identity (`part`). Each is built around what one argument names
+  # that value's identity (`element_of`). Each is built around what one argument names
   # (`shared_store_argument`), never around an identity these rules lifted: nothing is
   # projected twice or mapped twice, and the growth lint (`H1116`) holds every rule here
   # to that.
@@ -70,7 +70,12 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
     call_arg_forward(caller: f, callee: g, arg_pos: n, forward_pos: p)
   end
 
-  rule shared_claim.lift(caller: f, callee: g, ident: {:element, i, n}, lifted: {:part, i, v}) do
+  rule shared_claim.lift(
+         caller: f,
+         callee: g,
+         ident: {:element, i, n},
+         lifted: {:element_of, i, v}
+       ) do
     shared_claim.needs(g, {:element, i, n})
     liftable_index(i)
     shared_store_argument(caller: f, callee: g, position: n, transform: {:none}, value: v)
@@ -81,7 +86,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
          caller: f,
          callee: g,
          ident: {:mapped, t, {:element, i, n}},
-         lifted: {:mapped, t, {:part, i, v}}
+         lifted: {:mapped, t, {:element_of, i, v}}
        ) do
     shared_claim.needs(g, {:mapped, t, {:element, i, n}})
     liftable_index(i)
@@ -90,7 +95,7 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
   end
 
   @doc """
-  An argument a `part` may be taken of: one exact value the caller names. A parameter
+  An argument an `element_of` may be taken of: one exact value the caller names. A parameter
   is renamed further up instead, and nothing is said of an argument nothing names.
   """
   relation whole_value(value: ident), private: true, inline: true
@@ -201,13 +206,17 @@ defmodule Argus.Rules.Clientlib.SharedStoreClaim do
     shared_store_argument(site: site, position: p, transform: {:none}, value: {:param, q})
   end
 
-  rule shared_store_site_lift(site, {:element, i, p}, {:part, i, v}) do
+  rule shared_store_site_lift(site, {:element, i, p}, {:element_of, i, v}) do
     liftable_index(i)
     shared_store_argument(site: site, position: p, transform: {:none}, value: v)
     whole_value(v)
   end
 
-  rule shared_store_site_lift(site, {:mapped, t, {:element, i, p}}, {:mapped, t, {:part, i, v}}) do
+  rule shared_store_site_lift(
+         site,
+         {:mapped, t, {:element, i, p}},
+         {:mapped, t, {:element_of, i, v}}
+       ) do
     shared_store_transform(t)
     liftable_index(i)
     shared_store_argument(site: site, position: p, transform: {:none}, value: v)

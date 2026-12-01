@@ -163,7 +163,7 @@ that makes a table per element (an `:ets.new/2` in a closure or comprehension bo
 in a function that calls itself) is one points-to object for all its tables; where
 operations read its tables from different struct or map fields (`db.dedup_table`,
 `db.task_registry`), each field is a table of its own. An operation whose table no
-field names may touch any of them, and one known only by its field (the `field`
+field names may touch any of them, and one known only by its field (the `read_from`
 fallback) may touch the site's table kept under that field. Different fields are
 assumed to hold different tables; one table kept under two fields is a blind spot.
 Unknown external parameters can match any compatible key. Distinct literals, incompatible shapes

@@ -49,8 +49,8 @@ defmodule Argus.Analyses.EtsPublishOrderTest do
       assert [{"intern/2", forward, reverse, "intern/2", "intern/2", "resolve/2"}] =
                published(ctx, [P.MapFields])
 
-      assert {:field, mod, ":forward"} = forward
-      assert {:field, ^mod, ":reverse"} = reverse
+      assert {:read_from, mod, ":forward"} = forward
+      assert {:read_from, ^mod, ":reverse"} = reverse
       assert String.ends_with?(mod, "MapFields")
     end
 
@@ -201,8 +201,8 @@ defmodule Argus.Analyses.EtsPublishOrderTest do
       row = [
         "M",
         "M:intern/2",
-        {:field, "M", ":forward"},
-        {:field, "M", ":reverse"},
+        {:read_from, "M", ":forward"},
+        {:read_from, "M", ":reverse"},
         "M:intern/2#33",
         "M:intern/2#57",
         "M:resolve/2#8"
@@ -239,7 +239,7 @@ defmodule Argus.Analyses.EtsPublishOrderTest do
         Races.finding(:ets_publish_order, row).at_label
       end
 
-      assert label.({:field, "M", ":state.:by_id"}) ==
+      assert label.({:read_from, "M", ":state.:by_id"}) ==
                "this publishes the value before its row in :state.:by_id exists"
 
       assert label.({:named, ":by_id"}) ==

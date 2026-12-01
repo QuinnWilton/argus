@@ -98,7 +98,10 @@ defmodule Argus.Schema.Types do
         result of a call it makes, the reply to a call it sends, a field it loads, a
         term it builds, a process or a table it allocates, a name or a literal it
         spells, a key of the process dictionary, the process running it, or a call
-        that may answer a pid of another node.
+        that may answer a pid of another node. `param`, `literal` and `self` are what
+        `ident` calls the same three things, and `param` is `origin`'s parameter too:
+        the function's own parameter by its position, a literal by its spelling, the
+        process running the function.
         """,
         constructors: [
           %{name: :param, fields: [pos: :symbol]},
@@ -122,7 +125,8 @@ defmodule Argus.Schema.Types do
         function, by its position from 0; the
         result of a call it makes, by the callee; or the result of a shared-state
         operation in it (a name lookup, an ETS or Mnesia read), by the operation's
-        instruction.
+        instruction. `param` is the parameter `source` and `ident` name by the same
+        word.
         """,
         constructors: [
           %{name: :param, fields: [pos: :number]},
@@ -145,7 +149,7 @@ defmodule Argus.Schema.Types do
           %{name: :named, fields: [name: :symbol]},
           %{name: :new, fields: [site: :instr_id]},
           %{name: :slice, fields: [site: :instr_id, field: :symbol]},
-          %{name: :field, fields: [mod: :module_name, path: :symbol]},
+          %{name: :read_from, fields: [mod: :module_name, path: :symbol]},
           %{name: :handed_in, fields: [pos: :number, way_in: {:value, :func_id}]}
         ]
       },
@@ -176,13 +180,17 @@ defmodule Argus.Schema.Types do
         (`Argus.Extractors.SharedStore`); the calling process; a tuple of named values,
         by their spelling; nothing (`dynamic`); or every value (`any`: a read of all
         names, a write of all rows). Two sites that agree on it name the same thing.
-        The rules build three more around these. `table` is an ETS table as a
-        check-then-act's resource (`Argus.Rules.Clientlib.Tables`). `part` is element
-        `index` of the value a caller names, and `mapped` is what a pure function of
-        one argument makes of the value named: the shared-store rules follow a store
-        or a key through both, and the shared-store extractor hands `mapped` for a
-        key it sees normalized. Neither is built around a value of the recursion that
-        builds it, so no value is deeper than `mapped` of a `part`.
+        The rules build three more around these. `ets_table` is an ETS table as a
+        check-then-act's resource (`Argus.Rules.Clientlib.Tables`). `element_of` is
+        element `index` of the value a caller names, and `mapped` is what a pure
+        function of one argument makes of the value named: the shared-store rules
+        follow a store or a key through both, and the shared-store extractor hands
+        `mapped` for a key it sees normalized. Neither is built around a value of the
+        recursion that builds it, so no value is deeper than `mapped` of an
+        `element_of`. `literal`, `param` and `self` are `source`'s words for the same
+        three things, `param` is `origin`'s too, and `dynamic` is `module`'s and
+        `runs`'s for what the bytecode does not name. No other constructor here is
+        another type's.
         """,
         constructors: [
           %{name: :literal, fields: [value: :symbol]},
@@ -195,8 +203,8 @@ defmodule Argus.Schema.Types do
           %{name: :tuple, fields: [spelled: :symbol]},
           %{name: :dynamic, fields: []},
           %{name: :any, fields: []},
-          %{name: :table, fields: [table: {:value, :table_ident}]},
-          %{name: :part, fields: [index: :number, of: {:value, :ident}]},
+          %{name: :ets_table, fields: [table: {:value, :table_ident}]},
+          %{name: :element_of, fields: [index: :number, of: {:value, :ident}]},
           %{name: :mapped, fields: [transform: {:value, :func_id}, of: {:value, :ident}]}
         ]
       },

@@ -1365,7 +1365,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   # A table known by where it is made or kept, by the name its site gives it.
   rule table_shown_as(f, table, {:by_name, name}) do
     decides_write(func: f, row: {table, _})
-    (table = {:new, _}) or (table = {:field, _, _})
+    (table = {:new, _}) or (table = {:read_from, _, _})
     table_made_at(table, n)
     ets_new(id: n, name: name)
   end

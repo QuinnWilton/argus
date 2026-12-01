@@ -277,7 +277,10 @@ defmodule Argus.Rules.Types do
   # result of a call it makes, the reply to a call it sends, a field it loads, a
   # term it builds, a process or a table it allocates, a name or a literal it
   # spells, a key of the process dictionary, the process running it, or a call
-  # that may answer a pid of another node.
+  # that may answer a pid of another node. `param`, `literal` and `self` are what
+  # `ident` calls the same three things, and `param` is `origin`'s parameter too:
+  # the function's own parameter by its position, a literal by its spelling, the
+  # process running the function.
   type source ::
          param(pos: symbol)
          | result(call: instr_id)
@@ -296,7 +299,8 @@ defmodule Argus.Rules.Types do
   # function, by its position from 0; the
   # result of a call it makes, by the callee; or the result of a shared-state
   # operation in it (a name lookup, an ETS or Mnesia read), by the operation's
-  # instruction.
+  # instruction. `param` is the parameter `source` and `ident` name by the same
+  # word.
   type origin :: param(pos: number) | call(callee: func_id) | site(site: instr_id)
 
   # Which ETS table a row means: one registered under a name, whoever makes it;
@@ -310,7 +314,7 @@ defmodule Argus.Rules.Types do
          named(name: symbol)
          | new(site: instr_id)
          | slice(site: instr_id, field: symbol)
-         | field(mod: module_name, path: symbol)
+         | read_from(mod: module_name, path: symbol)
          | handed_in(pos: number, way_in: func_id)
 
   # How a finding names the ETS table it is about: by the name it is registered
@@ -332,13 +336,17 @@ defmodule Argus.Rules.Types do
   # (`Argus.Extractors.SharedStore`); the calling process; a tuple of named values,
   # by their spelling; nothing (`dynamic`); or every value (`any`: a read of all
   # names, a write of all rows). Two sites that agree on it name the same thing.
-  # The rules build three more around these. `table` is an ETS table as a
-  # check-then-act's resource (`Argus.Rules.Clientlib.Tables`). `part` is element
-  # `index` of the value a caller names, and `mapped` is what a pure function of
-  # one argument makes of the value named: the shared-store rules follow a store
-  # or a key through both, and the shared-store extractor hands `mapped` for a
-  # key it sees normalized. Neither is built around a value of the recursion that
-  # builds it, so no value is deeper than `mapped` of a `part`.
+  # The rules build three more around these. `ets_table` is an ETS table as a
+  # check-then-act's resource (`Argus.Rules.Clientlib.Tables`). `element_of` is
+  # element `index` of the value a caller names, and `mapped` is what a pure
+  # function of one argument makes of the value named: the shared-store rules
+  # follow a store or a key through both, and the shared-store extractor hands
+  # `mapped` for a key it sees normalized. Neither is built around a value of the
+  # recursion that builds it, so no value is deeper than `mapped` of an
+  # `element_of`. `literal`, `param` and `self` are `source`'s words for the same
+  # three things, `param` is `origin`'s too, and `dynamic` is `module`'s and
+  # `runs`'s for what the bytecode does not name. No other constructor here is
+  # another type's.
   type ident ::
          literal(value: symbol)
          | param(pos: number)
@@ -350,8 +358,8 @@ defmodule Argus.Rules.Types do
          | tuple(spelled: symbol)
          | dynamic()
          | any()
-         | table(table: table_ident)
-         | part(index: number, of: ident)
+         | ets_table(table: table_ident)
+         | element_of(index: number, of: ident)
          | mapped(transform: func_id, of: ident)
 
   # The instruction a row points at; or none, where nothing of the kind is there to

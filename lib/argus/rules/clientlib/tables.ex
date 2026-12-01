@@ -3,7 +3,7 @@ defmodule Argus.Rules.Clientlib.Tables do
   Shared ETS table identities, as values of the type `table_ident`.
   `named(name)`: registered atom name.
   `new(site)`: unnamed allocation site, followed by points-to.
-  `field(mod, path)`: unresolved parameter-map path within one module.
+  `read_from(mod, path)`: unresolved parameter-map path within one module.
   `handed_in(pos, way_in)`: an external entry's forwarded table parameter.
   `slice(site, field)` is the races' own: one of the tables a site makes per element.
   Two operations are on one table when their identities are equal. Different
@@ -232,7 +232,7 @@ defmodule Argus.Rules.Clientlib.Tables do
   rule ets_table(id, t), do: known_table(id, t)
 
   # Nothing better: the map field of a parameter it was read under.
-  rule ets_table(id, {:field, mod, path}), tier: 1 do
+  rule ets_table(id, {:read_from, mod, path}), tier: 1 do
     ets_table_path(id: id, root: {:param, _}, path: path)
     path != ""
     ets_operation(id: id, func: f)
@@ -252,7 +252,7 @@ defmodule Argus.Rules.Clientlib.Tables do
 
   rule table_made_at(t, n) do
     ets_table(id, t)
-    t = {:field, _, _}
+    t = {:read_from, _, _}
     ets_operation(id: id, table_ref: name)
     name != "dynamic"
     ets_new(id: n, name: name)
@@ -366,7 +366,7 @@ defmodule Argus.Rules.Clientlib.Tables do
   @doc """
   A table as a check-then-act's resource (`CheckThenAct`), which carries an `ident`: a
   named table is its name, a literal, so that a parameter a caller fills with the name
-  meets it; any other is the `table` it is. Names, allocation sites and handed-in
+  meets it; any other is the `ets_table` it is. Names, allocation sites and handed-in
   tables survive all calls and module fields survive calls within that module (the
   component's `crosses_calls` and `crosses_module_calls`).
   """
@@ -374,7 +374,8 @@ defmodule Argus.Rules.Clientlib.Tables do
 
   rule table_resource(t, {:literal, name}), do: t = {:named, name}
 
-  rule table_resource(t, {:table, t}) do
-    (t = {:new, _}) or (t = {:slice, _, _}) or (t = {:field, _, _}) or (t = {:handed_in, _, _})
+  rule table_resource(t, {:ets_table, t}) do
+    (t = {:new, _}) or (t = {:slice, _, _}) or (t = {:read_from, _, _}) or
+      (t = {:handed_in, _, _})
   end
 end

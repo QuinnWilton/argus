@@ -67,7 +67,7 @@ defmodule Argus.Rules.Analyses.Races.EtsTables do
   # field is a table of its own: different fields are assumed to hold different tables,
   # and one table kept under two fields is a blind spot. An operation whose table no field
   # names may touch any of them, and one Argus.Rules.Clientlib.Tables knows only by its field (the
-  # `field` fallback, where points-to found no table) may touch the site's table under that field
+  # `read_from` fallback, where points-to found no table) may touch the site's table under that field
   # where its module makes the site's tables or reads one from that field (`slice_kept_in`).
 
   @doc """
@@ -78,7 +78,7 @@ defmodule Argus.Rules.Analyses.Races.EtsTables do
 
   rule race_table(id, t) do
     ets_table(id, t)
-    (t = {:named, _}) or (t = {:field, _, _}) or (t = {:handed_in, _, _})
+    (t = {:named, _}) or (t = {:read_from, _, _}) or (t = {:handed_in, _, _})
   end
 
   rule race_table(id, {:new, n}) do
@@ -99,7 +99,7 @@ defmodule Argus.Rules.Analyses.Races.EtsTables do
   end
 
   rule race_table(id, {:slice, n, s}) do
-    ets_table(id, {:field, mod, _})
+    ets_table(id, {:read_from, mod, _})
     operation_field(id, s)
     slice_kept_in(n, s, mod)
   end
@@ -444,7 +444,7 @@ defmodule Argus.Rules.Analyses.Races.EtsTables do
     race_table(c, table)
     race_table(a, table)
 
-    (table = {:named, _}) or (table = {:new, _}) or (table = {:field, _, _}) or
+    (table = {:named, _}) or (table = {:new, _}) or (table = {:read_from, _, _}) or
       (table = {:handed_in, _, _})
   end
 
