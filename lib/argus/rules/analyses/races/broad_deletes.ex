@@ -30,10 +30,7 @@ defmodule Argus.Rules.Analyses.Races.BroadDeletes do
   @doc "An exit signal that may stop another process (stopping_exit: not `:normal`)."
   relation kills(site: instr_id, func: func_id), private: true
 
-  rule kills(e, f) do
-    stopping_exit(id: e, func: f)
-    remote_call(id: e, caller: f, mod: ":erlang", func: "exit", arity: 2)
-  end
+  rule kills(e, f), do: stopping_exit(id: e, func: f)
 
   @doc "Reads answering a key's rows."
   relation row_read_operation(operation: symbol), private: true

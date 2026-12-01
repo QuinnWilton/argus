@@ -484,7 +484,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
 
   rule makes_row(w) do
     ets_operation(id: w, operation: "update_counter", kind: "write")
-    remote_call(id: w, mod: ":ets", func: "update_counter", arity: 4)
+    ets_upsert_call(w)
   end
 
   relation removal(write: instr_id), private: true
@@ -567,8 +567,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
     ets_operation(id: w, operation: op, kind: "write")
     ets_insert_operation(op)
     ets_value(id: w, value: {:local, made})
-    remote_call(id: made, mod: m, func: "new", arity: 2)
-    (m = ":atomics") or (m = ":counters")
+    counter_array_call(made)
   end
 
   @doc """

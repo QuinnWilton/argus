@@ -248,5 +248,15 @@
       "checked_result_api: Supervisor.stop/2",
       "checked_result_api: Supervisor.stop/3"
     ]
+  },
+  %{
+    reason:
+      "By design: the table holds the one form that does what it says. " <>
+        "`:ets.update_counter/3` takes no default and writes no row where the key has " <>
+        "none, and `:ets.delete/2` deletes a key's rows and leaves the table.",
+    forms: [
+      "ets_upsert_api: :ets.update_counter/3",
+      "table_drop_api: :ets.delete/2"
+    ]
   }
 ]
