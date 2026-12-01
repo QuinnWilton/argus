@@ -950,7 +950,7 @@ defmodule Argus.Rules.Layer2 do
           func: func_id,
           mod: module_name,
           name: symbol,
-          arity: number,
+          arity: arities,
           context: quote_context
         )
 

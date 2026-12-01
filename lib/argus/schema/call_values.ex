@@ -388,7 +388,8 @@ defmodule Argus.Schema.CallValues do
           {:func, :func_id, "the function whose quote names the call"},
           {:mod, :module_name, "the called module, inspected"},
           {:name, :symbol, "the called function's name"},
-          {:arity, :number, "the call's arity, or -1 when its arguments are not known"},
+          {:arity, {:value, :arities},
+           "the call's arity, or `any_arity()` when its arguments are not known"},
           {:context, {:one_of, :quote_context},
            "function (inside a function or nested quote the quote defines) | expansion (at the " <>
              "top of the code a macro returns)"}

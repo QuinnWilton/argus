@@ -441,7 +441,8 @@ defmodule Argus.Rules.Types do
 
   # The arities a row is of: one, or every one. A row of a table of calls names
   # a function at one arity or at every arity it has; a callback clause takes a
-  # tuple of one size, or of any size where its head tests none.
+  # tuple of one size, or of any size where its head tests none; a call a quote
+  # names is of one arity, or of any where its arguments are not known.
   type arities :: arity(n: number) | any_arity()
 
   # Where a table of calls says an argument of a call is: at a position, or

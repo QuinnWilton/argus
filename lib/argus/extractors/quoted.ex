@@ -64,7 +64,7 @@ defmodule Argus.Extractors.Quoted do
           func_id = InstrId.func_id(mod, name, arity),
           {callee_mod, callee, callee_arity, context} <- calls(name, instrs),
           uniq: true,
-          do: [func_id, callee_mod, callee, Integer.to_string(callee_arity), context]
+          do: [func_id, callee_mod, callee, callee_arity, context]
 
     rows
     |> Enum.sort()
@@ -85,7 +85,7 @@ defmodule Argus.Extractors.Quoted do
         do: returned_calls(instrs),
         else: []
 
-    Enum.reject(in_literals ++ returned, &match?({_, _, -1, "expansion"}, &1))
+    Enum.reject(in_literals ++ returned, &match?({_, _, {:any_arity}, "expansion"}, &1))
   end
 
   defp returned_calls(instrs) do
@@ -153,8 +153,8 @@ defmodule Argus.Extractors.Quoted do
 
   defp arity(args, rebuilt) do
     case proper_length(args, 0) do
-      {:ok, n} -> if rebuilt and List.last(args) == :dynamic, do: -1, else: n
-      :error -> -1
+      {:ok, n} -> if rebuilt and List.last(args) == :dynamic, do: {:any_arity}, else: {:arity, n}
+      :error -> {:any_arity}
     end
   end
 

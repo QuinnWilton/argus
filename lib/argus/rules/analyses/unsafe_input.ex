@@ -1442,9 +1442,13 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   relation quoted_call_to(func: func_id, context: quote_context)
 
   rule quoted_call_to(f, context) do
-    quoted_call(mod: m, name: n, arity: a, context: context)
-    function_def(func: f, mod: m, name: n, arity: arity)
-    (a = arity) or (a = -1)
+    quoted_call(mod: m, name: n, arity: {:arity, a}, context: context)
+    function_def(func: f, mod: m, name: n, arity: a)
+  end
+
+  rule quoted_call_to(f, context) do
+    quoted_call(mod: m, name: n, arity: {:any_arity}, context: context)
+    function_def(func: f, mod: m, name: n)
   end
 
   @doc "A function other than a macro calls `func`."
