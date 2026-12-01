@@ -75,7 +75,7 @@ defmodule Argus.Changes do
   def current do
     with {:ok, toolchain} <- FlowLog.toolchain() do
       tool = Toolchain.tool(toolchain)
-      root = Path.expand(Argus.Dl.root())
+      root = Path.expand(Argus.RuleTree.root())
 
       scratch =
         Path.join(System.tmp_dir!(), "argus-changes-#{System.unique_integer([:positive])}")

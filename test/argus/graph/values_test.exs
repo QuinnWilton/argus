@@ -163,7 +163,7 @@ defmodule Argus.Graph.ValuesTest do
     types = Enum.map(Argus.Schema.types(), &Atom.to_string(&1.name))
 
     for program <- programs do
-      path = Argus.Dl.path(program)
+      path = Argus.RuleTree.path(program)
       assert tree[program] =~ ".type source <: id128"
 
       # What the engine loads, after FlowLog prunes what no output reaches.

@@ -1,14 +1,14 @@
 defmodule Argus.Debug.Program do
   @moduledoc false
 
-  alias Argus.Dl.Program
+  alias Argus.FlowLog.Text
 
   # Copy the shipped tree with familiar paths. Custom programs keep their include
   # closure in a separate directory, with rewritten relative includes so a bundle
   # remains runnable after the original checkout or custom source is removed.
   @spec copy!(Path.t(), Path.t()) :: Path.t()
   def copy!(path, destination) do
-    root = Path.expand(Argus.Dl.root())
+    root = Path.expand(Argus.RuleTree.root())
     # Past the file server: a hundred files a capture, and again each run.
     Argus.RawFile.cp_r!(root, Path.join(destination, "rules"))
 
@@ -20,7 +20,7 @@ defmodule Argus.Debug.Program do
   end
 
   defp copy_custom!(path, destination) do
-    files = Program.program_files(path)
+    files = Text.program_files(path)
 
     names =
       files
@@ -46,7 +46,7 @@ defmodule Argus.Debug.Program do
   @spec wrapper!(Path.t(), Path.t(), Path.t(), [String.t()]) :: Path.t()
   def wrapper!(root, program, run, probes) do
     source = Path.join(root, program)
-    files = Program.program_files(source)
+    files = Text.program_files(source)
 
     existing =
       for {_, file} <- files,
@@ -137,7 +137,7 @@ defmodule Argus.Debug.Program do
 
     files =
       programs
-      |> Enum.flat_map(&Program.program_files(Path.join(root, &1)))
+      |> Enum.flat_map(&Text.program_files(Path.join(root, &1)))
       |> Enum.uniq_by(&elem(&1, 1))
 
     # A qualified relation also leads to the component instantiation. Its class

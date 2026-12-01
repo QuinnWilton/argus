@@ -37,7 +37,7 @@ defmodule Argus.ReferenceAgreementTest do
 
   # The entry points, as `Herbrand.GateTest` finds them.
   defp programs do
-    root = Path.expand(Argus.Dl.shipped())
+    root = Path.expand(Argus.RuleTree.shipped())
 
     for module <- Argus.Rules.entries() do
       path = Path.join(root, Argus.Rules.path(module))

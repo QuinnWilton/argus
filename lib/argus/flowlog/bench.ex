@@ -329,7 +329,7 @@ defmodule Argus.FlowLog.Bench do
   # the tree is unpacked: the same name in a run saved before a rule
   # changed (another tree, another directory) and in one made after.
   defp name(program) do
-    Enum.find_value([Argus.Dl.root(), Argus.Dl.shipped()], program, fn root ->
+    Enum.find_value([Argus.RuleTree.root(), Argus.RuleTree.shipped()], program, fn root ->
       if String.starts_with?(program, root <> "/"), do: Path.relative_to(program, root)
     end)
   end

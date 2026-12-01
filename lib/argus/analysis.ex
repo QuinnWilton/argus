@@ -4,7 +4,7 @@ defmodule Argus.Analysis do
 
   An analysis is a module implementing this behaviour: its name, a
   FlowLog program (a rule module under `Argus.Rules`, shipped as a file
-  of `Argus.Dl.root/0`), the extractors whose facts the program reads,
+  of `Argus.RuleTree.root/0`), the extractors whose facts the program reads,
   and its output relations. Each built-in analysis owns
   one concern — what goes wrong (`:startup`, `:mailbox`, `:races`, ...);
   mechanism, phase and proximity are columns of a relation, never

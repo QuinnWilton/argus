@@ -79,9 +79,9 @@ defmodule Mix.Tasks.Argus.FlowlogTaskTest do
       assert Flowlog.program_path(own) == own
 
       assert Flowlog.program_path("analyses/blocking.dl") ==
-               Argus.Dl.path("analyses/blocking.dl")
+               Argus.RuleTree.path("analyses/blocking.dl")
 
-      assert Flowlog.program_path("stage0.dl") == Argus.Dl.path("stage0.dl")
+      assert Flowlog.program_path("stage0.dl") == Argus.RuleTree.path("stage0.dl")
 
       # A path that names neither is left for the solve to report.
       assert Flowlog.program_path("analyses/nowhere.dl") ==

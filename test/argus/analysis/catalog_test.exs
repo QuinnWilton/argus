@@ -68,7 +68,7 @@ defmodule Argus.Analysis.CatalogTest do
     test "a built-in's program is its rules file under the shipped tree" do
       {:ok, mod} = Catalog.fetch(:startup)
       assert {:ok, path} = Catalog.rules_path(:startup)
-      assert path == Argus.Dl.path(Argus.Rules.path(mod.rules()))
+      assert path == Argus.RuleTree.path(Argus.Rules.path(mod.rules()))
       assert File.exists?(path)
     end
 

@@ -15,7 +15,7 @@ defmodule Argus.Rules do
   rules (digests, the manifest, the query graph, debug bundles) reads a
   tree of `.dl` files. `tree/0` writes that tree from the modules: one
   file for each program, the program whole, at the path its entry's
-  name gives (`path/1`). `Argus.Dl` ships it. It is the engine's input:
+  name gives (`path/1`). `Argus.RuleTree` ships it. It is the engine's input:
   nothing in it is a library to include, and a program of a caller's
   own that uses argus's library is a rule module that includes the
   library's modules (`Argus.FlowLog.write/3`).
@@ -147,7 +147,7 @@ defmodule Argus.Rules do
       "points_to_field_insensitive.dl"
   """
   @spec path(module()) :: Path.t()
-  defdelegate path(module), to: Argus.Dl, as: :program
+  defdelegate path(module), to: Argus.RuleTree, as: :program
 
   @doc """
   The entry module a file of the tree is written from: `path/1`'s

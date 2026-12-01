@@ -119,7 +119,7 @@ defmodule Argus.MixProject do
   # erlang.mk project, or bare ebins, with Elixir inside it. Built in
   # :prod (`mix escript.build`), so the dev and test dependencies stay
   # out; the Datalog rules travel in its code as they do in every build
-  # (`Argus.Dl.Embedded`), and so do the FlowLog toolchain's sources it
+  # (`Argus.RuleTree.Embedded`), and so do the FlowLog toolchain's sources it
   # builds its engines from (`Argus.FlowLog.Native`).
   defp escript do
     [main_module: Argus.CLI, name: "argus", app: nil]

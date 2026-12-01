@@ -300,7 +300,7 @@ defmodule Argus.Analysis.Catalog do
   @doc """
   The FlowLog program an analysis runs: the file of a built-in's rule
   module (`c:Argus.Analysis.rules/0`) in the tree argus ships
-  (`Argus.Dl.program/1`, under `Argus.Dl.root/0`), a written program's
+  (`Argus.RuleTree.program/1`, under `Argus.RuleTree.root/0`), a written program's
   own path, or the file a rule module is written as (`written/3`, under
   `store:`). Either file must exist.
   """
@@ -325,7 +325,7 @@ defmodule Argus.Analysis.Catalog do
       {:ok, mod} ->
         # Named through the tree, not through `Argus.Rules`: the graph
         # reaches this module, and must not reach the rules' code.
-        path = Argus.Dl.path(Argus.Dl.program(mod.rules()))
+        path = Argus.RuleTree.path(Argus.RuleTree.program(mod.rules()))
 
         if File.exists?(path, [:raw]) do
           {:ok, path}

@@ -42,7 +42,7 @@ defmodule Argus.RunNoticesTest do
     {read, unread, both} =
       Peer.run(peer, fn ->
         root = Path.join(System.tmp_dir!(), "argus_dl_#{System.unique_integer([:positive])}")
-        File.cp_r!(Argus.Dl.path(""), root)
+        File.cp_r!(Argus.RuleTree.path(""), root)
         for file <- programs, do: File.write!(Path.join(root, file), appended, [:append])
         Application.put_env(:argus_beam, :dl_root, root)
 

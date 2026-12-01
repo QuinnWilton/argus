@@ -16,7 +16,7 @@ defmodule Argus.InProcessRelationsTest do
   @tag :flowlog
   test "no built-in program reads an in-process-only relation" do
     programs =
-      Enum.map(Argus.Staged.programs(), fn {_name, file} -> Argus.Dl.path(file) end) ++
+      Enum.map(Argus.Staged.programs(), fn {_name, file} -> Argus.RuleTree.path(file) end) ++
         Enum.map(Analysis.builtin_analysis_modules(), &rules_path/1)
 
     in_process = MapSet.new(Schema.in_process_only(), &to_string/1)
@@ -40,5 +40,5 @@ defmodule Argus.InProcessRelationsTest do
   end
 
   defp rules_path(mod),
-    do: Argus.Dl.path(Argus.Rules.path(mod.rules()))
+    do: Argus.RuleTree.path(Argus.Rules.path(mod.rules()))
 end

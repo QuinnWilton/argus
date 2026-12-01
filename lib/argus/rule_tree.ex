@@ -1,4 +1,4 @@
-defmodule Argus.Dl do
+defmodule Argus.RuleTree do
   @moduledoc """
   Where argus's Datalog rules are on disk: `root/0` is the directory
   every program and stage of argus's own is read from.
@@ -8,7 +8,7 @@ defmodule Argus.Dl do
   one file that holds it whole and includes no other
   (`Argus.Rules.tree/0`). So the tree of
   `.dl` files the modules are written as travels inside the code
-  (`Argus.Dl.Embedded`), in a Mix build and an escript alike, and is
+  (`Argus.RuleTree.Embedded`), in a Mix build and an escript alike, and is
   unpacked, once per tree of rules, beside the engine toolchain
   (`unpacked/0`): `<toolchain root>/dl/<digest of the tree>/`. The
   unpacking is atomic (a directory of its own, renamed into place), so
@@ -28,8 +28,8 @@ defmodule Argus.Dl do
   under `lib/argus/rules/`, and the next compile ships another tree.
   """
 
-  alias Argus.Dl.Embedded
   alias Argus.FlowLog.Toolchain
+  alias Argus.RuleTree.Embedded
 
   @doc """
   The directory of argus's Datalog rules: the one the `:dl_root`
@@ -108,7 +108,7 @@ defmodule Argus.Dl do
   without reaching the rules, or Herbrand, in the code it is versioned
   by.
 
-      iex> Argus.Dl.program(Argus.Rules.Analyses.StateMachine)
+      iex> Argus.RuleTree.program(Argus.Rules.Analyses.StateMachine)
       "analyses/state_machine.dl"
   """
   @spec program(module()) :: Path.t()

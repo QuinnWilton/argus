@@ -134,7 +134,7 @@ defmodule Herbrand.SurfaceGateTest do
   # parses to the same program, with nothing to include.
   test "each program links to the IR the file argus ships for it parses to" do
     assert failures(fn name, _path ->
-             parsed = Parser.parse_file!(Argus.Dl.path(name), includes: :keep).program
+             parsed = Parser.parse_file!(Argus.RuleTree.path(name), includes: :keep).program
              expected = without_unused_components(parsed)
 
              case unmarked(entry_module(name)) do

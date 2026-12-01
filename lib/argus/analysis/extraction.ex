@@ -226,7 +226,7 @@ defmodule Argus.Analysis.Extraction do
 
   @doc "The path to the stage-0 rules file."
   @spec stage0_rules_path() :: Path.t()
-  def stage0_rules_path, do: Argus.Dl.path("stage0.dl")
+  def stage0_rules_path, do: Argus.RuleTree.path("stage0.dl")
 
   @doc """
   The relations stage 0 writes (`Argus.Staged.relations/1`); a directory
@@ -237,7 +237,7 @@ defmodule Argus.Analysis.Extraction do
 
   @doc "The path to the arguments stage's rules file."
   @spec arguments_rules_path() :: Path.t()
-  def arguments_rules_path, do: Argus.Dl.path("arguments.dl")
+  def arguments_rules_path, do: Argus.RuleTree.path("arguments.dl")
 
   @doc """
   The relations the arguments stage writes
@@ -352,7 +352,7 @@ defmodule Argus.Analysis.Extraction do
 
   @doc "The path to the points-to stage's rules file."
   @spec points_to_rules_path() :: Path.t()
-  def points_to_rules_path, do: Argus.Dl.path("points_to.dl")
+  def points_to_rules_path, do: Argus.RuleTree.path("points_to.dl")
 
   @doc """
   The path to the selective points-to stage's rules file: what
@@ -360,7 +360,7 @@ defmodule Argus.Analysis.Extraction do
   consumer that keys the stage on its programs keys it on this one too.
   """
   @spec points_to_selective_rules_path() :: Path.t()
-  def points_to_selective_rules_path, do: Argus.Dl.path("points_to_selective.dl")
+  def points_to_selective_rules_path, do: Argus.RuleTree.path("points_to_selective.dl")
 
   @doc """
   The path to the field-insensitive points-to stage's rules file: what
@@ -369,7 +369,8 @@ defmodule Argus.Analysis.Extraction do
   one too.
   """
   @spec points_to_field_insensitive_rules_path() :: Path.t()
-  def points_to_field_insensitive_rules_path, do: Argus.Dl.path("points_to_field_insensitive.dl")
+  def points_to_field_insensitive_rules_path,
+    do: Argus.RuleTree.path("points_to_field_insensitive.dl")
 
   @doc """
   The relations the points-to stage writes (`Argus.Staged.relations/1`):
@@ -430,14 +431,14 @@ defmodule Argus.Analysis.Extraction do
 
   @doc "The path to the values stage's rules file."
   @spec values_rules_path() :: Path.t()
-  def values_rules_path, do: Argus.Dl.path("values.dl")
+  def values_rules_path, do: Argus.RuleTree.path("values.dl")
 
   @doc """
   The path to the program `derive_values/2` runs when the values stage
   outgrows its budget: one that knows no value.
   """
   @spec values_unknown_rules_path() :: Path.t()
-  def values_unknown_rules_path, do: Argus.Dl.path("values_unknown.dl")
+  def values_unknown_rules_path, do: Argus.RuleTree.path("values_unknown.dl")
 
   @doc "The relations the values stage writes (`Argus.Staged.relations/1`)."
   @spec values_relations() :: [String.t()]

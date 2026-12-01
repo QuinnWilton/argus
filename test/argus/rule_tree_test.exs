@@ -1,15 +1,15 @@
-defmodule Argus.DlTest do
+defmodule Argus.RuleTreeTest do
   @moduledoc """
-  The rules a build carries (`Argus.Dl.Embedded`) are the tree the rule
+  The rules a build carries (`Argus.RuleTree.Embedded`) are the tree the rule
   modules are written as (`Argus.Rules.tree/0`), file for file, and
   unpack once per tree, atomically.
   """
 
   use ExUnit.Case, async: true
 
-  alias Argus.Dl.Embedded
+  alias Argus.RuleTree.Embedded
 
-  doctest Argus.Dl, only: [program: 1]
+  doctest Argus.RuleTree, only: [program: 1]
 
   @moduletag :tmp_dir
 
@@ -17,14 +17,14 @@ defmodule Argus.DlTest do
   @program "stage0.dl"
 
   test "the rules are the tree the code carries, unpacked beside the toolchain" do
-    assert Argus.Dl.unpacked() == Path.join(Argus.FlowLog.Toolchain.root(), "dl")
-    assert Argus.Dl.shipped() == Path.join(Argus.Dl.unpacked(), Embedded.digest())
-    refute String.starts_with?(Argus.Dl.shipped(), Argus.Graph.store_root() <> "/")
-    assert File.regular?(Path.join(Argus.Dl.root(), @program))
-    assert Argus.Dl.path(@program) == Path.join(Argus.Dl.root(), @program)
+    assert Argus.RuleTree.unpacked() == Path.join(Argus.FlowLog.Toolchain.root(), "dl")
+    assert Argus.RuleTree.shipped() == Path.join(Argus.RuleTree.unpacked(), Embedded.digest())
+    refute String.starts_with?(Argus.RuleTree.shipped(), Argus.Graph.store_root() <> "/")
+    assert File.regular?(Path.join(Argus.RuleTree.root(), @program))
+    assert Argus.RuleTree.path(@program) == Path.join(Argus.RuleTree.root(), @program)
 
     for {relative, content} <- Embedded.files() do
-      assert File.read!(Path.join(Argus.Dl.shipped(), relative)) == content
+      assert File.read!(Path.join(Argus.RuleTree.shipped(), relative)) == content
     end
   end
 

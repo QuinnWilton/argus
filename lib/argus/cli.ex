@@ -370,7 +370,7 @@ defmodule Argus.CLI do
 
     if File.dir?(dir) do
       opts = Enum.reject([grace: options.grace, keep: options.keep], &is_nil(elem(&1, 1)))
-      collect(dir, Argus.Dl.unpacked(), opts)
+      collect(dir, Argus.RuleTree.unpacked(), opts)
     else
       IO.puts("argus gc: #{dir}: nothing to collect")
       0
@@ -385,7 +385,7 @@ defmodule Argus.CLI do
   used for a week. Answers the command's exit status.
 
   The command gives its own roots (`Argus.Dirs.store/0`,
-  `Argus.Dl.unpacked/0`, which every checkout on a machine shares). They
+  `Argus.RuleTree.unpacked/0`, which every checkout on a machine shares). They
   are arguments so that anything else that collects, a test among them,
   names roots of its own and touches no one else's.
   """
@@ -428,10 +428,10 @@ defmodule Argus.CLI do
     end
   end
 
-  # The rules other escripts unpacked (`Argus.Dl`), untouched for a day:
+  # The rules other escripts unpacked (`Argus.RuleTree`), untouched for a day:
   # another version's tree is never read again by this one.
   defp gc_rules(dir) do
-    current = Argus.Dl.Embedded.digest()
+    current = Argus.RuleTree.Embedded.digest()
     day_ago = System.os_time(:second) - 24 * 60 * 60
 
     for name <- ls(dir),

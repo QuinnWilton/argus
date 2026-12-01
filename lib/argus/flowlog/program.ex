@@ -100,7 +100,7 @@ defmodule Argus.FlowLog.Program do
   # it: FlowLog read the line as a comment, so what the file declares is
   # missing, and the diagnostic names only the relation.
   defp comment_include_note(path) do
-    case Argus.Dl.Program.comment_includes(path) do
+    case Argus.FlowLog.Text.comment_includes(path) do
       [] ->
         ""
 
@@ -354,7 +354,7 @@ defmodule Argus.FlowLog.Program do
     end
   end
 
-  defp shipped?(path), do: String.starts_with?(path, Argus.Dl.shipped() <> "/")
+  defp shipped?(path), do: String.starts_with?(path, Argus.RuleTree.shipped() <> "/")
 
   # One Cargo build per profile: a build compiles every binary with one.
   defp compile_all(toolchain, programs) do
@@ -446,7 +446,7 @@ defmodule Argus.FlowLog.Program do
     :ok
   end
 
-  defp display(path), do: Path.relative_to(path, Argus.Dl.root())
+  defp display(path), do: Path.relative_to(path, Argus.RuleTree.root())
 
   defp bin_name(digest), do: "engine-#{binary_part(digest, 0, min(16, byte_size(digest)))}"
 

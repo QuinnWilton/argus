@@ -125,9 +125,6 @@ defmodule Mix.Tasks.Argus.Corpus do
       ["accept"] ->
         accept()
 
-      ["prune" | _rest] ->
-        Mix.raise("mix argus.corpus prune is gone: `argus gc` collects the blob store")
-
       _ ->
         Mix.raise(@usage)
     end

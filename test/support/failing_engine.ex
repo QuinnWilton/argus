@@ -25,7 +25,7 @@ defmodule Argus.Test.FailingEngine do
     built =
       for program <- List.wrap(programs) do
         {:ok, %{digest: digest, executable: executable, args: args}} =
-          Argus.FlowLog.engine(Argus.Dl.path(program), progress: false)
+          Argus.FlowLog.engine(Argus.RuleTree.path(program), progress: false)
 
         {digest, [executable | args]}
       end

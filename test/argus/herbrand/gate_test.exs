@@ -1,7 +1,7 @@
 defmodule Herbrand.GateTest do
   @moduledoc """
   The gate for reading rule files through Herbrand: every program argus
-  ships (`Argus.Dl.shipped/0`, the tree its rule modules are written
+  ships (`Argus.RuleTree.shipped/0`, the tree its rule modules are written
   as), read into IR, is the program FlowLog was given.
 
     * **Manifest.** The inputs, outputs, columns and limits computed from
@@ -19,13 +19,14 @@ defmodule Herbrand.GateTest do
 
   use ExUnit.Case, async: true
 
+  alias Argus.FlowLog.Text
   alias Herbrand.Dl.Parser
   alias Herbrand.FlowLog.Emit
   alias Herbrand.Program
 
   import Herbrand.Test.Plan, only: [plan: 3]
 
-  defp root, do: Path.expand(Argus.Dl.shipped())
+  defp root, do: Path.expand(Argus.RuleTree.shipped())
 
   # The entry points: every analysis's program and the stages'
   # (`Argus.Rules.entries/0`). The tree holds no other file: a program's
@@ -82,7 +83,7 @@ defmodule Herbrand.GateTest do
       |> Task.async_stream(
         fn {name, path} ->
           mine = Parser.parse_file!(path).files
-          theirs = for {_spelled, file} <- Argus.Dl.Program.program_files(path), do: file
+          theirs = for {_spelled, file} <- Text.program_files(path), do: file
           {name, mine, theirs}
         end,
         timeout: 120_000,
@@ -105,7 +106,7 @@ defmodule Herbrand.GateTest do
     # And the shipped programs are walked as files that include nothing.
     assert failures(fn path ->
              mine = Parser.parse_file!(path).files
-             theirs = for {_spelled, file} <- Argus.Dl.Program.program_files(path), do: file
+             theirs = for {_spelled, file} <- Text.program_files(path), do: file
              if mine == theirs and mine == [path], do: :ok, else: {mine, theirs}
            end) == []
   end

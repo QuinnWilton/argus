@@ -14,7 +14,7 @@ defmodule Argus.DlWarningsTest do
 
   @tag timeout: 300_000
   test "shipped analyses and stages compile, and argus can host them" do
-    dl = Argus.Dl.root()
+    dl = Argus.RuleTree.root()
 
     Argus.FlowLog.builtin_programs()
     |> Task.async_stream(

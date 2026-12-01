@@ -26,7 +26,7 @@ defmodule Mix.Tasks.Argus.Flowlog do
                                          # write priv/flowlog/prebuilt.json from bundles' offers
 
   A `PROGRAM` is a `.dl` file, or one of argus's own by its path in the
-  tree its rules are written as (`Argus.Dl.root/0`): `stage0.dl`,
+  tree its rules are written as (`Argus.RuleTree.root/0`): `stage0.dl`,
   `analyses/blocking.dl`. argus's own programs are rule modules under
   `lib/argus/rules/`, and that tree is what a build ships of them.
 
@@ -229,7 +229,7 @@ defmodule Mix.Tasks.Argus.Flowlog do
   @doc """
   The file a `PROGRAM` argument names: the file at that path, or, when
   there is none and the path is relative, the program argus ships at
-  that path in its rules' tree (`Argus.Dl.root/0`).
+  that path in its rules' tree (`Argus.RuleTree.root/0`).
   """
   @spec program_path(Path.t()) :: Path.t()
   def program_path(program) do
@@ -237,7 +237,7 @@ defmodule Mix.Tasks.Argus.Flowlog do
 
     with false <- File.exists?(path),
          :relative <- Path.type(program),
-         shipped = Argus.Dl.path(program),
+         shipped = Argus.RuleTree.path(program),
          true <- File.regular?(shipped) do
       shipped
     else
@@ -583,7 +583,7 @@ defmodule Mix.Tasks.Argus.Flowlog do
         for path <- FlowLog.builtin_programs(),
             do:
               info(
-                "  #{Path.relative_to(path, Argus.Dl.root())}: #{engine_status(toolchain, path)}"
+                "  #{Path.relative_to(path, Argus.RuleTree.root())}: #{engine_status(toolchain, path)}"
               )
 
       {:error, reason} ->
@@ -666,7 +666,7 @@ defmodule Mix.Tasks.Argus.Flowlog do
         {:ok, built} ->
           engine = Program.executable(toolchain, built.digest)
           manifest = Path.join(Path.dirname(engine), "manifest.json")
-          program = Path.relative_to(path, Argus.Dl.root())
+          program = Path.relative_to(path, Argus.RuleTree.root())
           {:cont, {:ok, acc ++ [{program, built.digest, engine, manifest}]}}
 
         {:error, _} = error ->

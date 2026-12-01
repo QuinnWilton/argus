@@ -13,7 +13,7 @@ defmodule Argus.Graph.Programs do
 
     * `program_files(program)` — the program's files, each by the name
       it is included by, its path under its tree and its content's
-      digest (`Argus.Dl.Program.program_files/1`): reads the tree's
+      digest (`Argus.FlowLog.Text.program_files/1`): reads the tree's
       `dl_tree` input (`tree/1`), so any edit under it walks every
       program's includes again, and only a program that includes the
       edited file comes out different.
@@ -37,7 +37,7 @@ defmodule Argus.Graph.Programs do
     around: {Argus.Graph.Reads, :around}
 
   alias Argus.Analysis.Catalog
-  alias Argus.Dl.Program
+  alias Argus.FlowLog.Text
   alias Argus.FlowLog.Values
   alias Roux.Runtime
 
@@ -62,7 +62,7 @@ defmodule Argus.Graph.Programs do
   def rules_path({:dl, path}), do: {:ok, Path.expand(path)}
 
   def rules_path(program) when is_map_key(@stage_programs, program),
-    do: {:ok, Argus.Dl.path(Map.fetch!(@stage_programs, program))}
+    do: {:ok, Argus.RuleTree.path(Map.fetch!(@stage_programs, program))}
 
   def rules_path(analysis) when is_atom(analysis), do: Catalog.rules_path(analysis)
 
@@ -74,14 +74,14 @@ defmodule Argus.Graph.Programs do
 
   @doc """
   What a program is read from (`t:tree/0`): argus's shipped tree
-  (`Argus.Dl.root/0`) for its own, and for a program of a caller's own,
+  (`Argus.RuleTree.root/0`) for its own, and for a program of a caller's own,
   that program — its file and every file it includes, never the
   directory it sits in, which may be anywhere (a home directory, the
   system's temporary one).
   """
   @spec tree(program()) :: tree()
   def tree({:dl, path}), do: {:program, Path.expand(path)}
-  def tree(_builtin), do: Argus.Dl.path("") |> Path.expand()
+  def tree(_builtin), do: Argus.RuleTree.path("") |> Path.expand()
 
   @doc """
   The `dl_tree` input for a tree: each Datalog file under argus's
@@ -91,7 +91,7 @@ defmodule Argus.Graph.Programs do
   """
   @spec tree_digests(tree()) :: %{String.t() => String.t() | {:unreadable, term()}}
   def tree_digests({:program, path}) do
-    Map.new(Program.program_files(path), fn {_spelled, file} ->
+    Map.new(Text.program_files(path), fn {_spelled, file} ->
       case File.read(file) do
         {:ok, bytes} -> {file, sha(bytes)}
         {:error, reason} -> {file, {:unreadable, reason}}
@@ -116,11 +116,11 @@ defmodule Argus.Graph.Programs do
   # (every file's digest, the `dl_tree` input), and kept in the VM and
   # the store: an edit anywhere in the tree walks it again. Without the
   # input, walked every time.
-  defp walk(_db, path, nil), do: Program.program_files(path)
+  defp walk(_db, path, nil), do: Text.program_files(path)
 
   defp walk(db, path, digests) do
     key = {__MODULE__, :walk, path, sha(:erlang.term_to_binary(digests, [:deterministic]))}
-    Roux.Stamp.memo(key, [], fn -> Program.program_files(path) end, store: db.blob)
+    Roux.Stamp.memo(key, [], fn -> Text.program_files(path) end, store: db.blob)
   end
 
   # A file's digest as the tree's input holds it, or read.

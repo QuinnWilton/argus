@@ -33,7 +33,7 @@ defmodule Argus.Analyses.MailboxApproximatedTest do
 
   defp field_insensitive(tmp, fun) do
     root = Path.join(tmp, "dl")
-    File.cp_r!(Argus.Dl.root(), root)
+    File.cp_r!(Argus.RuleTree.root(), root)
 
     # Each of the stage's programs holds the full stage's rules itself,
     # its mode with them: the copy gives each the modes.

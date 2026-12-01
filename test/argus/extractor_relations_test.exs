@@ -54,7 +54,7 @@ defmodule Argus.ExtractorRelationsTest do
   # declaration says nothing of a rule that reads it.
   defp rules_source do
     Enum.map_join(Argus.Rules.entries(), "\n", fn entry ->
-      entry |> Argus.Rules.path() |> Argus.Dl.path() |> File.read!() |> rules_of()
+      entry |> Argus.Rules.path() |> Argus.RuleTree.path() |> File.read!() |> rules_of()
     end)
   end
 
@@ -84,7 +84,7 @@ defmodule Argus.ExtractorRelationsTest do
     assert read?(rules, :named)
 
     shipped = rules_source()
-    assert File.read!(Argus.Dl.path("stage0.dl")) =~ ~r/^\.decl remote_call\(/m
+    assert File.read!(Argus.RuleTree.path("stage0.dl")) =~ ~r/^\.decl remote_call\(/m
     refute shipped =~ ~r/^\s*\.[a-z]/m
     assert shipped =~ ~r/^[a-z_][a-z0-9_]*\(.*\) :-$/m
     assert read?(shipped, :remote_call)

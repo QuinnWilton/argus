@@ -85,7 +85,7 @@ defmodule Argus.EscriptTest do
 
     # Its rules, unpacked on the first run, beside the toolchain and
     # not in its store; the manifest, keyed on the escript's own digest.
-    assert File.dir?(Path.join(Argus.Dl.unpacked(), Argus.Dl.Embedded.digest()))
+    assert File.dir?(Path.join(Argus.RuleTree.unpacked(), Argus.RuleTree.Embedded.digest()))
     refute File.exists?(Path.join(context.store, "dl"))
 
     assert File.read!(Path.join(root, "_build/default/argus/escript")) ==

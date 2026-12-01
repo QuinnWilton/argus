@@ -86,7 +86,7 @@ defmodule Argus.Analysis.PointsToBudgetTest do
   # built for them answers.
   defp rules_copy!(dir, edits) do
     root = Path.join(dir, "dl")
-    File.cp_r!(Argus.Dl.root(), root)
+    File.cp_r!(Argus.RuleTree.root(), root)
 
     for {file, edit} <- edits do
       path = Path.join(root, file)

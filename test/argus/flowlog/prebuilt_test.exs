@@ -35,7 +35,7 @@ defmodule Argus.FlowLog.PrebuiltTest do
     on_exit(fn -> File.rm_rf!(dir) end)
 
     # Stage 0's compiled engine, the one a release bundles.
-    stage0 = Argus.Dl.path("stage0.dl")
+    stage0 = Argus.RuleTree.path("stage0.dl")
     :ok = FlowLog.prebuild([stage0], progress: false)
     {:ok, %{kind: :compiled} = built} = FlowLog.engine(stage0, progress: false)
     engine = Program.executable(built.toolchain, built.digest)
@@ -153,8 +153,8 @@ defmodule Argus.FlowLog.PrebuiltTest do
 
       assert {:ok, %Toolchain{kind: :rust} = toolchain} = Toolchain.ensure(progress: false)
       # argus's own rules are unpacked under the cache root, so its
-      # stage 0 is the file there (`Argus.Dl`).
-      stage0 = Argus.Dl.path("stage0.dl")
+      # stage 0 is the file there (`Argus.RuleTree`).
+      stage0 = Argus.RuleTree.path("stage0.dl")
       assert :ok = FlowLog.prebuild([stage0], progress: false)
       assert File.regular?(Program.executable(toolchain, digest))
       # Nothing was built: Cargo wrote no log, and no target directory.
@@ -264,7 +264,7 @@ defmodule Argus.FlowLog.PrebuiltTest do
       System.put_env("ARGUS_FLOWLOG_DIR", root)
       Application.put_env(:argus_beam, :flowlog_prebuilt, offer)
       assert {:ok, %Toolchain{kind: :rust} = toolchain} = Toolchain.ensure(progress: false)
-      assert :ok = FlowLog.prebuild([Argus.Dl.path("stage0.dl")], progress: false)
+      assert :ok = FlowLog.prebuild([Argus.RuleTree.path("stage0.dl")], progress: false)
       toolchain
     end
 
@@ -286,7 +286,7 @@ defmodule Argus.FlowLog.PrebuiltTest do
       assert Toolchain.runs(Toolchain.tool(toolchain)) == :ok
       refute File.exists?(engine)
 
-      assert :ok = FlowLog.prebuild([Argus.Dl.path("stage0.dl")], progress: false)
+      assert :ok = FlowLog.prebuild([Argus.RuleTree.path("stage0.dl")], progress: false)
       assert File.regular?(engine)
     end)
   end
@@ -311,8 +311,8 @@ defmodule Argus.FlowLog.PrebuiltTest do
       Application.put_env(:argus_beam, :flowlog_prebuilt, offer)
 
       # argus's own rules are unpacked under the cache root, so its
-      # stage 0 is the file there (`Argus.Dl`).
-      stage0 = Argus.Dl.path("stage0.dl")
+      # stage 0 is the file there (`Argus.RuleTree`).
+      stage0 = Argus.RuleTree.path("stage0.dl")
 
       {engines, log} =
         ExUnit.CaptureLog.with_log(fn ->

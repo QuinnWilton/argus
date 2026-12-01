@@ -3,7 +3,7 @@ defmodule Argus.FindingHeadsTest do
   Every row shape a rule can emit renders through a real builder clause.
 
   The shapes are read off the Datalog programs argus ships
-  (`Argus.Dl.path/1`: an analysis's file is its program whole, the
+  (`Argus.RuleTree.path/1`: an analysis's file is its program whole, the
   library's rules with its own), not listed by hand: each
   rule head of an output relation fixes some columns to literals
   (`blocks_on_peer(mod, "init", callee, "call", "unknown", "", "",
@@ -217,7 +217,7 @@ defmodule Argus.FindingHeadsTest do
   defp heads(mod) do
     mod.rules()
     |> Argus.Rules.path()
-    |> Argus.Dl.path()
+    |> Argus.RuleTree.path()
     |> File.read!()
     |> heads_in()
     |> written()

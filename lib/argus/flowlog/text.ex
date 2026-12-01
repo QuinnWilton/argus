@@ -1,4 +1,4 @@
-defmodule Argus.Dl.Program do
+defmodule Argus.FlowLog.Text do
   @moduledoc """
   A Datalog program as a solve reads it: its files (the program and
   every file it `.include`s, transitively, resolved as FlowLog resolves
@@ -43,7 +43,7 @@ defmodule Argus.Dl.Program do
   # every solve of every corpus checkout asks. One anywhere else — a
   # test's, a caller's own — is read on every call, so an edit is seen
   # at once.
-  defp shipped?(path), do: String.starts_with?(path, Argus.Dl.shipped() <> "/")
+  defp shipped?(path), do: String.starts_with?(path, Argus.RuleTree.shipped() <> "/")
 
   defp compute_program_digest(path) do
     files = program_files(path)
@@ -159,10 +159,10 @@ defmodule Argus.Dl.Program do
   but a key over it may as well be conservative. A comment line that
   opens or closes a block comment is kept.
 
-      iex> Argus.Dl.Program.uncommented("a(1).\n// why\n\n  // indented\nb(2).\n")
+      iex> Argus.FlowLog.Text.uncommented("a(1).\n// why\n\n  // indented\nb(2).\n")
       "a(1).\nb(2)."
 
-      iex> Argus.Dl.Program.uncommented("a(1). \\\n// spliced\nb(2).")
+      iex> Argus.FlowLog.Text.uncommented("a(1). \\\n// spliced\nb(2).")
       "a(1). \\\n// spliced\nb(2)."
   """
   @spec uncommented(String.t()) :: String.t()
@@ -198,7 +198,7 @@ defmodule Argus.Dl.Program do
   so stays text. A file kept as given by `uncommented/1` has no input
   set apart.
 
-      iex> Argus.Dl.Program.inputs(
+      iex> Argus.FlowLog.Text.inputs(
       ...>   ".decl a(x: symbol) mutable\n.decl b(x: symbol)\n.input a\nb(x) :- a(x).\n"
       ...> )
       {".decl b(x: symbol)\nb(x) :- a(x).", [{"a", ".decl a(x: symbol) mutable\n.input a"}]}

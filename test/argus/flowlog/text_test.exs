@@ -1,14 +1,14 @@
-defmodule Argus.Dl.ProgramTest do
+defmodule Argus.FlowLog.TextTest do
   @moduledoc """
-  A Datalog program as a solve reads it (`Argus.Dl.Program`), and what
+  A Datalog program as a solve reads it (`Argus.FlowLog.Text`), and what
   it reads (`Argus.FlowLog.input_relations/2`).
   """
   use ExUnit.Case, async: true
 
-  alias Argus.Dl.Program
+  alias Argus.FlowLog.Text
 
-  # `uncommented/1`'s are run beside its tests (`Argus.Dl.UncommentedTest`).
-  doctest Argus.Dl.Program, only: [inputs: 1]
+  # `uncommented/1`'s are run beside its tests (`Argus.FlowLog.TextUncommentedTest`).
+  doctest Argus.FlowLog.Text, only: [inputs: 1]
 
   @moduletag :tmp_dir
 
@@ -64,9 +64,9 @@ defmodule Argus.Dl.ProgramTest do
       {one, _} = program!(Path.join(tmp, "one"))
       {two, _} = program!(Path.join(tmp, "two"))
 
-      assert Program.program_digest(one) == Program.program_digest(two)
+      assert Text.program_digest(one) == Text.program_digest(two)
 
-      assert Program.program_files(one) == [
+      assert Text.program_files(one) == [
                {"p.dl", one},
                {"lib/path.dl", Path.join([tmp, "one", "lib", "path.dl"])}
              ]
@@ -83,9 +83,9 @@ defmodule Argus.Dl.ProgramTest do
       .output out
       """)
 
-      assert Program.program_files(rules) == [{"p.dl", rules}]
-      assert Program.comment_includes(rules) == [{rules, 1}]
-      assert is_binary(Program.program_digest(rules))
+      assert Text.program_files(rules) == [{"p.dl", rules}]
+      assert Text.comment_includes(rules) == [{rules, 1}]
+      assert is_binary(Text.program_digest(rules))
     end
   end
 
@@ -105,7 +105,7 @@ defmodule Argus.Dl.ProgramTest do
       .output path
       """
 
-      assert Program.inputs(content) ==
+      assert Text.inputs(content) ==
                {".type id <: symbol\n.decl path(x: id, y: id)\n" <>
                   "path(x, y) :- edge(x, y), node(x).\n.output path",
                 [
@@ -126,7 +126,7 @@ defmodule Argus.Dl.ProgramTest do
             ".decl a(x: symbol) brie\n.input a",
             ".decl a(x: symbol) mutable // why\n.input a"
           ] do
-        assert Program.inputs(content) == {content, []}, inspect(content)
+        assert Text.inputs(content) == {content, []}, inspect(content)
       end
     end
 
@@ -141,11 +141,11 @@ defmodule Argus.Dl.ProgramTest do
       .output c
       """
 
-      {text, blocks} = Program.inputs(content)
+      {text, blocks} = Text.inputs(content)
       apart = Enum.flat_map(blocks, fn {_relation, lines} -> String.split(lines, "\n") end)
 
       assert Enum.sort(String.split(text, "\n") ++ apart) ==
-               Enum.sort(String.split(Program.uncommented(content), "\n"))
+               Enum.sort(String.split(Text.uncommented(content), "\n"))
 
       assert Enum.map(blocks, &elem(&1, 0)) == ["a", "b"]
     end
@@ -155,16 +155,16 @@ defmodule Argus.Dl.ProgramTest do
             ".decl a(x: symbol) mutable\n.input a\n// spliced \\\nb(x) :- a(x).\n",
             ".decl a(x: symbol) mutable\n.input a\n// trigraph ??/\nb(x) :- a(x).\n"
           ] do
-        assert Program.inputs(content) == {content, []}
-        assert Program.uncommented(content) == content
+        assert Text.inputs(content) == {content, []}
+        assert Text.uncommented(content) == content
       end
     end
 
     test "reads a file of declarations alone as declarations/1 does" do
       content = "// A.\n\n.decl a(x: symbol) mutable\n.input a\n.decl b(y: number)\n.input b\n"
 
-      assert {:ok, blocks} = Program.declarations(content)
-      assert Program.inputs(content) == {"", blocks}
+      assert {:ok, blocks} = Text.declarations(content)
+      assert Text.inputs(content) == {"", blocks}
     end
   end
 
@@ -187,7 +187,7 @@ defmodule Argus.Dl.ProgramTest do
       File.mkdir_p!(Path.join(dir, name))
       path = Path.join([dir, name, "p.dl"])
       File.write!(path, content)
-      Program.declared_digest(path, relations)
+      Text.declared_digest(path, relations)
     end
 
     defp edited(from, to) do
@@ -296,13 +296,13 @@ defmodule Argus.Dl.ProgramTest do
       key = {__MODULE__, make_ref()}
       compute = fn -> {[file], File.read!(file)} end
 
-      assert Program.stamped(key, compute) == "one"
+      assert Text.stamped(key, compute) == "one"
       File.write!(file, "two")
       # Within the second the value is trusted without a stat.
-      assert Program.stamped(key, compute) == "one"
+      assert Text.stamped(key, compute) == "one"
 
       Process.sleep(1_100)
-      assert Program.stamped(key, compute) == "two"
+      assert Text.stamped(key, compute) == "two"
     end
   end
 end

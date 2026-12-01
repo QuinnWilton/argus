@@ -1,7 +1,7 @@
 defmodule Argus.EmbeddedTree do
   @moduledoc """
   A directory tree carried in a module's code as one gzipped literal,
-  for a build with no such tree on disk: `Argus.Dl.Embedded` carries the
+  for a build with no such tree on disk: `Argus.RuleTree.Embedded` carries the
   Datalog rules as the files they are written as, and
   `Argus.FlowLog.Native` the FlowLog toolchain's sources.
 

@@ -424,7 +424,9 @@ a related frame of it.
 
 | 0.25.0 | Now |
 |---|---|
-| `Argus.Dirs.dl/0` | `Argus.Dl.unpacked/0`: argus's own rules are unpacked beside the engine toolchain (`ARGUS_FLOWLOG_DIR`), not in the blob store |
+| `Argus.Dirs.dl/0` | `Argus.RuleTree.unpacked/0`: argus's own rules are unpacked beside the engine toolchain (`ARGUS_FLOWLOG_DIR`), not in the blob store |
+| `Argus.Dl`, `Argus.Dl.Embedded` | `Argus.RuleTree`, `Argus.RuleTree.Embedded`: where the tree of programs argus ships is on disk |
+| `Argus.Dl.Program` | `Argus.FlowLog.Text`: a FlowLog program's text, its files and its digests |
 | `mix argus.gen.dl` | `mix argus.gen.rules` |
 | `Argus.Stages` | `Argus.StageFallback`: the program that stands in for a stage past its budget. `Argus.Staged` is what each stage publishes |
 | `mix argus.pins`, the pinned analysis inputs | gone; `mix argus.changes` reports what moved in a program |
@@ -736,7 +738,7 @@ there was no entry.
 
 - `priv/dl` and every `.dl` library file (`base.dl`, `layer2.dl`,
   `priors.dl`, `project.dl`, `clientlib/*.dl`, an analysis's parts). The
-  tree `Argus.Dl.root/0` names holds one file for each program and
+  tree `Argus.RuleTree.root/0` names holds one file for each program and
   nothing to include.
 - `Argus.Dirs.dl/0`, `mix argus.gen.dl`, `mix argus.pins` and the
   extractors `Argus.Extractors.ApiCalls`, `Sockets`, `CallArgs` and

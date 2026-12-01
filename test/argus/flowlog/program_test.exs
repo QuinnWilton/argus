@@ -20,7 +20,7 @@ defmodule Argus.FlowLog.ProgramTest do
        %{peer: peer} do
     Peer.run(peer, fn ->
       System.put_env("ARGUS_FLOWLOG_BUILD_PROFILE", "quick")
-      assert Program.profile(Argus.Dl.path("stage0.dl")) == :release
+      assert Program.profile(Argus.RuleTree.path("stage0.dl")) == :release
       assert Program.profile("/elsewhere/rules.dl") == :quick
 
       System.put_env("ARGUS_FLOWLOG_BUILD_PROFILE", "fast")

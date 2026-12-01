@@ -136,7 +136,7 @@ a count.
 ## What not to do
 
 - Do not edit generated modules (`lib/argus/rules/{base,layer2,priors,project,types}.ex`)
-  or anything under the shipped FlowLog tree (`Argus.Dl.root/0`). Edit the
+  or anything under the shipped FlowLog tree (`Argus.RuleTree.root/0`). Edit the
   schema or the rule module.
 - Do not record a golden or list an exception to make a failure disappear.
   Goldens are kept where the text is the product (rendered reports,

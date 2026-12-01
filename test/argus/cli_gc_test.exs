@@ -17,7 +17,7 @@ defmodule Argus.CLIGcTest do
   import ExUnit.CaptureIO
 
   alias Argus.Analysis.Catalog
-  alias Argus.Dl.Embedded
+  alias Argus.RuleTree.Embedded
   alias Argus.Test.Package
 
   @moduletag :tmp_dir

@@ -114,7 +114,7 @@ FlowLog, the engine, reads program text from files. A build writes each
 program as one `.dl` file, whole: the program linked from its entry module
 (`Argus.Rules.Analyses.Blocking` is `analyses/blocking.dl`) and lowered for
 FlowLog, every statement of every module it includes in one text that includes
-nothing. The build ships that tree; `Argus.Dl.root/0` is where it is unpacked.
+nothing. The build ships that tree; `Argus.RuleTree.root/0` is where it is unpacked.
 Tests, debug bundles and `mix argus.flowlog` name programs by their path in it.
 Nothing there is edited: change the module, and the next compile ships another
 tree.

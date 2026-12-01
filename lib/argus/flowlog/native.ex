@@ -2,7 +2,7 @@ defmodule Argus.FlowLog.Native do
   @moduledoc """
   The Rust sources argus builds its FlowLog toolchain from
   (`native/flowlog`), carried in this module's code as one gzipped
-  literal, the way `Argus.Dl.Embedded` carries the rules: a Mix build, a
+  literal, the way `Argus.RuleTree.Embedded` carries the rules: a Mix build, a
   Hex dependency and an escript all build from the same bytes.
 
     * `tool/` — `argus-flowlog-tool`: inspects a program (its inputs and

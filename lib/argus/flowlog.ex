@@ -25,6 +25,7 @@ defmodule Argus.FlowLog do
   alias Argus.FlowLog.Engine
   alias Argus.FlowLog.Native
   alias Argus.FlowLog.Program
+  alias Argus.FlowLog.Text
   alias Argus.FlowLog.Toolchain
   alias Argus.FlowLog.Values
 
@@ -405,13 +406,13 @@ defmodule Argus.FlowLog do
 
   @doc """
   The digest naming a program as a solve of it reads it, and the engine
-  built from it: its files as `Argus.Dl.Program.declared_digest/2` counts
+  built from it: its files as `Argus.FlowLog.Text.declared_digest/2` counts
   them for the relations it loads, and the toolchain's sources (which pin
   FlowLog's revision, and with it what every rule means).
   """
   @spec program_digest(Path.t(), [String.t()] | :all) :: String.t()
   def program_digest(rules_path, relations) do
-    declared = Argus.Dl.Program.declared_digest(rules_path, relations)
+    declared = Text.declared_digest(rules_path, relations)
 
     :crypto.hash(:sha256, :erlang.term_to_binary({declared, Native.digest()}))
     |> Base.encode16(case: :lower)
@@ -426,7 +427,7 @@ defmodule Argus.FlowLog do
     path = Path.expand(rules_path)
 
     with {:ok, toolchain} <- toolchain(opts) do
-      digest = Argus.Dl.Program.program_digest(path)
+      digest = Text.program_digest(path)
       key = {__MODULE__, :manifest, path}
 
       case :persistent_term.get(key, nil) do
@@ -603,7 +604,7 @@ defmodule Argus.FlowLog do
   """
   @spec builtin_programs() :: [Path.t()]
   def builtin_programs do
-    stages = for {_name, file} <- Argus.Staged.programs(), do: Argus.Dl.path(file)
+    stages = for {_name, file} <- Argus.Staged.programs(), do: Argus.RuleTree.path(file)
 
     analyses =
       for mod <- Argus.Analysis.builtin_analysis_modules(),

@@ -30,7 +30,7 @@ defmodule Argus.StagedTest do
     assert Staged.programs() == Enum.flat_map(Staged.stages(), &Staged.programs/1)
 
     for {_name, file} <- Staged.programs() do
-      assert File.regular?(Argus.Dl.path(file))
+      assert File.regular?(Argus.RuleTree.path(file))
     end
   end
 
@@ -74,7 +74,7 @@ defmodule Argus.StagedTest do
   @tag :flowlog
   test "every program of a stage writes, by FlowLog's own account, the stage's files" do
     for stage <- Staged.stages(), {name, file} <- Staged.programs(stage) do
-      assert {:ok, manifest} = Argus.FlowLog.manifest(Argus.Dl.path(file))
+      assert {:ok, manifest} = Argus.FlowLog.manifest(Argus.RuleTree.path(file))
 
       written = for %{file: file} <- manifest.outputs, Path.extname(file) == ".facts", do: file
       assert {name, Enum.sort(written)} == {name, Enum.sort(Staged.files(stage))}

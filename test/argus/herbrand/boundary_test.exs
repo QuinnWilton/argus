@@ -94,7 +94,7 @@ defmodule Herbrand.BoundaryTest do
   test "the check sees a name in a module's code and in its literals" do
     assert Herbrand.IR.Program in code_atoms(Herbrand.Dl.Parser)
     assert :uint16 in literal_atoms(Herbrand.IR)
-    assert Argus.RawFile in atoms(Argus.Dl.Program)
+    assert Argus.RawFile in atoms(Argus.FlowLog.Text)
   end
 
   # A query of the graph is versioned by the code it reaches

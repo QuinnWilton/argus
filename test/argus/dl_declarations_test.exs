@@ -11,7 +11,7 @@ defmodule Argus.DlDeclarationsTest do
   held to it here.
 
   The other checks read the rules as the tree of FlowLog files argus
-  ships (`Argus.Dl.root/0`): one file for each program, which declares
+  ships (`Argus.RuleTree.root/0`): one file for each program, which declares
   the layers its entry module includes itself.
 
   What used to be read here from the tree's text with regular
@@ -23,7 +23,7 @@ defmodule Argus.DlDeclarationsTest do
   use ExUnit.Case, async: true
 
   alias Argus.{Analysis, Schema}
-  alias Argus.Dl.Program
+  alias Argus.FlowLog.Text
   alias Mix.Tasks.Argus.Gen.Rules
 
   describe "generated rule modules" do
@@ -44,8 +44,8 @@ defmodule Argus.DlDeclarationsTest do
     # types it includes.
     test "each generated module is written as the schema's declarations" do
       for {layer, module} <- Rules.targets(), layer != :types do
-        assert {:ok, [_ | _] = declarations} = Program.declarations(Schema.datalog_decls(layer))
-        assert {rest, ^declarations} = Program.inputs(written(module))
+        assert {:ok, [_ | _] = declarations} = Text.declarations(Schema.datalog_decls(layer))
+        assert {rest, ^declarations} = Text.inputs(written(module))
         assert rest == written(Rules.targets()[:types])
       end
     end
@@ -59,7 +59,7 @@ defmodule Argus.DlDeclarationsTest do
 
       for entry <- Argus.Rules.entries() do
         {_text, inputs} =
-          entry |> Argus.Rules.path() |> Argus.Dl.path() |> File.read!() |> Program.inputs()
+          entry |> Argus.Rules.path() |> Argus.RuleTree.path() |> File.read!() |> Text.inputs()
 
         inputs =
           Enum.filter(inputs, fn {relation, _lines} -> MapSet.member?(schema, relation) end)
@@ -70,7 +70,7 @@ defmodule Argus.DlDeclarationsTest do
           for {layer, module} <- Rules.targets(),
               layer != :types,
               MapSet.member?(included, module) do
-            {:ok, declarations} = Program.declarations(Schema.datalog_decls(layer))
+            {:ok, declarations} = Text.declarations(Schema.datalog_decls(layer))
             names = MapSet.new(declarations, &elem(&1, 0))
 
             assert Enum.filter(inputs, fn {relation, _lines} -> relation in names end) ==
@@ -121,7 +121,7 @@ defmodule Argus.DlDeclarationsTest do
       end
 
       for entry <- Argus.Rules.entries() do
-        shipped = types.(File.read!(Argus.Dl.path(Argus.Rules.path(entry))))
+        shipped = types.(File.read!(Argus.RuleTree.path(Argus.Rules.path(entry))))
 
         for type <- schema_types do
           assert Enum.count(shipped, &(&1 == type)) == 1,

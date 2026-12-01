@@ -1,4 +1,4 @@
-defmodule Argus.Dl.UncommentedTest do
+defmodule Argus.FlowLog.TextUncommentedTest do
   @moduledoc """
   Comment-only edits preserve every shipped program's cache key and the
   dataflow FlowLog compiles it to. Compare the engine module the tool
@@ -7,20 +7,20 @@ defmodule Argus.Dl.UncommentedTest do
   """
   use ExUnit.Case, async: true
 
-  alias Argus.Dl.Program
+  alias Argus.FlowLog.Text
 
-  doctest Argus.Dl.Program, only: [uncommented: 1]
+  doctest Argus.FlowLog.Text, only: [uncommented: 1]
 
   @moduletag :tmp_dir
 
   test "a comment line that opens or closes a block comment is kept" do
     for text <- ["a(1).\n// opens /*\nb(2).", "a(1).\n// closes */\nb(2)."] do
-      assert Program.uncommented(text) == Enum.join(String.split(text, "\n"), "\n")
+      assert Text.uncommented(text) == Enum.join(String.split(text, "\n"), "\n")
     end
   end
 
   test "a comment after code on its line is code's" do
-    assert Program.uncommented("a(1). // why\n") == "a(1). // why"
+    assert Text.uncommented("a(1). // why\n") == "a(1). // why"
   end
 
   @tag :flowlog
@@ -28,7 +28,7 @@ defmodule Argus.Dl.UncommentedTest do
   test "prose preserves every program's key and parsed rules; a rule edit does", %{
     tmp_dir: tmp
   } do
-    shipped = Argus.Dl.root()
+    shipped = Argus.RuleTree.root()
     dl = Path.join(tmp, "dl")
     File.cp_r!(shipped, dl)
 
@@ -36,11 +36,11 @@ defmodule Argus.Dl.UncommentedTest do
       Path.wildcard(Path.join(dl, "analyses/*.dl")) ++
         Enum.map(~w(stage0.dl points_to.dl points_to_selective.dl), &Path.join(dl, &1))
 
-    before = Map.new(programs, &{&1, Program.declared_digest(&1, :all)})
+    before = Map.new(programs, &{&1, Text.declared_digest(&1, :all)})
 
     for file <- Path.wildcard(Path.join(dl, "**/*.dl")),
         content = File.read!(file),
-        Program.declarations(content) == :error do
+        Text.declarations(content) == :error do
       prose = content |> String.split("\n") |> Enum.map_join("\n", &(&1 <> "\n  // prose"))
       File.write!(file, "// a header\n\n" <> prose <> "\n// a footer\n")
     end
@@ -49,7 +49,7 @@ defmodule Argus.Dl.UncommentedTest do
     |> Task.async_stream(
       fn program ->
         original = Path.join(shipped, Path.relative_to(program, dl))
-        assert Program.declared_digest(program, :all) == before[program], program
+        assert Text.declared_digest(program, :all) == before[program], program
         assert parsed(program) == parsed(original), program
         :ok
       end,
@@ -67,7 +67,7 @@ defmodule Argus.Dl.UncommentedTest do
         "\n.decl argus_probe(x: symbol)\n.output argus_probe\nargus_probe(\"changed\").\n"
     )
 
-    refute Program.declared_digest(races, :all) == before[races]
+    refute Text.declared_digest(races, :all) == before[races]
     refute parsed(races) == original
   end
 

@@ -1,8 +1,8 @@
 defmodule Argus.Graph.Identity.DeclaredDigestTest do
   @moduledoc """
   A solve is keyed on the program as it reads it (`Argus.Graph.Programs`,
-  through `Argus.Dl.Program.declared_digest/2`): of the declarations of
-  its file's input relations (`Argus.Dl.Program.inputs/1`), only those
+  through `Argus.FlowLog.Text.declared_digest/2`): of the declarations of
+  its file's input relations (`Argus.FlowLog.Text.inputs/1`), only those
   of the relations FlowLog loads for it. The same digest names the
   engine built for it, so a program whose digest holds runs an engine
   built from another version of its file. This checks that claim
@@ -20,7 +20,7 @@ defmodule Argus.Graph.Identity.DeclaredDigestTest do
   use ExUnit.Case, async: true
   @moduletag :flowlog
 
-  alias Argus.Dl.Program
+  alias Argus.FlowLog.Text
 
   @moduletag :tmp_dir
   @moduletag :identity_verify
@@ -35,7 +35,7 @@ defmodule Argus.Graph.Identity.DeclaredDigestTest do
 
     on_exit(fn -> File.rm_rf!(Path.dirname(facts)) end)
 
-    dl = Argus.Dl.root()
+    dl = Argus.RuleTree.root()
 
     programs =
       [
@@ -56,8 +56,8 @@ defmodule Argus.Graph.Identity.DeclaredDigestTest do
        %{programs: programs} do
     for program <- programs do
       content = File.read!(program)
-      assert Program.declarations(content) == :error, program
-      assert {_text, [_ | _] = blocks} = Program.inputs(content)
+      assert Text.declarations(content) == :error, program
+      assert {_text, [_ | _] = blocks} = Text.inputs(content)
 
       {:ok, kept} = Argus.FlowLog.input_relations(program)
       declared = Enum.map(blocks, &elem(&1, 0))
@@ -76,7 +76,7 @@ defmodule Argus.Graph.Identity.DeclaredDigestTest do
 
   test "a declaration read as text is any other file: a comment that splices is not skipped" do
     assert {:ok, [{"a", ".decl a(x: symbol)\n.input a"}]} =
-             Program.declarations("// A.\n\n.decl a(x: symbol)\n.input a\n")
+             Text.declarations("// A.\n\n.decl a(x: symbol)\n.input a\n")
 
     for text <- [
           "// ends in a splice \\\n.decl a(x: symbol)\n.input a\n",
@@ -88,7 +88,7 @@ defmodule Argus.Graph.Identity.DeclaredDigestTest do
           "a(1).\n",
           "/* block */\n.decl a(x: symbol)\n.input a\n"
         ] do
-      assert Program.declarations(text) == :error, inspect(text)
+      assert Text.declarations(text) == :error, inspect(text)
     end
   end
 
@@ -103,7 +103,7 @@ defmodule Argus.Graph.Identity.DeclaredDigestTest do
         {:ok, kept} = Argus.FlowLog.input_relations(program)
         relative = Path.relative_to(program, dl)
 
-        {text, blocks} = Program.inputs(File.read!(program))
+        {text, blocks} = Text.inputs(File.read!(program))
 
         text
         |> named()
@@ -131,8 +131,8 @@ defmodule Argus.Graph.Identity.DeclaredDigestTest do
     relative = Path.relative_to(program, dl)
     {:ok, kept} = Argus.FlowLog.input_relations(program)
     original = generated(program)
-    digest = Program.declared_digest(program, kept)
-    {text, blocks} = Program.inputs(File.read!(program))
+    digest = Text.declared_digest(program, kept)
+    {text, blocks} = Text.inputs(File.read!(program))
 
     # Every declaration it does not load renamed and reworded — retyped
     # and widened too where no rule names it — and one relation added:
@@ -148,7 +148,7 @@ defmodule Argus.Graph.Identity.DeclaredDigestTest do
 
     # The check has teeth: each declaration the program does not load is
     # another in the copy, and each it loads is the one it was.
-    {_text, changed} = Program.inputs(File.read!(perturbed))
+    {_text, changed} = Text.inputs(File.read!(perturbed))
     assert [_ | _] = for({relation, _block} <- blocks, relation not in kept, do: relation), name
 
     for {relation, block} <- blocks do
@@ -156,15 +156,15 @@ defmodule Argus.Graph.Identity.DeclaredDigestTest do
       assert now == block == relation in kept, "#{name}: #{relation}"
     end
 
-    assert Program.declared_digest(perturbed, kept) == digest, name
-    refute Program.declared_digest(perturbed, :all) == Program.declared_digest(program, :all)
+    assert Text.declared_digest(perturbed, kept) == digest, name
+    refute Text.declared_digest(perturbed, :all) == Text.declared_digest(program, :all)
     assert {:ok, ^kept} = Argus.FlowLog.input_relations(perturbed)
     assert generated(perturbed) == original, name
 
     # A declaration it loads moves its key.
     assert loaded = Enum.find(kept, &List.keymember?(blocks, &1, 0)), name
     root = perturb(Path.join([tmp, name, "loaded"]), dl, program, &(&1 == loaded), &rename/3)
-    refute Program.declared_digest(Path.join(root, relative), kept) == digest, name
+    refute Text.declared_digest(Path.join(root, relative), kept) == digest, name
 
     :ok
   end
@@ -188,7 +188,7 @@ defmodule Argus.Graph.Identity.DeclaredDigestTest do
   end
 
   # The relations a program's own rules name: what its text names apart
-  # from the declarations of its inputs (`Program.inputs/1`'s text, which
+  # from the declarations of its inputs (`Text.inputs/1`'s text, which
   # has no comment).
   defp named(text) do
     for [_, relation] <- Regex.scan(~r/\b([a-z_][a-z0-9_]*)\s*\(/, text),
@@ -204,7 +204,7 @@ defmodule Argus.Graph.Identity.DeclaredDigestTest do
     sidecar = Argus.FlowLog.Values.sidecar(program)
 
     files =
-      Enum.map(Program.program_files(program), &elem(&1, 1)) ++
+      Enum.map(Text.program_files(program), &elem(&1, 1)) ++
         if(File.regular?(sidecar), do: [sidecar], else: [])
 
     for file <- Enum.uniq(files) do
@@ -222,7 +222,7 @@ defmodule Argus.Graph.Identity.DeclaredDigestTest do
   # stand, and one more input declared.
   defp rewrite_declarations(path, change?, change) do
     content = File.read!(path)
-    {_text, blocks} = Program.inputs(content)
+    {_text, blocks} = Text.inputs(content)
     inputs = MapSet.new(blocks, &elem(&1, 0))
 
     types =

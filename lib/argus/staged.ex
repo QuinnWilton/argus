@@ -20,7 +20,7 @@ defmodule Argus.Staged do
   schema's fact relations and what an earlier stage publishes
   (`Argus.Lints.Closure`).
 
-  Like `Argus.Dl.Embedded`, this module reads the rules as it compiles:
+  Like `Argus.RuleTree.Embedded`, this module reads the rules as it compiles:
   it waits for every rule module of the build and names each one's
   source an external resource, so an edit to a rule compiles it again.
 

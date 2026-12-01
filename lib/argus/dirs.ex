@@ -16,7 +16,7 @@ defmodule Argus.Dirs do
 
   What is no run's but a product of argus's build is kept elsewhere,
   with the engine toolchain (`Argus.FlowLog.Toolchain.root/0`): the
-  toolchain itself, and argus's own rules as files (`Argus.Dl`).
+  toolchain itself, and argus's own rules as files (`Argus.RuleTree`).
   """
 
   require Logger

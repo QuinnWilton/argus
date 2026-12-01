@@ -173,7 +173,7 @@ defmodule Argus.Analysis.ValuesStageTest do
   test "a program past the budget knows no value, and says so", %{tmp_dir: tmp} do
     dir = facts!(tmp)
     root = Path.join(tmp, "dl")
-    File.cp_r!(Argus.Dl.root(), root)
+    File.cp_r!(Argus.RuleTree.root(), root)
     path = Path.join(root, "values.dl")
 
     # Each of the stage's programs holds the budget itself: both are
