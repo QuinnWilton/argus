@@ -214,4 +214,4 @@ matches the topic and path of the subscribe. See the [execution-phase model](../
 
 ## Implementation
 
-[Rules](https://github.com/QuinnWilton/argus/blob/main/lib/argus/rules/analyses/mailbox.ex) · [Output schema and finding builder](https://github.com/QuinnWilton/argus/blob/main/lib/argus/analyses/mailbox.ex).
+[Rules](https://github.com/QuinnWilton/argus/blob/main/lib/argus/rules/analyses/mailbox.ex), one module per family under [`analyses/mailbox/`](https://github.com/QuinnWilton/argus/tree/main/lib/argus/rules/analyses/mailbox) · [Output schema and finding builder](https://github.com/QuinnWilton/argus/blob/main/lib/argus/analyses/mailbox.ex).
