@@ -29,7 +29,7 @@ defmodule Argus.Test.Scenarios.Ets do
   def shapes(:table_in_start) do
     [
       # The table made by `start_link/1`, or by a helper it calls.
-      where: [:inline, :helper],
+      where: [:inline, :helper, :helper_works],
       server: [:elixir, :raw],
       # The repair: the table made by `init/1`, a table with no name,
       # or a start that asks whether the table is there first.
@@ -44,7 +44,7 @@ defmodule Argus.Test.Scenarios.Ets do
       # its own.
       reader: [:export, :module],
       # The read in the export, or in a helper it calls.
-      where: [:inline, :helper],
+      where: [:inline, :helper, :helper_works],
       # The repair: the read asked of the owner, a rescue for the time
       # the table is gone, or an heir that keeps the table.
       repair: [:through_owner, :rescued, :heir]
@@ -54,7 +54,7 @@ defmodule Argus.Test.Scenarios.Ets do
   def shapes(:owner_unprotected) do
     [
       # The table made by `init/1`, or by a helper it calls.
-      where: [:inline, :helper],
+      where: [:inline, :helper, :helper_works],
       access: [:public, :protected],
       # The repair: an heir, or an owner a supervisor restarts.
       repair: [:heir, :supervised]
@@ -72,7 +72,7 @@ defmodule Argus.Test.Scenarios.Ets do
 
   def shapes(:table_unnamed) do
     [
-      where: [:inline, :helper],
+      where: [:inline, :helper, :helper_works],
       type: [:set, :bag],
       repair: [:named]
     ]
@@ -188,7 +188,7 @@ defmodule Argus.Test.Scenarios.Ets do
       case {make, k.where} do
         {nil, _where} -> {"", ""}
         {make, :inline} -> {"    #{make}\n", ""}
-        {make, :helper} -> {"    make_table()\n", "  defp make_table, do: #{make}\n"}
+        {make, shape} -> {"    make_table()\n", Scenarios.helper(shape, "make_table", make)}
       end
 
     in_init = if make == nil, do: "    #{new}\n", else: ""
@@ -235,6 +235,9 @@ defmodule Argus.Test.Scenarios.Ets do
 
         k.where == :helper ->
           {"read(key)", "    defp read(key) do\n    #{guarded}\n    end\n"}
+
+        k.where == :helper_works ->
+          {"read(key)", Scenarios.helper(:helper_works, "read(key)", guarded, "    ")}
       end
 
     export = "    def fetch(key) do\n#{Scenarios.pre(k)}    #{fetch}\n    end\n" <> helper
@@ -288,7 +291,7 @@ defmodule Argus.Test.Scenarios.Ets do
     {make, helper} =
       case k.where do
         :inline -> {new, ""}
-        :helper -> {"make_table()", "    defp make_table, do: #{new}\n"}
+        shape -> {"make_table()", Scenarios.helper(shape, "make_table", new, "    ")}
       end
 
     supervisor =
@@ -386,7 +389,7 @@ defmodule Argus.Test.Scenarios.Ets do
     {make, helper} =
       case k.where do
         :inline -> {new, ""}
-        :helper -> {"make_table()", "  defp make_table, do: #{new}\n"}
+        shape -> {"make_table()", Scenarios.helper(shape, "make_table", new)}
       end
 
     """

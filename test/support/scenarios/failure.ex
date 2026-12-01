@@ -53,7 +53,7 @@ defmodule Argus.Test.Scenarios.Failure do
       call: [:call2, :call3, :erlang_call2],
       # The site that differs: under a rescue of its own, or in a
       # helper whose only caller rescues.
-      where: [:inline, :helper]
+      where: [:inline, :helper, :helper_works]
     ]
   end
 
@@ -92,12 +92,14 @@ defmodule Argus.Test.Scenarios.Failure do
     %{
       analysis: :failure,
       # The kind says where the guard for the other class is: around
-      # the call, or in every caller of its helper.
+      # the call, or in every caller of its helper. The helper builds
+      # the request it hands the call, so it is a function in either
+      # shape.
       kind:
         "inconsistent_handling/exception_guarded/" <>
-          if(where == :helper, do: "callers", else: "try") <> "/exit",
+          if(where == :inline, do: "try", else: "callers") <> "/exit",
       family: "inconsistent_handling",
-      function: if(where == :helper, do: {:fetch, 1}, else: {:d, 1})
+      function: if(where == :inline, do: {:d, 1}, else: {:fetch, 1})
     }
   end
 
@@ -241,7 +243,7 @@ defmodule Argus.Test.Scenarios.Failure do
     {last, helper} =
       case k.where do
         :inline -> {"{:ok, #{call.(4)}}", ""}
-        :helper -> {"{:ok, fetch(key)}", "  defp fetch(key), do: #{call.(4)}\n"}
+        shape -> {"{:ok, fetch(key)}", Scenarios.helper(shape, "fetch(key)", call.(4))}
       end
 
     caught <> "  def d(key) do\n#{Scenarios.pre(k)}    #{last}\n#{handler}  end\n" <> helper

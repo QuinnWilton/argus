@@ -57,28 +57,46 @@
         "it should register by hand."
   },
   %{
-    name: "TLS options that say nothing of verification, built by a helper",
+    name: "TLS options that say nothing of verification, built by a helper that does more",
     property: :planted,
-    knobs: %{class: :verify_unsaid, options: :helper},
+    knobs: %{class: :verify_unsaid, options: :helper_works},
     reason:
       "A miss, a stated limit of `unstated_verification` (exposure.ex): only an " <>
         "option list that is a literal in the connecting function is read as leaving " <>
         "`:verify` out, since options built elsewhere may add it out of the " <>
-        "extractor's view. A list bound to a variable first is read. " <>
-        "`verify: :verify_none` in a helper's list is reported, at the helper: a " <>
-        "setting that is there is evidence where one that is absent is not."
+        "extractor's view. A list bound to a variable first is read, and so is one " <>
+        "that is the whole body of a private helper, which is read where it is " <>
+        "called (`Argus.Pipeline.Forwarders`). A helper that does work of its own " <>
+        "is a function, and its list is built elsewhere. `verify: :verify_none` in " <>
+        "such a helper's list is reported, at the helper: a setting that is there " <>
+        "is evidence where one that is absent is not."
   },
   %{
-    name: "a listener's verify_none, built by a helper",
+    name: "a listener's verify_none, built by a helper that does more",
     property: :repaired,
-    knobs: %{class: :verify_none, options: :helper, repair: :listener},
+    knobs: %{class: :verify_none, options: :helper_works, repair: :listener},
     reason:
       "A false positive behind a helper: `verify: :verify_none` in a list " <>
         "`:ssl.listen/2` is handed asks the listener's clients for no certificate, " <>
         "and is exempt where the list is spelled or bound in the listening function " <>
-        "(`server_setting`). A list a helper returns is a setting returned, which " <>
+        "(`server_setting`), or is the whole body of a helper read there. A list a " <>
+        "helper that is a function of its own returns is a setting returned, which " <>
         "stays reportable since a client's connect may take it too, and nothing " <>
         "reads that this helper's one caller is a listener. The same fault as " <>
         "`SocketForms` under the metamorphic `extract_calls`."
+  },
+  %{
+    name: "a timer armed by a helper that does more before it hands the reference back",
+    property: :planted,
+    knobs: %{class: :timer_cancel, schedule: :helper_works},
+    reason:
+      "A miss: the cancel is the stored timer's only where the stored reference is " <>
+        "read as an arming call's answer. A helper whose body is the arming call " <>
+        "alone is read where it is called (`Argus.Pipeline.Forwarders`), and the " <>
+        "reference is then the call's own. One that binds the reference, does " <>
+        "something else and answers it is a function, and the timer it answers is " <>
+        "not followed into the field its caller stores it in: the cancel is read " <>
+        "as no stored timer's, in every shape of the class. Found by the second " <>
+        "shape of a scenario's helper; not traced to the reader that would follow it."
   }
 ]

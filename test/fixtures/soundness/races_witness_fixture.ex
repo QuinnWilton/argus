@@ -954,7 +954,9 @@ defmodule Argus.Test.Soundness.Races.ModuleStop do
     end
   end
 
-  defp del_hooks(hooks), do: Enum.each(hooks, fn hook -> :ets.delete(@hooks, hook) end)
+  defp del_hooks(hooks) do
+    :ok = Enum.each(hooks, fn hook -> :ets.delete(@hooks, hook) end)
+  end
 end
 
 defmodule Argus.Test.Soundness.Races.ModuleStopCount do

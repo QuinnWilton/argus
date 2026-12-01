@@ -21,8 +21,9 @@ defmodule Argus.Test.Scenarios.StateMachine do
       # calls, which gives every state a clause for `:enter`.
       mode: [:atom, :enter],
       # How a transition is spelled, the repair's among them: the
-      # triple, the tuple with actions, or a helper that builds it.
-      transition: [:next_state, :with_actions, :helper],
+      # triple, the tuple with actions, or a helper that builds it and
+      # nothing more, or builds it beside work of its own.
+      transition: [:next_state, :with_actions, :helper, :helper_works],
       init: [:plain, :with_actions],
       # Each state keeps the events it has no clause for, or has no
       # clause for them: with none, and every transition a helper's,
@@ -92,13 +93,13 @@ defmodule Argus.Test.Scenarios.StateMachine do
       case k.transition do
         :next_state -> "{:next_state, :#{state}, data}"
         :with_actions -> "{:next_state, :#{state}, data, [{:state_timeout, 1_000, :late}]}"
-        :helper -> "move(:#{state}, data)"
+        _helper -> "move(:#{state}, data)"
       end
     end
 
     helper =
-      if k.transition == :helper,
-        do: "  defp move(state, data), do: {:next_state, state, data}\n",
+      if Scenarios.helper?(k.transition),
+        do: Scenarios.helper(k.transition, "move(state, data)", "{:next_state, state, data}"),
         else: ""
 
     repair = if planted?, do: nil, else: k.repair

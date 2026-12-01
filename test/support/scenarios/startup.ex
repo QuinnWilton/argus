@@ -21,7 +21,7 @@ defmodule Argus.Test.Scenarios.Startup do
     [
       connect: [:gen_tcp4, :gen_tcp3, :ssl4, :ssl3],
       # The connect in `init/1`, or in a helper it calls.
-      where: [:inline, :helper],
+      where: [:inline, :helper, :helper_works],
       # The repair: a timer whose handler connects again, started by
       # the failed connect or by `init/1`.
       repair: [:retry_on_error, :retry_from_init]
@@ -33,7 +33,7 @@ defmodule Argus.Test.Scenarios.Startup do
       recv: [:gen_tcp, :ssl, :gen_tcp_infinity],
       start: [:start_link, :start],
       # The read in `init/1`, or in a helper it calls.
-      where: [:inline, :helper],
+      where: [:inline, :helper, :helper_works],
       # The repair: the read after the acknowledgement, or bounded.
       repair: [:after_ack, :bounded]
     ]
@@ -65,7 +65,7 @@ defmodule Argus.Test.Scenarios.Startup do
       analysis: :startup,
       kind: "unbounded_effect_in_init/recv",
       family: "unbounded_effect_in_init",
-      function: if(where == :helper, do: {:hello, 1}, else: {:init, 1})
+      function: if(where == :inline, do: {:init, 1}, else: {:hello, 1})
     }
   end
 
@@ -95,7 +95,7 @@ defmodule Argus.Test.Scenarios.Startup do
     {connected, helper} =
       case k.where do
         :inline -> {connect, ""}
-        :helper -> {"open()", "  defp open, do: #{connect}\n"}
+        shape -> {"open()", Scenarios.helper(shape, "open", connect)}
       end
 
     timer =
@@ -148,7 +148,7 @@ defmodule Argus.Test.Scenarios.Startup do
     {read, helper} =
       case k.where do
         :inline -> {recv, ""}
-        :helper -> {"hello(sock)", "  defp hello(sock), do: #{recv}\n"}
+        shape -> {"hello(sock)", Scenarios.helper(shape, "hello(sock)", recv)}
       end
 
     start =

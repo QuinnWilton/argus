@@ -194,7 +194,13 @@ defmodule Argus.Test.Fixtures.Kinds.SelfMessage do
     @impl true
     def handle_info({:poll, _source}, state), do: {:noreply, state}
 
-    defp arm(message), do: Process.send_after(self(), message, 1_000)
+    # The yield keeps the helper a function of its own: a helper that only
+    # arms is read at its callers, where the message is spelled.
+    defp arm(message) do
+      timer = Process.send_after(self(), message, 1_000)
+      :erlang.yield()
+      timer
+    end
   end
 
   defmodule ArmsWhatItComputes do
@@ -211,7 +217,13 @@ defmodule Argus.Test.Fixtures.Kinds.SelfMessage do
     def handle_info(_message, state), do: {:noreply, state}
 
     defp next(source), do: {source, :erlang.unique_integer()}
-    defp arm(message), do: Process.send_after(self(), message, 1_000)
+    # The yield keeps the helper a function of its own: a helper that only
+    # arms is read at its callers, where the message is spelled.
+    defp arm(message) do
+      timer = Process.send_after(self(), message, 1_000)
+      :erlang.yield()
+      timer
+    end
   end
 
   defmodule ArmsFifthArgument do
@@ -233,8 +245,13 @@ defmodule Argus.Test.Fixtures.Kinds.SelfMessage do
       {:noreply, state}
     end
 
-    defp arm(_source, _priority, delay, _options, message),
-      do: Process.send_after(self(), message, delay)
+    # The yield keeps the helper a function of its own: a helper that only
+    # arms is read at its callers, where the message is spelled.
+    defp arm(_source, _priority, delay, _options, message) do
+      timer = Process.send_after(self(), message, delay)
+      :erlang.yield()
+      timer
+    end
   end
 
   defmodule HandsEventOn do

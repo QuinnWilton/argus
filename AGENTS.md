@@ -98,11 +98,12 @@ An extractor that reads decoded facts is listed in
 `Argus.Pipeline.typed_readers/0`. A schema shape change is a changelog entry.
 
 **A helper read at its callers.** The analyses read a private function that
-does one straight thing as its callers' own code
+only forwards (places arguments, tail-calls another module) or only answers
+(one straight line, no call, a return) as its callers' own code
 (`Argus.Pipeline.Forwarders`): an extractor or a rule that reads a call's
 place needs no case for such a helper, and a fixture whose subject is what
 crosses a call needs a helper that does more (binds the answer and goes on,
-branches). `Argus.Pipeline.extract/2` reads a module as compiled unless
+branches; a scenario's `:helper_works` shape). `Argus.Pipeline.extract/2` reads a module as compiled unless
 `inline_helpers: true` asks for the analyses' reading; the relation
 `inlined` records the difference.
 

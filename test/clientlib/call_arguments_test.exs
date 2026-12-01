@@ -349,7 +349,7 @@ defmodule Argus.Clientlib.CallArgumentsTest do
           def remote(n, m, f, a, timeout \\\\ :infinity), do: {n, m, f, a, timeout}
           def early(t), do: sleep(:infinity, t)
           def bounded(n), do: remote(n, M, :f, [], 5000)
-          defp sleep(t, u), do: {t, u}
+          defp sleep(t, u), do: {t, :erlang.phash2(u)}
         end
         """)
 

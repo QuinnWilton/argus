@@ -70,7 +70,10 @@ defmodule Argus.Test.Scenarios.Structure do
       # The registration: `:global.register_name/2`, or a start under
       # a `{:global, name}`, which registers the same way.
       form: [:register_name, :start_name],
-      where: [:inline, :helper],
+      # Spelled in place, or in a helper: one whose body is the options
+      # alone, or one that does work of its own (the registration's
+      # helper answers `:ok` after it, so it is that under either).
+      where: [:inline, :helper, :helper_works],
       # The repair: a resolver named, or a local name.
       repair: [:resolver, :local]
     ]
@@ -347,7 +350,7 @@ defmodule Argus.Test.Scenarios.Structure do
               {"  def init(arg) do\n#{Scenarios.pre(k)}    #{register}\n    {:ok, arg}\n  end\n",
                ""}
 
-            :helper ->
+            _helper ->
               {"  def init(arg) do\n#{Scenarios.pre(k)}    claim()\n    {:ok, arg}\n  end\n",
                "  defp claim do\n    #{register}\n    :ok\n  end\n"}
           end
@@ -364,9 +367,9 @@ defmodule Argus.Test.Scenarios.Structure do
             :inline ->
               {"GenServer.start_link(__MODULE__, arg, name: #{registered})", ""}
 
-            :helper ->
+            shape ->
               {"GenServer.start_link(__MODULE__, arg, options())",
-               "  defp options, do: [name: #{registered}]\n"}
+               Scenarios.helper(shape, "options", "[name: #{registered}]")}
           end
 
         "  use GenServer\n  def start_link(arg) do\n#{Scenarios.pre(k)}    #{start}\n  end\n" <>

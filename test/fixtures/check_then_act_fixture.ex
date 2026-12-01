@@ -189,7 +189,10 @@ defmodule Argus.Test.Fixtures.CheckThenAct do
       end
     end
 
-    defp start(name), do: GenServer.start_link(__MODULE__, [], name: name)
+    defp start(name) do
+      {:ok, pid} = GenServer.start_link(__MODULE__, [], name: name)
+      {:ok, pid}
+    end
 
     def init(state), do: {:ok, state}
   end
@@ -1525,7 +1528,7 @@ defmodule Argus.Test.Fixtures.CheckThenAct do
       end
     end
 
-    defp load(key), do: {:loaded, key}
+    defp load(key), do: {:loaded, :erlang.phash2(key)}
   end
 
   defmodule CaptchaCheck do
@@ -1974,7 +1977,13 @@ defmodule Argus.Test.Fixtures.CheckThenAct do
     @moduledoc "The read and the write sit in helpers; the read's result is handed to the write."
     def bump(key), do: put(key, get(key))
 
-    defp get(key), do: :mnesia.dirty_read({:counters, key})
+    # The yield keeps the reading helper a function of its own: one that
+    # only reads is read in its caller.
+    defp get(key) do
+      rows = :mnesia.dirty_read({:counters, key})
+      :erlang.yield()
+      rows
+    end
 
     defp put(key, []), do: :mnesia.dirty_write(:counters, {:counters, key, 1})
 
@@ -2202,7 +2211,13 @@ defmodule Argus.Test.Fixtures.CheckThenAct do
       end
     end
 
-    defp insert_new(record), do: do_insert_new(elem(record, 0), elem(record, 1), record)
+    # The yield keeps the helper a function of its own: one that only takes
+    # the elements and hands on is read in the caller that builds the record.
+    defp insert_new(record) do
+      answer = do_insert_new(elem(record, 0), elem(record, 1), record)
+      :erlang.yield()
+      answer
+    end
 
     defp do_insert_new(type, key, record) do
       case :mnesia.dirty_read({type, key}) do

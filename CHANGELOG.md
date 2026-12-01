@@ -369,9 +369,10 @@ Argus.Transcript.Function.file_label(function, block.label)
 #### Private helpers read at their callers
 
 The analyses read a private function that only forwards (`defp
-ask(server, request), do: GenServer.call(server, request, 5_000)`) as
-its callers' own code (see "Changed"). That is a reading of the
-analyses', and a module has two:
+ask(server, request), do: GenServer.call(server, request, 5_000)`) or
+only answers (`defp options, do: [verify: :verify_none]`) as its
+callers' own code (see "Changed"). That is a reading of the analyses',
+and a module has two:
 
 - `Argus.Pipeline.extract/2`, `run/3` and `extract_module/2` read a
   module as its BEAM file holds it, as before: every function of the
@@ -380,7 +381,11 @@ analyses', and a module has two:
   `inline_helpers: true` asks them for the analyses' reading, which is
   what a facts directory handed to a solve should hold.
 - The query graph extracts the analyses' reading: `Argus.facts/3`,
-  `Argus.Graph.Relations.rows/3`, a debug bundle. There such a helper
+  `Argus.Graph.Relations.rows/3`, a debug bundle. `inline_helpers:
+  false` on `Argus.run_analyses/2`, `analyze/3`, `locate/3`, `facts/3`
+  and `Argus.Analysis.extract_facts/3` runs a call over the modules as
+  compiled: for a program held row for row to one written for that
+  reading. In the analyses' reading such a helper
   has no `function_def`, and its callers hold its instructions. The new
   relation `inlined` is the record of that: a row for each instruction
   that is a helper's and not its function's own, with the helper, the
@@ -641,14 +646,17 @@ there was no entry.
   calls made through such helpers, and a finding that named the caller
   who spells a table's or a server's name names the helper that uses it
   when every caller spells the same name.
-- **A helper that only forwards is read where it is called.** A private
-  function whose whole body places its arguments and constants and makes
-  one tail call of another module's function (`defp ask(server, request),
-  do: GenServer.call(server, request, 5_000)`) is read by every
-  extractor and rule as the compiler would leave it inlined
-  (`Argus.Pipeline.Forwarders`): its callers hold the call. What turned
-  on the call's place (under a `try`, before the acknowledgement, in
-  `init/1`, beside the monitor of its answer) is decided at each caller,
+- **A helper that only forwards, or only answers, is read where it is
+  called.** A private function whose whole body places its arguments and
+  constants and makes one tail call of another module's function (`defp
+  ask(server, request), do: GenServer.call(server, request, 5_000)`),
+  or runs one straight line with no call and returns (`defp options, do:
+  [verify: :verify_none]`, `defp timer(state), do: Map.fetch!(state,
+  :timer)`), is read by every extractor and rule as the compiler would
+  leave it inlined (`Argus.Pipeline.Forwarders`): its callers hold its
+  code. What turned on the place (under a `try`, before the
+  acknowledgement, in `init/1`, beside the monitor of its answer, in the
+  options a connect is handed) is decided at each caller,
   and a finding that stood at such a helper stands at its caller, at the
   caller's line, once for the call however many callers are reported for
   it. "Private helpers read at their callers", under "Upgrading", says
@@ -816,6 +824,10 @@ and by relations between the fixtures, and each has a fixture pair.
   - A sink is no longer fed by "the request" for a verified cookie read
     with `Map.fetch!/2`; the route of a sink a controller action holds
     itself, and of a code or command sink, is reported.
+- A state a `gen_statem` helper is handed as a constant and builds its
+  transition with is read as the state: a tuple's element that holds one
+  atom or integer on every path is that constant to the readers of what
+  a function returns.
 - TLS options are read through the copies between the list and the
   call, so `:ssl.connect(host, 443, [])` and a list another argument's
   shuffle places are read, where only a literal moved into the call's

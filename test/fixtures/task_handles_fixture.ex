@@ -249,7 +249,10 @@ defmodule Argus.Test.Fixtures.TaskHandles.Leaked do
     :ok
   end
 
-  defp start(x), do: Task.async(fn -> x end)
+  defp start(x) do
+    %Task{} = task = Task.async(fn -> x end)
+    task
+  end
 
   defp drop(_task), do: :ok
 end

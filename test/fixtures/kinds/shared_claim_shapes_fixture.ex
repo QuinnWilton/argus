@@ -164,7 +164,9 @@ defmodule Argus.Test.Fixtures.Kinds.SharedClaimShapes do
       :done
     end
 
-    defp credit(key), do: send(self(), {:credit, key})
+    defp credit(key) do
+      :ok = GenServer.cast(self(), {:credit, key})
+    end
 
     defp take(cache, key) do
       case ConCache.get(cache, key) do

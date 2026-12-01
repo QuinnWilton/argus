@@ -53,8 +53,7 @@
         "and the fix is value identity for such a term.",
     modules: [
       "SharedClaimShapes.FixedKey",
-      "SharedClaimShapes.NormalizedByCaller",
-      "SharedClaimShapes.VerdictDecidesACall"
+      "SharedClaimShapes.NormalizedByCaller"
     ]
   },
   %{
@@ -79,35 +78,20 @@
   },
   %{
     relation: :extract_calls,
-    moved: ["Map.fetch!/2"],
-    reason:
-      "A helper that answers and calls nothing: `Map.fetch!(state, :timer)` moved " <>
-        "into a helper is the instruction `map_get` and a return there, no call of " <>
-        "another module, so the helper is no forwarder to read at its caller " <>
-        "(`Argus.Pipeline.Forwarders` reads a helper that ends in a call). The field's " <>
-        "read is then the helper's answer: the handler is read as arming over a " <>
-        "timer it never cancelled (`timer_loop_rearmed` in place of " <>
-        "`timer_cancel_without_flush`), and the cookie's decode as fed by the " <>
-        "request and not as the action's own (`fed` in place of `direct`). " <>
-        "Measured: this call alone, moved; the other calls of both modules move " <>
-        "nothing.",
-    modules: [
-      "CompiledMapCalls.FetchedCookies",
-      "CompiledMapCalls.ResetCancelsFetched"
-    ]
-  },
-  %{
-    relation: :extract_calls,
     otp: "28",
     moved: ["Map.put/3"],
     reason:
-      "The same, on Erlang/OTP 28 alone, whose compiler writes `Map.put/3` as the " <>
-        "instruction `put_map_assoc`: the helper the put is moved into answers with " <>
-        "an instruction and calls nothing, so it is no forwarder, and the timer's " <>
-        "reference is followed to no field of the state (the loop's finding and the " <>
-        "cancel's are lost). On Erlang/OTP 29 the put is a call and the helper is " <>
-        "read at its caller. Seen in the floor's run of the suite; that the put is " <>
-        "the call is read off the helper, not measured by moving it alone there.",
+      "On Erlang/OTP 28 alone, whose compiler writes `Map.put/3` in place: the " <>
+        "helper the put is moved into tests its first argument for a map, updates " <>
+        "it with `put_map_assoc` and returns, and in the test's other arm raises " <>
+        "`badmap`. A helper with a branch is a function (`Argus.Pipeline.Forwarders` " <>
+        "reads one that only forwards or only answers where it is called), and the " <>
+        "timer's reference handed to it is followed to no field of the state: the " <>
+        "loop's finding and the cancel's are lost. On Erlang/OTP 29 the put is a " <>
+        "call and the helper forwards. Reading it in place would mean reading a " <>
+        "helper whose only other arm raises, with that arm's label written into " <>
+        "the caller, which is not done. Seen in the floor's run; the helper's " <>
+        "instructions were read there.",
     modules: [
       "TimerRefKept.PutIsLast",
       "TimerRefKept.PutIsLastCancelled"

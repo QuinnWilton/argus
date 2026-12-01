@@ -31,8 +31,9 @@ defmodule Argus.Test.Scenarios.Coupling do
       # registers, or one its child spec hands a library's process.
       name: [:module, :atom, :spec],
       use: [:call, :cast],
-      # The kept pid used by the handler, or by a helper handed it.
-      where: [:inline, :helper],
+      # The kept pid used by the handler, or by a helper handed it: one
+      # that only makes the call, or one with work of its own.
+      where: [:inline, :helper, :helper_works],
       # The repair: a supervisor that restarts the two together, or
       # the name kept and looked up at each use.
       repair: [:rest_for_one, :one_for_all, :name_kept]
@@ -70,8 +71,9 @@ defmodule Argus.Test.Scenarios.Coupling do
       # How the keeper keeps what joined: a monitor, a row of a table,
       # the process dictionary, its state.
       kept: [:monitor, :table, :dictionary, :state],
-      # The keeping in the request's clause, or in a helper it calls.
-      where: [:clause, :helper],
+      # The keeping in the request's clause, or in a helper it calls, of
+      # either shape.
+      where: [:clause, :helper, :helper_works],
       request: [:call, :cast],
       # The repair: a supervisor that restarts the two together, a
       # keeper that keeps nothing, or a joiner that joins again when
@@ -187,7 +189,7 @@ defmodule Argus.Test.Scenarios.Coupling do
     {used, helper} =
       case k.where do
         :inline -> {ask.("state.bus"), ""}
-        :helper -> {"ping(state.bus)", "    defp ping(bus), do: #{ask.("bus")}\n"}
+        shape -> {"ping(state.bus)", Scenarios.helper(shape, "ping(bus)", ask.("bus"), "    ")}
       end
 
     strategy =
@@ -339,7 +341,7 @@ defmodule Argus.Test.Scenarios.Coupling do
     {kept, helper} =
       case k.where do
         :clause -> {keep, ""}
-        :helper -> {"keep(pid)", "    defp keep(pid), do: #{keep}\n"}
+        shape -> {"keep(pid)", Scenarios.helper(shape, "keep(pid)", keep, "    ")}
       end
 
     {ask, clause} =

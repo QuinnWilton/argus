@@ -188,23 +188,60 @@ defmodule Argus.Test.Scenarios do
   @spec plain(knobs()) :: knobs()
   def plain(knobs), do: %{knobs | noise: @plain_noise}
 
+  # ── Helpers of one expression ──────────────────────────────────────
+
+  @typedoc """
+  The two shapes of a private helper a knob may put an expression in.
+  `:helper` is the expression alone: one straight line, which the
+  analyses read where the helper is called
+  (`Argus.Pipeline.Forwarders`), so the scenario is the inline one
+  written another way. `:helper_works` hands the expression's answer
+  back after a call of the helper's own: a function, which the rules
+  read through (what it is handed, what it answers, what reaches it).
+  """
+  @type helper_shape :: :helper | :helper_works
+
+  @doc "Whether a knob's value puts its expression in a helper."
+  @spec helper?(term()) :: boolean()
+  def helper?(where), do: where in [:helper, :helper_works]
+
+  @doc """
+  The definition of a private helper `head` (`"read(key)"`) whose body
+  is `expression`, in `shape` (`t:helper_shape/0`), indented by
+  `indent`.
+  """
+  @spec helper(helper_shape(), String.t(), String.t(), String.t()) :: String.t()
+  def helper(shape, head, expression, indent \\ "  ")
+
+  def helper(:helper, head, expression, indent),
+    do: "#{indent}defp #{head}, do: #{expression}\n"
+
+  # The yield is the helper's own work: a call the compiler cannot take
+  # out, which no analysis reads anything into.
+  def helper(:helper_works, head, expression, indent) do
+    "#{indent}defp #{head} do\n#{indent}  answer = #{expression}\n" <>
+      "#{indent}  :erlang.yield()\n#{indent}  answer\n#{indent}end\n"
+  end
+
   # ── Generators ─────────────────────────────────────────────────────
 
   # Each class's shape knobs and the values each takes, plainest first.
   @shapes %{
     monitor_wait: [
       monitor: [:process_monitor, :erlang_monitor],
-      # The monitor taken where the wait is, or by a one-line helper.
-      helper: [:inline, :watch],
+      # The monitor taken where the wait is, by a one-line helper, or by
+      # a helper that does work of its own beside it.
+      helper: [:inline, :watch, :watch_works],
       # The repair: the release spelled in the timeout's arm, or in a helper.
       release: [:inline, :helper],
       demonitor: [:process_demonitor, :erlang_demonitor]
     ],
     unhandled_message: [
       send: [:send, :send_after, :erlang_send_after, :process_send, :erlang_send],
-      # The send in the callback, in a helper the callback calls, or in
-      # a helper the callback hands its own pid.
-      where: [:inline, :helper, :helper_handed],
+      # The send in the callback, in a helper the callback calls (one
+      # that only sends, or one with work of its own), or in a helper
+      # the callback hands its own pid.
+      where: [:inline, :helper, :helper_works, :helper_handed],
       callback: [:init, :handle_cast, :handle_call, :handle_info, :handle_continue],
       server: [:elixir, :raw],
       # The start spelled in `start_link/1`, or by a helper handed the module.
@@ -233,8 +270,9 @@ defmodule Argus.Test.Scenarios do
     timer_cancel: [
       arm: [:process_send_after, :erlang_send_after],
       cancel: [:process_cancel_timer, :erlang_cancel_timer],
-      # The timer armed in the function that stores it, or by a helper.
-      schedule: [:inline, :helper],
+      # The timer armed in the function that stores it, or by a helper
+      # of either shape.
+      schedule: [:inline, :helper, :helper_works],
       # The cancel in the callback, or in a helper handed the state.
       where: [:inline, :helper],
       callback: [:handle_cast, :handle_call]
@@ -253,8 +291,9 @@ defmodule Argus.Test.Scenarios do
       # Every start `checked_result_api` lists (`start_forms/0`).
       form: :start_forms,
       # The start in the function that drops its answer, or in a
-      # helper that hands the answer back to it.
-      where: [:inline, :helper],
+      # helper that hands the answer back to it, at once or after work
+      # of its own.
+      where: [:inline, :helper, :helper_works],
       # The repair: the answer matched, or taken apart by a case.
       check: [:match, :case]
     ],
@@ -526,7 +565,7 @@ defmodule Argus.Test.Scenarios do
       analysis: :mailbox,
       kind: "monitor_leak/wait",
       family: "monitor_leak",
-      function: if(helper == :watch, do: {:watch, 1}, else: {:wait, 1})
+      function: if(helper == :inline, do: {:wait, 1}, else: {:watch, 1})
     }
   end
 
@@ -539,6 +578,7 @@ defmodule Argus.Test.Scenarios do
         case where do
           :inline -> {callback, callback_arity(callback)}
           :helper -> {:notify, 0}
+          :helper_works -> {:notify, 0}
           :helper_handed -> {:notify, 1}
         end
     }
@@ -579,7 +619,7 @@ defmodule Argus.Test.Scenarios do
       analysis: :startup,
       kind: "ignored_start_result",
       family: "ignored_start_result",
-      function: if(where == :helper, do: :any, else: {:boot, 1})
+      function: if(helper?(where), do: :any, else: {:boot, 1})
     }
   end
 
@@ -708,8 +748,8 @@ defmodule Argus.Test.Scenarios do
   defp body(%{class: :monitor_wait} = k, planted?, _tag) do
     monitor =
       case {k.helper, k.monitor} do
-        {:watch, _} -> "watch(pid)"
         {:inline, form} -> monitor_call(form)
+        {_helper, _form} -> "watch(pid)"
       end
 
     release =
@@ -720,7 +760,11 @@ defmodule Argus.Test.Scenarios do
       end
 
     helpers =
-      if(k.helper == :watch, do: "  defp watch(pid), do: #{monitor_call(k.monitor)}\n", else: "") <>
+      case k.helper do
+        :inline -> ""
+        :watch -> helper(:helper, "watch(pid)", monitor_call(k.monitor))
+        :watch_works -> helper(:helper_works, "watch(pid)", monitor_call(k.monitor))
+      end <>
         if(not planted? and k.release == :helper,
           do: "  defp release(ref), do: #{demonitor_call(k.demonitor)}\n",
           else: ""
@@ -769,7 +813,8 @@ defmodule Argus.Test.Scenarios do
     {sent, notify} =
       case k.where do
         :inline -> {send, ""}
-        :helper -> {"notify()", "  defp notify, do: #{send}\n"}
+        :helper -> {"notify()", helper(:helper, "notify", send)}
+        :helper_works -> {"notify()", helper(:helper_works, "notify", send)}
         :helper_handed -> {"notify(self())", "  defp notify(pid), do: #{send}\n"}
       end
 
@@ -946,7 +991,7 @@ defmodule Argus.Test.Scenarios do
     {armed, schedule} =
       case k.schedule do
         :inline -> {arm, ""}
-        :helper -> {"schedule()", "  defp schedule, do: #{arm}\n"}
+        shape -> {"schedule()", helper(shape, "schedule", arm)}
       end
 
     own_cast =
@@ -1037,7 +1082,7 @@ defmodule Argus.Test.Scenarios do
     {start, helper} =
       case k.where do
         :inline -> {start, ""}
-        :helper -> {"start(arg)", "  defp start(arg), do: #{start}\n"}
+        shape -> {"start(arg)", helper(shape, "start(arg)", start)}
       end
 
     use =

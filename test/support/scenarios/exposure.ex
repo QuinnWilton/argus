@@ -20,9 +20,10 @@ defmodule Argus.Test.Scenarios.Exposure do
       # The connect: `:ssl.connect/4`, `/3`, a socket upgraded, or an
       # HTTP request with the options under `:ssl`.
       call: [:connect4, :connect3, :upgrade, :httpc],
-      # The options spelled in the call, bound first, built by a
-      # helper, or added to a list by `Keyword.put/3`.
-      options: [:inline, :bound, :helper, :put],
+      # The options spelled in the call, bound first, the body of a
+      # helper, built by a helper that does more, or added to a list by
+      # `Keyword.put/3`.
+      options: [:inline, :bound, :helper, :helper_works, :put],
       # The repair: the certificate checked, the options the caller's,
       # a module that can also connect checked, or a listener, whose
       # `verify_none` asks its clients for no certificate.
@@ -33,7 +34,7 @@ defmodule Argus.Test.Scenarios.Exposure do
   def shapes(:verify_unsaid) do
     [
       call: [:connect4, :connect3],
-      options: [:inline, :bound, :helper],
+      options: [:inline, :bound, :helper, :helper_works],
       repair: [:verify_peer, :callers, :listener]
     ]
   end
@@ -170,9 +171,13 @@ defmodule Argus.Test.Scenarios.Exposure do
     built = if repair != :verify_peer and k.options == :put, do: put, else: literal
 
     # A literal list in a client's connect is reported whatever else
-    # the module offers: the choice excuses options built elsewhere.
+    # the module offers: the choice excuses options built elsewhere, in
+    # a function of their own. A helper whose body is the list alone is
+    # read where it is called, and is the literal list.
     form =
-      if repair == :offers_choice and k.options in [:inline, :bound], do: :helper, else: k.options
+      if repair == :offers_choice and k.options in [:inline, :bound, :helper],
+        do: :helper_works,
+        else: k.options
 
     k = %{k | options: form}
 
@@ -182,7 +187,7 @@ defmodule Argus.Test.Scenarios.Exposure do
         k.options == :inline -> {"", built, ""}
         k.options == :put -> {"    options = #{built}\n", "options", ""}
         k.options == :bound -> {"    options = #{built}\n", "options", ""}
-        k.options == :helper -> {"", "options()", "  defp options, do: #{built}\n"}
+        true -> {"", "options()", Scenarios.helper(k.options, "options", built)}
       end
 
     call =

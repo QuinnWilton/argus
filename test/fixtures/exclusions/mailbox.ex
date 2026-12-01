@@ -505,7 +505,17 @@ defmodule Excl.Mailbox.ReturnedRef.Poller do
 
   defp start(s, message), do: %{s | poll: arm(message, 100), flush: later(:flush)}
 
-  defp later(message, ms \\ 500), do: arm(message, ms)
+  # The yields keep the wrapper and the arming helper functions of their
+  # own: one that only hands on or only arms is read at its callers. Each
+  # comes first, so the reference is still what the helper's last call
+  # answers.
+  defp later(message, ms \\ 500) do
+    :erlang.yield()
+    arm(message, ms)
+  end
 
-  defp arm(message, ms), do: Process.send_after(self(), message, ms)
+  defp arm(message, ms) do
+    :erlang.yield()
+    Process.send_after(self(), message, ms)
+  end
 end

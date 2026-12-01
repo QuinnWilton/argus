@@ -970,7 +970,9 @@ defmodule Argus.Test.Fixtures.Consistency do
 
     def d(id), do: GenServer.call(via(id), :d)
 
-    defp via(id), do: {:via, Registry, {Argus.Test.Fixtures.Consistency.Registry, id}}
+    defp via(id) do
+      {:via, Registry, {Argus.Test.Fixtures.Consistency.Registry, to_string(id)}}
+    end
   end
 
   defmodule LazyOwner do

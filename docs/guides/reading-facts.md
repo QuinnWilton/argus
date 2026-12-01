@@ -181,11 +181,13 @@ function of the file has its facts, and an instruction's index is its place
 in the file's function. A reader that shows bytecode, or joins facts to a
 disassembly of its own, reads these.
 
-The analyses read a private function that does one straight thing (`defp
-ask(server, request), do: GenServer.call(server, request, 5_000)`) as its
-callers' own code (`Argus.Pipeline.Forwarders`), and that is what the query
-graph extracts: `Argus.facts/3`, `Argus.Graph.Relations.rows/3`, a debug
-bundle, and `Argus.Pipeline.extract/2` with `inline_helpers: true`. There
+The analyses read a private function that only forwards (`defp
+ask(server, request), do: GenServer.call(server, request, 5_000)`) or only
+answers (`defp options, do: [verify: :verify_none]`) as its callers' own
+code (`Argus.Pipeline.Forwarders`), and that is what the query graph
+extracts: `Argus.facts/3`, `Argus.Graph.Relations.rows/3`, a debug bundle,
+and `Argus.Pipeline.extract/2` with `inline_helpers: true`. A call into the
+graph that says `inline_helpers: false` reads the modules as compiled. There
 such a helper has no `function_def`, and each caller holds the helper's
 instructions where its call stood. Nothing of that is silent. The relation
 `inlined` has a row for each instruction that is a helper's and not its

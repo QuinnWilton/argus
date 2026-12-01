@@ -24,7 +24,7 @@ defmodule Argus.Test.Fixtures.Kinds.StatemTargets do
 
     def orphan(:cast, _event, data), do: {:keep_state, data}
 
-    defp next_state(to, data), do: {:next_state, to, data}
+    defp next_state(to, data), do: {:next_state, to, Map.put(data, :entered, to)}
 
     @impl true
     def terminate(_reason, _state, _data), do: :ok
@@ -47,7 +47,7 @@ defmodule Argus.Test.Fixtures.Kinds.StatemTargets do
 
     def orphan(:cast, _event, data), do: {:keep_state, data}
 
-    defp next_state(to, data), do: {:next_state, to, data}
+    defp next_state(to, data), do: {:next_state, to, Map.put(data, :entered, to)}
 
     @impl true
     def terminate(_reason, _state, _data), do: :ok
@@ -69,7 +69,7 @@ defmodule Argus.Test.Fixtures.Kinds.StatemTargets do
 
     def orphan(:cast, _event, data), do: {:keep_state, data}
 
-    defp next_state(to, data), do: {:next_state, to, data}
+    defp next_state(to, data), do: {:next_state, to, Map.put(data, :entered, to)}
 
     @impl true
     def terminate(_reason, _state, _data), do: :ok
@@ -92,7 +92,7 @@ defmodule Argus.Test.Fixtures.Kinds.StatemTargets do
 
     def orphan(:cast, _event, data), do: {:keep_state, data}
 
-    defp next_state(to, data), do: {:next_state, to, data}
+    defp next_state(to, data), do: {:next_state, to, Map.put(data, :entered, to)}
 
     @impl true
     def terminate(_reason, _state, _data), do: :ok
@@ -117,7 +117,7 @@ defmodule Argus.Test.Fixtures.Kinds.StatemTargets do
 
     defp resume(data), do: {:next_state, data.last, data}
 
-    defp next_state(to, data), do: {:next_state, to, data}
+    defp next_state(to, data), do: {:next_state, to, Map.put(data, :entered, to)}
 
     @impl true
     def terminate(_reason, _state, _data), do: :ok
@@ -141,7 +141,7 @@ defmodule Argus.Test.Fixtures.Kinds.StatemTargets do
 
     def abandon(data), do: {:next_state, :orphan, data}
 
-    defp next_state(to, data), do: {:next_state, to, data}
+    defp next_state(to, data), do: {:next_state, to, Map.put(data, :entered, to)}
 
     @impl true
     def terminate(_reason, _state, _data), do: :ok

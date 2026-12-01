@@ -106,9 +106,12 @@ defmodule Argus.Test.Fixtures.DelegatingStatem do
   def idle(type, msg, data), do: dispatch(type, msg, data)
   def busy(type, msg, data), do: dispatch(type, msg, data)
 
-  defp dispatch(_type, _msg, data), do: keep(data)
+  # Each helper does something of its own (a head that matches, a call
+  # whose answer it goes on with): one that only hands on or only builds
+  # the answer is read in the state function, transitions and all.
+  defp dispatch(_type, _msg, %{} = data), do: keep(data)
 
-  defp keep(data), do: {:keep_state, data}
+  defp keep(data), do: {:keep_state, Map.delete(data, :pending)}
 
   @impl true
   def terminate(_reason, _state, _data), do: :ok

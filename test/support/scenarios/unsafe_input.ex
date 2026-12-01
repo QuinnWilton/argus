@@ -22,7 +22,7 @@ defmodule Argus.Test.Scenarios.UnsafeInput do
       # The callback the request comes in by.
       surface: [:live_view, :plug, :channel, :oban_job, :live_component],
       # The sink in the callback, one helper down, or two.
-      where: [:inline, :helper, :two_helpers],
+      where: [:inline, :helper, :helper_works, :two_helpers],
       # The repair: the operation's safe form where it has one, or the
       # same operation on the program's own text.
       repair: [:safe_form, :constant]
@@ -33,7 +33,7 @@ defmodule Argus.Test.Scenarios.UnsafeInput do
     [
       sink: [:atom, :binary_to_atom, :list_to_atom, :deserialization],
       # The sink in the export, or in a private helper it calls.
-      where: [:inline, :helper],
+      where: [:inline, :helper, :helper_works],
       repair: [:safe_form, :constant]
     ]
   end
@@ -132,8 +132,8 @@ defmodule Argus.Test.Scenarios.UnsafeInput do
       k.where == :inline ->
         {sink, ""}
 
-      k.where == :helper ->
-        {"convert_value(value)", "  defp convert_value(value), do: #{sink}\n"}
+      Scenarios.helper?(k.where) ->
+        {"convert_value(value)", Scenarios.helper(k.where, "convert_value(value)", sink)}
 
       k.where == :two_helpers ->
         {"prepare(value)",

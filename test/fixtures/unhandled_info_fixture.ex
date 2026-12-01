@@ -366,7 +366,9 @@ defmodule Argus.Test.Fixtures.UnhandledInfo do
     @impl true
     def handle_info(msg, state), do: handle_message(msg, state)
 
-    defp handle_message(:flush, state), do: {:noreply, state}
+    # The clauses answer differently: two that answer alike compile to one
+    # body with no branch, which is read in the catch-all.
+    defp handle_message(:flush, _state), do: {:noreply, []}
     defp handle_message(_other, state), do: {:noreply, state}
   end
 

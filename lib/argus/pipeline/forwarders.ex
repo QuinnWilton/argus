@@ -1,26 +1,29 @@
 defmodule Argus.Pipeline.Forwarders do
   @moduledoc """
-  A helper that only makes a call for its caller, read where it is
-  called: the module as the analyses read it.
+  A helper that only forwards, or only answers, read where it is called:
+  the module as the analyses read it.
 
-  A private function whose whole body places its arguments and makes one
-  call of another module's function in tail position does nothing of its
-  own: what it is handed goes to that call, in the caller's process, at
-  the caller's place under a `try`, before or after the caller's other
-  calls, and what the call answers is what the caller gets.
+  A private function that places its arguments and makes one tail call
+  of another module's function does nothing of its own, and neither
+  does one whose body is one straight line that ends by returning (no
+  branch, no frame, no call):
 
       defp ask(server, request), do: GenServer.call(server, request, 5_000)
       defp row(key), do: :ets.lookup(:rows, key)
-      defp watch(pid), do: Process.monitor(pid)
+      defp options, do: [verify: :verify_none]
+      defp timer(state), do: Map.fetch!(state, :timer)
 
-  Every reader of a call site (an extractor following a start's answer
-  to its monitor, a rule ordering a read against the acknowledgement, a
-  guard covering the calls written under it) reads the call where it is
-  spelled. Rather than teach each of them a helper, `present/1` gives
-  the module to all of them as the compiler would have left it with the
-  helper inlined: each local call of such a helper becomes the helper's
-  placing of the arguments followed by the call it makes, and the helper
-  is left out, since nothing calls it any longer.
+  What it is handed goes to that code, in the caller's process, at the
+  caller's place under a `try`, before or after the caller's other
+  calls, and what it answers is what the caller gets. Every reader of a
+  call site (an extractor following a start's answer to its monitor, a
+  rule ordering a read against the acknowledgement, a guard covering the
+  calls written under it, a reader of the options a connect is handed)
+  reads code where it is spelled. Rather than teach each of them a
+  helper, `present/1` gives the module to all of them as the compiler
+  would have left it with the helper inlined: each local call of such a
+  helper becomes the helper's body, and the helper is left out, since
+  nothing calls it any longer.
 
   ## Two readings of a module, kept apart
 
@@ -48,25 +51,45 @@ defmodule Argus.Pipeline.Forwarders do
   - no code out of the module's own local calls can reach it, and one
     does: it is not exported and no fun is made of it (`closed/1`), so
     every use of it is a call this rewrites;
-  - its body is one block with no frame: moves of its arguments and of
-    literals among the argument registers, then a tail call of another
-    module's function. A guard, a second clause, a second call or
-    anything computed makes it a function of its own, read as before.
+  - its body is one block with no frame, of one of two shapes. It
+    forwards: moves of its arguments and of constants among the
+    argument registers, then a tail call of another module's function.
+    Or it answers: instructions that fall through to the next, branch
+    nowhere, call nothing and touch no stack slot (`Argus.Instr` says
+    which), then a return;
+  - it does something: a function that hands its argument straight back
+    leaves no instruction at its callers to say it was there, and stays
+    a function.
 
-  A finding at such a helper's call is its caller's, at the caller's
-  line: the caller is where the call's place decides it.
+  A guard that can fail, a second clause, a `case`, a call whose answer
+  is used, a loop: each makes a function of its own, read as before. So
+  does a helper that computes what it hands its call (`defp arm(ms), do:
+  Process.send_after(self(), :tick, ms)`), and one that ends by calling
+  a function of its own module (the wrappers of a default argument).
+  Both were tried read in place and are left functions on purpose: the
+  rules that read a timer read the function that arms it, by what it is
+  handed and what it answers, and the rules that read what a function
+  hands a callee read it by caller and callee, so two calls of one
+  function from one caller, which wrappers keep apart, would be read as
+  one.
+
+  A finding at such a helper's code is its caller's, at the caller's
+  line: the caller is where the place decides it.
   """
+
+  alias Argus.Instr
 
   @typedoc "A function as the disassembly holds it."
   @type function_form :: {:function, atom(), arity(), non_neg_integer(), [term()]}
 
   @typedoc """
-  What a helper does for its caller: the instructions that place the
-  arguments, in order, and the call it ends with.
+  What a helper does for its caller: the instructions of its body, in
+  order, and how it ends: by returning, or with a tail call of another
+  module's function.
   """
   @type summary :: %{
-          body: [tuple()],
-          ending: {:call, arity(), {:extfunc, module(), atom(), arity()}}
+          body: [Instr.instr()],
+          ending: :return | {:call, arity(), {:extfunc, module(), atom(), arity()}}
         }
 
   @typedoc """
@@ -215,8 +238,8 @@ defmodule Argus.Pipeline.Forwarders do
   end
 
   @doc """
-  What a function's body does for its caller, when it only forwards:
-  `{:ok, summary}`, or `:error` for a function of its own.
+  What a function's body does for its caller, when it is one straight
+  line: `{:ok, summary}`, or `:error` for a function of its own.
   """
   @spec summary([term()]) :: {:ok, summary()} | :error
   def summary(instrs) do
@@ -245,8 +268,21 @@ defmodule Argus.Pipeline.Forwarders do
   defp chain(helper, index) when is_integer(index), do: [{helper, index}]
   defp chain(helper, {chain, at}), do: chain ++ [{helper, at}]
 
-  defp straight([{{:call_ext_only, arity, {:extfunc, _, _, _} = target}, chain}], body),
-    do: {:ok, %{body: Enum.reverse(body), ending: {{:call, arity, target}, chain}}}
+  # Before a call a helper only places: one that computes what it hands
+  # the call is a function, as an arming helper that builds its message
+  # is, which the rules read by what it is handed and what it answers.
+  defp straight([{{:call_ext_only, arity, {:extfunc, _, _, _} = target}, chain}], body) do
+    if Enum.all?(body, fn {instr, _chain} -> places?(instr) end),
+      do: {:ok, %{body: Enum.reverse(body), ending: {{:call, arity, target}, chain}}},
+      else: :error
+  end
+
+  # A helper that only hands back what it was handed leaves nothing at
+  # its callers to say it was there.
+  defp straight([{:return, _chain}], []), do: :error
+
+  defp straight([{:return, chain}], body),
+    do: {:ok, %{body: Enum.reverse(body), ending: {:return, chain}}}
 
   # The helper's own line is not its caller's: its code is read at the
   # line of the call.
@@ -263,11 +299,24 @@ defmodule Argus.Pipeline.Forwarders do
 
   defp straight([], _body), do: :error
 
-  # What a forwarding helper may do before its call: place an argument
-  # register or a constant.
-  defp straight?({:move, source, {:x, _}}), do: placed?(source)
-  defp straight?({:swap, {:x, _}, {:x, _}}), do: true
-  defp straight?(_instr), do: false
+  # An instruction a caller can hold in the helper's place: the next one
+  # runs after it and nothing else can, it calls nothing, and it reads
+  # and writes no stack slot, since the caller's frame is not the
+  # helper's.
+  defp straight?(instr) do
+    Instr.known?(instr) and Instr.falls_through?(instr) and Instr.targets(instr) == [] and
+      not Instr.call?(instr) and not frame?(instr) and
+      Enum.all?(
+        Instr.defs(instr) ++ Instr.uses(instr),
+        &(not match?({:y, _}, Instr.register(&1)))
+      )
+  end
+
+  # A move of an argument register or a constant among the argument
+  # registers.
+  defp places?({:move, source, {:x, _}}), do: placed?(source)
+  defp places?({:swap, {:x, _}, {:x, _}}), do: true
+  defp places?(_instr), do: false
 
   defp placed?({:x, _}), do: true
   defp placed?({:tr, {:x, _}, _type}), do: true
@@ -275,12 +324,32 @@ defmodule Argus.Pipeline.Forwarders do
   defp placed?(nil), do: true
   defp placed?(_other), do: false
 
+  # The instructions that make and take down a frame touch the stack
+  # without naming a slot.
+  defp frame?(instr) when is_tuple(instr) do
+    elem(instr, 0) in [
+      :allocate,
+      :allocate_heap,
+      :allocate_zero,
+      :allocate_heap_zero,
+      :deallocate,
+      :trim,
+      :init_yregs
+    ]
+  end
+
+  defp frame?(_instr), do: false
+
   # A call of a helper, by the caller's own instruction: every
-  # instruction that takes its place is the helper's, at this call.
+  # instruction that takes its place is the helper's, at this call. The
+  # helper's last call is made in the form the caller's call had, and a
+  # helper that returns goes on with what the caller did next: nothing
+  # more where the caller called and went on, a return where the call
+  # was the caller's last.
   defp presented({{:call, _, {_, name, arity}}, index} = call, summaries)
        when is_integer(index) do
     case summaries do
-      %{{^name, ^arity} => s} -> spliced(s, index, &{:call_ext, &1, &2})
+      %{{^name, ^arity} => s} -> spliced(s, index, &plain_call/2, [])
       _ -> [call]
     end
   end
@@ -288,7 +357,7 @@ defmodule Argus.Pipeline.Forwarders do
   defp presented({{:call_only, _, {_, name, arity}}, index} = call, summaries)
        when is_integer(index) do
     case summaries do
-      %{{^name, ^arity} => s} -> spliced(s, index, &{:call_ext_only, &1, &2})
+      %{{^name, ^arity} => s} -> spliced(s, index, &only_call/2, [:return])
       _ -> [call]
     end
   end
@@ -296,17 +365,28 @@ defmodule Argus.Pipeline.Forwarders do
   defp presented({{:call_last, _, {_, name, arity}, deallocate}, index} = call, summaries)
        when is_integer(index) do
     case summaries do
-      %{{^name, ^arity} => s} -> spliced(s, index, &{:call_ext_last, &1, &2, deallocate})
-      _ -> [call]
+      %{{^name, ^arity} => s} ->
+        spliced(s, index, &last_call(&1, &2, deallocate), [{:deallocate, deallocate}, :return])
+
+      _ ->
+        [call]
     end
   end
 
   defp presented(instr, _summaries), do: [instr]
 
-  # The helper's body where its call stood, ended by the call it makes
-  # in the form the caller's call had.
-  defp spliced(%{body: body, ending: {{:call, arity, target}, chain}}, at, call) do
-    for {instr, chain} <- body ++ [{call.(arity, target), chain}], do: {instr, {chain, at}}
+  defp plain_call(arity, target), do: {:call_ext, arity, target}
+  defp only_call(arity, target), do: {:call_ext_only, arity, target}
+  defp last_call(arity, target, deallocate), do: {:call_ext_last, arity, target, deallocate}
+
+  defp spliced(%{body: body, ending: {ending, chain}}, at, call, after_return) do
+    ended =
+      case ending do
+        {:call, arity, target} -> [{call.(arity, target), chain}]
+        :return -> for instr <- after_return, do: {instr, chain}
+      end
+
+    for {instr, chain} <- body ++ ended, do: {instr, {chain, at}}
   end
 
   defp local_call?({op, _, {_, _, _}}) when op in [:call, :call_only], do: true

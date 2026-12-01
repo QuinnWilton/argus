@@ -35,7 +35,10 @@ defmodule Argus.Test.Fixtures.Kinds.SlicedTables do
     def owner(db, key), do: :ets.lookup(db.owners, key)
     def relay(table, key), do: put(table, key)
 
-    defp put(table, key), do: :ets.insert(table, {key, self()})
+    defp put(table, key) do
+      true = :ets.insert(table, {key, self()})
+      :ok
+    end
   end
 
   defmodule ByField do
@@ -63,7 +66,11 @@ defmodule Argus.Test.Fixtures.Kinds.SlicedTables do
     def owner(db, key), do: :ets.lookup(db.owners, key)
 
     defp put_through(table, key), do: put(table, key)
-    defp put(table, key), do: :ets.insert(table, {key, self()})
+
+    defp put(table, key) do
+      true = :ets.insert(table, {key, self()})
+      :ok
+    end
   end
 
   defmodule Picked do
@@ -89,7 +96,10 @@ defmodule Argus.Test.Fixtures.Kinds.SlicedTables do
     defp pick(db, :claims), do: db.claims
     defp pick(db, _other), do: db.owners
 
-    defp put(table, key), do: :ets.insert(table, {key, self()})
+    defp put(table, key) do
+      true = :ets.insert(table, {key, self()})
+      :ok
+    end
   end
 
   defmodule BuiltByRecursion do

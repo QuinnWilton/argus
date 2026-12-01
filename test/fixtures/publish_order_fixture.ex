@@ -384,7 +384,10 @@ defmodule Argus.Test.Fixtures.PublishOrder do
       index(id, name)
     end
 
-    defp index(id, name), do: :ets.insert(:people_by_id, {id, name})
+    defp index(id, name) do
+      true = :ets.insert(:people_by_id, {id, name})
+      :ok
+    end
 
     def name_of(name) do
       [{_, id}] = :ets.lookup(:people_by_name, name)
@@ -405,7 +408,10 @@ defmodule Argus.Test.Fixtures.PublishOrder do
       :ets.insert(:pets_by_name, {name, id})
     end
 
-    defp index(id, name), do: :ets.insert(:pets_by_id, {id, name})
+    defp index(id, name) do
+      true = :ets.insert(:pets_by_id, {id, name})
+      :ok
+    end
 
     def name_of(name) do
       [{_, id}] = :ets.lookup(:pets_by_name, name)
