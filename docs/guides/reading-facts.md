@@ -171,10 +171,40 @@ iex> Argus.Transcript.Function.file_label(function, 2)
 12
 ```
 
+## Helpers read at their callers
+
+A module has two readings, and which facts you hold depends on where you
+read them.
+
+`Argus.Pipeline.extract/2` reads a module as its BEAM file holds it: every
+function of the file has its facts, and an instruction's index is its place
+in the file's function. A reader that shows bytecode, or joins facts to a
+disassembly of its own, reads these.
+
+The analyses read a private function that does one straight thing (`defp
+ask(server, request), do: GenServer.call(server, request, 5_000)`) as its
+callers' own code (`Argus.Pipeline.Forwarders`), and that is what the query
+graph extracts: `Argus.facts/3`, `Argus.Graph.Relations.rows/3`, a debug
+bundle, and `Argus.Pipeline.extract/2` with `inline_helpers: true`. There
+such a helper has no `function_def`, and each caller holds the helper's
+instructions where its call stood. Nothing of that is silent. The relation
+`inlined` has a row for each instruction that is a helper's and not its
+function's own: the helper, the instruction's index there, and `at`, the
+index the caller's call has in the file. So the functions the file holds
+and the analyses do not are the `helper` column, and a caller's index in
+the file is its index here, less the helper's instructions before it, plus
+one for each call they stand for.
+
+A finding at a helper's instruction points at the caller, at the line the
+call is written on.
+
 ## A facts directory
 
 `Argus.Pipeline.run/3` and `mix argus.flowlog facts` write the facts as
-files, one `<relation>.facts` each, tab-separated. A directory says how its
+files, one `<relation>.facts` each, tab-separated. `mix argus.flowlog facts`
+writes the modules as the analyses read them, and `Argus.Pipeline.run/3`
+does with `inline_helpers: true`: a directory a program is to be solved
+over holds that reading. A directory says how its
 ids were computed in a file beside them, `facts.format`
 (`Argus.Facts.Format`), and a program that reads a value from its inputs is
 solved only over a directory of this version's format: one written by an

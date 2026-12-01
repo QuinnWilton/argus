@@ -64,7 +64,29 @@ defmodule Argus.Pipeline.Emit do
         :only -> :in_process
       end
 
-    emit_functions(module, Map.get(data, :exports, []), functions, table_of, mode)
+    facts = emit_functions(module, Map.get(data, :exports, []), functions, table_of, mode)
+
+    if mode == :in_process,
+      do: facts,
+      else: emit_inlined(facts, module, Map.get(data, :inlined, %{}))
+  end
+
+  # The record of a module presented with its helpers read in place
+  # (`Argus.Pipeline.Forwarders.present/1`): none for one as compiled.
+  defp emit_inlined(facts, module, inlined) do
+    for {{name, arity}, origins} <- Enum.sort(inlined),
+        func_id = InstrId.func_id(module, name, arity),
+        {index, {helper, helper_arity}, helper_index, depth, at} <- origins,
+        reduce: facts do
+      facts ->
+        add_fact(facts, :inlined, [
+          InstrId.mint(func_id, index),
+          InstrId.func_id(module, helper, helper_arity),
+          to_string(helper_index),
+          to_string(depth),
+          to_string(at)
+        ])
+    end
   end
 
   @doc """

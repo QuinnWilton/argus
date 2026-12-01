@@ -93,6 +93,12 @@ defmodule Argus.Rules.Base do
   input function_entry(func: func_id, entry: label)
 
   @doc """
+  An instruction of a helper read where the helper is called (Argus.Pipeline.Forwarders): the analyses read a private function that does one straight thing as its callers' own code, and this is the record of it. Every instruction of a function that is a helper's and not the function's own has a row at depth 0, and one more for each helper its own was read through. The instructions of one call share `at`, and stand for the one call instruction the file holds there, so a caller's indexes in the file are counted back from these rows. Empty for a module extracted as compiled.
+
+  """
+  input inlined(instr: instr_id, helper: func_id, idx: number, depth: number, at: number)
+
+  @doc """
   Where a call instruction stands in its function: a row for each instruction `local_call`, `remote_call` or `bif_call` names. An instruction's ID is opaque, so a rule that orders two sites of one function compares their `index`.
 
   """

@@ -335,10 +335,12 @@ defmodule Argus.Graph.FunctionsTest do
   # A producer run as the graph runs it: a value it hands written as its
   # id, and its constructor's given row among the producer's own.
   defp fresh(beam) do
+    # The graph extracts a module as the analyses read it.
     {:ok, extraction} =
       Argus.Pipeline.extract_module(beam,
         producers: Extraction.extractors(),
-        trace_imprecision: true
+        trace_imprecision: true,
+        inline_helpers: true
       )
 
     extraction.facts

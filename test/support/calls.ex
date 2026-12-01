@@ -70,7 +70,11 @@ defmodule Argus.Test.Calls do
   """
   @spec typed([Pipeline.Disassemble.module_input()], [module()]) :: Argus.Facts.t()
   def typed(modules, extractors) do
-    {:ok, raw} = Pipeline.extract(modules, extractors: Enum.uniq(extractors ++ extractors()))
+    {:ok, raw} =
+      Pipeline.extract(modules,
+        extractors: Enum.uniq(extractors ++ extractors()),
+        inline_helpers: true
+      )
 
     # The stage gives functions of its own (an rpc's target): its given
     # rows go with the extraction's.
@@ -91,7 +95,13 @@ defmodule Argus.Test.Calls do
       )
 
     try do
-      {:ok, _} = Pipeline.run(modules, dir, extractors: extractors(), trace_imprecision: true)
+      {:ok, _} =
+        Pipeline.run(modules, dir,
+          extractors: extractors(),
+          trace_imprecision: true,
+          inline_helpers: true
+        )
+
       :ok = Analysis.derive_arguments(dir)
 
       given = for %{name: name} <- Argus.Values.given(Argus.Schema.types()), do: "#{name}"

@@ -1,6 +1,7 @@
 defmodule Argus.Pipeline.Forwarders do
   @moduledoc """
-  A helper that only makes a call for its caller, read where it is called.
+  A helper that only makes a call for its caller, read where it is
+  called: the module as the analyses read it.
 
   A private function whose whole body places its arguments and makes one
   call of another module's function in tail position does nothing of its
@@ -15,82 +16,179 @@ defmodule Argus.Pipeline.Forwarders do
   Every reader of a call site (an extractor following a start's answer
   to its monitor, a rule ordering a read against the acknowledgement, a
   guard covering the calls written under it) reads the call where it is
-  spelled. Rather than teach each of them a helper, the module is
-  presented to all of them as the compiler would have left it with the
+  spelled. Rather than teach each of them a helper, `present/1` gives
+  the module to all of them as the compiler would have left it with the
   helper inlined: each local call of such a helper becomes the helper's
   placing of the arguments followed by the call it makes, and the helper
-  itself is left out, since nothing calls it any longer.
+  is left out, since nothing calls it any longer.
 
-  What a helper does for its caller is its summary (`summary/1`): the
-  moves that place the arguments, and the function called. It is read
+  ## Two readings of a module, kept apart
+
+  The module as compiled is what `Argus.Pipeline.Disassemble` answers
+  and what `Argus.Pipeline.extract/2` extracts by default: its functions
+  are the BEAM file's, and an instruction's index is its place in the
+  file's own function. A reader that shows bytecode, or joins facts to a
+  disassembly of its own, reads that.
+
+  The module as presented is what the analyses read (the query graph,
+  and `inline_helpers: true` elsewhere). Nothing of the difference is
+  silent: every instruction that stands in a caller for a helper's body
+  is a row of the relation `inlined`, with the helper it is of, the
+  index it has there, and the index its caller's call has in the file
+  (`t:origin/0`). So a reader of the analyses' facts can tell a caller's
+  own instructions from a helper's, name each function the presentation
+  left out and each instruction of it, and count its way back to the
+  file's indexes.
+
+  ## Which functions
+
+  What a helper does for its caller is its summary (`summary/1`), read
   from the helper alone. A function is such a helper only when:
 
-  - no code out of the module's own local calls can reach it: it is not
-    exported and no fun is made of it (`closed/1`), so every use of it is
-    a call this rewrites;
+  - no code out of the module's own local calls can reach it, and one
+    does: it is not exported and no fun is made of it (`closed/1`), so
+    every use of it is a call this rewrites;
   - its body is one block with no frame: moves of its arguments and of
     literals among the argument registers, then a tail call of another
     module's function. A guard, a second clause, a second call or
     anything computed makes it a function of its own, read as before.
 
-  A finding that was the helper's is each caller's after this, at the
-  caller's line, once for each caller: the caller is where the call's
-  place decides it.
+  A finding at such a helper's call is its caller's, at the caller's
+  line: the caller is where the call's place decides it.
   """
 
   @typedoc "A function as the disassembly holds it."
   @type function_form :: {:function, atom(), arity(), non_neg_integer(), [term()]}
 
   @typedoc """
-  What a forwarding helper does for its caller: the instructions that
-  place the arguments, the function it calls and that call's arity.
+  What a helper does for its caller: the instructions that place the
+  arguments, in order, and the call it ends with.
   """
   @type summary :: %{
-          places: [tuple()],
-          target: {:extfunc, module(), atom(), arity()},
-          arity: arity()
+          body: [tuple()],
+          ending: {:call, arity(), {:extfunc, module(), atom(), arity()}}
         }
 
+  @typedoc """
+  Where an instruction of a presented function came from: its index in
+  the presented function, a helper it stands in and the index there, as
+  the file holds the helper, of what it stands for, how deep, and the
+  index, in the caller as the file holds it, of the call it is read at.
+
+  At depth 0 the helper is the function the instruction is written in,
+  and the index is the instruction's own. A helper that ends by calling
+  a second helper is read with the second's instructions in place of
+  that call, so each of those has an origin at depth 1 too: the first
+  helper, and the index of its call.
+  """
+  @type origin ::
+          {index :: non_neg_integer(), helper :: {atom(), arity()},
+           helper_index :: non_neg_integer(), depth :: non_neg_integer(), at :: non_neg_integer()}
+
+  # An instruction on its way through the presentation: a function's
+  # own, with its index in the file's function, or a helper's, with the
+  # helpers it stands in (innermost first, each with the index it has
+  # there) and the index of the caller's call.
+  @typep chain :: [{{atom(), arity()}, non_neg_integer()}]
+  @typep tagged :: {term(), non_neg_integer() | {chain(), non_neg_integer()}}
+
   @doc """
-  The module's data with each call of a forwarding helper replaced by
-  what the helper does, and the helpers left out.
+  The module's data with each call of a helper replaced by the helper's
+  body, the helpers left out, and under `:inlined` the origins of each
+  function's instructions that are a helper's (`t:origin/0`), by name
+  and arity. A function with none has no entry.
   """
   @spec present(map()) :: map()
   def present(%{functions: functions} = data) do
-    case summaries(data) do
+    tagged =
+      for {:function, name, arity, entry, instrs} <- functions do
+        {name, arity, entry, Enum.with_index(instrs)}
+      end
+
+    presented = rounds(data, tagged)
+
+    inlined =
+      for {name, arity, _entry, instrs} <- presented,
+          origins = origins(instrs),
+          origins != [],
+          into: %{},
+          do: {{name, arity}, origins}
+
+    functions =
+      for {name, arity, entry, instrs} <- presented, do: plain(name, arity, entry, instrs)
+
+    data |> Map.put(:functions, functions) |> Map.put(:inlined, inlined)
+  end
+
+  defp plain(name, arity, entry, instrs),
+    do: {:function, name, arity, entry, Enum.map(instrs, &elem(&1, 0))}
+
+  # A helper that called another in tail position is one itself once the
+  # other is read in place. Each round leaves functions out, so the
+  # rounds end.
+  defp rounds(data, tagged) do
+    case tagged_summaries(data, tagged) do
       summaries when map_size(summaries) == 0 ->
-        data
+        tagged
 
       summaries ->
         kept =
-          for {:function, name, arity, entry, instrs} <- functions,
+          for {name, arity, entry, instrs} <- tagged,
               not is_map_key(summaries, {name, arity}) do
-            {:function, name, arity, entry, Enum.flat_map(instrs, &presented(&1, summaries))}
+            {name, arity, entry, Enum.flat_map(instrs, &presented(&1, summaries))}
           end
 
-        # A helper that called a forwarding helper in tail position
-        # forwards itself now. Each round leaves functions out, so the
-        # rounds end.
-        present(%{data | functions: kept})
+        rounds(data, kept)
     end
   end
 
+  defp origins(instrs) do
+    for {{_instr, {chain, at}}, index} <- Enum.with_index(instrs),
+        {{helper, helper_index}, depth} <- Enum.with_index(chain),
+        do: {index, helper, helper_index, depth, at}
+  end
+
   @doc """
-  The summary of each forwarding helper of the module, by name and
-  arity.
+  The summary of each helper of the module that is read at its callers,
+  by name and arity.
   """
   @spec summaries(map()) :: %{{atom(), arity()} => summary()}
-  def summaries(%{module: module, functions: functions} = data) do
-    closed = closed(data)
+  def summaries(%{functions: functions} = data) do
+    tagged =
+      for {:function, name, arity, entry, instrs} <- functions,
+          do: {name, arity, entry, Enum.with_index(instrs)}
 
-    for {:function, name, arity, _entry, instrs} <- functions,
+    Map.new(tagged_summaries(data, tagged), fn {key, %{body: body, ending: {ending, _chain}}} ->
+      {key, %{body: Enum.map(body, &elem(&1, 0)), ending: ending}}
+    end)
+  end
+
+  defp tagged_summaries(%{module: module} = data, tagged) do
+    functions = for {name, arity, entry, instrs} <- tagged, do: plain(name, arity, entry, instrs)
+    closed = closed(%{data | functions: functions})
+    called = called(functions)
+
+    for {name, arity, _entry, instrs} <- tagged,
         MapSet.member?(closed, {name, arity}),
-        {:ok, summary} <- [summary(instrs)],
+        # A function no call reaches would be left out and named by
+        # nothing: it stays.
+        MapSet.member?(called, {name, arity}),
+        {:ok, summary} <- [tagged_summary({name, arity}, instrs)],
         # A helper that calls its own module's export of its own name is
         # a loop, not a forward.
-        not match?({:extfunc, ^module, ^name, _}, summary.target),
+        not match?({{:call, _, {:extfunc, ^module, ^name, _}}, _}, summary.ending),
         into: %{},
         do: {{name, arity}, summary}
+  end
+
+  defp called(functions) do
+    for {:function, _, _, _, instrs} <- functions,
+        instr <- instrs,
+        local_call?(instr),
+        into: MapSet.new() do
+      {_module, name, arity} = elem(instr, 2)
+      {name, arity}
+    end
   end
 
   @doc """
@@ -122,61 +220,94 @@ defmodule Argus.Pipeline.Forwarders do
   """
   @spec summary([term()]) :: {:ok, summary()} | :error
   def summary(instrs) do
-    case Enum.drop_while(instrs, &(not match?({:func_info, _, _, _}, &1))) do
-      [{:func_info, _, _, _}, {:label, _} | body] -> forward(body, [])
-      _other -> :error
+    with {:ok, %{body: body, ending: {ending, _chain}}} <-
+           tagged_summary(nil, Enum.with_index(instrs)) do
+      {:ok, %{body: Enum.map(body, &elem(&1, 0)), ending: ending}}
     end
   end
 
-  defp forward([{:call_ext_only, arity, {:extfunc, _, _, _} = target}], places),
-    do: {:ok, %{places: Enum.reverse(places), target: target, arity: arity}}
+  # The summary with, beside each instruction, the helpers it stands in
+  # once it is read at a caller of `helper`: this helper for its own,
+  # and for one read into it from another, that one's and then this
+  # one's, at the call it took the place of.
+  @spec tagged_summary({atom(), arity()} | nil, [tagged()]) ::
+          {:ok, %{body: [{term(), chain()}], ending: {term(), chain()}}} | :error
+  defp tagged_summary(helper, instrs) do
+    case Enum.drop_while(instrs, &(not match?({{:func_info, _, _, _}, _}, &1))) do
+      [{{:func_info, _, _, _}, _}, {{:label, _}, _} | body] ->
+        straight(for({instr, origin} <- body, do: {instr, chain(helper, origin)}), [])
 
-  # The helper's own line is not the call's: the call is read at the
-  # caller's.
-  defp forward([{marker, _} | rest], places) when marker in [:line, :debug_line],
-    do: forward(rest, places)
-
-  defp forward([{:debug_line, _, _, _, _} | rest], places), do: forward(rest, places)
-
-  defp forward([{:move, source, {:x, _}} = move | rest], places) do
-    if placed?(source), do: forward(rest, [move | places]), else: :error
+      _other ->
+        :error
+    end
   end
 
-  defp forward([{:swap, {:x, _}, {:x, _}} = swap | rest], places),
-    do: forward(rest, [swap | places])
+  defp chain(helper, index) when is_integer(index), do: [{helper, index}]
+  defp chain(helper, {chain, at}), do: chain ++ [{helper, at}]
 
-  defp forward(_other, _places), do: :error
+  defp straight([{{:call_ext_only, arity, {:extfunc, _, _, _} = target}, chain}], body),
+    do: {:ok, %{body: Enum.reverse(body), ending: {{:call, arity, target}, chain}}}
 
-  # What a forwarding move may place: an argument register, or a
-  # constant.
+  # The helper's own line is not its caller's: its code is read at the
+  # line of the call.
+  defp straight([{{marker, _}, _} | rest], body)
+       when marker in [:line, :executable_line, :debug_line],
+       do: straight(rest, body)
+
+  defp straight([{{:executable_line, _, _}, _} | rest], body), do: straight(rest, body)
+  defp straight([{{:debug_line, _, _, _, _}, _} | rest], body), do: straight(rest, body)
+
+  defp straight([{instr, _chain} = placed | rest], body) do
+    if straight?(instr), do: straight(rest, [placed | body]), else: :error
+  end
+
+  defp straight([], _body), do: :error
+
+  # What a forwarding helper may do before its call: place an argument
+  # register or a constant.
+  defp straight?({:move, source, {:x, _}}), do: placed?(source)
+  defp straight?({:swap, {:x, _}, {:x, _}}), do: true
+  defp straight?(_instr), do: false
+
   defp placed?({:x, _}), do: true
   defp placed?({:tr, {:x, _}, _type}), do: true
   defp placed?({kind, _}) when kind in [:atom, :integer, :literal, :float], do: true
   defp placed?(nil), do: true
   defp placed?(_other), do: false
 
-  defp presented({:call, _, {_, name, arity}} = call, summaries) do
+  # A call of a helper, by the caller's own instruction: every
+  # instruction that takes its place is the helper's, at this call.
+  defp presented({{:call, _, {_, name, arity}}, index} = call, summaries)
+       when is_integer(index) do
     case summaries do
-      %{{^name, ^arity} => s} -> s.places ++ [{:call_ext, s.arity, s.target}]
+      %{{^name, ^arity} => s} -> spliced(s, index, &{:call_ext, &1, &2})
       _ -> [call]
     end
   end
 
-  defp presented({:call_only, _, {_, name, arity}} = call, summaries) do
+  defp presented({{:call_only, _, {_, name, arity}}, index} = call, summaries)
+       when is_integer(index) do
     case summaries do
-      %{{^name, ^arity} => s} -> s.places ++ [{:call_ext_only, s.arity, s.target}]
+      %{{^name, ^arity} => s} -> spliced(s, index, &{:call_ext_only, &1, &2})
       _ -> [call]
     end
   end
 
-  defp presented({:call_last, _, {_, name, arity}, deallocate} = call, summaries) do
+  defp presented({{:call_last, _, {_, name, arity}, deallocate}, index} = call, summaries)
+       when is_integer(index) do
     case summaries do
-      %{{^name, ^arity} => s} -> s.places ++ [{:call_ext_last, s.arity, s.target, deallocate}]
+      %{{^name, ^arity} => s} -> spliced(s, index, &{:call_ext_last, &1, &2, deallocate})
       _ -> [call]
     end
   end
 
   defp presented(instr, _summaries), do: [instr]
+
+  # The helper's body where its call stood, ended by the call it makes
+  # in the form the caller's call had.
+  defp spliced(%{body: body, ending: {{:call, arity, target}, chain}}, at, call) do
+    for {instr, chain} <- body ++ [{call.(arity, target), chain}], do: {instr, {chain, at}}
+  end
 
   defp local_call?({op, _, {_, _, _}}) when op in [:call, :call_only], do: true
   defp local_call?({:call_last, _, {_, _, _}, _}), do: true

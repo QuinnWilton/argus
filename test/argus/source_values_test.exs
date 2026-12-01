@@ -94,8 +94,12 @@ defmodule Argus.SourceValuesTest do
   describe "a facts directory" do
     test "holds the given relations, and the values the points-to stage built with them",
          %{dir: dir} do
+      # A facts directory holds the modules as the analyses read them.
       {:ok, extracted} =
-        Argus.Pipeline.extract(modules(), extractors: Argus.Graph.Extraction.extractors())
+        Argus.Pipeline.extract(modules(),
+          extractors: Argus.Graph.Extraction.extractors(),
+          inline_helpers: true
+        )
 
       # The directory is one analysis's: it holds the facts that
       # analysis's programs read. A type none of those relations holds

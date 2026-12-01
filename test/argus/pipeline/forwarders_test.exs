@@ -299,7 +299,7 @@ defmodule Argus.Pipeline.ForwardersTest do
 
       assert read(Forwarders.present(written)) == read(by_hand)
       # The module written by hand holds no forwarding helper.
-      assert Forwarders.present(by_hand) == by_hand
+      assert Forwarders.present(by_hand) == Map.put(by_hand, :inlined, %{})
     end
   end
 
@@ -316,13 +316,13 @@ defmodule Argus.Pipeline.ForwardersTest do
     for data <- fixtures() do
       presented = Forwarders.present(data)
       assert Forwarders.summaries(presented) == %{}
-      assert Forwarders.present(presented) == presented
+      assert Forwarders.present(presented) == %{presented | inlined: %{}}
     end
   end
 
   test "no call is left of a fixture's function left out, and none left out is open" do
     some =
-      for data <- fixtures(), presented = Forwarders.present(data), presented != data do
+      for data <- fixtures(), presented = Forwarders.present(data), presented.inlined != %{} do
         defined = MapSet.new(presented.functions, fn {:function, n, a, _, _} -> {n, a} end)
         closed = Forwarders.closed(data)
 

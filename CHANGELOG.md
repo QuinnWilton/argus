@@ -366,6 +366,32 @@ function = Argus.Transcript.function(transcript, :run, 1)
 Argus.Transcript.Function.file_label(function, block.label)
 ```
 
+#### Private helpers read at their callers
+
+The analyses read a private function that only forwards (`defp
+ask(server, request), do: GenServer.call(server, request, 5_000)`) as
+its callers' own code (see "Changed"). That is a reading of the
+analyses', and a module has two:
+
+- `Argus.Pipeline.extract/2`, `run/3` and `extract_module/2` read a
+  module as its BEAM file holds it, as before: every function of the
+  file has its facts and an instruction's index is its place in the
+  file's function, so the facts join a disassembly of your own.
+  `inline_helpers: true` asks them for the analyses' reading, which is
+  what a facts directory handed to a solve should hold.
+- The query graph extracts the analyses' reading: `Argus.facts/3`,
+  `Argus.Graph.Relations.rows/3`, a debug bundle. There such a helper
+  has no `function_def`, and its callers hold its instructions. The new
+  relation `inlined` is the record of that: a row for each instruction
+  that is a helper's and not its function's own, with the helper, the
+  instruction's index there, and the index of the caller's call in the
+  file. Read the functions the file holds and argus presents as none
+  from its `helper` column, and count a caller's indexes back to the
+  file's from `at`.
+
+A finding at such a helper's call is reported at the caller, at the
+caller's line.
+
 #### Removed and renamed functions
 
 | 0.25.0 | Now |
@@ -613,6 +639,17 @@ there was no entry.
   calls made through such helpers, and a finding that named the caller
   who spells a table's or a server's name names the helper that uses it
   when every caller spells the same name.
+- **A helper that only forwards is read where it is called.** A private
+  function whose whole body places its arguments and constants and makes
+  one tail call of another module's function (`defp ask(server, request),
+  do: GenServer.call(server, request, 5_000)`) is read by every
+  extractor and rule as the compiler would leave it inlined
+  (`Argus.Pipeline.Forwarders`): its callers hold the call. What turned
+  on the call's place (under a `try`, before the acknowledgement, in
+  `init/1`, beside the monitor of its answer) is decided at each caller,
+  and a finding that stood at such a helper stands at its caller, at the
+  caller's line. "Private helpers read at their callers", under "Upgrading", says
+  what a reader of facts sees.
 - **A request's tag is read off the argument facts too**, so a GenServer
   call whose request the compiler builds first and swaps into place (a
   closure over the server, `def fetch(key, server)`) is put down to its
@@ -776,6 +813,15 @@ and by relations between the fixtures, and each has a fixture pair.
   - A sink is no longer fed by "the request" for a verified cookie read
     with `Map.fetch!/2`; the route of a sink a controller action holds
     itself, and of a code or command sink, is reported.
+- TLS options are read through the copies between the list and the
+  call, so `:ssl.connect(host, 443, [])` and a list another argument's
+  shuffle places are read, where only a literal moved into the call's
+  own register was.
+- A shared store or key named at two sites by the same pure call of one
+  value and constants (`Keyword.get(opts, :name, :cache)`) is one
+  store: a claim whose check and mark each computed the name was missed.
+- A fun handed to `Task.start/1` and also to a call that may run it is
+  no longer taken to run only in the task.
 - A module with no Docs chunk at a path longer than 255 characters
   extracts cleanly on OTP 28, where every such module was an extraction
   error. An Erlang module named `tr` is extracted.

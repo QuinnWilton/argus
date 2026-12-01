@@ -190,7 +190,8 @@ defmodule Argus.Clientlib.EffectCallsTest do
         Argus.Tsv
       ]
 
-      {:ok, facts} = Pipeline.extract(modules, extractors: [])
+      # The staged facts are of the modules as the analyses read them.
+      {:ok, facts} = Pipeline.extract(modules, extractors: [], inline_helpers: true)
       facts = TestFacts.decode(facts)
       staged = Calls.facts(modules)
 

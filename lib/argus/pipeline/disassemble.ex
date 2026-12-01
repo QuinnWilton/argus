@@ -71,6 +71,9 @@ defmodule Argus.Pipeline.Disassemble do
   ref}` OTP 28 leaves as it is (OTP 29's disassembler resolves a `line`
   marker to its location itself; `marker_line/2` reads either). It is empty when the module has no parseable Line
   chunk, in which case no `line_info` facts can be emitted.
+
+  The module is as the file holds it. The analyses read it with its
+  straight-line helpers in place (`Argus.Pipeline.Forwarders.present/1`).
   """
   @spec disassemble_path(String.t() | binary()) :: {:ok, module_data()} | {:error, term()}
   def disassemble_path(path) do
@@ -82,8 +85,7 @@ defmodule Argus.Pipeline.Disassemble do
        data
        |> Map.put(:beam, path)
        |> Map.put(:imports, fetch_imports(bytes))
-       |> Map.put(:line_table, fetch_line_table(bytes))
-       |> Argus.Pipeline.Forwarders.present()}
+       |> Map.put(:line_table, fetch_line_table(bytes))}
     end
   end
 

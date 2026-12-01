@@ -14,7 +14,7 @@ defmodule Argus.Graph.Functions do
 
   alias Argus.Graph.{ExtractionCache, Frontend, Prepared}
   alias Argus.Pipeline
-  alias Argus.Pipeline.Disassemble
+  alias Argus.Pipeline.{Disassemble, Forwarders}
   alias Argus.Transcript.Function
   alias Roux.Blob
   alias Roux.Runtime, as: R
@@ -53,8 +53,10 @@ defmodule Argus.Graph.Functions do
   defquery :extraction_disassembly, key: module, store: :none do
     case R.query(db, :module_beam, module) do
       {:ok, beam} ->
+        # The graph extracts for the analyses, which read a helper that
+        # does one straight thing where it is called.
         with {:ok, data} <- Disassemble.disassemble_path(Frontend.read(beam)) do
-          {:ok, Map.delete(data, :beam)}
+          {:ok, data |> Map.delete(:beam) |> Forwarders.present()}
         end
 
       :external ->
@@ -76,7 +78,8 @@ defmodule Argus.Graph.Functions do
          functions: Map.new(data.functions, &{function_key(&1), &1}),
          entries: Function.entries(data),
          exports: MapSet.new(data.exports, &export_key/1),
-         line_table: data.line_table
+         line_table: data.line_table,
+         inlined: data.inlined
        }}
     end
   end
@@ -101,7 +104,8 @@ defmodule Argus.Graph.Functions do
                if(exported?, do: [{function.name, function.arity, function.entry}], else: []),
              attributes: [],
              imports: [],
-             line_table: Function.ranks(function)
+             line_table: Function.ranks(function),
+             inlined: Map.take(data.inlined, [key])
            }}
       end
     end

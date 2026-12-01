@@ -68,7 +68,8 @@ defmodule Argus.Debug do
     facts = Path.join(root, "facts")
 
     pipeline_opts =
-      Keyword.take(opts, [:concurrency]) ++ [extractors: extractors, trace_imprecision: true]
+      Keyword.take(opts, [:concurrency]) ++
+        [extractors: extractors, trace_imprecision: true, inline_helpers: true]
 
     unwrap!(Argus.Pipeline.run(beams, facts, pipeline_opts), "extract facts")
 

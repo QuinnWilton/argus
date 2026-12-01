@@ -36,6 +36,35 @@ defmodule Argus.Schema.Bytecode do
         doc: "Entry label of a function — positional, split from function_def."
       },
       %{
+        name: :inlined,
+        layer: 1,
+        fields: [
+          {:instr, :instr_id, "an instruction that stands in a function for a helper's own"},
+          {:helper, :func_id,
+           "a private function it stands in, which the analyses read at its callers and " <>
+             "which has no function_def"},
+          {:idx, :number,
+           "the index, in the helper as the BEAM file holds it, of what the instruction " <>
+             "stands for: at depth 0 the instruction itself"},
+          {:depth, :number,
+           "0 where the helper is the function the instruction is written in; 1 where " <>
+             "the helper ends by calling that one, and idx is the index of its call; and so on"},
+          {:at, :number,
+           "the index, in the caller as the BEAM file holds it, of the call the " <>
+             "helper is read at"}
+        ],
+        doc: """
+        An instruction of a helper read where the helper is called \
+        (Argus.Pipeline.Forwarders): the analyses read a private function that does one \
+        straight thing as its callers' own code, and this is the record of it. Every \
+        instruction of a function that is a helper's and not the function's own has a row \
+        at depth 0, and one more for each helper its own was read through. The \
+        instructions of one call share `at`, and stand for the one call instruction the \
+        file holds there, so a caller's indexes in the file are counted back from these \
+        rows. Empty for a module extracted as compiled.
+        """
+      },
+      %{
         name: :instruction,
         layer: 1,
         in_process: true,

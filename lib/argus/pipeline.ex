@@ -44,13 +44,25 @@ defmodule Argus.Pipeline do
   `extraction_error` fact (see `Argus.Schema`) and the run goes on over
   everything else. Only an input that cannot be read ends it with
   `{:error, reason}`.
+
+  ## A module as compiled, and as the analyses read it
+
+  `run/3`, `extract/2` and `extract_module/2` read a module as its BEAM
+  file holds it: every function of the file has its facts, and an
+  instruction's index is its place in the file's function, so the facts
+  join a disassembly of the reader's own. The analyses read a module
+  with its straight-line private helpers read where they are called
+  (`Argus.Pipeline.Forwarders`), which is what the query graph extracts
+  and what `inline_helpers: true` asks of these three: facts to hand a
+  solve. The relation `inlined` is the record of the difference, and is
+  empty for a module as compiled.
   """
 
   alias Argus.Extractor.Facts
   alias Argus.Extractor.Helpers
   alias Argus.Instr.Reaching
   alias Argus.Kernels
-  alias Argus.Pipeline.{Base, Derive, Disassemble, Emit, Typed, Writer}
+  alias Argus.Pipeline.{Base, Derive, Disassemble, Emit, Forwarders, Typed, Writer}
   alias Argus.Schema.Reads
   alias Argus.Specs.Memo
   alias Argus.Transcript
@@ -67,6 +79,7 @@ defmodule Argus.Pipeline do
           timeout: timeout(),
           trace_imprecision: boolean(),
           format: :raw | :typed,
+          inline_helpers: boolean(),
           specs_source: Argus.Specs.Source.t()
         ]
 
@@ -76,6 +89,7 @@ defmodule Argus.Pipeline do
           extractors: [module()],
           timeout: timeout(),
           trace_imprecision: boolean(),
+          inline_helpers: boolean(),
           relations: :all | [atom()] | {:except, [atom()]}
         ]
 
@@ -183,7 +197,7 @@ defmodule Argus.Pipeline do
         |> extract_stream(
           opts,
           memo,
-          %{base: true, keep: false, in_process: in_process?(opts)},
+          %{base: true, keep: false, in_process: in_process?(opts), inline: inline?(opts)},
           shape
         )
         |> Enum.reduce_while({:ok, Writer.new(output_dir, written)}, fn
@@ -246,6 +260,10 @@ defmodule Argus.Pipeline do
   With `format: :typed`, rows are decoded against the schema via
   `Argus.Facts.decode/1` (field-name-keyed maps, integers, `Argus.InstrId`
   structs) instead of the raw string lists that `.facts` files use.
+
+  The facts are of the modules as compiled; `inline_helpers: true` gives
+  those the analyses read (see "A module as compiled, and as the analyses
+  read it").
   """
   @spec extract(modules :: [Disassemble.module_input()], extract_opts()) ::
           {:ok, Emit.facts() | Argus.Facts.t()} | {:error, term()}
@@ -260,7 +278,7 @@ defmodule Argus.Pipeline do
         try do
           paths
           |> Enum.map(&{&1, nil})
-          |> extract_stream(opts, memo, %{base: true, keep: false}, shape)
+          |> extract_stream(opts, memo, %{base: true, keep: false, inline: inline?(opts)}, shape)
           |> Enum.reduce(%{}, fn
             {status, module_facts}, acc when status in [:ok, :lost] ->
               merge_facts(acc, module_facts)
@@ -336,7 +354,8 @@ defmodule Argus.Pipeline do
     how = %{
       base: MapSet.member?(selected, :base),
       keep: Keyword.get(opts, :keep_base, false),
-      in_process: in_process?(opts)
+      in_process: in_process?(opts),
+      inline: inline?(opts)
     }
 
     kept = if how.base, do: nil, else: Keyword.get(opts, :base)
@@ -688,7 +707,7 @@ defmodule Argus.Pipeline do
   end
 
   defp module_base(path, extractors, memo, how) do
-    with {:ok, data} <- disassemble(path) do
+    with {:ok, data} <- disassemble(path, Map.get(how, :inline, false)) do
       mod_str = inspect(data.module)
 
       # The relations only passes in the VM read are written when the
@@ -764,11 +783,18 @@ defmodule Argus.Pipeline do
   # write the same rows: labels numbered inside their function, and line
   # markers as ranks, which `line_table` reads as themselves and the
   # transcript's functions give their source lines back.
-  defp disassemble(%{module: _, functions: _} = data), do: {:ok, data}
+  #
+  # A beam is read as compiled, or, with `inline_helpers: true`, as the
+  # analyses read it (`Argus.Pipeline.Forwarders`).
+  defp disassemble(%{module: _, functions: _} = data, _inline?), do: {:ok, data}
 
-  defp disassemble(path) do
-    with {:ok, data} <- Disassemble.disassemble_path(path), do: {:ok, transcribed(data)}
+  defp disassemble(path, inline?) do
+    with {:ok, data} <- Disassemble.disassemble_path(path) do
+      {:ok, transcribed(if inline?, do: Forwarders.present(data), else: data)}
+    end
   end
+
+  defp inline?(opts), do: Keyword.get(opts, :inline_helpers, false)
 
   defp transcribed(data) do
     transcript = Transcript.new(data)
