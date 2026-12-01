@@ -34,8 +34,10 @@ defmodule Argus.Test.Scenarios.UnsafeInput do
   def shapes(:export_sink) do
     [
       sink: [:atom, :binary_to_atom, :list_to_atom, :deserialization],
-      # The sink in the export, or in a private helper it calls.
-      where: [:inline, :helper, :helper_works],
+      # The sink in the export, in a private helper it calls, or in
+      # another export of the module that it calls, a delegate, or in
+      # one that delegate calls in turn.
+      where: [:inline, :helper, :helper_works, :exported, :two_exports],
       repair: [:safe_form, :constant]
     ]
   end
@@ -136,6 +138,14 @@ defmodule Argus.Test.Scenarios.UnsafeInput do
 
       Scenarios.helper?(k.where) ->
         {"convert_value(value)", Scenarios.helper(k.where, "convert_value(value)", sink)}
+
+      k.where == :exported ->
+        {"convert_value(value)", "  def convert_value(value), do: #{sink}\n"}
+
+      k.where == :two_exports ->
+        {"convert_value(value)",
+         "  def convert_value(value), do: convert_bytes(value)\n" <>
+           "  def convert_bytes(value), do: #{sink}\n"}
 
       k.where == :two_helpers ->
         {"prepare(value)",
