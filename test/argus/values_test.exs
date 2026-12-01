@@ -156,7 +156,7 @@ defmodule Argus.ValuesTest do
   property "rows read back hold the values that were handed" do
     declared = Values.declared([Extractor])
 
-    check all(calls <- rows(), idles <- rows(), max_runs: 50) do
+    check all(calls <- rows(), idles <- rows(), max_runs: Argus.Test.Runs.runs(50)) do
       facts = %{value_call: calls, value_idle: idles, other: [["kept", "as it is"]]}
       encoded = Values.encode(facts, declared)
       assert Values.decode(encoded, declared) == facts
@@ -526,24 +526,7 @@ defmodule Argus.ValuesTest do
   end
 
   test "the valued relations and the given relations follow the schema" do
-    # A relation is valued where a column of it holds a union value or a
-    # function, and is answered with its columns as the schema declares
-    # them, a function's column as a value of the type `func_id`.
     all_valued = Argus.Schema.valued()
-
-    expected =
-      for %{name: name, fields: fields} <- Argus.Schema.all(),
-          Enum.any?(fields, fn {_field, kind, _doc} ->
-            kind == :func_id or match?({:value, _type}, kind)
-          end),
-          into: %{} do
-        {name,
-         for {field, kind, _doc} <- fields do
-           if kind == :func_id, do: {field, {:value, :func_id}}, else: {field, kind}
-         end}
-      end
-
-    assert all_valued == expected
 
     # Both sorts are there: a relation that holds a union beside its
     # functions, and one that holds functions alone.

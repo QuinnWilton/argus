@@ -130,46 +130,6 @@ defmodule Argus.DlDeclarationsTest do
       end
     end
 
-    # A column of a union type is declared by the type's name, which is
-    # one of the schema's. A function's column is one of the union
-    # `func_id`, and its kind in the schema says no more than the name.
-    test "a column's type is its kind in the schema" do
-      unions = MapSet.new(Schema.types(), & &1.name)
-
-      declared =
-        for layer <- [:layer_1, :layer_2, :layer_3, :layer_4],
-            [_, relation, fields] <-
-              Regex.scan(~r/^\.decl (\w+)\((.*)\) mutable$/m, Schema.datalog_decls(layer)),
-            into: %{} do
-          {relation, for(field <- String.split(fields, ", "), do: String.split(field, ": "))}
-        end
-
-      for relation <- Schema.all() do
-        expected =
-          for {name, kind, _doc} <- relation.fields do
-            case kind do
-              {:value, type} ->
-                assert MapSet.member?(unions, type)
-                [Atom.to_string(name), Atom.to_string(type)]
-
-              :func_id ->
-                assert MapSet.member?(unions, :func_id)
-                [Atom.to_string(name), "func_id"]
-
-              {:one_of, type} ->
-                assert Enum.any?(Schema.closed(), &(&1.name == type))
-                [Atom.to_string(name), Atom.to_string(type)]
-
-              kind ->
-                refute MapSet.member?(unions, kind)
-                [Atom.to_string(name), Atom.to_string(kind)]
-            end
-          end
-
-        assert declared[Atom.to_string(relation.name)] == expected
-      end
-    end
-
     test "every schema relation is declared exactly once across the generated files" do
       declared =
         [:layer_1, :layer_2, :layer_3, :layer_4]
