@@ -11,6 +11,12 @@ defmodule Argus.Schema.Types do
   `source` is the first: where a value comes from inside one function,
   which term-flow's relations (`Argus.Schema.Processes`) hold in one
   column and the points-to stage follows.
+
+  The types of the columns a stage publishes (`timeout`, `remote_target`)
+  and of the tables of calls (`timeout_form`, `arities`, `optional_arg`)
+  are here too: every rule module sees `Argus.Rules.Types`, and host
+  code reads a table's fact as the tuple a rule writes
+  (`Argus.Tables`).
   """
 
   alias Argus.Schema.Reads

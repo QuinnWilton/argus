@@ -446,12 +446,27 @@ else in the second union is another word there:
 
 | Word | Means, wherever it stands | In |
 |---|---|---|
-| `dynamic()` | what the bytecode does not name | `module`, `runs`, `acts_through`, `ident`, `remote_target` |
+| `dynamic()` | what the bytecode does not name | `module`, `runs`, `acts_through`, `ident`, `remote_target`, `rpc_names`, `timer_message` |
 | `function(func)` | a function, by its ID | `runs`, `func_or_none`, `pid_giver` |
 | `none()` | no function, where the column's doc says what that means | `func_or_none` |
-| `param(pos)` | the function's own parameter, by its position from 0 | `source`, `origin`, `ident` |
-| `literal(value)` | a literal, by its spelling | `source`, `ident` |
-| `self()` | the process running the function | `source`, `ident` |
+| `param(pos)` | the function's own parameter, by its position from 0 | `source`, `origin`, `ident`, `timeout`, `timer_message`, `argument_value`, `arg_identity`, `socket_mode` |
+| `literal(value)` | a literal, by its spelling | `source`, `ident`, `timer_message`, `arg_identity` |
+| `self()` | the process running the function | `source`, `ident`, `process_arg` |
+| `fun()` | a fun, where a function could be named | `remote_target`, `rpc_names` |
+| `arg(pos)` | the call's argument at a position from 0, in a table of calls | `timeout_form`, `optional_arg`, `process_arg`, `options_place`, `arg_or_fixed` |
+| `absent()` | no such argument: the call of this arity takes none | `optional_arg`, `options_place`, `arg_or_fixed` |
+| `ms(n)` | a number of milliseconds | `timeout`, `timeout_form` |
+| `forever()` | a wait with no timeout | `timeout`, `timeout_form` |
+
+**A value that is none of a column's is a constructor, not a number or a word
+kept for it.** A column that holds a position or "no such argument", a number of
+milliseconds or "for ever", a word beside columns only that word uses, is a
+union that names each: a timeout is a `timeout` (`ms(n) | forever() |
+param(pos) | bounded() | unread()`) in `sync_call_site`, `rpc_call` and
+`socket_wait`; a table of calls says where an argument is with `arg(pos)` or
+`absent()`, and "every arity" with `any_arity()`. So no rule guards a join with
+`p >= 0`, and the checker lists every reader of a column whose meaning grows.
+Write no `-1`, no `""` and no `"*"` for "none" or "any" in a new column.
 
 A column that may name no function is a `func_or_none` where "none" is one
 thing, which the column's doc says; where there is more than one way to name
