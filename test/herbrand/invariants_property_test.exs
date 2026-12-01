@@ -624,8 +624,15 @@ defmodule Herbrand.InvariantsPropertyTest do
           # value away and gives none: what was unbound is unbound.
           impossible = %{mutant | statements: never(mutant.statements, never)}
 
-          assert match?({:refused, _codes}, Invariants.refusal(impossible, table)),
-                 "refused with #{inspect(codes)} as it stood\n" <>
+          # Refused, and for the variable: a program of rules that
+          # derive nothing is refused for other faults too (an output
+          # nothing derives), which would hold this were it all that
+          # was asked.
+          assert {:refused, after_codes} = Invariants.refusal(impossible, table)
+
+          assert "H0614" in after_codes,
+                 "refused with #{inspect(codes)} as it stood, and with " <>
+                   "#{inspect(after_codes)} once impossible\n" <>
                    Invariants.show(%{generated | program: impossible}, what).()
         end
       end
