@@ -14,19 +14,26 @@ defmodule Argus.Rules.Clientlib.RemotePids do
   # The registrations that hand a conflict resolver the name's holders.
   include Argus.Rules.Clientlib.ProcessTables
 
-  @doc """
-  The call at `origin` may return a remote PID or pass one to a program function. `giver`
-  is the function called, or syn for its resolver; `kind` is lookup for registry/group
-  results, or resolver for a name-conflict callback with holders on two nodes.
-  """
-  relation remote_origin(origin: symbol, giver: pid_giver, kind: symbol)
+  # Where a pid that may be another node's enters the program: the call that
+  # may answer one or hand one to a function of the program, by its
+  # instruction; or the syn resolver the runtime hands the two holders of a
+  # name, the callback itself.
+  type pid_origin :: answered_at(site: instr_id) | handed_to(func: func_id)
 
-  rule remote_origin(s, {:function, {:mfa, m, n, a}}, "resolver") do
+  @doc """
+  The call at `origin` may return a remote PID or pass one to a program function, or
+  the resolver `origin` is handed one. `giver` is the function called, or syn for its
+  resolver; `kind` is lookup for registry/group results, or resolver for a
+  name-conflict callback with holders on two nodes.
+  """
+  relation remote_origin(origin: pid_origin, giver: pid_giver, kind: symbol)
+
+  rule remote_origin({:answered_at, s}, {:function, {:mfa, m, n, a}}, "resolver") do
     process_remote_var(id: s, api: {:mfa, m, n, a})
     resolver_registration_api(m, n, a)
   end
 
-  rule remote_origin(s, {:function, {:mfa, m, n, a}}, "lookup") do
+  rule remote_origin({:answered_at, s}, {:function, {:mfa, m, n, a}}, "lookup") do
     process_remote_var(id: s, api: {:mfa, m, n, a})
     not resolver_registration_api(m, n, a)
   end
@@ -42,35 +49,30 @@ defmodule Argus.Rules.Clientlib.RemotePids do
     function_def(func: f, mod: m, name: "resolve_registry_conflict", arity: 4)
   end
 
-  rule remote_origin(text, {:syn_resolver}, "resolver") do
-    syn_resolver(f)
-    func_text(f, text)
-  end
+  rule remote_origin({:handed_to, f}, {:syn_resolver}, "resolver"), do: syn_resolver(f)
 
   @doc "`func`'s variable `source` may be another node's pid, from `origin`."
-  relation remote_value(func: func_id, source: source, origin: symbol), private: true
+  relation remote_value(func: func_id, source: source, origin: pid_origin), private: true
 
-  rule remote_value(func: f, source: {:remote, s}, origin: s) do
+  rule remote_value(func: f, source: {:remote, s}, origin: {:answered_at, s}) do
     process_remote_var(id: s, func: f)
   end
 
   # A parameter the runtime fills with one: a resolver's pids, the
   # element a fun is run on (call_arg_var's `resolver` and `element` rows).
-  rule remote_value(func: g, source: {:param, k}, origin: o) do
+  rule remote_value(func: g, source: {:param, k}, origin: {:answered_at, o}) do
     call_arg_var(callee: g, arg_pos: k, via: via, source: {:remote, o})
     via != "call"
   end
 
-  rule remote_value(func: f, source: {:load, l}, origin: text) do
+  rule remote_value(func: f, source: {:load, l}, origin: {:handed_to, f}) do
     syn_resolver(f)
     field_load(func: f, load: l, field: "{0}", source: {:param, 2})
-    func_text(f, text)
   end
 
-  rule remote_value(func: f, source: {:load, l}, origin: text) do
+  rule remote_value(func: f, source: {:load, l}, origin: {:handed_to, f}) do
     syn_resolver(f)
     field_load(func: f, load: l, field: "{0}", source: {:param, 3})
-    func_text(f, text)
   end
 
   # A callee's result: what the callee returns.
@@ -79,7 +81,7 @@ defmodule Argus.Rules.Clientlib.RemotePids do
     returns_remote(g, o)
   end
 
-  relation returns_remote(func: func_id, origin: symbol), private: true
+  relation returns_remote(func: func_id, origin: pid_origin), private: true
 
   rule returns_remote(g, o) do
     return_var(g, s)
@@ -115,7 +117,7 @@ defmodule Argus.Rules.Clientlib.RemotePids do
   A possibly remote PID from origin reaches the probe at site, directly or through a
   helper. `anchor` identifies the direct probe or helper call.
   """
-  relation remote_probe(func: func_id, anchor: instr_id, site: instr_id, origin: symbol)
+  relation remote_probe(func: func_id, anchor: instr_id, site: instr_id, origin: pid_origin)
 
   rule remote_probe(func: f, anchor: id, site: id, origin: o) do
     process_probe_var(id: id, func: f, source: s)

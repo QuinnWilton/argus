@@ -106,7 +106,7 @@ defmodule Argus.Rules.Analyses.Failure do
              func: func_id,
              anchor: instr_id,
              probe: instr_id,
-             origin: symbol
+             origin: pid_origin
            )
 
   rule local_bif_on_remote_pid(func: func, anchor: anchor, probe: probe, origin: origin) do
@@ -140,8 +140,13 @@ defmodule Argus.Rules.Analyses.Failure do
   `func` passes a possibly remote PID from origin to a BIF, directly or through
   remote_probe. `anchor` is the BIF or the call into its helper.
   """
-  relation hands_remote_pid(func: func_id, anchor: instr_id, probe: instr_id, origin: symbol),
-    inline: true
+  relation hands_remote_pid(
+             func: func_id,
+             anchor: instr_id,
+             probe: instr_id,
+             origin: pid_origin
+           ),
+           inline: true
 
   rule hands_remote_pid(func: func, anchor: anchor, probe: probe, origin: origin) do
     remote_probe(func: func, anchor: anchor, site: probe, origin: origin)
