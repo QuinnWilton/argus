@@ -233,9 +233,9 @@ defmodule Argus.Extractors.OTPTest do
             {F.ExplicitTimeoutCaller,
              [
                ["call_with_default/1", "call", "dynamic", {:ms, 5000}],
-               ["call_with_explicit/1", "call", "dynamic", {:ms, 10000}],
+               ["call_with_explicit/1", "call", "dynamic", {:ms, 10_000}],
                ["call_with_infinity/1", "call", "dynamic", {:forever}],
-               ["erlang_call_with_timeout/1", "call", "dynamic", {:ms, 15000}]
+               ["erlang_call_with_timeout/1", "call", "dynamic", {:ms, 15_000}]
              ]},
             # A literal {:via, Registry, {reg, key}} names the registry.
             {F.ViaTupleCaller,
