@@ -87,21 +87,15 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
   """
   relation may_link(func: func_id), private: true
 
+  # Any module's function with `link` in its name: no table lists them, so
+  # this reads the call fact for the name.
   rule may_link(f) do
     remote_call(caller: f, func: name)
     matches?(name, ".*link.*")
     not matches?(name, "unlink.*")
   end
 
-  rule may_link(f) do
-    remote_call(caller: f, mod: "Task", func: name)
-    (name = "async") or (name = "async_stream")
-  end
-
-  rule may_link(f) do
-    remote_call(caller: f, mod: "Task.Supervisor", func: name)
-    (name = "async") or (name = "async_stream")
-  end
+  rule may_link(f), do: links_task(f)
 
   rule may_link(f) do
     impure_call(caller: f, category: c)

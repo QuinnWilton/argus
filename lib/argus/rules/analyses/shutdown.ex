@@ -10,6 +10,7 @@ defmodule Argus.Rules.Analyses.Shutdown do
   use Herbrand.Rules
 
   include Argus.Rules.Clientlib.Imports
+  include Argus.Rules.Clientlib.SiteCalls
   include Argus.Rules.Clientlib.Otp
   include Argus.Rules.Clientlib.ProcessTables
   include Argus.Rules.Clientlib.ProcessStatem

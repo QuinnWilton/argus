@@ -13,26 +13,6 @@ defmodule Argus.Rules.Analyses.Shutdown.OsProcesses do
 
   use Herbrand.Rules
 
-  @doc "A call that runs an external program through a port, with the function called."
-  relation port_program_call(id: instr_id, func: func_id, api: func_id),
-    private: true,
-    inline: true
-
-  rule port_program_call(id, f, {:mfa, m, "cmd", a}) do
-    remote_call(id: id, caller: f, mod: m, func: "cmd", arity: a)
-    (m = "System") or (m = ":os")
-  end
-
-  rule port_program_call(id, f, {:mfa, m, "shell", a}) do
-    remote_call(id: id, caller: f, mod: m, func: "shell", arity: a)
-    m = "System"
-  end
-
-  rule port_program_call(id, f, {:mfa, m, "open_port", 2}) do
-    remote_call(id: id, caller: f, mod: m, func: "open_port", arity: 2)
-    m = ":erlang"
-  end
-
   @doc """
   `f` ends the task process `p` at `kill`: Task.shutdown, with a timeout or
   :brutal_kill, or an exit signal sent to its pid. A task does not trap
