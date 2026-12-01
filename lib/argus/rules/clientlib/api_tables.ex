@@ -13,8 +13,8 @@ defmodule Argus.Rules.Clientlib.ApiTables do
 
   A module is spelled as `inspect/1` spells it (`"GenServer"`,
   `":gen_server"`) and a function by its name, as `remote_call` spells
-  both. A position is 0-based, and -1 where the call has no such
-  argument.
+  both. A position is 0-based, and a column that may hold none says so
+  with a union (`optional_arg`: `arg(pos)` or `absent()`).
   """
 
   use Herbrand.Rules, library: true

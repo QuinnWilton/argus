@@ -9,7 +9,7 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
   argument of each call is: a term, the caller's parameter, an earlier
   call's result. The rules here are the meaning in between: that a
   server argument holding a module atom names that module, that a
-  timeout of `:infinity` is -1, that an argument list of three known
+  timeout of `:infinity` waits for ever, that an argument list of three known
   terms is an arity of three. They derive the relations the arguments
   stage publishes for the analyses (`Argus.Rules.Staged.Arguments`).
 
