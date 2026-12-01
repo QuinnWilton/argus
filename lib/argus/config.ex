@@ -98,14 +98,7 @@ defmodule Argus.Config do
   `Argus.ConfigError` naming where it is (in its source's own syntax),
   what was expected, and the valid name it most resembles. A finding's
   relation written where its analysis goes (`:registry_race`) names the
-  analysis that reports it, and a name argus retired in 0.17 and
-  stopped reading in 0.20 (`:sync_call_in_init`, `:supervision`) names
-  the concerns its findings went to. A name of the `@pure` contract
-  checks, which 0.24 removed (`:purity`, `:purity_unprovable`), says so
-  and suggests nothing in its place. Configuration under scry's name
-  (`scry:`, or the `:scry` compiler) raises with the rename, and so does
-  `souffle:`, which 0.22 renamed `engine:` when argus moved from Souffle
-  to FlowLog.
+  analysis that reports it.
 
   `engine:` says how loud a machine that cannot run the engines is (no
   Rust, or one too old to build them; `Argus.FlowLog.Toolchain`):
@@ -210,12 +203,12 @@ defmodule Argus.Config do
   def load(raw, origin \\ :inline) do
     ctx = ConfigError.context(origin)
     raw = keyword!(ctx, [], raw, "config must be a keyword list")
-    unknown_keys!(ctx, [], raw, @keys)
+    unknown_keys(ctx, [], raw, @keys)
 
     ignore =
       keyword!(ctx, [:ignore], Keyword.get(raw, :ignore, []), "ignore must be a keyword list")
 
-    unknown_keys!(ctx, [:ignore], ignore, @ignore_keys)
+    unknown_keys(ctx, [:ignore], ignore, @ignore_keys)
 
     # The analyses of a package's own the configuration names, by the
     # name each reports under: names `severity:` and `ignore:` take too.
@@ -362,23 +355,6 @@ defmodule Argus.Config do
       else: fail(ctx, key, value, "#{expected}, got: #{show(ctx, value)}")
   end
 
-  defp unknown_keys!(ctx, [], keyword, known) do
-    if Keyword.has_key?(keyword, :souffle) do
-      fail(
-        ctx,
-        [:souffle],
-        :souffle,
-        "#{show(ctx, :souffle)} was renamed #{show(ctx, :engine)} in 0.22, when argus moved " <>
-          "from Souffle to FlowLog engines; it takes the same values (:warn or :require)",
-        known
-      )
-    end
-
-    unknown_keys(ctx, [], keyword, known)
-  end
-
-  defp unknown_keys!(ctx, key, keyword, known), do: unknown_keys(ctx, key, keyword, known)
-
   defp unknown_keys(ctx, key, keyword, known) do
     case Enum.find(Keyword.keys(keyword), &(&1 not in known)) do
       nil ->
@@ -413,7 +389,7 @@ defmodule Argus.Config do
     raw = keyword!(ctx, [:priors], raw, "priors must be a mode or a keyword with mode:")
     mode = enum!(ctx, [:priors, :mode], Keyword.get(raw, :mode, :off), @prior_modes)
     opts = Keyword.delete(raw, :mode)
-    unknown_keys!(ctx, [:priors], opts, @prior_opts)
+    unknown_keys(ctx, [:priors], opts, @prior_opts)
 
     opts =
       Enum.map(opts, fn
@@ -506,113 +482,26 @@ defmodule Argus.Config do
     end
   end
 
-  # The names argus retired in 0.17 (and stopped reading in 0.20), each
-  # with the concerns its findings went to, as the alias table removed
-  # then (632b69ba, `Argus.Analysis.aliases/0`) sent each entry.
-  @retired %{
-    atom_safety: [:unsafe_input],
-    request_surface: [:unsafe_input],
-    unbounded_dynamic_children: [:unsafe_input],
-    secret_exposure: [:exposure],
-    tls_verification: [:exposure],
-    transaction_safety: [:effects],
-    timeout_chain: [:blocking],
-    call_cycle: [:blocking],
-    process_bottleneck: [:blocking],
-    callback_receive: [:blocking],
-    one_for_one_coupling: [:coupling],
-    sync_call_in_init: [:startup],
-    deferred_startup_deadlock: [:blocking, :startup],
-    shutdown_safety: [:shutdown],
-    supervision: [:coupling, :structure, :startup, :shutdown],
-    distributed: [:blocking, :structure, :startup, :failure],
-    unlinked_spawn: [:failure],
-    process_registry: [:structure, :failure],
-    error_handling: [:blocking, :startup, :shutdown, :failure, :mailbox],
-    unsafe_task: [:failure, :mailbox],
-    monitor_leak: [:shutdown, :mailbox],
-    message_contract: [:mailbox],
-    reply_contract: [:mailbox],
-    gen_statem: [:mailbox, :state_machine]
-  }
-
-  @doc false
-  # The retired names and their concerns, for the tests.
-  @spec retired() :: %{atom() => [atom()]}
-  def retired, do: @retired
-
-  # The names of `@pure` contract checking, which argus removed in 0.24:
-  # the analysis retired into `:effects` in 0.17, and the findings that
-  # were its own. Nothing reports what they did, so no concern is the one
-  # meant; the transaction checks that shared `:effects` with them remain.
-  @removed [
-    :purity,
-    :purity_violated,
-    :purity_verified,
-    :purity_unprovable,
-    :impure_closure_to_pure
-  ]
-
-  @doc false
-  # The names removed with nothing to stand for them, for the tests.
-  @spec removed() :: [atom()]
-  def removed, do: @removed
-
-  # An unknown name is most often a typo of a concern or a set, the name
-  # of a finding written where its analysis goes (an output relation,
-  # `:registry_race`, whose owner is the name that was meant), or a name
-  # argus retired in 0.17 (whose concerns are). A name removed with
-  # nothing in its place is none of these, whatever it resembles.
+  # An unknown name is most often a typo of a concern or a set, or the
+  # name of a finding written where its analysis goes (an output
+  # relation, `:registry_race`, whose owner is the name that was meant).
   @spec unknown_name!(ConfigError.context(), [atom()], term(), String.t(), [atom()]) ::
           no_return()
-  defp unknown_name!(ctx, key, name, expected, _known) when name in @removed do
-    fail(
-      ctx,
-      key,
-      name,
-      expected <>
-        "; #{show(ctx, name)} checked `@pure` contracts, which argus removed in 0.24, " <>
-        "and nothing reports it now: leave it out (#{show(ctx, :effects)} still checks " <>
-        "effects inside transactions)"
-    )
-  end
-
   defp unknown_name!(ctx, key, name, expected, known) do
     candidates = selectable(known)
-    owner = relation_owner(name)
 
-    case {ConfigError.closest(name, candidates), owner, Map.fetch(@retired, name)} do
-      {_closest, {^name, owner}, retired} ->
+    case {ConfigError.closest(name, candidates), relation_owner(name)} do
+      {_closest, {^name, owner}} ->
         fail(
           ctx,
           key,
           name,
           expected <>
             "; #{show(ctx, name)} is a finding of the #{show(ctx, owner)} analysis, " <>
-            "did you mean #{show(ctx, owner)}?" <> retired_too(ctx, name, owner, retired)
+            "did you mean #{show(ctx, owner)}?"
         )
 
-      {_closest, _owner, {:ok, [concern]}} ->
-        fail(
-          ctx,
-          key,
-          name,
-          expected <>
-            "; argus retired #{show(ctx, name)} in 0.17, and its findings are the " <>
-            "#{show(ctx, concern)} analysis's: did you mean #{show(ctx, concern)}?"
-        )
-
-      {_closest, _owner, {:ok, concerns}} ->
-        fail(
-          ctx,
-          key,
-          name,
-          expected <>
-            "; argus retired #{show(ctx, name)} in 0.17, and its findings are reported by " <>
-            "the #{Enum.map_join(concerns, ", ", &show(ctx, &1))} analyses: name those instead"
-        )
-
-      {nil, {relation, owner}, :error} ->
+      {nil, {relation, owner}} ->
         fail(
           ctx,
           key,
@@ -622,20 +511,10 @@ defmodule Argus.Config do
             "did you mean #{show(ctx, owner)}?"
         )
 
-      {_closest, _owner, :error} ->
+      {_closest, _owner} ->
         fail(ctx, key, name, expected, candidates)
     end
   end
-
-  # A finding's relation whose name argus also retired as an analysis's
-  # (`:monitor_leak`, a relation of `:mailbox` since 0.20): what the
-  # retired name reported went to other concerns as well.
-  defp retired_too(ctx, name, owner, {:ok, concerns}) when concerns != [owner] do
-    " (argus retired #{show(ctx, name)} as an analysis in 0.17; its findings then went to " <>
-      "the #{Enum.map_join(concerns, ", ", &show(ctx, &1))} analyses)"
-  end
-
-  defp retired_too(_ctx, _name, _owner, _retired), do: ""
 
   # The output relation `name` is, or most resembles, with its analysis.
   defp relation_owner(name) when is_atom(name) do

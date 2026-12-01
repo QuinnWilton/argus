@@ -52,7 +52,7 @@ defmodule Argus.Findings.BuildTest do
     results = %{"finding" => [["Foo"]], "witness" => [["Foo", "Foo:f/0#1"], ["Bar", "Bar:g/0#2"]]}
 
     assert {[finding], []} = Build.build(CustomEvidence, results)
-    assert finding.analysis == :custom_evidence and finding.concern == :custom_evidence
+    assert finding.analysis == :custom_evidence
     assert [%{label: "witness", mfa: {Foo, :f, 0}}] = finding.related
   end
 

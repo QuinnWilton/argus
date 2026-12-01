@@ -111,7 +111,6 @@ defmodule Argus.Findings.Build do
         |> Map.delete(:floor)
         |> Map.put(:kind, kind(mod, relation, row))
         |> Map.put(:analysis, mod.name())
-        |> Map.put(:concern, mod.name())
         |> Names.render()
       end
 

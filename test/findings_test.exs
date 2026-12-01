@@ -12,7 +12,6 @@ defmodule Argus.FindingsTest do
 
   @finding_keys [
     :analysis,
-    :concern,
     :kind,
     :severity,
     :title,
@@ -41,7 +40,6 @@ defmodule Argus.FindingsTest do
   defp assert_finding_shape(finding) do
     assert Enum.sort(Map.keys(finding)) == Enum.sort(@finding_keys)
     assert is_atom(finding.analysis)
-    assert is_atom(finding.concern)
     assert finding.severity in @severities
     assert is_binary(finding.title) and finding.title != ""
     assert is_binary(finding.detail) and finding.detail != ""
@@ -202,10 +200,7 @@ defmodule Argus.FindingsTest do
       Enum.each(result.findings, &assert_finding_shape/1)
       assert result.findings != []
 
-      assert Enum.all?(
-               result.findings,
-               &(&1.analysis == :unsafe_input and &1.concern == :unsafe_input)
-             )
+      assert Enum.all?(result.findings, &(&1.analysis == :unsafe_input))
 
       # Every row anchors at the offending call instruction, which also
       # yields the full mfa.
@@ -229,7 +224,7 @@ defmodule Argus.FindingsTest do
     end
 
     @tag flowlog: false
-    test "a name argus retired is unknown" do
+    test "a name that is no analysis is unknown" do
       assert {:error, {:unknown_analysis, :atom_safety}} =
                Memo.run_analyses([Fixtures.UnsafeAtomCreation],
                  analyses: [:atom_safety]

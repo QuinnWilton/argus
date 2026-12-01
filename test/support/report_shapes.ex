@@ -77,7 +77,6 @@ defmodule Argus.Test.ReportShapes do
     Map.merge(
       %{
         analysis: analysis,
-        concern: analysis,
         severity: severity,
         title: title,
         detail: "#{title}: the detail.",

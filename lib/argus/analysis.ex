@@ -608,8 +608,7 @@ defmodule Argus.Analysis do
 
   Takes `Argus.Findings.run/2`'s options but `:analyses`, and for a
   rule module `:extractors` and `:inputs` (see "With an extractor and
-  options of its own" above); the batch pipeline's went with it in 0.20
-  and raise (`Argus.Run.check_options!/1`). An analysis module of a
+  options of its own" above); any other option raises. An analysis module of a
   package's own (`Argus.Analysis.Packaged`) is solved with the
   extractors and the inputs it names, and takes `:inputs` to replace a
   relation's rows.

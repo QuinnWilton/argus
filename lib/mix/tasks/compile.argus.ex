@@ -25,8 +25,7 @@ defmodule Mix.Tasks.Compile.Argus do
   `--all-warnings` behavior.
 
   Configuration lives under the `argus:` project key — see
-  `Argus.Config` (a `scry:` key, or the `:scry` compiler, raises with the
-  rename). A finding's severity is its analysis's unless the
+  `Argus.Config`. A finding's severity is its analysis's unless the
   configuration overrides it; a finding at or above `fail_on` (`:error`
   by default; `:warning` for CI) fails the build, and `engine:
   :require` makes a machine that cannot build the FlowLog engines (no

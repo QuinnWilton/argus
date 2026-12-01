@@ -48,26 +48,25 @@ defmodule Argus.Findings.RunTest do
     end
   end
 
-  describe "the batch pipeline's options" do
-    test "each raises, naming what replaces it" do
-      for {option, value, says} <- [
-            {:backend, :batch, "one backend"},
-            {:facts_dir, "/tmp/facts", "run_rules"},
-            {:cache, "/tmp/store", "store:"},
-            {:solve_cache, "/tmp/solves", "store:"},
-            {:extractors, [Argus.Extractors.OTP], "of a package's own"},
-            {:relations, :all, "extract_facts"}
-          ] do
+  describe "an option a call does not take" do
+    test "raises, naming the ones it takes" do
+      for {option, value} <- [backend: :batch, cache: "/tmp/store", relations: :all] do
         for call <- [
               fn -> Findings.run([:lists], [{option, value}]) end,
               fn -> Argus.analyze([:lists], :effects, [{option, value}]) end,
-              fn -> Argus.Analysis.extract_facts([:lists], [:effects], [{option, value}]) end
+              fn -> Argus.Analysis.extract_facts([:lists], [:effects], [{option, value}]) end,
+              fn -> Argus.locate([:lists], [], [{option, value}]) end
             ] do
           error = assert_raise ArgumentError, call
-          assert error.message =~ inspect(option)
-          assert error.message =~ says
+          assert error.message =~ "#{inspect(option)} is no option of this call"
+          assert error.message =~ ":store"
         end
       end
+    end
+
+    test "an option of another call is none of this one's" do
+      error = assert_raise ArgumentError, fn -> Argus.locate([:lists], [], concurrency: 2) end
+      assert error.message =~ ":concurrency is no option of this call"
     end
   end
 end

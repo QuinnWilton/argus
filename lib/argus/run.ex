@@ -85,8 +85,8 @@ defmodule Argus.Run do
   `store:`, else the default, and under `ARGUS_NO_CACHE` a temporary
   one that goes with the call.
 
-  The batch pipeline's options went with it in 0.20, and Souffle's with
-  it in 0.22: each raises, naming what replaces it (`check_options!/1`).
+  An option a call does not take raises, naming the ones it does
+  (`check_options!/2`).
   """
 
   alias Argus.Analysis
@@ -104,7 +104,7 @@ defmodule Argus.Run do
   @doc "`Argus.run_analyses/2` over the graph."
   @spec run_analyses([atom() | String.t()], keyword()) :: {:ok, Findings.t()} | {:error, term()}
   def run_analyses(modules, opts) do
-    check_options!(opts)
+    check_options!(opts, [:analyses, :concurrency])
     Argus.Priors.check!(opts)
     {selection, opts} = Keyword.pop(opts, :analyses, :all)
 
@@ -395,7 +395,7 @@ defmodule Argus.Run do
           {:ok, Path.t()} | {:error, term()}
   def extract_facts(modules, analyses, opts) do
     {extractors, opts} = own_extractors(opts)
-    check_options!(opts)
+    check_options!(opts, [:points_to])
     Argus.Priors.check!(opts)
 
     with_store(opts, fn store, opts ->
@@ -409,43 +409,41 @@ defmodule Argus.Run do
 
   # ── Options ─────────────────────────────────────────────────────────
 
-  # What the batch pipeline took, gone with it in 0.20, and what a
-  # caller does instead.
-  @gone [
-    backend: "argus has one backend since 0.20, the query graph: drop `backend:`",
-    facts_dir:
-      "a facts directory is no longer read back: write one with " <>
-        "Argus.Analysis.extract_facts/3 (or by hand) and solve it with Argus.Analysis.run_rules/3",
-    cache:
-      "facts and solves are kept in the blob store: `store:` names one (a Roux.Blob, or " <>
-        "its root), and `manifest:` keeps the graph between calls",
-    solve_cache: "solves are kept in the blob store's action cache: `store:` names one",
-    extractors:
-      "every built-in extractor runs, once for every analysis: an extractor of a package's " <>
-        "own is given to Argus.analyze/3 with the rule module that reads its relations",
-    relations:
-      "a solve reads every relation its program reads: for a facts directory, use " <>
-        "Argus.Analysis.extract_facts/3",
-    souffle_bin:
-      "argus solves on FlowLog engines since 0.22, built with the Rust toolchain " <>
-        "(Argus.FlowLog.Toolchain): drop `souffle_bin:`",
-    souffle_timeout: "argus solves on FlowLog engines since 0.22: `timeout:` bounds a solve"
+  # What every call here takes: what its session is opened over, how
+  # its modules are read and solved, and its priors.
+  @session [
+    :store,
+    :manifest,
+    :stamps,
+    :timeout,
+    :workers,
+    :inline_helpers,
+    :dependencies,
+    :priors,
+    :priors_opts
   ]
 
   @doc """
-  Raises `ArgumentError` for an option the batch pipeline took and 0.20
-  removed with it (`:backend`, `:facts_dir`, `:cache`, `:solve_cache`,
-  `:extractors`, `:relations`), or one Souffle took and 0.22 removed
-  (`:souffle_bin`, `:souffle_timeout`), naming what replaces it.
+  Raises `ArgumentError` for an option the call does not take, naming
+  the ones it does: `also` beside the ones every call here takes (the
+  store, the manifest, how the modules are read and solved, the
+  priors).
 
-      iex> Argus.Run.check_options!(analyses: [:mailbox], store: "store")
+      iex> Argus.Run.check_options!([store: "store", concurrency: 2], [:concurrency])
       :ok
   """
-  @spec check_options!(keyword()) :: :ok
-  def check_options!(opts) when is_list(opts) do
-    case Enum.find(opts, fn {key, _value} -> Keyword.has_key?(@gone, key) end) do
-      nil -> :ok
-      {key, _value} -> raise ArgumentError, "#{inspect(key)}: " <> Keyword.fetch!(@gone, key)
+  @spec check_options!(keyword(), [atom()]) :: :ok
+  def check_options!(opts, also \\ []) when is_list(opts) and is_list(also) do
+    taken = also ++ @session
+
+    case Enum.find(opts, fn {key, _value} -> key not in taken end) do
+      nil ->
+        :ok
+
+      {key, _value} ->
+        raise ArgumentError,
+              "#{inspect(key)} is no option of this call, which takes " <>
+                Enum.map_join(taken, ", ", &inspect/1)
     end
   end
 

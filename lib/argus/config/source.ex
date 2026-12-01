@@ -14,10 +14,7 @@ defmodule Argus.Config.Source do
       tuples, or one such tuple per term.
 
   Each returns the raw configuration with its origin. A file that
-  cannot be read or parsed raises `Argus.ConfigError`; so does
-  configuration under scry's name, which argus has replaced (`scry:` in
-  a Mix project, or the `:scry` compiler): it would otherwise be
-  silently ignored.
+  cannot be read or parsed raises `Argus.ConfigError`.
   """
 
   alias Argus.ConfigError
@@ -32,18 +29,7 @@ defmodule Argus.Config.Source do
   """
   @spec mix(keyword()) :: t()
   def mix(project \\ Mix.Project.config()) do
-    origin = {:mix, mix_exs()}
-
-    cond do
-      Keyword.has_key?(project, :scry) ->
-        raise ConfigError.renamed("scry:", "argus:", origin)
-
-      :scry in List.wrap(Keyword.get(project, :compilers, [])) ->
-        raise ConfigError.renamed("the :scry compiler", "the :argus compiler", origin)
-
-      true ->
-        {Keyword.get(project, :argus, []), origin}
-    end
+    {Keyword.get(project, :argus, []), {:mix, mix_exs()}}
   end
 
   defp mix_exs do

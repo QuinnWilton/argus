@@ -167,14 +167,10 @@ defmodule Argus.Findings do
   @type kind :: String.t()
 
   @typedoc """
-  A finding: `attrs` plus the analysis that produced it. `concern` is the
-  same analysis: the two differed only while retired names could be
-  selected (0.17 to 0.19), and `concern` stays for the readers written
-  then.
+  A finding: `attrs` plus the analysis that produced it.
   """
   @type finding :: %{
           required(:analysis) => atom(),
-          required(:concern) => atom(),
           required(:severity) => severity(),
           required(:title) => String.t(),
           required(:detail) => String.t(),
@@ -305,10 +301,8 @@ defmodule Argus.Findings do
     solve's inputs: `Argus.FlowLog.workers/2`).
   - `:priors`, `:priors_opts` — the layer-3 priors (`Argus.Priors`).
 
-  The batch pipeline's options went with it in 0.20 (`:facts_dir`,
-  `:cache`, `:solve_cache`, `:extractors`, `:relations`, `:backend`):
-  each raises `ArgumentError`, naming what replaces it
-  (`Argus.Run.check_options!/1`).
+  Any other option raises `ArgumentError`, naming the ones the call
+  takes.
 
   Returns `{:ok, %Argus.Findings{}}` or `{:error, reason}` — see the
   moduledoc for the degradation contract.

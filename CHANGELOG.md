@@ -429,6 +429,16 @@ a related frame of it.
 | `Argus.Stages` | `Argus.StageFallback`: the program that stands in for a stage past its budget. `Argus.Staged` is what each stage publishes |
 | `mix argus.pins`, the pinned analysis inputs | gone; `mix argus.changes` reports what moved in a program |
 | `Argus.Extractors.ApiCalls`, `Sockets`, `CallArgs`, `Purity` | `Argus.Extractors.Arguments`, `Argus.Extractors.CallVerdicts` and the arguments stage |
+| a finding's `concern` | its `analysis`, which it has equalled since 0.20 |
+
+An option a call does not take (`Argus.run_analyses/2`, `analyze/3`,
+`locate/3`, `facts/3`, `Argus.Analysis.extract_facts/3`) raises
+`ArgumentError`, naming the ones it takes. The options the batch
+pipeline and Soufflé took are no longer answered with what replaced
+each, and neither is a name argus retired in 0.17 in `analyses:`, a
+`@pure` check's name or a `souffle:` key: each is an unknown name or
+key, as any other. Configuration under scry's name (`scry:`, the
+`:scry` compiler) is not looked for.
 
 #### roux
 

@@ -38,57 +38,6 @@ defmodule Argus.ConfigTest do
     assert e.message =~ ":call_cycle is a finding of the :blocking analysis"
   end
 
-  test "a name argus retired is unknown, and names the concerns its findings went to" do
-    e = assert_raise(Argus.ConfigError, fn -> Config.load(analyses: [:unsafe_task]) end)
-    assert e.message =~ "unknown analyses [:unsafe_task]"
-    assert e.message =~ "argus retired :unsafe_task in 0.17"
-    assert e.message =~ "reported by the :failure, :mailbox analyses"
-
-    e = assert_raise(Argus.ConfigError, fn -> Config.load(analyses: [:sync_call_in_init]) end)
-    assert hint(e) =~ "did you mean :startup?"
-    refute hint(e) =~ ":blocking"
-  end
-
-  # What an error says past the list of names it accepts.
-  defp hint(%Argus.ConfigError{message: message}) do
-    [_, hint] = String.split(message, "or a set: [", parts: 2)
-    [_sets, hint] = String.split(hint, "]", parts: 2)
-    hint
-  end
-
-  test "every retired name names each of its concerns, and only them" do
-    concerns = Argus.Analysis.builtin_analyses()
-
-    for {name, retired_to} <- Config.retired() do
-      assert Enum.all?(retired_to, &(&1 in concerns)), "#{name}: #{inspect(retired_to)}"
-
-      for key <- [:analyses, :severity] do
-        raw = if key == :analyses, do: [analyses: [name]], else: [severity: [{name, :error}]]
-        e = assert_raise(Argus.ConfigError, fn -> Config.load(raw) end)
-        named = for concern <- concerns, hint(e) =~ inspect(concern), do: concern
-
-        assert Enum.sort(named -- [name]) == Enum.sort(retired_to),
-               "#{name} under #{key}: #{e.message}"
-      end
-    end
-  end
-
-  test "a name of the removed purity checks says so, and suggests no concern" do
-    concerns = Argus.Analysis.builtin_analyses()
-
-    for name <- Config.removed(), key <- [:analyses, :severity] do
-      raw = if key == :analyses, do: [analyses: [name]], else: [severity: [{name, :error}]]
-      e = assert_raise(Argus.ConfigError, fn -> Config.load(raw) end)
-
-      assert e.message =~ "#{inspect(name)} checked `@pure` contracts, which argus removed",
-             "#{name} under #{key}: #{e.message}"
-
-      refute name in concerns
-      refute Map.has_key?(Config.retired(), name)
-      refute hint(e) =~ "did you mean", "#{name} under #{key}: #{e.message}"
-    end
-  end
-
   test "an unknown analysis fails with the concerns and the sets" do
     assert_raise Argus.ConfigError,
                  ~r/unknown analyses \[:nonsense\].*or a set: \[:all, :default/s,
@@ -221,12 +170,6 @@ defmodule Argus.ConfigTest do
     test "prints like Mix.Error, without a stacktrace" do
       assert %Argus.ConfigError{mix: true} = error(engine: :maybe)
     end
-
-    test "souffle: names the key it was renamed to" do
-      e = error(souffle: :require)
-      assert e.message =~ "was renamed"
-      assert e.message =~ "engine"
-    end
   end
 
   describe "priors" do
@@ -353,25 +296,7 @@ defmodule Argus.ConfigTest do
     end
   end
 
-  describe "scry's name" do
-    test "a scry: key raises with the rename" do
-      e =
-        assert_raise Argus.ConfigError, fn ->
-          Source.mix(scry: [analyses: [:mailbox]])
-        end
-
-      assert e.message =~ "scry has moved into argus: rename scry: to argus:"
-    end
-
-    test "the :scry compiler raises with the rename" do
-      e =
-        assert_raise Argus.ConfigError, fn ->
-          Source.mix(compilers: [:elixir, :app, :scry], argus: [])
-        end
-
-      assert e.message =~ "rename the :scry compiler to the :argus compiler"
-    end
-
+  describe "a Mix project's configuration" do
     test "argus: is read" do
       assert {[analyses: [:mailbox]], {:mix, _}} =
                Source.mix(compilers: [:argus], argus: [analyses: [:mailbox]])

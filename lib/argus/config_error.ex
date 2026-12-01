@@ -47,22 +47,6 @@ defmodule Argus.ConfigError do
     }
   end
 
-  @doc """
-  The error for configuration under scry's name (`what`, as its source
-  spells it: `scry:`, the `:scry` compiler), which argus does not read:
-  it names the argus spelling to move it to (`renamed`).
-  """
-  @spec renamed(String.t(), String.t(), Argus.Config.origin()) :: t()
-  def renamed(what, renamed, origin) do
-    %__MODULE__{
-      key: [],
-      value: what,
-      message:
-        "argus: scry has moved into argus: rename #{what} to #{renamed} " <>
-          "(the configuration is otherwise the same)\n    at: " <> origin_name(origin)
-    }
-  end
-
   @doc "The error for a configuration file that cannot be read or parsed."
   @spec unreadable(Path.t(), String.t()) :: t()
   def unreadable(path, reason) do
