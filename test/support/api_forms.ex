@@ -5,7 +5,9 @@ defmodule Argus.Test.ApiForms do
 
   A table of calls (`Argus.Rules.Clientlib.ApiTables` and the tables
   beside it) names a call by module, function and arity, in three
-  columns or in one that holds the function (a `func_id`). One API has
+  columns or in one that holds the function (a `func_id`). A table whose
+  `arity` column is an `arities` names a function at one arity
+  (`arity(n)`) or at every one (`any_arity()`). One API has
   several such names: an arity for each argument it defaults, the
   Erlang function an Elixir wrapper is compiled to, the same function
   under the module it is also exported from. A table that lists some
@@ -44,14 +46,16 @@ defmodule Argus.Test.ApiForms do
 
   @typedoc """
   A table: the rule module that states it, its relation, how it names
-  a call (`key`: in the three columns `mod`, `name` and `arity`, or in
-  the one named column that holds a function), and its rows, each with
-  the call in its first three columns however the table holds it.
+  a call (`key`: in the three columns `mod`, `name` and `arity`, the
+  arity a number; in those three, the arity an `arities`; or in the one
+  named column that holds a function), and its rows, each with the call
+  in its first three columns however the table holds it: a module, a
+  name, and an arity or `:any` for a row of every arity.
   """
   @type table :: %{
           module: module(),
           relation: String.t(),
-          key: :columns | {:function, String.t()},
+          key: :columns | :arities | {:function, String.t()},
           rows: [[term()]]
         }
 
@@ -94,13 +98,23 @@ defmodule Argus.Test.ApiForms do
 
   # How a relation's columns name a call, or `nil` for one that names
   # none.
+  defp key([%{name: "mod"}, %{name: "name"}, %{name: "arity", type: {:named, "arities"}} | _]),
+    do: :arities
+
   defp key([%{name: "mod"}, %{name: "name"}, %{name: "arity"} | _rest]), do: :columns
   defp key([%{name: column, type: {:named, "func_id"}} | _rest]), do: {:function, column}
   defp key(_fields), do: nil
 
   # A row with its call in three columns: a function's column is read
   # as its ID (`Argus.Tables.rows/1`), and is spread into its parts.
-  defp spread(:columns, row), do: row
+  defp spread(:columns, [mod, name, arity | rest]) when is_integer(arity) and arity >= 0,
+    do: [mod, name, arity | rest]
+
+  # A table yet to say so with an `arities` writes -1 for every arity.
+  defp spread(:columns, [mod, name, -1 | rest]), do: [mod, name, :any | rest]
+
+  defp spread(:arities, [mod, name, {:arity, arity} | rest]), do: [mod, name, arity | rest]
+  defp spread(:arities, [mod, name, {:any_arity} | rest]), do: [mod, name, :any | rest]
 
   defp spread({:function, _column}, [id | rest]) do
     {:mfa, mod, name, arity} = Argus.Values.function(id)
@@ -125,10 +139,13 @@ defmodule Argus.Test.ApiForms do
   @spec forms(table()) :: [form()]
   def forms(%{relation: relation, rows: rows}) do
     listed =
-      for [mod, name, arity | _rest] <- rows, arity >= 0, uniq: true, do: {mod, name, arity}
+      for [mod, name, arity | _rest] <- rows,
+          is_integer(arity),
+          uniq: true,
+          do: {mod, name, arity}
 
-    # A row of every arity (-1) leaves no arity unlisted.
-    open = for [mod, name, -1 | _rest] <- rows, into: MapSet.new(), do: {mod, name}
+    # A row of every arity leaves no arity unlisted.
+    open = for [mod, name, :any | _rest] <- rows, into: MapSet.new(), do: {mod, name}
     known = MapSet.new(listed)
 
     siblings =
@@ -141,7 +158,7 @@ defmodule Argus.Test.ApiForms do
     twins =
       for {mod, twin} <- aliases(rows),
           [^mod, name, arity | _rest] <- rows,
-          arity >= 0,
+          is_integer(arity),
           not MapSet.member?(known, {twin, name, arity}),
           not MapSet.member?(open, {twin, name}),
           arity in exported_arities(twin, name),
@@ -359,7 +376,8 @@ defmodule Argus.Test.ApiForms do
             include Argus.Rules.Base
 
             unquote_splicing(
-              for module <- Enum.uniq(for %{key: :columns} = table <- tables, do: table.module) do
+              for module <-
+                    Enum.uniq(for %{key: key} = table <- tables, is_atom(key), do: table.module) do
                 quote(do: include(unquote(module)))
               end
             )
@@ -428,6 +446,29 @@ defmodule Argus.Test.ApiForms do
 
       rule api_form_hit(unquote(relation), f) do
         unquote(table)(mod: m, name: n, arity: a)
+        call_instruction(mod: m, name: n, arity: a, op: op)
+        instruction(func: f, op: op)
+      end
+    end
+  end
+
+  # A row of every arity is of the call at whatever arity it has.
+  defp hit_rules(%{relation: relation, key: :arities}) do
+    table = String.to_atom(relation)
+
+    quote do
+      rule api_form_hit(unquote(relation), f) do
+        api_form_call(func: f, mod: m, name: n, arity: a)
+        unquote(table)(mod: m, name: n, arity: {:arity, a})
+      end
+
+      rule api_form_hit(unquote(relation), f) do
+        api_form_call(func: f, mod: m, name: n)
+        unquote(table)(mod: m, name: n, arity: {:any_arity})
+      end
+
+      rule api_form_hit(unquote(relation), f) do
+        unquote(table)(mod: m, name: n, arity: {:arity, a})
         call_instruction(mod: m, name: n, arity: a, op: op)
         instruction(func: f, op: op)
       end
