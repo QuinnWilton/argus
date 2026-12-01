@@ -29,22 +29,30 @@ defmodule Argus.FindingHeadsTest do
   # constructors (`samples/1`), each with every filler: read from the
   # schema's types, so a type an output comes to hold needs no list here.
 
+  # A free column the program declares a function's takes a function's
+  # ID under every filler: a builder may write the function as a reader
+  # does (`Argus.Findings.api_name/2`), which no other text allows.
+  @function "M:f/1"
+
   for mod <- Analysis.builtin_analysis_modules(),
       function_exported?(mod, :finding, 2) do
     @mod mod
 
     test "#{inspect(mod)}: every head's row shape renders" do
-      heads = heads(@mod)
+      source = program(@mod)
+      heads = heads(source)
+      functions = function_columns(source)
 
       for relation <- @mod.output_relations() do
-        shapes = Map.get(heads, Atom.to_string(relation.name), [])
+        name = Atom.to_string(relation.name)
+        shapes = Map.get(heads, name, [])
         assert shapes != [], "#{relation.name} is an output with no rule head in its program"
 
         # A re-tier relation's rows move the analysis's findings and
         # render nothing of their own (Argus.Findings.Tooling).
         for shape <- shapes,
             not Map.has_key?(relation, :retier),
-            row <- expand(relation, shape) do
+            row <- expand(relation, shape, Map.get(functions, name, [])) do
           assert_renders(@mod, relation, row)
         end
       end
@@ -64,6 +72,17 @@ defmodule Argus.FindingHeadsTest do
              "blocks_on_peer" => [[:free, {:lit, "init"}, :free, {:lit, ""}]],
              "fact" => [[{:lit, "a"}, {:lit, "b"}]]
            }
+  end
+
+  test "a head that builds a value is read beside the value's own rows" do
+    source = """
+    .decl found(site: instr_id, api: func_id, kind: symbol)
+    found(site, mfa, "cmd"), func_id__mfa__at2(mfa, m, "cmd", a) :-
+      call(site, m, a).
+    """
+
+    assert heads_in(source) == %{"found" => [[:free, :free, {:lit, "cmd"}]]}
+    assert function_columns(source) == %{"found" => [1]}
   end
 
   # ── Rendering ───────────────────────────────────────────────────────
@@ -127,10 +146,20 @@ defmodule Argus.FindingHeadsTest do
 
   # A head's template rows: a literal stays, an enumerated column takes
   # each alternative its doc declares, anything else is `:free`.
-  defp expand(relation, shape) do
+  defp expand(relation, shape, functions) do
     relation.fields
     |> Enum.zip(shape)
-    |> Enum.map(fn
+    |> Enum.with_index()
+    |> Enum.map(fn {column, index} ->
+      if index in functions and elem(column, 1) == :free,
+        do: [@function],
+        else: alternatives_of(column)
+    end)
+    |> cartesian()
+  end
+
+  defp alternatives_of(column) do
+    case column do
       # A head writes a value as the id the lowering computed: a number
       # for a constructor with no field, a variable for any other. A type
       # host code holds as text is handed to a builder as text, and is a
@@ -144,8 +173,7 @@ defmodule Argus.FindingHeadsTest do
 
       {field, written} ->
         text_column(field, written)
-    end)
-    |> cartesian()
+    end
   end
 
   defp text_column(_field, {:lit, value}), do: [value]
@@ -214,14 +242,33 @@ defmodule Argus.FindingHeadsTest do
 
   # ── Reading rule heads ──────────────────────────────────────────────
 
-  defp heads(mod) do
+  # The text of an analysis's program.
+  defp program(mod) do
     mod.rules()
     |> Argus.Rules.path()
     |> Argus.RuleTree.path()
     |> File.read!()
+  end
+
+  defp heads(source) do
+    source
     |> heads_in()
     |> written()
     |> Map.new(fn {name, shapes} -> {name, Enum.uniq(shapes)} end)
+  end
+
+  # The columns of each relation the program declares a function's
+  # (`func_id`), by their positions from 0.
+  defp function_columns(source) do
+    for [_all, name, columns] <- Regex.scan(~r/^\.decl ([a-z_][a-z0-9_]*)\(([^)]*)\)/m, source),
+        into: %{} do
+      positions =
+        for {column, index} <- Enum.with_index(String.split(columns, ",")),
+            String.ends_with?(String.trim(column), ": func_id"),
+            do: index
+
+      {name, positions}
+    end
   end
 
   # A relation with a preference is written out as one relation a tier
@@ -253,7 +300,9 @@ defmodule Argus.FindingHeadsTest do
 
           rest = String.trim_leading(rest)
 
-          if String.starts_with?(rest, ":-") or rest == "" or String.starts_with?(rest, "."),
+          # A head that builds a value is followed by the rows of the
+          # value it builds, heads of the same rule.
+          if String.starts_with?(rest, [":-", ".", ","]) or rest == "",
             do: [{name, args}],
             else: []
 
