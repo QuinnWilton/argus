@@ -97,6 +97,23 @@
     ]
   },
   %{
+    relation: :extract_calls,
+    otp: "28",
+    moved: ["Map.put/3"],
+    reason:
+      "The same, on Erlang/OTP 28 alone, whose compiler writes `Map.put/3` as the " <>
+        "instruction `put_map_assoc`: the helper the put is moved into answers with " <>
+        "an instruction and calls nothing, so it is no forwarder, and the timer's " <>
+        "reference is followed to no field of the state (the loop's finding and the " <>
+        "cancel's are lost). On Erlang/OTP 29 the put is a call and the helper is " <>
+        "read at its caller. Seen in the floor's run of the suite; that the put is " <>
+        "the call is read off the helper, not measured by moving it alone there.",
+    modules: [
+      "TimerRefKept.PutIsLast",
+      "TimerRefKept.PutIsLastCancelled"
+    ]
+  },
+  %{
     relation: :duplicate,
     reason:
       "By design: a call is put down to the one server with a clause for its " <>

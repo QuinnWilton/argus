@@ -426,13 +426,17 @@ defmodule Argus.Test.Metamorphic do
 
   @doc """
   The exceptions a file lists: the file is a list of maps, each a
-  relation, a reason and the modules the reason holds of.
+  relation, a reason and the modules the reason holds of. One that
+  names an Erlang/OTP release (`otp: "28"`) is an exception where the
+  suite runs on that release and none elsewhere: the compiler of one
+  release writes an instruction where another's writes a call.
   """
   @spec read_exceptions(Path.t()) :: [exception()]
   def read_exceptions(path) do
     {groups, _bindings} = Code.eval_file(path)
 
-    for %{relation: relation, reason: reason, modules: modules} <- groups,
+    for %{relation: relation, reason: reason, modules: modules} = group <- groups,
+        Map.get(group, :otp, System.otp_release()) == System.otp_release(),
         module <- modules,
         do: %{relation: relation, module: module, reason: reason}
   end
