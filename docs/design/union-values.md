@@ -27,6 +27,13 @@ and an ETS table is a `table_ident` the rules build. The points-to stage's
 abstract objects are an `object` ("An object" below), which a `source`'s
 term, process and table hold. The machinery below is what they travel on.
 
+A constructor's name does not carry its type's (`runs` is `function(func) |
+module(mod) | dynamic()`), and a word two types share is the same thing in
+both: [the rule style](rule-style.md) has the table. A value's id is computed
+from the type's name with the constructor's, so `{:dynamic}` of a `module` and
+of a `runs` are two ids, and a decoded row's tuple is read by its column's
+type.
+
 ## A type, and a column of it
 
 A union type is declared as data (`t:Argus.Values.type/0`): its name and its

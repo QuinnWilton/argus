@@ -421,6 +421,31 @@ Declare a new relation's columns with the types of what they hold. A column
 that holds either kind on purpose is a union that says so: `CheckThenAct`'s
 `carries.origin` is an `origin`, a site, the call whose result it is, or a
 parameter.
+
+**A constructor's name says what it holds, without its type's name in it.**
+A term is of the union its place asks for, so two unions may use one word
+(`H1111` is for the term no place gives a union, which `as` settles, and no
+rule of argus's needs it). So `runs` is `function(func) | module(mod) |
+dynamic()`, not `runs_function(func)`. One word in two unions is the same
+thing in both, and each type's doc says so; a word that would mean something
+else in the second union is another word there:
+
+| Word | Means, wherever it stands | In |
+|---|---|---|
+| `dynamic()` | what the bytecode does not name | `module`, `runs`, `acts_through`, `ident` |
+| `function(func)` | a function, by its ID | `runs`, `func_or_none` |
+| `none()` | no function, where the column's doc says what that means | `func_or_none` |
+| `param(pos)` | the function's own parameter, by its position from 0 | `source`, `origin`, `ident` |
+| `literal(value)` | a literal, by its spelling | `source`, `ident` |
+| `self()` | the process running the function | `source`, `ident` |
+
+A column that may name no function is a `func_or_none` where "none" is one
+thing, which the column's doc says; where there is more than one way to name
+none, or the variants are more than a function, it is a union of its own that
+names each (`acts_through`: `callee(func) | own_code() | dynamic()`;
+`span_end`'s `wrapper(func)`). Host code is handed the tuple with no type
+beside it, so a clause that matches a shared word (`{:dynamic}`) asks the
+column it read the value from which union it is of.
 The reachability components (`Argus.Rules.Clientlib.Reach`) walk functions,
 and what a walk carries beside them, its `target` or its `root`, is an
 instruction or a name in one instance and a function in another. Each walk is

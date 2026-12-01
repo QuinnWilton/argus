@@ -355,6 +355,29 @@ supervisor_site(m, {:at, site})
   spell one for a column of text.
 - A module's name is the sealed type `module_name`: only
   `module_named/2` makes one from text.
+- A constructor's name says what it holds and does not carry its
+  type's name: a term is of the union its column asks for. A module that
+  may be none is `mod(name) | via_registry(registry) | dynamic()`
+  (`module`), what a process runs is `function(func) | module(mod) |
+  dynamic()` (`runs`), a function or none is `function(func) | none()`
+  (`func_or_none`), and what a function acts through is `callee(func) |
+  own_code() | dynamic()` (`acts_through`). A word two types share is
+  one thing in both (`dynamic`, `function`, `param`, `literal`, `self`:
+  `docs/design/rule-style.md` has the table). Rules and host clauses
+  written against an earlier build of this release named these
+  otherwise:
+
+  | Type | Was | Is |
+  |---|---|---|
+  | `module` | `dynamic_module()` | `dynamic()` |
+  | `runs` | `runs_function(func)`, `runs_module(mod)`, `runs_dynamic()` | `function(func)`, `module(mod)`, `dynamic()` |
+  | `some_func`, now `func_or_none` | `func(func)`, `no_func()` | `function(func)`, `none()` |
+  | `via`, now `acts_through` | `dynamic_callee()` | `dynamic()` |
+  | `table_ident` | `field(mod, path)` | `read_from(mod, path)` |
+  | `ident` | `table(table)`, `part(index, of)` | `ets_table(table)`, `element_of(index, of)` |
+
+  The facts format is 3: an id is computed from these names, so a facts
+  directory an earlier build wrote is extracted again.
 - A column of a closed type compared with a word the type does not list
   does not compile.
 - A relation argus marks `private: true` cannot be read from another
