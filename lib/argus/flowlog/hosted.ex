@@ -442,8 +442,8 @@ defmodule Argus.FlowLog.Hosted do
     do: read_outputs(prepared.manifest, out, written)
 
   # Nothing a stopped commit wrote is read: the answer is the limit.
-  defp committed(_prepared, {:stopped, stop}, _out),
-    do: {:stopped, %{relation: stop.relation, limit: stop.limit, rows: stop.rows}}
+  defp committed(_prepared, {:refused, {:limitsize, relation, rows, limit}}, _out),
+    do: {:stopped, %{relation: relation, limit: limit, rows: rows}}
 
   defp committed(_prepared, {:error, _reason} = error, _out), do: error
 

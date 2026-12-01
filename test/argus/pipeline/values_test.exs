@@ -169,7 +169,7 @@ defmodule Argus.Pipeline.ValuesTest do
     assert plan.limited == %{}
 
     assert Argus.Analysis.run_rules(facts, {:dl, few}) ==
-             {:error, {:value_limit, "callee", length(callees), 1}}
+             {:refused, {:value_limit, "callee", length(callees), 1}}
 
     {:ok, many} =
       Argus.FlowLog.write(Herbrand.Link.trace!(World.ManyCallees), Path.join(dir, "many.dl"))

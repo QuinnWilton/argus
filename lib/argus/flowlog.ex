@@ -148,6 +148,8 @@ defmodule Argus.FlowLog do
   def describe_error({:build_failed, _, _, _} = reason), do: Toolchain.describe(reason)
   def describe_error({:needs_rust, _} = reason), do: Toolchain.describe(reason)
 
+  def describe_error({:refused, refusal}), do: describe_error(refusal)
+
   def describe_error({:limitsize, relation, rows, limit}),
     do: "#{relation} outgrew its limit of #{limit} rows (.limitsize), holding #{rows}"
 
@@ -493,8 +495,8 @@ defmodule Argus.FlowLog do
       which runs at once; a program the generic engine refuses is built.
       Either engine stops a solve once a relation holds more rows than
       its `.limitsize` at some round (`{:limitsize, relation, rows,
-      limit}`), by one count that both share, and writes what it had
-      derived (`Argus.FlowLog.Engine`, "A commit a limit stops");
+      limit}`), by one count that both share, and writes nothing for it
+      (`Argus.FlowLog.Engine`, "A commit a limit stops");
     * `compiled` — the compiled engine, built when missing;
     * `generic` — the generic engine; a program it refuses is an error.
 
@@ -664,9 +666,9 @@ defmodule Argus.FlowLog do
   that holds values of a type with a `bound:` and builds none leaves
   the given ones to whoever gives them to count: the directory's are
   counted here before each solve (`Argus.FlowLog.Values.check_dir/2`).
-  A solve a limit stops answers the limit (`{:limitsize, ...}`, or
-  `{:value_limit, ...}` for a type's); nothing it wrote is read, and it
-  writes nothing to `:output_dir`.
+  A solve a limit stops answers `{:refused, refusal}`
+  (`Argus.FlowLog.Refusal`: `{:limitsize, ...}`, or `{:value_limit,
+  ...}` for a type's), and writes nothing to `:output_dir`.
 
   ## Options
 
@@ -682,7 +684,7 @@ defmodule Argus.FlowLog do
       expression it is of. The program runs in the generic engine, the
       one that measures.
   """
-  @spec run(Path.t(), Path.t(), keyword()) :: {:ok, result()} | {:error, term()}
+  @spec run(Path.t(), Path.t(), keyword()) :: Argus.FlowLog.Refusal.outcome(result())
   def run(facts_dir, rules_path, opts \\ []) do
     opts = if opts[:profile], do: Keyword.put(opts, :engine, :generic), else: opts
 
@@ -708,8 +710,8 @@ defmodule Argus.FlowLog do
               copy_outputs(out, built.manifest, Keyword.get(opts, :output_dir))
               {:ok, result}
             else
-              {:stopped, stop} -> {:error, stopped(plan, Engine.limit(stop))}
-              {:error, reason} -> {:error, stopped(plan, reason)}
+              {:refused, refusal} -> {:refused, stopped(plan, refusal)}
+              {:error, _reason} = error -> error
             end
           after
             Engine.stop(engine)
@@ -740,8 +742,8 @@ defmodule Argus.FlowLog do
 
   # An engine names the relation it stopped at, which in a program with
   # a sidecar may be one that counts a type's values.
-  defp stopped(nil, reason), do: reason
-  defp stopped(plan, reason), do: Values.stopped(plan, reason)
+  defp stopped(nil, refusal), do: refusal
+  defp stopped(plan, refusal), do: Values.stopped(plan, refusal)
 
   # A program with a sidecar holds union values as ids
   # (`Argus.FlowLog.Values`): its rows are the written program's, each

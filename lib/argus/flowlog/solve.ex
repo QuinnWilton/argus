@@ -80,9 +80,8 @@ defmodule Argus.FlowLog.Solve do
     * `:timeout` — milliseconds a commit may run (default
       `Argus.FlowLog.default_timeout/0`).
 
-  A commit a limit stopped is the error of the limit the stop names
-  (`Argus.FlowLog.Engine.limit/1`). Nothing a stop wrote is read or kept
-  in the store.
+  A commit a limit stopped is `{:refused, refusal}`
+  (`Argus.FlowLog.Refusal`), and nothing of it is kept in the store.
   """
   @spec run(
           Blob.t(),
@@ -92,7 +91,7 @@ defmodule Argus.FlowLog.Solve do
           [String.t()],
           (-> {:ok, engine_spec()} | {:error, term()}),
           keyword()
-        ) :: {:ok, outputs()} | {:error, term()}
+        ) :: Argus.FlowLog.Refusal.outcome(outputs())
   def run(%Blob{} = store, key, inputs, outputs, engine, opts) do
     cache_key = {__MODULE__, key}
 
@@ -199,10 +198,8 @@ defmodule Argus.FlowLog.Solve do
       :ok = Engine.put_outputs(engine, solved)
       {:ok, solved}
     else
-      # What the engine wrote as it stopped is a prefix, never the
-      # solve's outputs: it is left behind unread.
-      {:stopped, stop} ->
-        {:error, Engine.limit(stop)}
+      {:refused, _refusal} = refused ->
+        refused
 
       {:error, _reason} = error ->
         error

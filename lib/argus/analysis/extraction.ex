@@ -92,6 +92,7 @@ defmodule Argus.Analysis.Extraction do
 
     case result do
       :ok -> :ok
+      {:refused, refusal} -> {:error, {:stage0, {:refused, refusal}}}
       {:error, reason} -> {:error, {:stage0, reason}}
     end
   end
@@ -139,6 +140,7 @@ defmodule Argus.Analysis.Extraction do
 
     case result do
       :ok -> :ok
+      {:refused, refusal} -> {:error, {:arguments, {:refused, refusal}}}
       {:error, reason} -> {:error, {:arguments, reason}}
     end
   end
@@ -153,13 +155,20 @@ defmodule Argus.Analysis.Extraction do
 
     case File.mkdir(aside) do
       :ok ->
-        case Argus.FlowLog.run(facts_dir, rules_path, Keyword.put(opts, :output_dir, aside)) do
+        try do
+          Argus.FlowLog.run(facts_dir, rules_path, Keyword.put(opts, :output_dir, aside))
+        rescue
+          exception ->
+            File.rm_rf(aside)
+            reraise exception, __STACKTRACE__
+        else
           {:ok, results} ->
             {:ok, results, aside}
 
-          {:error, _} = error ->
+          # A refusal or a failure: nothing in `aside` is an answer.
+          unsolved ->
             File.rm_rf(aside)
-            error
+            unsolved
         end
 
       {:error, reason} ->

@@ -7,11 +7,11 @@ defmodule Argus.StageFallback do
   says why). Which one runs is a function of the facts, never of time:
   each program counts its fixpoint's rows and writes `points_to_overflow`,
   the relations that reached the budget (`Argus.Rules.PointsTo`), or its
-  engine stops it as one of them grows past (`{:limitsize, ...}`), which
-  reads as the same overflow. A stop at a type's `bound:`
-  (`{:value_limit, ...}`, `Argus.FlowLog.Values.stopped/2`) is no budget
-  outgrown: no smaller program is tried, and the stage fails by the
-  type's name.
+  engine refuses it as one of them grows past (`{:refused, {:limitsize,
+  ...}}`, `Argus.FlowLog.Refusal`), which reads as the same overflow.
+  Any other refusal (a type's `bound:`, `{:value_limit, ...}`) is no
+  budget outgrown: no smaller program is tried, and the stage fails
+  with the refusal.
 
   The values stage (`Argus.Rules.Values`) is held to a budget the same
   way, and runs `Argus.Rules.ValuesUnknown` past it: a program that knows no
@@ -42,11 +42,13 @@ defmodule Argus.StageFallback do
   time, what `points_to/5` was handed): `{:ok, results, solved}`, the
   program's outputs as rows by relation name (at least
   `points_to_overflow`, and `hub_object` for the selective and
-  field-insensitive programs) and what the next solve goes on from, or
-  `{:error, reason}`.
+  field-insensitive programs) and what the next solve goes on from, a
+  refusal, or `{:error, reason}`.
   """
   @type solve(acc) :: (Path.t(), acc ->
-                         {:ok, %{String.t() => [[String.t()]]}, acc} | {:error, term()})
+                         {:ok, %{String.t() => [[String.t()]]}, acc}
+                         | {:refused, Argus.FlowLog.Refusal.t()}
+                         | {:error, term()})
 
   @doc """
   The points-to stage: `{:ok, solved, mode}` with what the solve whose
@@ -129,8 +131,13 @@ defmodule Argus.StageFallback do
 
       # The engine stopped the fixpoint as a relation grew past its
       # budget: the same overflow, met sooner.
-      {:error, {:limitsize, relation, rows, limit}} ->
+      {:refused, {:limitsize, relation, rows, limit}} ->
         {:over, [{relation, rows, limit}], acc}
+
+      # No budget of the stage's: a smaller program would be refused
+      # the same.
+      {:refused, refusal} ->
+        {:error, {:refused, refusal}, acc}
 
       {:error, reason} ->
         {:error, reason, acc}

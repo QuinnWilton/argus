@@ -269,9 +269,12 @@ defmodule Mix.Tasks.Argus.Flowlog do
         {:error, %Argus.MissingRelationError{} = error} ->
           Mix.raise("argus: " <> Exception.message(error))
 
-        {:error, reason} ->
+        {:refused, refusal} ->
           # A solve a `.limitsize` stopped still measured.
           if report && File.regular?(report), do: print_profile(report)
+          Mix.raise("argus: " <> FlowLog.describe_error(refusal))
+
+        {:error, reason} ->
           Mix.raise("argus: " <> FlowLog.describe_error(reason))
       end
     after

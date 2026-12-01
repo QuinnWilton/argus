@@ -20,11 +20,9 @@
 //! (`"rewrite": true`), writes them all.
 //!
 //! A commit a relation's `.limitsize` stops is refused (`"kind":
-//! "limitsize"`), and has still ended: every loop was cut at a round, and
-//! what the engine derived by then is written. The reply's `stopped` names
-//! the outputs written, their rows, and each output's standing (`whole`,
-//! `prefix`, `bound`, or `withheld`, which is not written): what a reader
-//! may conclude from each is the fork's `docs/design/limitsize.md`. The
+//! "limitsize"`, with the relation, its rows and its limit in `detail`),
+//! and has still ended: every loop was cut at a round. Nothing is written
+//! for it: what the engine held by then is the fixpoint of no input. The
 //! engine takes no commit after it.
 //!
 //! A `usage` request answers the memory the engine holds now and has held
@@ -43,7 +41,6 @@ use std::path::Path;
 use std::sync::mpsc;
 use std::time::Instant;
 
-use flowlog_runtime::limit::Standing;
 use rustc_hash::FxHashSet;
 use serde_json::Value;
 use serde_json::json;
@@ -550,24 +547,13 @@ pub trait Dataflow {
     /// Applies what was staged as one epoch, recording each output's
     /// changed lines with their signed weights; or stops at a relation's
     /// `.limitsize`. A stopped epoch has ended, with every loop cut:
-    /// `changes` then holds the changes to the outputs the dataflow
-    /// still vouches for (none for a withheld one), each with the
-    /// standing the stop names, and the dataflow takes no other commit.
-    fn commit(&mut self, changes: &mut Changes) -> Result<(), Stopped>;
+    /// what `changes` holds then is read by no one, and the dataflow
+    /// takes no other commit.
+    fn commit(&mut self, changes: &mut Changes) -> Result<(), Refusal>;
 
     /// Called once a request's reply is written and everything it read is
     /// dropped: the engine may idle until the next request.
     fn settle(&mut self) {}
-}
-
-/// A commit a relation's `.limitsize` stopped: why, and what each
-/// output's rows are worth (`flowlog_runtime::limit::Standing`, and the
-/// fork's `docs/design/limitsize.md` for what a reader may conclude).
-pub struct Stopped {
-    pub refusal: Refusal,
-    /// Each output's standing, by output index; empty for a commit
-    /// refused after an earlier stop, which changed nothing.
-    pub standing: Vec<Standing>,
 }
 
 /// Why a dataflow refused a commit: `kind` for argus to act on
@@ -997,8 +983,8 @@ impl<D: Dataflow> Engine<D> {
         let staged_done = Instant::now();
         let mut changes = Changes::new(self.dataflow.outputs().len());
         if staged || first {
-            if let Err(stopped) = self.dataflow.commit(&mut changes) {
-                return Err(self.stopped(stopped, changes, Path::new(out_dir)));
+            if let Err(refusal) = self.dataflow.commit(&mut changes) {
+                return Err(self.stopped(refusal));
             }
             self.epoch += 1;
         } else {
@@ -1021,18 +1007,10 @@ impl<D: Dataflow> Engine<D> {
             }
         }
 
-        let sizes: serde_json::Map<String, Value> = self
-            .dataflow
-            .outputs()
-            .iter()
-            .zip(&self.outputs)
-            .map(|(r, rows)| (r.file.to_string(), json!(rows.len())))
-            .collect();
         Ok(json!({
             "ok": true,
             "epoch": self.epoch,
             "written": written,
-            "sizes": sizes,
             "inputs": counts,
             "micros": {
                 "read": micros(read_done - started),
@@ -1047,58 +1025,13 @@ impl<D: Dataflow> Engine<D> {
 impl<D: Dataflow> Engine<D> {
     /// Ends a commit the dataflow stopped at a `.limitsize`: the engine
     /// takes no other, and the reply's kind and message are returned,
-    /// with what else it holds left in `self.refused`.
-    ///
-    /// Every output the stop still vouches for is written whole, as it
-    /// stands after `changes`, and the reply names each with its rows and
-    /// its standing (`stopped`). A withheld output's file is removed from
-    /// `out`: one an earlier commit wrote there is not this commit's. The
+    /// with its detail left in `self.refused`. Nothing is written: the
     /// inputs staged are not recorded as held and the epoch does not
     /// advance, since the dataflow holds the fixpoint of no input.
-    fn stopped(
-        &mut self,
-        stopped: Stopped,
-        changes: Changes,
-        out: &Path,
-    ) -> (&'static str, String) {
-        let Stopped { refusal, standing } = stopped;
+    fn stopped(&mut self, refusal: Refusal) -> (&'static str, String) {
         self.poisoned = Some(refusal.message.clone());
         let mut reply = serde_json::Map::new();
         reply.insert("detail".to_string(), refusal.detail);
-        // A commit refused after an earlier stop changed nothing, and
-        // names no standing: nothing is written for it.
-        if standing.is_empty() {
-            self.refused = Some(reply);
-            return (refusal.kind, refusal.message);
-        }
-
-        let mut written = Vec::new();
-        let mut sizes = serde_json::Map::new();
-        let mut standings = serde_json::Map::new();
-        for (index, delta) in changes.into_outputs().into_iter().enumerate() {
-            let file = self.dataflow.outputs()[index].file;
-            let path = out.join(file);
-            standings.insert(file.to_string(), json!(standing[index].to_string()));
-            if standing[index] == Standing::Withheld {
-                if let Err(error) = fs::remove_file(&path)
-                    && error.kind() != std::io::ErrorKind::NotFound
-                {
-                    return ("write_failed", format!("cannot remove {file}: {error}"));
-                }
-                continue;
-            }
-            let rows = &mut self.outputs[index];
-            apply(rows, &delta);
-            if let Err(error) = write_output(&path, rows) {
-                return ("write_failed", format!("cannot write {file}: {error}"));
-            }
-            sizes.insert(file.to_string(), json!(rows.len()));
-            written.push(file);
-        }
-        reply.insert(
-            "stopped".to_string(),
-            json!({"written": written, "sizes": sizes, "standing": standings}),
-        );
         self.refused = Some(reply);
         (refusal.kind, refusal.message)
     }
@@ -1330,11 +1263,9 @@ mod tests {
     }
 
     /// A dataflow of one input and three outputs whose second commit is
-    /// stopped: its first two outputs gain a row, and each output has the
-    /// standing it is given.
+    /// stopped, its first two outputs having gained a row.
     struct Halting {
         commits: usize,
-        standing: Vec<Standing>,
     }
 
     const HALTING_INPUTS: &[Relation] = &[Relation {
@@ -1376,22 +1307,19 @@ mod tests {
         fn stage(&mut self, _index: usize, _lines: &[&[u8]], _insert: bool) -> Result<(), String> {
             Ok(())
         }
-        fn commit(&mut self, changes: &mut Changes) -> Result<(), Stopped> {
+        fn commit(&mut self, changes: &mut Changes) -> Result<(), Refusal> {
             self.commits += 1;
             changes.record(0, format!("r{}", self.commits), 1);
             changes.record(1, format!("t{}", self.commits), 1);
             if self.commits < 2 {
                 return Ok(());
             }
-            Err(Stopped {
-                refusal: Refusal::limitsize("reach", 2, 1),
-                standing: self.standing.clone(),
-            })
+            Err(Refusal::limitsize("reach", 2, 1))
         }
     }
 
     #[test]
-    fn a_stopped_commit_writes_what_stands_and_takes_no_other() {
+    fn a_stopped_commit_writes_nothing_and_takes_no_other() {
         let dir = std::env::temp_dir().join(format!("argus-host-stop-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("a scratch directory");
@@ -1406,13 +1334,7 @@ mod tests {
             engine.handle(&json!({"op": "commit", "out": dir, "inputs": {"edge": input}}))
         };
 
-        let mut engine = Engine::new(
-            Halting {
-                commits: 0,
-                standing: vec![Standing::Prefix, Standing::Withheld, Standing::Whole],
-            },
-            1,
-        );
+        let mut engine = Engine::new(Halting { commits: 0 }, 1);
         let first = commit(&mut engine, "a\n", None);
         assert_eq!(first["ok"], json!(true), "{first}");
         assert_eq!(
@@ -1427,25 +1349,17 @@ mod tests {
             stopped["detail"],
             json!({"relation": "reach", "rows": 2, "limit": 1})
         );
-        assert_eq!(
-            stopped["stopped"],
-            json!({
-                "written": ["reach.csv", "seen.csv"],
-                "sizes": {"reach.csv": 2, "seen.csv": 0},
-                "standing": {"reach.csv": "prefix", "total.csv": "withheld", "seen.csv": "whole"},
-            })
-        );
-        // What stands is written whole, the output no change reached
-        // too, and the withheld output's earlier file is gone.
+        // The reply says why and no more, and what the first commit
+        // wrote is as it left it.
+        assert!(stopped.get("stopped").is_none());
         assert_eq!(
             fs::read_to_string(path("reach.csv")).ok().as_deref(),
-            Some("r1\nr2\n")
+            Some("r1\n")
         );
         assert_eq!(
-            fs::read_to_string(path("seen.csv")).ok().as_deref(),
-            Some("")
+            fs::read_to_string(path("total.csv")).ok().as_deref(),
+            Some("t1\n")
         );
-        assert!(!path("total.csv").exists());
         // The stopped commit's input is not held, and the epoch did not move.
         assert_eq!(engine.epoch, 1);
 
@@ -1453,29 +1367,6 @@ mod tests {
         assert_eq!(after["kind"], json!("poisoned"), "{after}");
         assert!(after.get("stopped").is_none());
         assert_eq!(engine.dataflow.commits, 2);
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn a_commit_refused_after_a_stop_writes_nothing() {
-        let dir = std::env::temp_dir().join(format!("argus-host-after-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).expect("a scratch directory");
-        let file = dir.join("edge.facts");
-        fs::write(&file, "a\n").expect("an input file");
-
-        // A dataflow that was stopped before names no standing.
-        let mut engine = Engine::new(
-            Halting {
-                commits: 1,
-                standing: Vec::new(),
-            },
-            1,
-        );
-        let reply = engine.handle(&json!({"op": "commit", "out": dir, "inputs": {"edge": file}}));
-        assert_eq!(reply["kind"], json!("limitsize"), "{reply}");
-        assert!(reply.get("stopped").is_none());
-        assert!(!dir.join("reach.csv").exists());
         let _ = fs::remove_dir_all(&dir);
     }
 }

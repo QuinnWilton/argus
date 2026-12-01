@@ -367,7 +367,7 @@ defmodule Argus.FlowLogTest do
       reach = [["n1", "n2"], ["n1", "n3"], ["n1", "n4"], ["n2", "n3"], ["n2", "n4"], ["n3", "n4"]]
 
       for engine <- [:generic, :compiled] do
-        assert {:error, {:limitsize, "reach", rows, 6}} =
+        assert {:refused, {:limitsize, "reach", rows, 6}} =
                  FlowLog.run(long, limited, engine: engine),
                "#{engine}"
 
@@ -382,7 +382,7 @@ defmodule Argus.FlowLogTest do
                "reach outgrew its limit of 6 rows (.limitsize), holding 7"
 
       # Whichever engine `:auto` runs it in.
-      assert {:error, {:limitsize, "reach", _, 6}} = FlowLog.run(long, limited)
+      assert {:refused, {:limitsize, "reach", _, 6}} = FlowLog.run(long, limited)
       assert {:ok, %{"reach" => ^reach}} = FlowLog.run(four, limited)
     end
 
@@ -399,7 +399,7 @@ defmodule Argus.FlowLogTest do
       # a cycle, whose trails have no end and whose marks are two.
       long = facts!(Path.join(tmp, "long"), edge: [["a", "n2"], ["n2", "a"]])
 
-      assert {:error, {:value_limit, "trail", rows, 3} = reason} =
+      assert {:refused, {:value_limit, "trail", rows, 3} = reason} =
                FlowLog.run(long, trails, engine: :generic)
 
       assert rows > 3
@@ -412,7 +412,7 @@ defmodule Argus.FlowLogTest do
       # Past it in what is built below any recursion, counted whole.
       wide = facts!(Path.join(tmp, "wide"), edge: for(i <- 1..6, do: ["z", "m#{i}"]))
 
-      assert {:error, {:value_limit, "mark", _, 3}} =
+      assert {:refused, {:value_limit, "mark", _, 3}} =
                FlowLog.run(wide, trails, engine: :generic)
 
       # The plan names each relation the engine may stop at; a relation's
@@ -449,7 +449,7 @@ defmodule Argus.FlowLogTest do
         # solve at the limit the definition passes.
         assert {:ok, _rows} = solve.(LimitCases.rows(name)), "#{name}"
 
-        assert {:error, limit} = solve.(LimitCases.past(name)), "#{name}"
+        assert {:refused, limit} = solve.(LimitCases.past(name)), "#{name}"
 
         case LimitCases.passed(name) do
           {:bound, bounded} -> assert {:value_limit, ^bounded, _, _} = limit
@@ -458,16 +458,12 @@ defmodule Argus.FlowLogTest do
       end
     end
 
-    test "an engine a limit stopped publishes what it derived and refuses every later commit, " <>
+    test "an engine a limit stopped writes nothing and refuses every later commit, " <>
            "alike on either engine",
          %{tmp_dir: tmp} do
       limited = limited!(tmp)
       long = facts!(Path.join(tmp, "long"), edge: chain(20))
       four = facts!(Path.join(tmp, "four"), edge: chain(4))
-
-      # Every pair of the chain that reaches: the fixpoint the engine
-      # was stopped short of.
-      fixpoint = for i <- 1..20, j <- 1..20, i < j, into: MapSet.new(), do: ["n#{i}", "n#{j}"]
 
       stops =
         for kind <- [:generic, :compiled] do
@@ -476,7 +472,7 @@ defmodule Argus.FlowLogTest do
           out = Path.join(tmp, "out-#{kind}")
           File.mkdir_p!(out)
 
-          assert {:stopped, %{relation: "reach", limit: 6} = stop} =
+          assert {:refused, {:limitsize, "reach", rows, 6}} =
                    Engine.commit(
                      engine,
                      out,
@@ -486,21 +482,11 @@ defmodule Argus.FlowLogTest do
                    ),
                  "#{kind}"
 
-          assert Engine.limit(stop) == {:limitsize, "reach", stop.rows, 6}
-          assert stop.rows > 6, "#{kind}"
+          assert rows > 6, "#{kind}"
 
           # The loop that derives `reach` was cut at a round: what it
-          # held is written, rows of the fixpoint and no others, the rows
-          # that passed the limit among them.
-          assert stop.standing == %{"reach.csv" => :prefix}, "#{kind}"
-          assert stop.written == ["reach.csv"], "#{kind}"
-          assert File.ls!(out) == ["reach.csv"], "#{kind}"
-
-          published = out |> Path.join("reach.csv") |> File.read!() |> FlowLog.decode_output()
-          assert stop.sizes == %{"reach.csv" => length(published)}, "#{kind}"
-          assert length(published) >= stop.rows, "#{kind}"
-          assert MapSet.subset?(MapSet.new(published), fixpoint), "#{kind}"
-          assert length(published) < MapSet.size(fixpoint), "#{kind}"
+          # held is the fixpoint of no input, and none of it is written.
+          assert File.ls!(out) == [], "#{kind}"
 
           # The stopped commit loaded nothing, and the engine holds the
           # fixpoint of no input: it takes no other commit, and writes
@@ -516,8 +502,8 @@ defmodule Argus.FlowLogTest do
                  "#{kind}"
 
           assert message =~ "reach outgrew its limit of 6 rows", "#{kind}"
-          assert File.ls!(out) == ["reach.csv"], "#{kind}"
-          stop.rows
+          assert File.ls!(out) == [], "#{kind}"
+          rows
         end
 
       # A limit is tested against the rows a relation holds at a round,
@@ -1481,11 +1467,11 @@ defmodule Argus.FlowLogTest do
       inputs = [{"edge", {:cas, edge}, {:edge, edge}}]
 
       # A stop is the limit it names.
-      assert {:error, {:limitsize, "reach", rows, 6}} =
+      assert {:refused, {:limitsize, "reach", rows, 6}} =
                Solve.run(store, :stopped, inputs, ["reach.csv"], spec, [])
 
       # Nothing of a stop is remembered: the solve is made again each time.
-      assert {:error, {:limitsize, "reach", ^rows, 6}} =
+      assert {:refused, {:limitsize, "reach", ^rows, 6}} =
                Solve.run(store, :stopped, inputs, ["reach.csv"], spec, [])
     end
   end

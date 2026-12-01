@@ -183,8 +183,9 @@ defmodule Argus.Test.Graph do
               {:ok, rows} ->
                 {:ok, rows |> Argus.Analysis.filter_to_outputs(analysis) |> sorted()}
 
-              {:error, _} = error ->
-                error
+              # A refusal or a failure, each compared as it is.
+              unsolved ->
+                unsolved
             end
 
           {analysis, result}

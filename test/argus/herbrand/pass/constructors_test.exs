@@ -1182,7 +1182,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
       chain = fn count -> for i <- 1..count//1, do: ["n#{i}", "n#{i + 1}"] end
       kept = start.()
 
-      assert {{:stopped, %{relation: relation, limit: 4}}, _out} =
+      assert {{:refused, {:limitsize, relation, _rows, 4}}, _out} =
                commit.(kept, chain.(4), "over")
 
       assert Herbrand.Lowered.stop(

@@ -55,14 +55,21 @@ defmodule Argus.Graph.Solve do
       engines stop when the database does (`Roux.Database.shutdown/1`,
       or the exit of the process that opened it).
 
+  A solve the program's own limits refuse — a relation past its
+  `.limitsize`, a list built past its type's `max:`
+  (`Argus.FlowLog.Values.refused/2`), more values of a type than its
+  `bound:` — is a value, `{:refused, refusal}`
+  (`Argus.FlowLog.Refusal`), and is kept as an answer is: the same facts
+  are refused the same way. A stage that is refused, and that no
+  smaller program stands in for, has failed (`{:error, {:refused,
+  refusal}}`).
+
   A solve that fails — the engine's error or timeout, a stage it reads
-  failing, an output the engine did not write, a list built past its
-  type's `max:` (`Argus.FlowLog.Values.refused/2`), more values of a
-  type than its `bound:` (`{:value_limit, type, rows, limit}`), values
-  declared otherwise than the program declares them
-  (`{:value_declared, type, stage}`) — is a value,
-  `{:error, reason}`, and a transient one: it is not kept in a manifest, and
-  neither is anything that read it, so the next run solves again. A
+  failing, an output the engine did not write, values declared
+  otherwise than the program declares them (`{:value_declared, type,
+  stage}`) — is a value too, `{:error, reason}`, and a transient one: it
+  is not kept in a manifest, and neither is anything that read it, so
+  the next run solves again. A
   failed call graph degrades every analysis with the stage's reason, a
   failed points-to stage the analyses reading it with
   `{:points_to, reason}`, and a failed values stage with `{:values,
@@ -82,13 +89,18 @@ defmodule Argus.Graph.Solve do
   alias Roux.Runtime
 
   defquery :stage, key: {program, stage}, store: :blob, transient: &match?({:error, _}, &1) do
-    case stage do
-      :stage0 -> single(db, program, :stage0)
-      :arguments -> single(db, program, :arguments)
-      :points_to -> points_to(db, program)
-      :values -> values(db, program)
-      {:dl, _path} = written -> single(db, program, written)
-    end
+    solved =
+      case stage do
+        :stage0 -> single(db, program, :stage0)
+        :arguments -> single(db, program, :arguments)
+        :points_to -> points_to(db, program)
+        :values -> values(db, program)
+        {:dl, _path} = written -> single(db, program, written)
+      end
+
+    # A stage a limit refused, and no smaller program stood in for, has
+    # failed for everything that reads it.
+    with {:refused, refusal} <- solved, do: {:error, {:refused, refusal}}
   end
 
   # A stage of one program.
@@ -522,7 +534,7 @@ defmodule Argus.Graph.Solve do
     |> Enum.sort()
     |> Enum.reduce_while(:ok, fn {type, limit}, :ok ->
       case given_rows(db, program, type, built) do
-        {:ok, rows} when rows > limit -> {:halt, {:error, {:value_limit, type, rows, limit}}}
+        {:ok, rows} when rows > limit -> {:halt, {:refused, {:value_limit, type, rows, limit}}}
         {:ok, _within} -> {:cont, :ok}
         {:error, _} = error -> {:halt, error}
       end
@@ -747,14 +759,15 @@ defmodule Argus.Graph.Solve do
       Runtime.hold(Map.values(written))
       {:ok, written}
     else
-      {:error, reason} -> {:error, stopped(io, reason)}
+      {:refused, refusal} -> {:refused, stopped(io, refusal)}
+      {:error, _reason} = error -> error
     end
   end
 
   # An engine names the relation it stopped at, which in a program that
   # holds union values may be one that counts a type's.
-  defp stopped(%{values: nil}, reason), do: reason
-  defp stopped(%{values: plan}, reason), do: Values.stopped(plan, reason)
+  defp stopped(%{values: nil}, refusal), do: refusal
+  defp stopped(%{values: plan}, refusal), do: Values.stopped(plan, refusal)
 
   # A solve of a program that holds union values as ids has an answer
   # only when its bound output is empty (`Argus.FlowLog.Values`): a list

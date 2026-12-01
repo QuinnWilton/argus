@@ -50,7 +50,6 @@ use flowlog_planner::planner::ProgramPlanner;
 use flowlog_planner::planner::Transformation;
 use flowlog_planner::planner::TransformationArgument;
 use flowlog_planner::planner::TransformationFlow;
-use flowlog_planner::planner::derivations;
 use flowlog_runtime::builtin::Ftoi;
 use flowlog_runtime::builtin::ToFloat;
 use flowlog_runtime::builtin::float_of_text;
@@ -80,7 +79,6 @@ use flowlog_runtime::intern::Id;
 use flowlog_runtime::intern::Symbol;
 use flowlog_runtime::limit;
 use flowlog_runtime::limit::Limits;
-use flowlog_runtime::limit::Standing;
 use flowlog_runtime::ordered_float::OrderedFloat;
 use flowlog_runtime::regex::Regex;
 use flowlog_runtime::time::Round;
@@ -103,7 +101,6 @@ use crate::host::Dataflow;
 use crate::host::Fields;
 use crate::host::Refusal;
 use crate::host::Relation;
-use crate::host::Stopped;
 use crate::host::push_escaped;
 use crate::host::push_float;
 use crate::profile::Profile;
@@ -1805,8 +1802,6 @@ struct InputPlan {
 #[derive(Serialize, Deserialize)]
 struct Output {
     relation: u64,
-    /// The relation's position in `Plan::derived`.
-    derived: usize,
 }
 
 /// The program, planned and compiled: what every worker builds its
@@ -1818,11 +1813,6 @@ struct Plan {
     outputs: Vec<Output>,
     /// The relations the program holds to a number of rows (`.limitsize`).
     limits: Vec<Limit>,
-    /// How each relation is derived, in the program's order: what each
-    /// one's standing is decided from once a limit has cut loops short
-    /// (`flowlog_runtime::limit::standings`). A loop is named by its
-    /// stratum's position in `strata`.
-    derived: Vec<Derived>,
     /// What each collection is, to name the operators built of it: a
     /// relation's name, or the expression of relations a step computes.
     #[serde(default)]
@@ -1839,17 +1829,6 @@ struct Limit {
     relation: u64,
     name: String,
     rows: i64,
-}
-
-/// One relation's derivation (`flowlog_planner::planner::Derivation`), as
-/// a plan keeps it.
-#[derive(Serialize, Deserialize)]
-struct Derived {
-    name: String,
-    lattice: bool,
-    loops: Vec<usize>,
-    reads: Vec<usize>,
-    needs: Vec<usize>,
 }
 
 /// The relations `program` holds to a number of rows (`.limitsize`), by
@@ -2016,16 +1995,6 @@ impl Plan {
                     .collect::<Result<Vec<_>, String>>()?;
                 Ok(Output {
                     relation: relation.fingerprint(),
-                    derived: program
-                        .relations()
-                        .iter()
-                        .position(|other| other.fingerprint() == relation.fingerprint())
-                        .ok_or_else(|| {
-                            format!(
-                                "planner error: output `{}` is no relation",
-                                relation.raw_name()
-                            )
-                        })?,
                 })
             })
             .collect::<Result<Vec<_>, String>>()?;
@@ -2035,16 +2004,6 @@ impl Plan {
             strata,
             outputs,
             limits: limits(program),
-            derived: derivations(program, planner.strata())
-                .into_iter()
-                .map(|derivation| Derived {
-                    name: derivation.name,
-                    lattice: derivation.lattice,
-                    loops: derivation.loops,
-                    reads: derivation.reads,
-                    needs: derivation.needs,
-                })
-                .collect(),
             labels: HashMap::new(),
         };
         plan.share_maps();
@@ -3333,14 +3292,11 @@ pub struct Generic {
     outputs: &'static [Relation],
     /// Each host-visible input's index among the plan's inputs.
     input_index: Vec<usize>,
-    plan: &'static Plan,
     staged: Vec<(usize, Vec<Row>, Diff)>,
     epoch: Epoch,
     commands: Vec<mpsc::Sender<Command>>,
     done: mpsc::Receiver<()>,
     sinks: Vec<Sink>,
-    /// Each host output's relation, by its position in `plan.derived`.
-    derived_at: Vec<usize>,
     limits: Limits,
     profile: Option<Arc<Profile>>,
     workers: Option<JoinHandle<()>>,
@@ -3565,10 +3521,6 @@ impl Generic {
         ));
         let (done_tx, done) = mpsc::channel();
         let worker_sinks = sinks.clone();
-        let derived_at: Vec<usize> = output_order
-            .iter()
-            .map(|&i| plan.outputs[i].derived)
-            .collect();
         let budgets: Vec<(&str, u64)> = plan
             .limits
             .iter()
@@ -3661,13 +3613,11 @@ impl Generic {
             inputs: leak_relations(inputs),
             outputs: leak_relations(outputs),
             input_index,
-            plan,
             staged: Vec::new(),
             epoch: 0,
             commands: senders,
             done,
             sinks: sinks_in_order,
-            derived_at,
             limits,
             profile,
             workers: Some(handle),
@@ -3750,15 +3700,12 @@ impl Dataflow for Generic {
         release_freed();
     }
 
-    fn commit(&mut self, changes: &mut Changes) -> Result<(), Stopped> {
+    fn commit(&mut self, changes: &mut Changes) -> Result<(), Refusal> {
         // A stopped engine holds one round of each loop it cut, the
         // fixpoint of no input: it applies nothing again.
         if let Some(exceeded) = self.limits.exceeded() {
             self.staged.clear();
-            return Err(Stopped {
-                refusal: refusal(&exceeded),
-                standing: Vec::new(),
-            });
+            return Err(refusal(&exceeded));
         }
         self.epoch += 1;
         // Every worker loads a share of the rows, moved to it: the
@@ -3795,34 +3742,15 @@ impl Dataflow for Generic {
         }
         // Every worker has finished the epoch, so a stop is known now. Its
         // loops ended at a round each, and what was derived from them is
-        // in the sinks: each output is worth what its standing says, and
-        // a withheld one's changes are dropped.
-        let stopped = self.limits.exceeded().map(|exceeded| {
-            let table: Vec<limit::Derived<'_>> = self
-                .plan
-                .derived
-                .iter()
-                .map(|derived| limit::Derived {
-                    name: &derived.name,
-                    lattice: derived.lattice,
-                    loops: &derived.loops,
-                    reads: &derived.reads,
-                    needs: &derived.needs,
-                })
-                .collect();
-            let standings = limit::standings(&table, &self.limits.cut_loops());
-            Stopped {
-                refusal: refusal(&exceeded),
-                standing: self.derived_at.iter().map(|&at| standings[at]).collect(),
+        // in the sinks, the fixpoint of no input: it is dropped.
+        if let Some(exceeded) = self.limits.exceeded() {
+            for sink in &self.sinks {
+                sink.lock().expect("an output sink").clear();
             }
-        });
+            return Err(refusal(&exceeded));
+        }
         for (index, sink) in self.sinks.iter().enumerate() {
             let updates = std::mem::take(&mut *sink.lock().expect("an output sink"));
-            if let Some(stopped) = &stopped
-                && stopped.standing[index] == Standing::Withheld
-            {
-                continue;
-            }
             // Consolidate, as the workers' shares arrive apart.
             let mut net: HashMap<Row, Diff> = HashMap::new();
             for (row, diff) in updates {
@@ -3857,7 +3785,7 @@ impl Dataflow for Generic {
                 changes.record(index, line, diff.signum());
             }
         }
-        stopped.map_or(Ok(()), Err)
+        Ok(())
     }
 }
 

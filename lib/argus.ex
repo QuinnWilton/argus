@@ -44,7 +44,7 @@ defmodule Argus do
           Argus.Analysis.analysis() | Argus.Analysis.Packaged.spec(),
           keyword()
         ) ::
-          {:ok, Argus.Analysis.result()} | {:error, term()}
+          Argus.FlowLog.Refusal.outcome(Argus.Analysis.result())
   defdelegate analyze(modules, analysis, opts \\ []), to: Argus.Analysis, as: :run
 
   @doc """

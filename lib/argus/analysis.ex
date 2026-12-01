@@ -604,7 +604,10 @@ defmodule Argus.Analysis do
 
   Returns `{:ok, results}` where results is a map of relation name to
   list of rows, sorted. Each row is a list with an element for each
-  column (`t:row/0`, "What a row holds" above).
+  column (`t:row/0`, "What a row holds" above). A solve the program's
+  own limits refuse is `{:refused, refusal}` (`Argus.FlowLog.Refusal`):
+  an answer about the facts, where `{:error, reason}` is a solve that
+  failed.
 
   Takes `Argus.Findings.run/2`'s options but `:analyses`, and for a
   rule module `:extractors` and `:inputs` (see "With an extractor and
@@ -614,7 +617,7 @@ defmodule Argus.Analysis do
   relation's rows.
   """
   @spec run(modules :: [atom() | String.t()], analysis() | Packaged.spec(), keyword()) ::
-          {:ok, result()} | {:error, term()}
+          Argus.FlowLog.Refusal.outcome(result())
   def run(modules, analysis, opts \\ []), do: Argus.Run.analyze(modules, analysis, opts)
 
   @doc """
@@ -677,9 +680,12 @@ defmodule Argus.Analysis do
   store keeps nothing: the program is written in a temporary store that
   goes with the call.
 
-  Returns `{:ok, results}` or `{:error, reason}`.
+  Returns `{:ok, results}`, `{:refused, refusal}` where the program's
+  own limits say there is no answer (`Argus.FlowLog.Refusal`), or
+  `{:error, reason}`.
   """
-  @spec run_rules(Path.t(), analysis(), keyword()) :: {:ok, result()} | {:error, term()}
+  @spec run_rules(Path.t(), analysis(), keyword()) ::
+          Argus.FlowLog.Refusal.outcome(result())
   def run_rules(facts_dir, analysis, opts \\ []) do
     {inputs, opts} = Keyword.pop(opts, :inputs)
     {store, opts} = Keyword.pop(opts, :store)

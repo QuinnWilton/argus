@@ -342,7 +342,7 @@ defmodule Argus.FlowLog.Values do
   leaves them to be counted (`t:plan/0`'s `uncounted`): each given
   relation of each such type (`type__constructor__given.facts`, as the
   plan names them) is read, and the different rows of them, each a
-  value, are `{:error, {:value_limit, type, rows, limit}}` where they
+  value, are `{:refused, {:value_limit, type, rows, limit}}` where they
   number more than the type's limit, the answer a solve that counted
   would give (`stopped/2`).
 
@@ -355,7 +355,7 @@ defmodule Argus.FlowLog.Values do
   @spec check_dir(plan(), Path.t()) ::
           :ok
           | {:error, {:facts_format, Path.t(), Argus.Facts.Format.found()}}
-          | {:error, {:value_limit, String.t(), non_neg_integer(), non_neg_integer()}}
+          | {:refused, {:value_limit, String.t(), non_neg_integer(), non_neg_integer()}}
           | {:error, {:unreadable_given, Path.t(), File.posix()}}
   def check_dir(%{uncounted: uncounted} = plan, facts_dir) do
     with :ok <- format(plan, facts_dir),
@@ -364,7 +364,7 @@ defmodule Argus.FlowLog.Values do
       |> Enum.sort()
       |> Enum.find_value(:ok, fn {type, limit} ->
         rows = given |> Map.fetch!(type) |> Enum.map(&Argus.Values.held([&1])) |> Enum.sum()
-        if rows > limit, do: {:error, {:value_limit, type, rows, limit}}
+        if rows > limit, do: {:refused, {:value_limit, type, rows, limit}}
       end)
     end
   end
@@ -414,32 +414,29 @@ defmodule Argus.FlowLog.Values do
   def refusal_outputs(%{bound: bound}), do: [bound]
 
   @doc """
-  An engine's error as the written program's. A stop at a relation the
-  lowering holds to a type's `bound:` (`{:limitsize, relation, rows,
+  An engine's refusal as the written program's. A stop at a relation
+  the lowering holds to a type's `bound:` (`{:limitsize, relation, rows,
   limit}`, where `relation` counts the type's values) is the type's:
   `{:value_limit, type, rows, limit}`, the program holding more values of
-  `type` than its `bound:`. Any other reason is as it was, a relation's
-  own `.limitsize` among them.
+  `type` than its `bound:`. A relation's own `.limitsize` is as it was.
   """
-  @spec stopped(plan(), term()) :: term()
-  def stopped(%{limited: limited}, {:limitsize, relation, rows, limit} = reason) do
+  @spec stopped(plan(), Argus.FlowLog.Refusal.t()) :: Argus.FlowLog.Refusal.t()
+  def stopped(%{limited: limited}, {:limitsize, relation, rows, limit} = refusal) do
     case limited do
       %{^relation => type} -> {:value_limit, type, rows, limit}
-      _own -> reason
+      _own -> refusal
     end
   end
 
-  def stopped(_plan, reason), do: reason
-
   @doc """
   Whether a solve has an answer: `:ok`, or the reason it has none, from
-  the rows of its `refusal_outputs/1`: `{:error, {:value_bound, type}}`
+  the rows of its `refusal_outputs/1`: `{:refused, {:value_bound, type}}`
   where the solve would have built a list of `type` past its `max:`.
   """
-  @spec refused(plan(), rows()) :: :ok | {:error, {:value_bound, String.t()}}
+  @spec refused(plan(), rows()) :: :ok | {:refused, {:value_bound, String.t()}}
   def refused(%{bound: bound}, rows) when is_map(rows) do
     case bound && Map.get(rows, bound, []) do
-      [[type | _] | _] -> {:error, {:value_bound, type}}
+      [[type | _] | _] -> {:refused, {:value_bound, type}}
       _none -> :ok
     end
   end

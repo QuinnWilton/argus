@@ -48,6 +48,9 @@ defmodule Argus.Graph.Findings do
       {:ok, Inlined.once(findings, Runtime.query(db, :inlined_written, program)), failures}
     else
       :unknown -> {:error, {:unknown_analysis, code}}
+      # An analysis whose solve was refused reports nothing, with the
+      # refusal for its reason.
+      {:refused, refusal} -> {:error, {:refused, refusal}}
       {:error, _} = error -> error
     end
   end
@@ -63,11 +66,13 @@ defmodule Argus.Graph.Findings do
   An analysis's solved output rows, restricted to the relations it
   declares (`Argus.Analysis.filter_to_outputs/2`), by relation name:
   what `Argus.analyze/3` returns. A column of a union type holds the
-  value (`t:Herbrand.Values.value/0`), not the id an engine held it as. Depends on the analysis's solve when
-  called in a query.
+  value (`t:Herbrand.Values.value/0`), not the id an engine held it as.
+  A solve the program's limits refused is `{:refused, refusal}`
+  (`Argus.FlowLog.Refusal`). Depends on the analysis's solve when called
+  in a query.
   """
   @spec results(Roux.Database.t(), term(), Argus.Analysis.analysis()) ::
-          {:ok, Argus.Analysis.result()} | {:error, term()}
+          Argus.FlowLog.Refusal.outcome(Argus.Analysis.result())
   def results(db, program, analysis) do
     with {:ok, outputs} <- Runtime.query(db, :solve, {program, analysis}),
          {:ok, rows} <- Solve.read_outputs(db, outputs, :csv),

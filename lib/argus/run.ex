@@ -187,7 +187,7 @@ defmodule Argus.Run do
 
   @doc "`Argus.analyze/3` over the graph: the analysis's output rows."
   @spec analyze([atom() | String.t()], Analysis.analysis() | Packaged.spec(), keyword()) ::
-          {:ok, Analysis.result()} | {:error, term()}
+          Argus.FlowLog.Refusal.outcome(Analysis.result())
   def analyze(modules, analysis, opts) do
     if Packaged.package?(analysis),
       do: analyze_package(modules, analysis, opts),

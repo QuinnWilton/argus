@@ -445,6 +445,32 @@ each, and neither is a name argus retired in 0.17 in `analyses:`, a
 key, as any other. Configuration under scry's name (`scry:`, the
 `:scry` compiler) is not looked for.
 
+#### A solve the program's limits refuse
+
+`Argus.analyze/3`, `Argus.Analysis.run_rules/3` and
+`Argus.FlowLog.run/3` answer `{:refused, refusal}` where they answered
+`{:error, reason}` with the same term: a relation past its `limit`
+(`{:limitsize, relation, rows, limit}`), more values of a type than its
+`bound:` (`{:value_limit, type, rows, limit}`), a list built past its
+`max:` (`{:value_bound, type}`). `Argus.FlowLog.Refusal` has the type.
+A refusal is an answer about the facts, and a run keeps it as one; an
+error is a solve that failed, and is tried again.
+
+```elixir
+# before
+{:error, {:value_limit, type, rows, limit}} -> ...
+
+# after
+{:refused, {:value_limit, type, rows, limit}} -> ...
+```
+
+An analysis whose solve is refused degrades as before, and its reason
+(`degraded` in `%Argus.Findings{}`, a driver's `{:error, reason}`) is
+`{:refused, refusal}`; a stage that is refused and has no smaller
+program fails with `{:points_to, {:refused, refusal}}`. The engine no
+longer writes what it had derived when a limit stopped it, which
+nothing read.
+
 #### Where argus keeps things, and collecting them
 
 - **No run collects the store.** `mix compile` (the `:argus`

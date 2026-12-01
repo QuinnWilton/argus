@@ -209,7 +209,7 @@ defmodule Argus.Graph.ValueStagesTest do
       assert io.values.uncounted == %{"callee" => 1}
 
       assert Findings.results(db, :test, {:dl, few}) ==
-               {:error, {:value_limit, "callee", length(callees), 1}}
+               {:refused, {:value_limit, "callee", length(callees), 1}}
 
       many = write!(dir, World.ManyCallees)
       assert {:ok, %{"same_target" => _rows}} = Findings.results(db, :test, {:dl, many})
@@ -227,7 +227,7 @@ defmodule Argus.Graph.ValueStagesTest do
       assert io.values.uncounted == %{"hop" => 1}
 
       assert Findings.results(db, :test, {:dl, few}) ==
-               {:error, {:value_limit, "hop", length(hops), 1}}
+               {:refused, {:value_limit, "hop", length(hops), 1}}
 
       many = write!(dir, World.ManyHops)
       assert {:ok, %{"same_hop" => _rows}} = Findings.results(db, :test, {:dl, many})

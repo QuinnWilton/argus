@@ -186,28 +186,34 @@ defmodule Argus.FlowLog.Bench do
               edits: edit_ms
             }
 
-          {:error, reason} ->
-            failed(reason, micros / 1000)
+          {:refused, refusal} ->
+            refused(refusal, micros / 1000, usage)
         end
 
-      {:stopped, %{relation: relation, rows: rows, limit: limit}} ->
-        counted =
+      {:refused, {:limitsize, relation, rows, limit}} ->
+        refusal =
           case Keyword.fetch!(opts, :values) do
-            %{limited: %{^relation => type}} -> "the values of `#{type}`"
-            _own -> relation
+            {%{limited: %{^relation => type}}, _renaming} -> {:value_limit, type, rows, limit}
+            _own -> {:limitsize, relation, rows, limit}
           end
 
-        %{
-          outcome: "stopped: #{counted} reached #{rows} rows of its #{limit}",
-          cold_ms: micros / 1000,
-          usage: usage(engine),
-          outputs: %{},
-          edits: []
-        }
+        refused(refusal, micros / 1000, usage(engine))
 
       {:error, reason} ->
         failed(reason, micros / 1000)
     end
+  end
+
+  # A solve the program's limits refused still measured, as far as it
+  # got.
+  defp refused(refusal, ms, usage) do
+    %{
+      outcome: "stopped: " <> FlowLog.describe_error(refusal),
+      cold_ms: ms,
+      usage: usage,
+      outputs: %{},
+      edits: []
+    }
   end
 
   defp usage(engine) do

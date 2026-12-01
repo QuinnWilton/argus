@@ -187,10 +187,10 @@ defmodule Argus.FlowLog.ValuesTest do
     assert Values.refused(bounded, %{"herbrand__bound" => []}) == :ok
 
     assert Values.refused(bounded, %{"herbrand__bound" => [["names"]]}) ==
-             {:error, {:value_bound, "names"}}
+             {:refused, {:value_bound, "names"}}
 
     assert Values.decode(bounded, %{"herbrand__bound" => [["names"]], "kept" => []}) ==
-             {:error, {:value_bound, "names"}}
+             {:refused, {:value_bound, "names"}}
   end
 
   test "an id no constructor's row holds is refused", %{plan: plan} do
@@ -258,7 +258,7 @@ defmodule Argus.FlowLog.ValuesTest do
       assert Values.check_dir(plan, dir) == :ok
 
       File.write!(Path.join(dir, "mark__seen__given.facts"), "7\ta\n9\tb\n")
-      assert Values.check_dir(plan, dir) == {:error, {:value_limit, "mark", 3, 2}}
+      assert Values.check_dir(plan, dir) == {:refused, {:value_limit, "mark", 3, 2}}
     end
 
     test "a given file that cannot be read is an error, and nothing is raised",

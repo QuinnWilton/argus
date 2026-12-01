@@ -656,7 +656,7 @@ defmodule Argus.Debug do
   defp unwrap!({:ok, value}, _action), do: value
   defp unwrap!(:ok, _action), do: :ok
 
-  defp unwrap!({:error, reason}, action),
+  defp unwrap!({unsolved, reason}, action) when unsolved in [:error, :refused],
     do: raise(ArgumentError, "could not #{action}: #{inspect(reason, limit: :infinity)}")
 
   defp write_json!(path, value) do

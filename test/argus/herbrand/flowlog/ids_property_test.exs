@@ -65,8 +65,9 @@ defmodule Herbrand.FlowLog.IdsPropertyTest do
 
           {:ok, files}
 
-        {:error, reason} ->
-          {:error, reason}
+        # A limit the program sets, or a failure: no file to compare.
+        unanswered ->
+          unanswered
       end
     end
   end
