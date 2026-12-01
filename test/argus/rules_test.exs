@@ -176,7 +176,11 @@ defmodule Argus.RulesTest do
 
       for module <- shared do
         assert ["Argus", "Rules", "Staged", _] = Module.split(module)
-        assert Enum.all?(module.__herbrand__(:ir).statements, &match?(%{shared: true}, &1))
+
+        # A type a published column holds is declared beside it.
+        for %Herbrand.IR.Relation{} = relation <- module.__herbrand__(:ir).statements do
+          assert relation.shared, "#{inspect(module)}: #{relation.name}"
+        end
       end
 
       declared =

@@ -62,7 +62,7 @@ defmodule Argus.Rules.Clientlib.ProcessCalls do
 
   # `exit/2` takes a pid or a port and no registered name: at an atom it
   # raises `badarg` and sends nothing, so such a call is no exit signal.
-  rule exit_call(i, f, "dynamic") do
+  rule exit_call(i, f, "other") do
     exit_site(id: i, func: f, target: p)
     p >= 0
     not arg_term(id: i, pos: p, kind: "atom")
@@ -181,12 +181,4 @@ defmodule Argus.Rules.Clientlib.ProcessCalls do
          reason: "skipped"
        ),
        do: trap_flag_unread(_, f, _)
-
-  rule call_imprecision(
-         category: "exit_call_target",
-         func: f,
-         relation: "exit_call",
-         reason: "dynamic"
-       ),
-       do: exit_call(_, f, "dynamic")
 end

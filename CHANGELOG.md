@@ -304,6 +304,9 @@ stage 0.
   `call_imprecision`, which the stage publishes.
 - `process_link` is gone: no rule read it, and its `to_mod` held
   `dynamic` in every row.
+- `exit_call`'s `target` is `self` or `other` (it was `dynamic`), and
+  the `exit_call_target` row of `call_imprecision` is gone: an exit
+  sent to a pid is not something argus failed to read.
 - The values stage no longer publishes `values_mode` or `arg_complete`
   (`param_complete` says of a parameter what the second said of an
   argument).

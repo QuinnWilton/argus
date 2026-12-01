@@ -394,7 +394,7 @@ defmodule Argus.Extractors.ErrorHandlingTest do
 
       assert by_function(facts[:exit_call]) == [
                ["exit_self/0", "self"],
-               ["kill/1", "dynamic"]
+               ["kill/1", "other"]
              ]
 
       assert [[_id, ":kill"]] = facts[:exit_reason]

@@ -73,7 +73,7 @@ defmodule Argus.Rules.Clientlib.Imports do
   other than itself, unless its reason is `:normal`, which stops no process that does
   not trap exits (exit_reason) and reaches one that does as a message.
   """
-  relation stopping_exit(id: instr_id, func: func_id, target: symbol)
+  relation stopping_exit(id: instr_id, func: func_id, target: exit_target)
 
   rule stopping_exit(id, f, t) do
     exit_call(id, f, t)

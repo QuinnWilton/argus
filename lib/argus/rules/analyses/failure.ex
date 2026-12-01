@@ -394,7 +394,12 @@ defmodule Argus.Rules.Analyses.Failure do
   A server callback kills a process it neither started nor knows to be supervised,
   potentially bypassing its actual lifecycle owner.
   """
-  relation exit_past_supervisor(func: func_id, exit: instr_id, target: symbol, callback: func_id)
+  relation exit_past_supervisor(
+             func: func_id,
+             exit: instr_id,
+             target: exit_target,
+             callback: func_id
+           )
 
   rule exit_past_supervisor(func: func, exit: exit, target: target, callback: callback) do
     sends_exit_signal(exit, func, target)
@@ -464,7 +469,7 @@ defmodule Argus.Rules.Analyses.Failure do
   exit/1, represented by target self: it raises locally and remains visible to
   supervision; and a `:normal` reason, which stops no process that does not trap exits.
   """
-  relation sends_exit_signal(exit: instr_id, func: func_id, target: symbol), inline: true
+  relation sends_exit_signal(exit: instr_id, func: func_id, target: exit_target), inline: true
 
   rule sends_exit_signal(exit, func, target), do: stopping_exit(exit, func, target)
 

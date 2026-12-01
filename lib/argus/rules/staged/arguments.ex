@@ -371,12 +371,16 @@ defmodule Argus.Rules.Staged.Arguments do
   """
   relation trap_flag_unread(id: instr_id, func: func_id, mod: symbol), shared: true
 
+  # Whose an exit signal is: the calling process's own, or another
+  # process's or a port's.
+  type exit_target :: one_of("self", "other")
+
   @doc """
   Explicit Process.exit/2 or :erlang.exit/1,2 call: `self` where the
-  signal is the calling process's own, `dynamic` where it is sent to a
+  signal is the calling process's own, `other` where it is sent to a
   pid or a port. A call at a literal atom sends none (`badarg`).
   """
-  relation exit_call(id: instr_id, func: func_id, target: symbol), shared: true
+  relation exit_call(id: instr_id, func: func_id, target: exit_target), shared: true
 
   @doc """
   The reason a Process.exit/2 or :erlang.exit/2 call sends, an inspected
