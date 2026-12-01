@@ -26,8 +26,9 @@ defmodule Argus.Extractors.TermFlowTest do
   end
 
   # A column without the fixtures' module prefix: a text column, and each
-  # string field inside a value.
+  # string field inside a value. A number inside one is as it was.
   defp trim(text, prefix) when is_binary(text), do: String.replace(text, prefix, "")
+  defp trim(number, _prefix) when is_integer(number), do: number
 
   defp trim(value, prefix) when is_tuple(value) do
     [constructor | fields] = Tuple.to_list(value)
@@ -38,6 +39,7 @@ defmodule Argus.Extractors.TermFlowTest do
   defp texts(row) do
     Enum.flat_map(row, fn
       text when is_binary(text) -> [text]
+      number when is_integer(number) -> []
       value when is_tuple(value) -> value |> Tuple.to_list() |> tl() |> texts()
     end)
   end
@@ -60,7 +62,7 @@ defmodule Argus.Extractors.TermFlowTest do
 
     raw = extract([bin])
     assert Map.get(raw, :extraction_error, []) == []
-    assert ["Argus.TermFlowTest.Floats:scaled/2", {:param, "0"}] in raw.return_var
+    assert ["Argus.TermFlowTest.Floats:scaled/2", {:param, 0}] in raw.return_var
   end
 
   test "map read defaults and compound literal keys retain general value provenance" do
@@ -91,11 +93,11 @@ defmodule Argus.Extractors.TermFlowTest do
     raw = extract([bin])
 
     for function <- ["elixir_default", "erlang_default", "access_default"] do
-      assert ["Argus.TermFlowTest.Values:#{function}/2", {:param, "1"}] in raw.return_var
+      assert ["Argus.TermFlowTest.Values:#{function}/2", {:param, 1}] in raw.return_var
     end
 
-    assert ["Argus.TermFlowTest.Values:sent/2", {:param, "1"}] in raw.return_var
-    refute ["Argus.TermFlowTest.Values:sent/2", {:param, "0"}] in raw.return_var
+    assert ["Argus.TermFlowTest.Values:sent/2", {:param, 1}] in raw.return_var
+    refute ["Argus.TermFlowTest.Values:sent/2", {:param, 0}] in raw.return_var
 
     assert Enum.any?(
              raw.field_load,
@@ -110,14 +112,14 @@ defmodule Argus.Extractors.TermFlowTest do
              )
            )
 
-    assert ["Argus.TermFlowTest.Values:compound/1", {:param, "0"}] in raw.return_var
+    assert ["Argus.TermFlowTest.Values:compound/1", {:param, 0}] in raw.return_var
 
     # The overwrite shadows the parameter: what is read back is the literal.
     assert ["Argus.TermFlowTest.Values:overwritten/1", {:literal, ":constant"}] in raw.return_var
-    refute ["Argus.TermFlowTest.Values:overwritten/1", {:param, "0"}] in raw.return_var
+    refute ["Argus.TermFlowTest.Values:overwritten/1", {:param, 0}] in raw.return_var
 
-    assert ["Argus.TermFlowTest.Values:unrelated/2", {:param, "0"}] in raw.return_var
-    refute ["Argus.TermFlowTest.Values:unrelated/2", {:param, "1"}] in raw.return_var
+    assert ["Argus.TermFlowTest.Values:unrelated/2", {:param, 0}] in raw.return_var
+    refute ["Argus.TermFlowTest.Values:unrelated/2", {:param, 1}] in raw.return_var
   end
 
   describe "names" do
@@ -322,7 +324,7 @@ defmodule Argus.Extractors.TermFlowTest do
 
       assert Enum.any?(
                f.field_load,
-               &match?(["Front:handle_call/3", _, ":back", {:param, "2"}], &1)
+               &match?(["Front:handle_call/3", _, ":back", {:param, 2}], &1)
              )
 
       refute Enum.any?(f.field_load, &match?(["Front:handle_call/3", _, ":side" | _], &1))
@@ -333,7 +335,7 @@ defmodule Argus.Extractors.TermFlowTest do
       [update] = for ["Relay:handle_cast/2", o, "map", _, _] <- f.term_allocation, do: o
       [cons] = for ["Relay:handle_cast/2", o, "list", _, _] <- f.term_allocation, do: o
 
-      assert ["Relay:handle_cast/2", update, {:param, "1"}] in f.term_update_base
+      assert ["Relay:handle_cast/2", update, {:param, 1}] in f.term_update_base
       assert [update, ":subs"] in f.term_update_overwrites
       assert ["Relay:handle_cast/2", update, ":subs", {:term, cons}] in f.field_store
 
@@ -383,7 +385,7 @@ defmodule Argus.Extractors.TermFlowTest do
     test "a message tuple carries the pid in its field" do
       f = facts([F.Hub])
       [msg] = for ["Hub:subscribe/1", o, "tuple", ":subscribe", "2"] <- f.term_allocation, do: o
-      assert ["Hub:subscribe/1", msg, "{1}", {:param, "0"}] in f.field_store
+      assert ["Hub:subscribe/1", msg, "{1}", {:param, 0}] in f.field_store
 
       assert Enum.any?(
                f.process_message_var,
@@ -445,7 +447,7 @@ defmodule Argus.Extractors.TermFlowTest do
 
     test "a literal handed where value flow does not follow is no use", %{raw: raw, m: m} do
       logged = m <> ":logged/2"
-      assert Enum.any?(raw.unmodeled_use, &match?([_, ^logged, {:param, "1"}], &1))
+      assert Enum.any?(raw.unmodeled_use, &match?([_, ^logged, {:param, 1}], &1))
       refute Enum.any?(raw.unmodeled_use, &match?([_, ^logged, {:literal, _}], &1))
     end
   end
@@ -456,13 +458,13 @@ defmodule Argus.Extractors.TermFlowTest do
       [site] = for [s, "Owner:run/0", "Worker:start_link/1"] <- f.call_result_var, do: s
       assert Enum.any?(f.field_load, &match?(["Owner:run/0", _, "{1}", {:result, ^site}], &1))
 
-      assert ["Owner:hand_off/1", "Owner:relay/1", "0", "call", {:param, "0"}] in unsited(
+      assert ["Owner:hand_off/1", "Owner:relay/1", "0", "call", {:param, 0}] in unsited(
                f.call_arg_var
              )
     end
 
     test "a server start's init argument reaches init/1" do
-      assert ["Worker:start_link/1", "Worker:init/1", "0", "init", {:param, "0"}] in unsited(
+      assert ["Worker:start_link/1", "Worker:init/1", "0", "init", {:param, 0}] in unsited(
                facts([F.Worker]).call_arg_var
              )
 
@@ -493,8 +495,8 @@ defmodule Argus.Extractors.TermFlowTest do
 
     test "an API function's call and cast target its parameter" do
       f = facts([F.Worker])
-      assert ["Worker:ping/1", "call", {:param, "0"}] in unsited(f.process_call_var)
-      assert ["Worker:notify/1", "cast", {:param, "0"}] in unsited(f.process_call_var)
+      assert ["Worker:ping/1", "call", {:param, 0}] in unsited(f.process_call_var)
+      assert ["Worker:notify/1", "cast", {:param, 0}] in unsited(f.process_call_var)
     end
 
     test "register stores a pid under a name; a send reads a name or a captured pid" do
@@ -511,7 +513,7 @@ defmodule Argus.Extractors.TermFlowTest do
 
       assert Enum.any?(
                f.process_send_var,
-               &match?([_, "Loops:-start/0-fun-0-/1", "{:done, …}", {:param, "0"}], &1)
+               &match?([_, "Loops:-start/0-fun-0-/1", "{:done, …}", {:param, 0}], &1)
              )
 
       assert [
@@ -544,7 +546,7 @@ defmodule Argus.Extractors.TermFlowTest do
     test "a send is also an info call" do
       f = facts([F.Loops])
       assert ["Loops:start/0", "info", {:literal, ":loops"}] in unsited(f.process_call_var)
-      assert ["Loops:-start/0-fun-0-/1", "info", {:param, "0"}] in unsited(f.process_call_var)
+      assert ["Loops:-start/0-fun-0-/1", "info", {:param, 0}] in unsited(f.process_call_var)
     end
 
     test "spawn/4 passes its argument list, after the node, to what it runs" do
@@ -584,7 +586,7 @@ defmodule Argus.Extractors.TermFlowTest do
       signals = unsited(f.process_signal_var)
 
       assert Enum.any?(signals, &match?(["Keeper:handle_cast/2", "exit", {:load, _}], &1))
-      assert ["Keeper:stop/1", "exit", {:param, "0"}] in signals
+      assert ["Keeper:stop/1", "exit", {:param, 0}] in signals
 
       assert Enum.any?(
                signals,

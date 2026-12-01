@@ -538,7 +538,10 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
     not allowlist_at(c, f, q)
   end
 
-  @doc "The caller hands the callee's parameter `pos` a literal list."
+  @doc """
+  The caller hands the callee's parameter `pos` a literal list. The position is text,
+  as `sink_arg_bounded.list_param` holds it beside its words.
+  """
   relation allowlist_at(caller: func_id, callee: func_id, pos: symbol)
 
   rule allowlist_at(c, f, to_string(n)), do: call_arg_allowlist(c, f, n)

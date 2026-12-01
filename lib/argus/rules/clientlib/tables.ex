@@ -102,11 +102,9 @@ defmodule Argus.Rules.Clientlib.Tables do
   """
   relation name_at_param(func: func_id, pos: number, name: symbol), private: true
 
-  # The values stage spells a position in digits.
   rule name_at_param(f, p, name) do
     tid_at_param_asked(f, p)
-    param_value(f, p_text, name)
-    p_text = to_string(p)
+    param_value(f, p, name)
   end
 
   @doc """

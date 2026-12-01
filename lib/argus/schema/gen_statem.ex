@@ -94,7 +94,7 @@ defmodule Argus.Schema.GenStatem do
         fields: [
           {:mod, :module_name, "module name"},
           {:func, :func_id, "a function that is not a state function"},
-          {:pos, :symbol, "0-based position of the parameter its target is"}
+          {:pos, :number, "0-based position of the parameter its target is"}
         ],
         doc: """
         A helper's `{:next_state, target, ...}` whose target is its parameter at \

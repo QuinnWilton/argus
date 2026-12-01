@@ -378,6 +378,27 @@ supervisor_site(m, {:at, site})
 
   The facts format is 3: an id is computed from these names, so a facts
   directory an earlier build wrote is extracted again.
+- A parameter's position and an arity are numbers wherever a relation
+  holds one, and the facts format is 4. Rules and host code that wrote
+  one as text (`arg_pos: "0"`, `{:param, "2"}`, `arity: "3"`) write the
+  number, and a `to_string` that met such a column goes:
+
+  | Relation | Columns that were text |
+  |---|---|
+  | `call_arg_var`, `call_arg_untracked` | `arg_pos` |
+  | `statem_target_param` | `pos` |
+  | `term_allocation`, `field_load_match` | `arity` |
+  | the `source` constructor `param` | `pos`, in every column of a `source` |
+  | `param_value`, `param_complete`, `arg_value`, `param_origin` | `pos` |
+  | `global_register` | `arity` |
+  | `hands`, `passes`, `param_points_to`, `param_field`, `state_in`, `statem_data_in`, `targets_param`, `targets_field`, `arms_from_param`, `recv_timeout_param`, `untold_param`, `untold_arg`, `spelled_arg` | `pos` |
+  | `term_shape`, `state_slot`, `statem_data_slot` | `arity` |
+  | `handed_parameter` | `pos`, `param` |
+
+  `field_insensitive_points_to`'s `reach` holds a shape's arity as a
+  number, 0 where no shape is told, as `term_allocation` writes it. The
+  ETS analysis's `table_param` is gone: `ets_operation_param` holds the
+  same rows.
 - A column of a closed type compared with a word the type does not list
   does not compile.
 - A relation argus marks `private: true` cannot be read from another

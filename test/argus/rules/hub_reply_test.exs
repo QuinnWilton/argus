@@ -32,12 +32,12 @@ defmodule Argus.Rules.HubReplyTest do
 
     # What a handler returns: under or below the reply's payload, or
     # somewhere unknown.
-    rule field_insensitive_return_all(h, {t, {sel, "tuple", ":reply", "3"}}, x) do
+    rule field_insensitive_return_all(h, {t, {sel, "tuple", ":reply", 3}}, x) do
       given_return(func: h, tag: t, field: sel, object: x)
       t != "deep"
     end
 
-    rule field_insensitive_return_all(h, {"deep", {"", "", "", ""}}, x) do
+    rule field_insensitive_return_all(h, {"deep", {"", "", "", 0}}, x) do
       given_return(func: h, tag: "deep", object: x)
     end
 

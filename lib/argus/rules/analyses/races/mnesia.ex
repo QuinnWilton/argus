@@ -136,11 +136,9 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
   """
   relation record_table_at_param(func: func_id, pos: number, name: symbol), private: true
 
-  # The values stage spells a position in digits.
   rule record_table_at_param(f, p, name) do
     record_table_needed(f, p)
-    param_value(f, p_text, name)
-    p_text = to_string(p)
+    param_value(f, p, name)
   end
 
   # A whole record's first tuple element names its Mnesia table. Resolve that element

@@ -88,14 +88,14 @@ defmodule Argus.Rules.Clientlib.PointsToStage do
   # var_process.
   rule var_process(func: h, source: s, process: p) do
     handler_function(func: h)
-    call_arg_var(caller: h, arg_pos: "0", via: "call", source: s)
+    call_arg_var(caller: h, arg_pos: 0, via: "call", source: s)
     var_points_to(func: h, source: s, object: p)
     process(p)
   end
 
   rule var_process(func: h, source: s, process: p) do
     handler_function(func: h)
-    call_arg_var(caller: h, arg_pos: "0", via: "call", source: s)
+    call_arg_var(caller: h, arg_pos: 0, via: "call", source: s)
     field_insensitive_points_to(func: h, source: s, reach: r, object: p)
     reach_top(r)
     hub_object(p)

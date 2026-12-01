@@ -56,8 +56,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
     timer_ref(func: a, flow: "returned")
     timer_arm(func: a, target: "self", message: "param", param: pos)
     timer_store(f, key, callee)
-    literal_toward(from: f, callee: callee, to: a, pos: p, literal: lit)
-    p = to_string(pos)
+    literal_toward(from: f, callee: callee, to: a, pos: pos, literal: lit)
   end
 
   @doc """
@@ -72,7 +71,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
              from: func_id,
              callee: func_id,
              to: func_id,
-             pos: symbol,
+             pos: number,
              literal: symbol
            ),
            private: true
@@ -97,7 +96,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   A wrapper returning what arming function `to` returns hands its own parameter `pos`
   on unchanged to `to`'s parameter `to_pos`.
   """
-  relation handed_toward(func: func_id, pos: symbol, to: func_id, to_pos: symbol), private: true
+  relation handed_toward(func: func_id, pos: number, to: func_id, to_pos: number), private: true
 
   rule handed_toward(func: w, pos: wp, to: a, to_pos: p) do
     timer_arm(func: a, target: "self", message: "param")
@@ -115,7 +114,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   A literal a wrapper returning what arming function `to` returns spells, itself or
   in a wrapper it returns, that reaches `to`'s parameter `pos`.
   """
-  relation spelled_toward(func: func_id, to: func_id, pos: symbol, literal: symbol), private: true
+  relation spelled_toward(func: func_id, to: func_id, pos: number, literal: symbol), private: true
 
   rule spelled_toward(func: w, to: a, pos: p, literal: lit) do
     timer_arm(func: a, target: "self", message: "param")
@@ -158,8 +157,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
 
   rule cancel_site(c, key, id) do
     timer_cancel(id: id, func: c, ref: {:param, pos})
-    param_field(c, p, key)
-    p = to_string(pos)
+    param_field(c, pos, key)
   end
 
   @doc """

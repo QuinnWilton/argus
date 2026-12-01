@@ -77,7 +77,7 @@ defmodule Argus.Rules.IdiomsTest do
       origins =
         for {target, index} <-
               Enum.with_index(["Other", "dynamic", ":dynamic", "via:Registry", "via:Elsewhere"]) do
-          [func: "W:w/1", pos: "0", caller: "G:g/0", site: "G:g/0##{index}", value: target]
+          [func: "W:w/1", pos: 0, caller: "G:g/0", site: "G:g/0##{index}", value: target]
         end
 
       rows =
@@ -90,7 +90,7 @@ defmodule Argus.Rules.IdiomsTest do
             Enum.map(sites, &Keyword.take(&1, [:id, :caller_func, :callee_mod])),
           "async_cast" => Enum.map(sites, &Keyword.take(&1, [:caller_func, :callee_mod])),
           "process_call_var" => [
-            [id: "W:w/1#0", func: "W:w/1", api_kind: "call", source: {:param, "0"}]
+            [id: "W:w/1#0", func: "W:w/1", api_kind: "call", source: {:param, 0}]
           ],
           "param_origin" => origins
         })

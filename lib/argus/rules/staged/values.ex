@@ -16,14 +16,14 @@ defmodule Argus.Rules.Staged.Values do
   `func` holds, from some caller, through any chain of callers passing it
   on unchanged.
   """
-  relation param_value(func: func_id, pos: symbol, value: symbol), shared: true
+  relation param_value(func: func_id, pos: number, value: symbol), shared: true
 
   @doc """
   Every value parameter `pos` of `func` may hold is a param_value: every
   caller is seen, and each hands a literal or a parameter whose own set
   is complete. A parameter with no row may hold a value no literal names.
   """
-  relation param_complete(func: func_id, pos: symbol), shared: true
+  relation param_complete(func: func_id, pos: number), shared: true
 
   @doc """
   `caller` hands the program's function `callee` the literal `value` at
@@ -31,7 +31,7 @@ defmodule Argus.Rules.Staged.Values do
   it hands on, may hold. Not by call site: a site is renumbered by any
   edit of its function, and the rows would change with it.
   """
-  relation arg_value(caller: func_id, callee: func_id, pos: symbol, value: symbol), shared: true
+  relation arg_value(caller: func_id, callee: func_id, pos: number, value: symbol), shared: true
 
   @doc """
   Literal `value` reaches parameter `pos` of `func` from the call at
@@ -44,7 +44,7 @@ defmodule Argus.Rules.Staged.Values do
   """
   relation param_origin(
              func: func_id,
-             pos: symbol,
+             pos: number,
              caller: func_id,
              site: instr_id,
              value: symbol

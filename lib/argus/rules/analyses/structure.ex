@@ -228,7 +228,7 @@ defmodule Argus.Rules.Analyses.Structure do
   """
   relation names_resolver(register: instr_id)
 
-  rule names_resolver(register), do: global_register(id: register, arity: "3")
+  rule names_resolver(register), do: global_register(id: register, arity: 3)
 
   rule global_register_risk(func, name, site), do: global_name_without_resolver(func, name, site)
 end

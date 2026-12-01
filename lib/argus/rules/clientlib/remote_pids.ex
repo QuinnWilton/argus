@@ -61,13 +61,13 @@ defmodule Argus.Rules.Clientlib.RemotePids do
 
   rule remote_value(func: f, source: {:load, l}, origin: text) do
     syn_resolver(f)
-    field_load(func: f, load: l, field: "{0}", source: {:param, "2"})
+    field_load(func: f, load: l, field: "{0}", source: {:param, 2})
     func_text(f, text)
   end
 
   rule remote_value(func: f, source: {:load, l}, origin: text) do
     syn_resolver(f)
-    field_load(func: f, load: l, field: "{0}", source: {:param, "3"})
+    field_load(func: f, load: l, field: "{0}", source: {:param, 3})
     func_text(f, text)
   end
 
@@ -88,7 +88,7 @@ defmodule Argus.Rules.Clientlib.RemotePids do
   A probe of a function's parameter, or of a field of it, lifted to
   every caller that forwards its own parameter there.
   """
-  relation probes_param(func: func_id, pos: symbol, site: instr_id), private: true
+  relation probes_param(func: func_id, pos: number, site: instr_id), private: true
 
   rule probes_param(g, k, id), do: process_probe_var(id: id, func: g, source: {:param, k})
 
@@ -97,7 +97,7 @@ defmodule Argus.Rules.Clientlib.RemotePids do
     probes_param(g, k, id)
   end
 
-  relation probes_field(func: func_id, pos: symbol, field: symbol, site: instr_id), private: true
+  relation probes_field(func: func_id, pos: number, field: symbol, site: instr_id), private: true
 
   rule probes_field(func: g, pos: k, field: sel, site: id) do
     process_probe_var(id: id, func: g, source: {:load, l})

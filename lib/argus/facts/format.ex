@@ -25,7 +25,10 @@ defmodule Argus.Facts.Format do
   # constructor, and constructors were renamed (`runs`'s `function`,
   # `module`'s `dynamic` and those renamed with them): a directory of
   # format 2 holds the old names' ids.
-  @format 3
+  # 4: a parameter's position and an arity are numbers in every column,
+  # the `source` constructor `param`'s field among them: a directory of
+  # format 3 holds them as text, and the ids of `param` over text.
+  @format 4
 
   @file_name "facts.format"
 

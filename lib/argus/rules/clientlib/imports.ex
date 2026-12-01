@@ -86,18 +86,15 @@ defmodule Argus.Rules.Clientlib.Imports do
   key `field` (`start_timer(ms, state.ref)`), handed down through any chain of callers
   forwarding it: which piece of a caller's state a helper is handed.
   """
-  relation param_field(func: func_id, pos: symbol, field: symbol)
+  relation param_field(func: func_id, pos: number, field: symbol)
 
-  rule param_field(g, p, s) do
+  rule param_field(g, n, s) do
     call_arg_field(callee: g, arg_pos: n, key: s)
-    p = to_string(n)
   end
 
-  rule param_field(g, p, s) do
+  rule param_field(g, n, s) do
     call_arg_forward(caller: c, callee: g, arg_pos: n, forward_pos: m)
-    param_field(c, q, s)
-    q = to_string(m)
-    p = to_string(n)
+    param_field(c, m, s)
   end
 
   @doc """

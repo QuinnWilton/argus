@@ -34,7 +34,7 @@ defmodule Argus.Schema.Processes do
           {:id, :instr_id, "instruction ID of the call or start"},
           {:caller, :func_id, "function making the call"},
           {:callee, :func_id, "function whose parameter receives the value"},
-          {:arg_pos, :symbol, "0-based parameter position, as a symbol"}
+          {:arg_pos, :number, "0-based parameter position"}
         ],
         doc: """
         The argument at `arg_pos` of a project call, or a server start's init argument, \
@@ -50,7 +50,7 @@ defmodule Argus.Schema.Processes do
           {:id, :instr_id, "instruction ID of the call, start or closure"},
           {:caller, :func_id, "function making the call"},
           {:callee, :func_id, "function whose parameter receives the value"},
-          {:arg_pos, :symbol, "0-based parameter position, as a symbol"},
+          {:arg_pos, :number, "0-based parameter position"},
           {:via, {:one_of, :handed_via},
            "call, init, spawn, child, closure, resolver or element"},
           {:source, {:value, :source}, "where the value comes from"}
@@ -170,7 +170,7 @@ defmodule Argus.Schema.Processes do
            "the term, an object: to host code the instruction ID that built it, with a path for a part of a call's result"},
           {:shape, {:one_of, :allocation_shape}, "map, tuple or list"},
           {:tag, :symbol, "a tuple's literal atom first element, else empty"},
-          {:arity, :symbol, "a tuple's size, else 0"}
+          {:arity, :number, "a tuple's size, else 0"}
         ],
         doc: """
         A term containing a source, identified by its construction instruction. Includes \
@@ -232,7 +232,7 @@ defmodule Argus.Schema.Processes do
         fields: [
           {:load, :symbol, "the load, as in field_load"},
           {:tag, :symbol, "the tag the match tested, or \"\" when it tested the arity alone"},
-          {:arity, :symbol, "the arity the match tested"}
+          {:arity, :number, "the arity the match tested"}
         ],
         doc: """
         The tuple element load `load` runs only once a match established its \

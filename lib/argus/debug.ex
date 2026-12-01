@@ -287,7 +287,7 @@ defmodule Argus.Debug do
 
   A row is the file's, but for a column that holds a union value: the
   file holds its id, and the row the value it stands for, spelled as
-  its constructor's term (`param("0")`, `self()`, `Argus.Values.spell/1`),
+  its constructor's term (`param(0)`, `self()`, `Argus.Values.spell/1`),
   which is also what a `:where` filter on the column compares with. The
   value is read from the given relations among the run's facts and from
   the constructors' rows the run's own solve wrote; an id neither holds

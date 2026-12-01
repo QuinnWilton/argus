@@ -11,8 +11,9 @@ defmodule Argus.Extractors.TermFlowHigherOrderTest do
   defp unsited(rows), do: Enum.map(rows, &tl/1)
 
   # A column without the fixture's module prefix: a text column, and each
-  # string field inside a value.
+  # string field inside a value. A number inside one is as it was.
   defp trim(text) when is_binary(text), do: String.replace(text, "Argus.TermFlowTest.Higher:", "")
+  defp trim(number) when is_integer(number), do: number
 
   defp trim(value) when is_tuple(value) do
     [constructor | fields] = Tuple.to_list(value)
@@ -82,7 +83,7 @@ defmodule Argus.Extractors.TermFlowHigherOrderTest do
              &match?([^site, "mapped/1", "-mapped/1-fun-0-/1", "0", "element", {:load, _}], &1)
            )
 
-    assert Enum.any?(rows.field_load, &match?(["mapped/1", _, "[]", {:param, "0"}], &1))
+    assert Enum.any?(rows.field_load, &match?(["mapped/1", _, "[]", {:param, 0}], &1))
   end
 
   test "a fold's answer and accumulator are the fun's answer and the first accumulator",
@@ -91,9 +92,9 @@ defmodule Argus.Extractors.TermFlowHigherOrderTest do
 
     assert [site, "folded/2", "-folded/2-fun-0-/2"] in rows.call_result_var
     assert ["folded/2", {:result, site}] in rows.return_var
-    assert ["folded/2", {:param, "1"}] in rows.return_var
+    assert ["folded/2", {:param, 1}] in rows.return_var
     fun = "-folded/2-fun-0-/2"
-    assert [site, "folded/2", fun, "1", "element", {:param, "1"}] in rows.call_arg_var
+    assert [site, "folded/2", fun, "1", "element", {:param, 1}] in rows.call_arg_var
     assert [site, "folded/2", fun, "1", "element", {:result, site}] in rows.call_arg_var
   end
 
@@ -107,25 +108,25 @@ defmodule Argus.Extractors.TermFlowHigherOrderTest do
   test "a Task operation is handed the task, or the list it runs on", %{rows: rows} do
     assert Enum.any?(
              rows.task_operation_var,
-             &match?([_, "awaited/1", "await", {:param, "0"}], &1)
+             &match?([_, "awaited/1", "await", {:param, 0}], &1)
            )
 
     # A capture is handed each element: a `[]` load of the list.
     assert [[_, "captured/1", "await", {:load, load}]] =
              Enum.filter(rows.task_operation_var, &match?([_, "captured/1" | _], &1))
 
-    assert ["captured/1", load, "[]", {:param, "0"}] in rows.field_load
+    assert ["captured/1", load, "[]", {:param, 0}] in rows.field_load
   end
 
   test "a library call value flow does not follow through is an escape", %{rows: rows} do
     escapes = unsited(rows.unmodeled_use)
 
     assert Enum.any?(escapes, &match?(["stored/2", {:term, _}], &1))
-    assert ["zipped_reduce/2", {:param, "0"}] in escapes
-    assert ["zipped_reduce/2", {:param, "1"}] in escapes
+    assert ["zipped_reduce/2", {:param, 0}] in escapes
+    assert ["zipped_reduce/2", {:param, 1}] in escapes
     assert Enum.any?(escapes, &match?(["sent/2", {:term, _}], &1))
-    assert ["called/2", {:param, "1"}] in escapes
-    assert ["kept_anywhere/2", {:param, "1"}] in escapes
+    assert ["called/2", {:param, 1}] in escapes
+    assert ["kept_anywhere/2", {:param, 1}] in escapes
   end
 
   test "followed calls are no escape: reorders, joins, puts under a literal key, the program's funs",
@@ -136,9 +137,9 @@ defmodule Argus.Extractors.TermFlowHigherOrderTest do
       refute MapSet.member?(escaping, func), func
     end
 
-    assert ["reversed/1", {:param, "0"}] in rows.return_var
-    assert ["joined/2", {:param, "0"}] in rows.return_var
-    assert ["joined/2", {:param, "1"}] in rows.return_var
+    assert ["reversed/1", {:param, 0}] in rows.return_var
+    assert ["joined/2", {:param, 0}] in rows.return_var
+    assert ["joined/2", {:param, 1}] in rows.return_var
   end
 
   test "enumerating a map built here hands the fun {key, value} pairs", %{rows: rows} do
@@ -149,20 +150,20 @@ defmodule Argus.Extractors.TermFlowHigherOrderTest do
              Enum.filter(rows.call_arg_var, &match?([^site, _, ^fun, "0" | _], &1))
 
     assert ["enumerated_map/1", pair, "tuple", "", "2"] in rows.term_allocation
-    assert ["enumerated_map/1", pair, "{1}", {:param, "0"}] in rows.field_store
+    assert ["enumerated_map/1", pair, "{1}", {:param, 0}] in rows.field_store
     refute Enum.any?(rows.unmodeled_use, &match?([_, "enumerated_map/1" | _], &1))
   end
 
   test "a key not a literal is what a map holds under @key", %{rows: rows} do
-    assert Enum.any?(rows.field_store, &match?(["keyed/2", _, "@key", {:param, "0"}], &1))
-    assert Enum.any?(rows.field_store, &match?(["keyed/2", _, "*", {:param, "1"}], &1))
-    assert Enum.any?(rows.field_store, &match?(["put_keyed/3", _, "@key", {:param, "1"}], &1))
+    assert Enum.any?(rows.field_store, &match?(["keyed/2", _, "@key", {:param, 0}], &1))
+    assert Enum.any?(rows.field_store, &match?(["keyed/2", _, "*", {:param, 1}], &1))
+    assert Enum.any?(rows.field_store, &match?(["put_keyed/3", _, "@key", {:param, 1}], &1))
   end
 
   test "Tuple.to_list/1 reads any field; put_elem/3 sets the one it names", %{rows: rows} do
-    assert Enum.any?(rows.field_load, &match?(["listed/1", _, "**", {:param, "0"}], &1))
-    assert Enum.any?(rows.field_store, &match?(["set_second/2", _, "{1}", {:param, "1"}], &1))
-    assert Enum.any?(rows.term_update_base, &match?(["set_second/2", _, {:param, "0"}], &1))
+    assert Enum.any?(rows.field_load, &match?(["listed/1", _, "**", {:param, 0}], &1))
+    assert Enum.any?(rows.field_store, &match?(["set_second/2", _, "{1}", {:param, 1}], &1))
+    assert Enum.any?(rows.term_update_base, &match?(["set_second/2", _, {:param, 0}], &1))
     assert Enum.any?(rows.term_update_overwrites, &match?([_, "{1}"], &1))
   end
 
@@ -183,7 +184,7 @@ defmodule Argus.Extractors.TermFlowHigherOrderTest do
 
     assert Enum.any?(args, &match?({:term, _}, &1))
     assert Enum.any?(args, &match?({:load, _}, &1))
-    assert Enum.any?(rows.field_load, &match?(["updated_from/2", _, "[]", {:param, "0"}], &1))
+    assert Enum.any?(rows.field_load, &match?(["updated_from/2", _, "[]", {:param, 0}], &1))
 
     # Built here (the compiler folds the put into one literal): a pair
     # whose value is either field's.
@@ -193,20 +194,20 @@ defmodule Argus.Extractors.TermFlowHigherOrderTest do
       for [_, "updated_local/2", ^fun, "0", "element", {:term, p}] <- rows.call_arg_var, do: p
 
     seconds = for ["updated_local/2", ^pair, "{1}", {:param, n}] <- rows.field_store, do: n
-    assert Enum.sort(seconds) == ["0", "1"]
+    assert Enum.sort(seconds) == [0, 1]
   end
 
   test "a signal captured as the fun goes to each element", %{rows: rows} do
     assert [[_, "monitor_all/1", "monitor", {:load, load}]] =
              Enum.filter(rows.process_signal_var, &match?([_, "monitor_all/1" | _], &1))
 
-    assert ["monitor_all/1", load, "[]", {:param, "0"}] in rows.field_load
+    assert ["monitor_all/1", load, "[]", {:param, 0}] in rows.field_load
     refute Enum.any?(rows.unmodeled_use, &match?([_, "monitor_all/1" | _], &1))
   end
 
   test "an unknown-key read cannot see a literal key's value: it escapes", %{rows: rows} do
     # Map.get(%{a: x}, key) reads only the unknown-key field, which holds
     # nothing; x, under :a, may be what it answers.
-    assert Enum.any?(rows.unmodeled_use, &match?([_, "unknown_key_read/2", {:param, "1"}], &1))
+    assert Enum.any?(rows.unmodeled_use, &match?([_, "unknown_key_read/2", {:param, 1}], &1))
   end
 end

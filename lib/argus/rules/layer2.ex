@@ -170,7 +170,7 @@ defmodule Argus.Rules.Layer2 do
   The argument at `arg_pos` of a project call, or a server start's init argument, may hold a value no `call_arg_var` row names: a write reaching it made nothing term-flow follows (a call it does not model, a literal it does not spell such as nil, a boolean or a float).
 
   """
-  input call_arg_untracked(id: instr_id, caller: func_id, callee: func_id, arg_pos: symbol)
+  input call_arg_untracked(id: instr_id, caller: func_id, callee: func_id, arg_pos: number)
 
   @doc """
   A possible source for callee parameter `arg_pos`: project call, init argument, spawn argument, child-spec argument, trailing closure capture, or (`element`) what a library call running the program's fun hands it: an element, a pair, an accumulator (`element_fun`). OTP and Elixir internals are otherwise excluded, except remote-pid inputs to global conflict resolvers.
@@ -180,7 +180,7 @@ defmodule Argus.Rules.Layer2 do
           id: instr_id,
           caller: func_id,
           callee: func_id,
-          arg_pos: symbol,
+          arg_pos: number,
           via: handed_via,
           source: source
         )
@@ -651,7 +651,7 @@ defmodule Argus.Rules.Layer2 do
   The tuple element load `load` runs only once a match established its source a tuple of `arity` elements, tagged `tag`.
 
   """
-  input field_load_match(load: symbol, tag: symbol, arity: symbol)
+  input field_load_match(load: symbol, tag: symbol, arity: number)
 
   @doc """
   A test comparing map field `key` with `nil` or `undefined`, or testing it for a reference (`is_reference`), whose side with the field holding something calls nothing. Supports checks for timers armed only when no reference is stored.
@@ -1481,7 +1481,7 @@ defmodule Argus.Rules.Layer2 do
   A helper's `{:next_state, target, ...}` whose target is its parameter at `pos`, directly or through a helper it hands that parameter on to. Its callers name the state (the values stage's `param_origin`); no transition of its own is emitted.
 
   """
-  input statem_target_param(mod: module_name, func: func_id, pos: symbol)
+  input statem_target_param(mod: module_name, func: func_id, pos: number)
 
   @doc "Timeout set in a gen_statem state."
   input statem_timeout(mod: module_name, state: symbol, type: statem_timeout_kind, value: symbol)
@@ -1570,7 +1570,7 @@ defmodule Argus.Rules.Layer2 do
           term: object,
           shape: allocation_shape,
           tag: symbol,
-          arity: symbol
+          arity: number
         )
 
   @doc """

@@ -247,8 +247,7 @@ defmodule Argus.Rules.Analyses.Races.Names do
   rule claims_name(act: a, func: g, scope: scope, key: k) do
     creating_operation(id: a, func: h, api: api, scope: scope, key: {:param, q})
     api != "start_child"
-    arg_value(caller: g, callee: h, pos: q_text, value: k)
-    q_text = to_string(q)
+    arg_value(caller: g, callee: h, pos: q, value: k)
   end
 
   rule runs.seed(g), do: claims_name(func: g)

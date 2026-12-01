@@ -135,7 +135,7 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   @doc "A variable init/1 reads from its argument: the argument, or a field of it at any depth."
   relation init_arg_var(func: func_id, source: source), private: true
 
-  rule init_arg_var(f, {:param, "0"}), do: init_function(func: f)
+  rule init_arg_var(f, {:param, 0}), do: init_function(func: f)
 
   rule init_arg_var(f, {:load, l}) do
     init_function(func: f)

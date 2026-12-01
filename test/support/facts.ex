@@ -2,7 +2,7 @@ defmodule Argus.Test.Facts do
   @moduledoc """
   Fact rows a test writes by hand, as extraction writes them.
 
-  A column of a union type takes the value (`{:param, "0"}`, `{:self}`),
+  A column of a union type takes the value (`{:param, 0}`, `{:self}`),
   and a function's column the function's ID (`"M:f/1"`). Each is written
   as its id with the row of its constructor's given relation beside it
   (`Argus.Values.encode/3`), so that a program solved over the directory

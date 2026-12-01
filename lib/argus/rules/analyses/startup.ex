@@ -571,16 +571,14 @@ defmodule Argus.Rules.Analyses.Startup do
   end
 
   @doc "The wrapper's parameter at `pos` is the timeout of a socket recv it makes."
-  relation recv_timeout_param(func: func_id, pos: symbol)
+  relation recv_timeout_param(func: func_id, pos: number)
 
-  rule recv_timeout_param(g, p) do
+  rule recv_timeout_param(g, n) do
     call_arg_forward(caller: g, callee: {:mfa, ":gen_tcp", "recv", 3}, arg_pos: 2, forward_pos: n)
-    p = to_string(n)
   end
 
-  rule recv_timeout_param(g, p) do
+  rule recv_timeout_param(g, n) do
     call_arg_forward(caller: g, callee: {:mfa, ":ssl", "recv", 3}, arg_pos: 2, forward_pos: n)
-    p = to_string(n)
   end
 
   rule init_effect(mod: mod, kind: "recv", api: text, site: site) do

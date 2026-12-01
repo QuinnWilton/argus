@@ -23,7 +23,7 @@ defmodule Argus.Rules.Clientlib.Calls do
   Resolving every caller's values inside the wrapper would mix their
   targets; the wrapper's own target stays dynamic.
   """
-  relation wrapper_target_param(func: func_id, pos: symbol, kind: call_kind), private: true
+  relation wrapper_target_param(func: func_id, pos: number, kind: call_kind), private: true
 
   # The kinds of request a server is sent through its behaviour's API.
   type call_kind :: one_of("call", "cast")

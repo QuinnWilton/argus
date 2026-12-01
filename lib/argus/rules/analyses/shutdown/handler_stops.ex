@@ -96,7 +96,7 @@ defmodule Argus.Rules.Analyses.Shutdown.HandlerStops do
 
   rule stop_arg(h, via, p) do
     handler_function(func: h)
-    call_arg_var(caller: h, callee: via, arg_pos: "0", via: "call", source: s)
+    call_arg_var(caller: h, callee: via, arg_pos: 0, via: "call", source: s)
     var_process(func: h, source: s, process: p)
   end
 

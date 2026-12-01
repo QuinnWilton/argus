@@ -68,8 +68,8 @@ defmodule Argus.Analysis.PointsToBudgetTest do
       field_store: for(i <- 1..callers, do: ["M:c#{i}/0", term.(i), "{0}", {:name, "reg"}]),
       call_arg_var:
         for(i <- 1..callers, do: ["a#{i}", "M:c#{i}/0", merge, "0", "call", {:term, term.(i)}]) ++
-          for(j <- 1..helpers, do: ["b#{j}", merge, "M:h#{j}/1", "0", "call", {:param, "0"}]),
-      field_load: [[merge, "l0", "{0}", {:param, "0"}]],
+          for(j <- 1..helpers, do: ["b#{j}", merge, "M:h#{j}/1", "0", "call", {:param, 0}]),
+      field_load: [[merge, "l0", "{0}", {:param, 0}]],
       process_call_var: [["k0", merge, "call", {:load, "l0"}]]
     })
 

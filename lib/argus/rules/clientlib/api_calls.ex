@@ -478,13 +478,13 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
 
   # ── Distribution ───────────────────────────────────────────────────
 
-  rule global_register(id: i, func: f, name: name, arity: to_string(a)) do
+  rule global_register(id: i, func: f, name: name, arity: a) do
     remote_call(id: i, caller: f, mod: m, func: n, arity: a)
     global_register_api(m, n, a)
     arg_term(id: i, pos: 0, kind: "atom", value: name)
   end
 
-  rule global_register(id: i, func: f, name: "dynamic", arity: to_string(a)) do
+  rule global_register(id: i, func: f, name: "dynamic", arity: a) do
     remote_call(id: i, caller: f, mod: m, func: n, arity: a)
     global_register_api(m, n, a)
     not arg_term(id: i, pos: 0, kind: "atom")

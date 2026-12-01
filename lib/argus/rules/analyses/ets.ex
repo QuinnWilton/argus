@@ -816,16 +816,8 @@ defmodule Argus.Rules.Analyses.Ets do
   rule table_read(site: site, reader: caller, table: {:named, name}) do
     ets_operation(id: site, func: reader, table_ref: "dynamic", kind: "read")
     raises_if_table_missing(site)
-    table_param(site, p)
+    ets_operation_param(site, p)
     param_origin(func: reader, pos: p, caller: caller, value: name)
-  end
-
-  @doc "The parameter an operation's table is, spelled as the values stage spells it."
-  relation table_param(site: instr_id, pos: symbol)
-
-  rule table_param(site, p) do
-    ets_operation_param(site, n)
-    p = to_string(n)
   end
 
   @doc "`reader` reads, at `read`, the table the :ets.new/2 at `create` makes."

@@ -425,7 +425,7 @@ builds a value, decide its text. So:
 |---|---|
 | `Argus.Facts.decode/2` | The value, for a fact relation and for a stage's (`Argus.Staged.columns/1` answers `{:value, type}`), from the given rows in the map it is handed. |
 | `Argus.Values.decode/2` | The value in place, in positional rows. |
-| `mix argus.debug`, the explorer (`Argus.Debug.rows!/3`) | The constructor's term (`param("0")`), read from the given relations among a run's facts and the constructors' rows the run's solve wrote; a bundle records which columns of the program's relations hold one. |
+| `mix argus.debug`, the explorer (`Argus.Debug.rows!/3`) | The constructor's term (`param(0)`), read from the given relations among a run's facts and the constructors' rows the run's solve wrote; a bundle records which columns of the program's relations hold one. |
 | `mix argus.facts diff`, `mix argus.flowlog bench --against` | The value spelled by a renaming (above), a stage's relation as a fact relation's. |
 
 ## What is not reached yet

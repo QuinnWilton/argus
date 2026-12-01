@@ -140,7 +140,7 @@ defmodule Argus.Rules.Staged.Arguments do
   A `:global.register_name` call. Arity 2 uses default conflict resolution; arity 3 supplies a resolver.
 
   """
-  relation global_register(id: instr_id, func: func_id, name: symbol, arity: symbol), shared: true
+  relation global_register(id: instr_id, func: func_id, name: symbol, arity: number), shared: true
 
   @doc """
   A `:global` synchronization operation. Retries are `0` for try-once, a positive count, or `infinity`; omitted retries default to `infinity`. Node scope is `local` for `[node()]`, `cluster` for connected-node lists or the default, and `unknown` when unresolved (`Argus.Extractor.Resolve.node_list/3`).

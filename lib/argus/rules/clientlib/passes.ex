@@ -18,7 +18,7 @@ defmodule Argus.Rules.Clientlib.Passes do
   `func` may return its parameter `pos` as it was handed: directly, or as
   a callee's result that hands back what `func` handed it there.
   """
-  relation passes(func: func_id, pos: symbol)
+  relation passes(func: func_id, pos: number)
 
   rule passes(g, k), do: return_var(g, {:param, k})
 
@@ -30,8 +30,8 @@ defmodule Argus.Rules.Clientlib.Passes do
              site: instr_id,
              caller: func_id,
              callee: func_id,
-             pos: symbol,
-             param: symbol
+             pos: number,
+             param: number
            ),
            inline: true
 

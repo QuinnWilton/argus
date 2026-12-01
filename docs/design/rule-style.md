@@ -286,6 +286,13 @@ function as that ID throughout (an extractor writes it, a finding builder
 reads it), and a fact file holds the value's id (`docs/design/union-values.md`,
 "A function").
 
+**A position and an arity are numbers**: a parameter's or an argument's
+position, from 0, a tuple's size and a function's arity, in every fact, in
+every union (`param(pos)`) and in every relation a rule module declares. Two of
+them join as they are, a literal one is written `0`, and no rule converts one to
+text to meet another. A column that holds a position beside a word
+(`sink_arg_bounded.list_param`, `own_restart.at`) is text until it is a union.
+
 **An abstract object is a value**: what the points-to stage says a variable
 may hold, a term, a process or a table. The extractor names one by where it
 is made, and the rules name their own (the instance a call keeps of a
@@ -319,7 +326,7 @@ rule supervised_process({:child, s, pos}, s, pos), do: supervisor_child(supervis
 rule start_term(t, b) do
   process_start(id: id, process: b)
   t = {:alloc, id}
-  term_allocation(term: t, shape: "tuple", tag: ":ok", arity: "2")
+  term_allocation(term: t, shape: "tuple", tag: ":ok", arity: 2)
   field_store(term: t, field: "{1}", source: {:process, b})
 end
 ```
@@ -472,8 +479,8 @@ literal, to credit the value to that caller (a call's target is that caller's
 dependency, a read its read). A rule asking which process or table a variable
 holds reads points-to. Neither follows `call_arg_forward` through the callers
 itself: a closure written for one rule reaches depths and positions the others
-do not, and a fix to one leaves the rest behind. Positions are spelled as
-term-flow spells a parameter (`"0"`).
+do not, and a fix to one leaves the rest behind. A position is a number in
+these relations, as it is in every fact and every union.
 
 A closure of a rule's own is still right for what no literal is: the field of a
 caller's state a parameter holds (`param_field`), a tuple's tag, a key's

@@ -464,17 +464,15 @@ defmodule Argus.Rules.Clientlib.Concurrency do
 
     rule request_tag(func: c, site: id, kind: kind, tag: tag) do
       request(id, f, kind)
-      process_message_var(id: id, func: f, api_kind: kind, source: {:param, q})
+      process_message_var(id: id, func: f, api_kind: kind, source: {:param, n})
       call_arg_tuple(caller: c, callee: f, arg_pos: n, index: 0, value: {:literal, tag})
-      q = to_string(n)
     end
 
     rule request_tag(func: c, site: id, kind: kind, tag: tag) do
       request(id, f, kind)
-      process_message_var(id: id, func: f, api_kind: kind, source: {:param, q})
+      process_message_var(id: id, func: f, api_kind: kind, source: {:param, n})
       call_arg(caller: c, callee: f, arg_pos: n, value: tag)
       matches?(tag, ":.*")
-      q = to_string(n)
     end
 
     rule request_tag(func: f, site: id, kind: kind, tag: "*") do
@@ -534,7 +532,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
       s != {:literal, _}
     end
 
-    relation untold_param(func: func_id, pos: symbol)
+    relation untold_param(func: func_id, pos: number)
     rule untold_param(f, q), do: untold_arg(func: f, pos: q)
 
     rule untold_param(f, q) do
@@ -547,7 +545,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     A caller that fills the message parameter with what it does not
     spell, or hands on a parameter of its own.
     """
-    relation untold_arg(caller: func_id, func: func_id, pos: symbol)
+    relation untold_arg(caller: func_id, func: func_id, pos: number)
 
     rule untold_arg(c, f, q) do
       request(id, f, kind)
@@ -556,13 +554,13 @@ defmodule Argus.Rules.Clientlib.Concurrency do
       not spelled_arg(c, f, q)
     end
 
-    relation spelled_arg(caller: func_id, func: func_id, pos: symbol)
+    relation spelled_arg(caller: func_id, func: func_id, pos: number)
 
-    rule spelled_arg(c, f, to_string(n)) do
+    rule spelled_arg(c, f, n) do
       call_arg_tuple(caller: c, callee: f, arg_pos: n, index: 0, value: {:literal, _})
     end
 
-    rule spelled_arg(c, f, to_string(n)) do
+    rule spelled_arg(c, f, n) do
       call_arg(caller: c, callee: f, arg_pos: n, value: v)
       matches?(v, ":.*")
       not call_arg(caller: c, callee: f, arg_pos: n, value: "dynamic")

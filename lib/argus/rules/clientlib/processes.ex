@@ -55,7 +55,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   rule start_term(t, b) do
     process_start(id: id, process: b)
     t = {:alloc, id}
-    term_allocation(term: t, shape: "tuple", tag: ":ok", arity: "2")
+    term_allocation(term: t, shape: "tuple", tag: ":ok", arity: 2)
     field_store(term: t, field: "{1}", source: {:process, b})
   end
 
@@ -176,7 +176,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   A parameter, a callee's result, a term's field: each may point to a
   process or to a term.
   """
-  relation param_points_to(func: func_id, pos: symbol, object: object)
+  relation param_points_to(func: func_id, pos: number, object: object)
   relation return_points_to(func: func_id, object: object)
   relation field_points_to(term: object, field: symbol, object: object)
 
@@ -408,12 +408,12 @@ defmodule Argus.Rules.Clientlib.Processes do
   arity, or of an arity not known (0), whose tag is that one or not
   known ("").
   """
-  relation fits_match(term: object, tag: symbol, arity: symbol), private: true
+  relation fits_match(term: object, tag: symbol, arity: number), private: true
 
   rule fits_match(o, tag, n) do
     field_load_match(tag: tag, arity: n)
     term_shape(term: o, kind: "tuple", tag: t, arity: a)
-    (a = n) or (a = "0")
+    (a = n) or (a = 0)
     (t = tag) or (t = "") or (tag = "")
   end
 
@@ -480,7 +480,7 @@ defmodule Argus.Rules.Clientlib.Processes do
 
   rule keyed_pair_load(func: f, load: l, map: o, field: tag) do
     field_load(func: f, load: l, field: "{1}", source: bs)
-    field_load_match(l, tag, "2")
+    field_load_match(l, tag, 2)
     tag != ""
     var_points_to(func: f, source: bs, object: p)
     pair_map(p, o)
@@ -637,7 +637,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   Field `sel` of `obj`, as `func` returns it, holds `func`'s parameter `pos`;
   built_local, what a source holds in `home`.
   """
-  relation built_param(func: func_id, term: object, field: symbol, pos: symbol), private: true
+  relation built_param(func: func_id, term: object, field: symbol, pos: number), private: true
 
   relation built_local(
              func: func_id,
@@ -684,7 +684,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   The base an update `func` returns copies the fields it does not set
   from: `func`'s parameter `pos`, or a source in `home`.
   """
-  relation built_base_param(func: func_id, term: object, pos: symbol), private: true
+  relation built_base_param(func: func_id, term: object, pos: number), private: true
 
   relation built_base_local(
              func: func_id,
@@ -793,7 +793,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   shape a rule gives a term it names (a map's pair, whose tag `@pair` fits
   no tagged match, which reads it by its key; a kept start's `{:ok, pid}`).
   """
-  relation term_shape(term: object, kind: allocation_shape, tag: symbol, arity: symbol)
+  relation term_shape(term: object, kind: allocation_shape, tag: symbol, arity: number)
 
   rule term_shape(term: o, kind: kind, tag: tag, arity: n) do
     term_allocation(term: o, shape: kind, tag: tag, arity: n)
@@ -804,8 +804,8 @@ defmodule Argus.Rules.Clientlib.Processes do
     term_allocation(term: o, shape: kind, tag: tag, arity: n)
   end
 
-  rule term_shape(term: p, kind: "tuple", tag: "@pair", arity: "2"), do: pair_map(pair: p)
-  rule term_shape(term: r, kind: "tuple", tag: ":ok", arity: "2"), do: kept_result(result: r)
+  rule term_shape(term: p, kind: "tuple", tag: "@pair", arity: 2), do: pair_map(pair: p)
+  rule term_shape(term: r, kind: "tuple", tag: ":ok", arity: 2), do: kept_result(result: r)
 
   # Fresh returns
   #
@@ -881,7 +881,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   Resolve callback and spawned-body uses against entry arguments rather than lifting
   them to runtime machinery.
   """
-  relation entry_points_to(func: func_id, pos: symbol, object: object), private: true
+  relation entry_points_to(func: func_id, pos: number, object: object), private: true
 
   rule entry_points_to(g, k, x) do
     entry_arg(caller: f, func: g, pos: k, source: s)
@@ -892,7 +892,7 @@ defmodule Argus.Rules.Clientlib.Processes do
   Process-start arguments passed to entry functions. Keep these non-call call_arg_var rows
   separate from ordinary call arguments.
   """
-  relation entry_arg(caller: func_id, func: func_id, pos: symbol, source: source), private: true
+  relation entry_arg(caller: func_id, func: func_id, pos: number, source: source), private: true
 
   rule entry_arg(caller: f, func: g, pos: k, source: s) do
     call_arg_var(caller: f, callee: g, arg_pos: k, via: via, source: s)
@@ -1108,18 +1108,18 @@ defmodule Argus.Rules.Clientlib.Processes do
   trailing timeout or continue values.
   """
   relation state_out(mod: module_name, func: func_id)
-  relation state_in(mod: module_name, func: func_id, pos: symbol)
-  relation state_slot(tag: symbol, arity: symbol, field: symbol)
+  relation state_in(mod: module_name, func: func_id, pos: number)
+  relation state_slot(tag: symbol, arity: number, field: symbol)
 
   facts state_slot: [
-          {":ok", "2", "{1}"},
-          {":ok", "3", "{1}"},
-          {":reply", "3", "{2}"},
-          {":reply", "4", "{2}"},
-          {":noreply", "2", "{1}"},
-          {":noreply", "3", "{1}"},
-          {":stop", "3", "{2}"},
-          {":stop", "4", "{3}"}
+          {":ok", 2, "{1}"},
+          {":ok", 3, "{1}"},
+          {":reply", 3, "{2}"},
+          {":reply", 4, "{2}"},
+          {":noreply", 2, "{1}"},
+          {":noreply", 3, "{1}"},
+          {":stop", 3, "{2}"},
+          {":stop", 4, "{3}"}
         ]
 
   rule state_out(m, f) do
@@ -1133,12 +1133,12 @@ defmodule Argus.Rules.Clientlib.Processes do
     not function_def(func: f, mod: m, name: "terminate", arity: 2)
   end
 
-  rule state_in(m, f, "2") do
+  rule state_in(m, f, 2) do
     behaves_as(m, "GenServer")
     callback_function(m, "handle_call", f)
   end
 
-  rule state_in(m, f, "1") do
+  rule state_in(m, f, 1) do
     behaves_as(m, "GenServer")
     function_def(func: f, mod: m, name: name, arity: 2)
 
@@ -1173,11 +1173,11 @@ defmodule Argus.Rules.Clientlib.Processes do
   Runtime entry arguments use `entry_points_to` locally because process machinery is not a
   waiting caller.
   """
-  relation targets_param(func: func_id, pos: symbol, api_kind: symbol, site: instr_id)
+  relation targets_param(func: func_id, pos: number, api_kind: symbol, site: instr_id)
 
   relation targets_field(
              func: func_id,
-             pos: symbol,
+             pos: number,
              field: symbol,
              api_kind: symbol,
              site: instr_id
@@ -1375,7 +1375,7 @@ defmodule Argus.Rules.Clientlib.Processes do
           {"info", "handle_info", 2}
         ]
 
-  rule entry_points_to(h, "0", x) do
+  rule entry_points_to(h, 0, x) do
     process_message_var(id: id, func: f, api_kind: kind, source: s)
     var_points_to(func: f, source: s, object: x)
     message_target(id: id, func: f, api_kind: kind, process: p)
@@ -1389,19 +1389,19 @@ defmodule Argus.Rules.Clientlib.Processes do
   terminate/3. Handle ok, next_state, keep_state, repeat_state, stop and stop_and_reply
   forms, including optional actions.
   """
-  relation statem_data_slot(tag: symbol, arity: symbol, field: symbol)
+  relation statem_data_slot(tag: symbol, arity: number, field: symbol)
 
   facts statem_data_slot: [
-          {":ok", "3", "{2}"},
-          {":ok", "4", "{2}"},
-          {":next_state", "3", "{2}"},
-          {":next_state", "4", "{2}"},
-          {":keep_state", "2", "{1}"},
-          {":keep_state", "3", "{1}"},
-          {":repeat_state", "2", "{1}"},
-          {":repeat_state", "3", "{1}"},
-          {":stop", "3", "{2}"},
-          {":stop_and_reply", "4", "{3}"}
+          {":ok", 3, "{2}"},
+          {":ok", 4, "{2}"},
+          {":next_state", 3, "{2}"},
+          {":next_state", 4, "{2}"},
+          {":keep_state", 2, "{1}"},
+          {":keep_state", 3, "{1}"},
+          {":repeat_state", 2, "{1}"},
+          {":repeat_state", 3, "{1}"},
+          {":stop", 3, "{2}"},
+          {":stop_and_reply", 4, "{3}"}
         ]
 
   relation statem_data_out(mod: module_name, func: func_id)
@@ -1417,19 +1417,19 @@ defmodule Argus.Rules.Clientlib.Processes do
   State functions take (event_type, content, data); handle_event/4 takes
   (event_type, content, state, data); terminate/3 (reason, state, data).
   """
-  relation statem_data_in(mod: module_name, func: func_id, pos: symbol)
+  relation statem_data_in(mod: module_name, func: func_id, pos: number)
 
-  rule statem_data_in(m, f, "2") do
+  rule statem_data_in(m, f, 2) do
     statem_event_clause(mod: m, func: f)
     function_def(func: f, mod: m, arity: 3)
   end
 
-  rule statem_data_in(m, f, "3") do
+  rule statem_data_in(m, f, 3) do
     statem_event_clause(mod: m, func: f)
     function_def(func: f, mod: m, name: "handle_event", arity: 4)
   end
 
-  rule statem_data_in(m, f, "2") do
+  rule statem_data_in(m, f, 2) do
     statem_process(m)
     function_def(func: f, mod: m, name: "terminate", arity: 3)
   end
@@ -1451,7 +1451,7 @@ defmodule Argus.Rules.Clientlib.Processes do
 
   # A call, cast or send to a gen_statem is an event: its message is the
   # state function's content, the second parameter.
-  rule entry_points_to(h, "1", x) do
+  rule entry_points_to(h, 1, x) do
     process_message_var(id: id, func: f, api_kind: kind, source: s)
     var_points_to(func: f, source: s, object: x)
     message_target(id: id, func: f, api_kind: kind, process: p)

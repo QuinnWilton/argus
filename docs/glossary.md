@@ -98,7 +98,7 @@ the literals. The literature calls the local part *intraprocedural dataflow* or
 
 **Variable, source.** A value value flow names by where it comes from: a
 *source*, a value of the union type `source` (`Argus.Schema.Types`), one
-constructor for each kind with the key it is told by (`{:param, "0"}`,
+constructor for each kind with the key it is told by (`{:param, 0}`,
 `{:self}`). A relation holds it in one column
 ([union values](design/union-values.md)):
 

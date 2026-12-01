@@ -81,7 +81,7 @@ defmodule Argus.Rules.Values do
              site: instr_id,
              caller: func_id,
              callee: func_id,
-             pos: symbol,
+             pos: number,
              source: source
            )
 
@@ -99,8 +99,8 @@ defmodule Argus.Rules.Values do
              site: instr_id,
              caller: func_id,
              callee: func_id,
-             pos: symbol,
-             forward_pos: symbol
+             pos: number,
+             forward_pos: number
            ),
            private: true
 
@@ -129,9 +129,9 @@ defmodule Argus.Rules.Values do
   end
 
   @doc "The parameter positions of the program's function `func`."
-  relation param_of(func: func_id, pos: symbol), private: true
+  relation param_of(func: func_id, pos: number), private: true
 
-  rule param_of(g, to_string(n)) do
+  rule param_of(g, n) do
     function_def(func: g, arity: arity)
     position_of(arity, n)
   end
@@ -303,7 +303,7 @@ defmodule Argus.Rules.Values do
   Some call in `caller` may hand `callee` at `pos` a value no literal
   names.
   """
-  relation arg_unknown(caller: func_id, callee: func_id, pos: symbol), private: true
+  relation arg_unknown(caller: func_id, callee: func_id, pos: number), private: true
 
   # No variable term-flow follows: a computed value, a fun.
   rule arg_unknown(f, g, k) do
@@ -336,7 +336,7 @@ defmodule Argus.Rules.Values do
   end
 
   @doc "Parameter `pos` of `func` may hold a value no literal names."
-  relation param_unknown(func: func_id, pos: symbol), private: true
+  relation param_unknown(func: func_id, pos: number), private: true
 
   rule param_unknown(g, k), do: arg_unknown(callee: g, pos: k)
 

@@ -802,12 +802,12 @@ defmodule Argus.Extractors.TermFlow do
          _pending
        )
        when is_integer(n) and is_atom(atom) do
-    if register(reg) == src, do: {:match, {inspect(atom), to_string(n)}}, else: :none
+    if register(reg) == src, do: {:match, {inspect(atom), n}}, else: :none
   end
 
   defp edge_match({:test, :test_arity, _fail, [reg, n]}, :branch_pass, _label, src, pending)
        when is_integer(n) do
-    if register(reg) == src, do: {:match, {pending_tag(pending), to_string(n)}}, else: :none
+    if register(reg) == src, do: {:match, {pending_tag(pending), n}}, else: :none
   end
 
   defp edge_match(
@@ -822,7 +822,7 @@ defmodule Argus.Extractors.TermFlow do
         :none
 
       match?([n] when is_integer(n), arm_values(arms, label)) ->
-        {:match, {pending_tag(pending), to_string(hd(arm_values(arms, label)))}}
+        {:match, {pending_tag(pending), hd(arm_values(arms, label))}}
 
       true ->
         :lost
@@ -864,7 +864,7 @@ defmodule Argus.Extractors.TermFlow do
   defp fits_match?(objs, {:obj, key}, {tag, arity}) do
     case Map.get(objs, key) do
       %{shape: "tuple"} = obj ->
-        to_string(Map.get(obj, :arity, 0)) in [arity, "0"] and
+        Map.get(obj, :arity, 0) in [arity, 0] and
           (tag == "" or Map.get(obj, :tag, "") in [tag, ""])
 
       %{} ->
@@ -1179,7 +1179,7 @@ defmodule Argus.Extractors.TermFlow do
     {value, r} = load(ctx, pairs, "{1}", id, r)
 
     case env.literal and Resolve.resolve_register(ctx.fun.instrs, ctx.idx, {:x, at}) do
-      {:ok, key} when is_atom(key) -> {value, %{r | shapes: [{id, inspect(key), "2"} | r.shapes]}}
+      {:ok, key} when is_atom(key) -> {value, %{r | shapes: [{id, inspect(key), 2} | r.shapes]}}
       _ -> {value, r}
     end
   end
@@ -2487,7 +2487,7 @@ defmodule Argus.Extractors.TermFlow do
 
     facts =
       for {id, tag, arity} <- r.shapes, MapSet.member?(loaded, id), reduce: facts do
-        acc -> add_fact(acc, :field_load_match, [id, tag, arity])
+        acc -> add_fact(acc, :field_load_match, [id, tag, to_string(arity)])
       end
 
     r.loads
@@ -2565,7 +2565,7 @@ defmodule Argus.Extractors.TermFlow do
         [{:table, table}]
 
       {:param, k} ->
-        [{:param, Integer.to_string(k)}]
+        [{:param, k}]
 
       {:result, idx} ->
         [{:result, site(ctx.fun, idx)}]

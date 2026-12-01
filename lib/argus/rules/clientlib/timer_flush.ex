@@ -29,14 +29,12 @@ defmodule Argus.Rules.Clientlib.TimerFlush do
   end
 
   @doc """
-  The timer at `id` in `func` sends the message its parameter `pos` holds,
-  the position spelled as the values stage spells it.
+  The timer at `id` in `func` sends the message its parameter `pos` holds.
   """
-  relation arms_from_param(id: instr_id, func: func_id, pos: symbol)
+  relation arms_from_param(id: instr_id, func: func_id, pos: number)
 
-  rule arms_from_param(id, a, p) do
+  rule arms_from_param(id, a, n) do
     timer_arm(id: id, func: a, message: "param", param: n)
-    p = to_string(n)
   end
 
   @doc """

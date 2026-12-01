@@ -328,7 +328,7 @@ defmodule Argus.ValuesTest do
         ["a", {:term, "Demo:run/1#3"}],
         ["b", {:process, "agent Demo:run/1#9"}],
         ["c", {:table, "table Demo:run/1#3"}],
-        ["d", {:param, "0"}]
+        ["d", {:param, 0}]
       ]
     }
 

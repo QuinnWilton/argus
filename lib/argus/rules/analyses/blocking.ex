@@ -1600,8 +1600,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   # callers handing it on (the values stage's param_origin), holds the wait.
   rule waits_on_socket_forever(site: id, func: f, api: api, holder: c) do
     socket_wait(id: id, func: f, api: api, timeout: "param", param: n)
-    param_origin(func: f, pos: p, caller: c, value: ":infinity")
-    p = to_string(n)
+    param_origin(func: f, pos: n, caller: c, value: ":infinity")
   end
 
   instance socket_reach = Backward[target: func_id]

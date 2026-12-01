@@ -282,7 +282,7 @@ defmodule Argus.Rules.Types do
   # the function's own parameter by its position, a literal by its spelling, the
   # process running the function.
   type source ::
-         param(pos: symbol)
+         param(pos: number)
          | result(call: instr_id)
          | reply(call: instr_id)
          | load(load: symbol)

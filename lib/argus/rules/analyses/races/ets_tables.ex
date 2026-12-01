@@ -175,8 +175,7 @@ defmodule Argus.Rules.Analyses.Races.EtsTables do
   rule operation_field(id, s) do
     ets_operation(id: id, func: g)
     ets_table_path(id: id, root: {:param, p}, path: "")
-    param_field(g, p_text, s)
-    p_text = to_string(p)
+    param_field(g, p, s)
   end
 
   @doc "An operation one of whose tables no field names."

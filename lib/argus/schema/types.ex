@@ -104,7 +104,7 @@ defmodule Argus.Schema.Types do
         process running the function.
         """,
         constructors: [
-          %{name: :param, fields: [pos: :symbol]},
+          %{name: :param, fields: [pos: :number]},
           %{name: :result, fields: [call: :instr_id]},
           %{name: :reply, fields: [call: :instr_id]},
           %{name: :load, fields: [load: :symbol]},
