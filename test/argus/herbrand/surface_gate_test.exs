@@ -10,9 +10,7 @@ defmodule Herbrand.SurfaceGateTest do
     * **Linked.** Each program's committed entry module links, and is
       lowered for FlowLog (`Herbrand.Pass`), to the IR its file of the
       tree parses to (its instances made, since the rules read inline
-      relations), and to the IR the file argus ships for it parses to;
-      and FlowLog plans the program so linked and lowered, written as
-      one file, as it plans the file argus ships.
+      relations), and to the IR the file argus ships for it parses to.
     * **Printed.** Every file of the tree prints as a rule module, and
       the formatter leaves each as printed.
     * **Compiled.** Every printed module compiles before any module it
@@ -32,11 +30,8 @@ defmodule Herbrand.SurfaceGateTest do
 
   alias Herbrand.Dl.Parser
   alias Herbrand.Dl.Printer
-  alias Herbrand.FlowLog.Emit
   alias Herbrand.IR
   alias Herbrand.Link
-  alias Herbrand.Test.Oracle
-  alias Herbrand.Test.Plan
   alias Herbrand.Test.Surface
 
   defp programs, do: Surface.programs()
@@ -181,30 +176,6 @@ defmodule Herbrand.SurfaceGateTest do
           do: name
 
     assert held == []
-  end
-
-  @tag :flowlog
-  @tag :tmp_dir
-  test "FlowLog plans each linked program, written as one file, as the shipped one", %{
-    tmp_dir: dir
-  } do
-    root = Path.join(dir, "dl")
-
-    for {name, _path} <- programs() do
-      file = Path.join(root, name)
-      File.mkdir_p!(Path.dirname(file))
-      # Lowered with each statement where it came from, as the tree is
-      # written: a pass that makes the instances declares what they hold
-      # ahead of the rules otherwise, and FlowLog plans that order apart.
-      lowered = Surface.lower(Link.trace!(entry_module(name)))
-      File.write!(file, Emit.emit(lowered.program))
-    end
-
-    names = Enum.map(programs(), &elem(&1, 0))
-    shipped = Path.expand(Argus.Dl.root())
-
-    assert Plan.digests(Oracle.tool(), root, names, Path.join(dir, "plans")) ==
-             Plan.digests(Oracle.tool(), shipped, names, Path.join(dir, "shipped-plans"))
   end
 
   test "a module printed again from its own IR is the same text", %{printed: printed} do

@@ -2,15 +2,19 @@ defmodule Herbrand.GateTest do
   @moduledoc """
   The gate for reading rule files through Herbrand: every program argus
   ships (`Argus.Dl.shipped/0`, the tree its rule modules are written
-  as), read into IR and written back as one file, is the program FlowLog
-  was given.
+  as), read into IR, is the program FlowLog was given.
 
-    * **Round trip.** The written text reads back as the same IR.
     * **Manifest.** The inputs, outputs, columns and limits computed from
       the IR are those FlowLog's front end reports.
-    * **Plan.** FlowLog plans the written program exactly as it plans the
-      original: the two plans are equal as values, so they are the same
-      dataflow for every input.
+    * **Plan.** A plan is a value that moves when a rule does, and not
+      when a comment does.
+
+  That written text reads back as the IR it was written from is held
+  over every construct by `Herbrand.FlowLog.EmitTest`, and over
+  generated programs by FlowLog's answers
+  (`Herbrand.FlowLog.ReferencePropertyTest`): the shipped tree is itself
+  the emitter's text, so reading it and writing it again shows no fault
+  the emitter makes each time.
   """
 
   use ExUnit.Case, async: true
@@ -19,7 +23,7 @@ defmodule Herbrand.GateTest do
   alias Herbrand.FlowLog.Emit
   alias Herbrand.Program
 
-  import Herbrand.Test.Plan, only: [plan: 3, differing_keys: 2]
+  import Herbrand.Test.Plan, only: [plan: 3]
 
   defp root, do: Path.expand(Argus.Dl.shipped())
 
@@ -103,19 +107,6 @@ defmodule Herbrand.GateTest do
              mine = Parser.parse_file!(path).files
              theirs = for {_spelled, file} <- Argus.Dl.Program.program_files(path), do: file
              if mine == theirs and mine == [path], do: :ok, else: {mine, theirs}
-           end) == []
-  end
-
-  test "a written program reads back as the IR it was written from" do
-    assert failures(fn path ->
-             {parsed, text} = emitted(path)
-             again = Parser.parse_string!(text)
-
-             cond do
-               again.program != parsed.program -> :program_differs
-               again.docs != parsed.docs -> :docs_differ
-               true -> :ok
-             end
            end) == []
   end
 
@@ -228,22 +219,6 @@ defmodule Herbrand.GateTest do
         assert Enum.any?(mine.outputs, &(&1.name == "o")) == unquote(kept?)
         assert Enum.any?(mine.inputs, &(&1.name == "m")) == unquote(kept?)
       end
-    end
-
-    test "FlowLog plans a written program as it plans the original", %{tool: tool, tmp_dir: dir} do
-      assert failures(fn path ->
-               name = Path.basename(path, ".dl")
-               {_parsed, text} = emitted(path)
-               written = Path.join(dir, name <> ".dl")
-               File.write!(written, text)
-
-               original = plan(tool, path, Path.join(dir, name <> ".original.plan"))
-               emitted = plan(tool, written, Path.join(dir, name <> ".emitted.plan"))
-
-               if original == emitted,
-                 do: :ok,
-                 else: {:plans_differ, differing_keys(original, emitted)}
-             end) == []
     end
 
     test "a plan moves when a rule does", %{tool: tool, tmp_dir: dir} do

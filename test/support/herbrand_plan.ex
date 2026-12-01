@@ -16,14 +16,6 @@ defmodule Herbrand.Test.Plan do
     plan
   end
 
-  @doc "The top-level keys on which two plans differ."
-  @spec differing_keys(term(), term()) :: [term()]
-  def differing_keys(one, other) when is_map(one) and is_map(other) do
-    for key <- Enum.uniq(Map.keys(one) ++ Map.keys(other)), one[key] != other[key], do: key
-  end
-
-  def differing_keys(_one, _other), do: [:whole_plan]
-
   @doc """
   A plan's shape: the plan with nothing in it that depends on how its
   relations are spelled or on the order FlowLog lists things in, to
@@ -143,24 +135,5 @@ defmodule Herbrand.Test.Plan do
         other
     end)
     |> Enum.sort()
-  end
-
-  @doc """
-  The digest of the plan of each program under `root`, by the program's
-  path under it: `programs` planned at once, each plan kept under `dir`.
-  """
-  @spec digests(Path.t(), Path.t(), [String.t()], Path.t()) :: %{String.t() => String.t()}
-  def digests(tool, root, programs, dir) do
-    File.mkdir_p!(dir)
-
-    programs
-    |> Task.async_stream(
-      fn relative ->
-        cache = Path.join(dir, String.replace(relative, "/", "-") <> ".plan")
-        {relative, Argus.Changes.digest(plan(tool, Path.join(root, relative), cache))}
-      end,
-      timeout: 120_000
-    )
-    |> Map.new(fn {:ok, pair} -> pair end)
   end
 end
