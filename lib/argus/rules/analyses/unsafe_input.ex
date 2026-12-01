@@ -1433,7 +1433,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   behaviour's are listed (build_callback): a hidden export of its module that is none
   of them is a helper like any other.
   """
-  relation unlisted_behaviour(mod: symbol)
+  relation unlisted_behaviour(mod: module_name)
 
   rule unlisted_behaviour(m) do
     behaves_as(m, b)

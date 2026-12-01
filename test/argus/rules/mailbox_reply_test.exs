@@ -22,7 +22,7 @@ defmodule Argus.Rules.MailboxReplyTest do
 
     input given_task(func: func_id, start: instr_id)
     input given_collects(func: func_id)
-    input given_runs_in(mod: symbol, func: func_id)
+    input given_runs_in(mod: module_name, func: func_id)
     input given_takes(handler: func_id)
 
     rule starts_linked_task(f, id), do: given_task(f, id)

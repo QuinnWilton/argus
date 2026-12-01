@@ -58,11 +58,15 @@ defmodule Argus.Rules.Values do
 
   include Argus.Rules.Clientlib.Passes
 
+  # What the values stage follows: everything, or everything but values
+  # of unknown origin, which is its fallback.
+  type values_precision :: one_of("full", "unknown")
+
   @doc """
   Which program runs: "full" for the stage as it runs by default;
   `Argus.Rules.ValuesUnknown` adds "unknown".
   """
-  relation values_program(mode: symbol)
+  relation values_program(mode: values_precision)
 
   fact values_program("full")
 

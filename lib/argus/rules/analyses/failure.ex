@@ -62,7 +62,7 @@ defmodule Argus.Rules.Analyses.Failure do
              func: func_id,
              site: instr_id,
              callee: func_id,
-             belief: symbol,
+             belief: belief,
              agree: number,
              deviate: number,
              target: symbol,
@@ -1776,7 +1776,7 @@ defmodule Argus.Rules.Analyses.Failure do
   @doc "Attach conforming call sites as evidence of the convention used to judge the outlier."
   relation handling_site(
              callee: func_id,
-             belief: symbol,
+             belief: belief,
              site: instr_id,
              func: func_id,
              guard: symbol,

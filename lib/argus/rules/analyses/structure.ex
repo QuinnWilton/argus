@@ -56,7 +56,7 @@ defmodule Argus.Rules.Analyses.Structure do
   -behaviour(supervisor) counts), or DynamicSupervisor's, which is a
   behaviour of its own.
   """
-  relation is_supervisor(mod: symbol), inline: true
+  relation is_supervisor(mod: module_name), inline: true
 
   rule is_supervisor(mod), do: behaves_as(mod, "Supervisor")
   rule is_supervisor(mod), do: behaves_as(mod, "DynamicSupervisor")
@@ -137,7 +137,7 @@ defmodule Argus.Rules.Analyses.Structure do
   end
 
   @doc "The module declares the ConsumerSupervisor behaviour."
-  relation is_consumer_supervisor(mod: symbol), inline: true
+  relation is_consumer_supervisor(mod: module_name), inline: true
 
   rule is_consumer_supervisor(mod), do: behaves_as(mod, "ConsumerSupervisor")
 

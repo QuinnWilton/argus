@@ -145,13 +145,18 @@ defmodule Argus.Rules.Staged.PointsTo do
   """
   relation task_escapes(process: object), shared: true
 
+  # How much the points-to stage keeps apart: the full stage, the one
+  # that merges the fields of hub objects, and the one that merges every
+  # object's.
+  type points_to_precision :: one_of("full", "selective", "field_insensitive")
+
   @doc """
   Which stage wrote the relations here, staged beside them: a result
   read back from a store says how it was made. The hub objects the
   selective and field-insensitive stages resolved field-insensitively go
   beside it too (none in the full stage).
   """
-  relation points_to_mode(mode: symbol), shared: true
+  relation points_to_mode(mode: points_to_precision), shared: true
 
   @doc """
   The exit signals, monitors, links and unlinks, staged apart from the

@@ -16,7 +16,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
 
   use Herbrand.Rules
 
-  relation stage_mode(mode: symbol)
+  relation stage_mode(mode: points_to_precision)
 
   # Where an object sits in a variable's value: Top is the value itself, Under is one
   # field, Below is deeper under that field, and Deep has an unknown path. Fields retain

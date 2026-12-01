@@ -21,7 +21,7 @@ defmodule Argus.Rules.Clientlib.ProcessCalls do
   # ── The trap_exit flag ─────────────────────────────────────────────
 
   @doc "A call that sets the calling process's `trap_exit` flag, to whatever its second argument is."
-  relation trap_flag_site(id: instr_id, func: func_id, mod: symbol)
+  relation trap_flag_site(id: instr_id, func: func_id, mod: module_name)
 
   rule trap_flag_site(i, f, mod) do
     remote_call(id: i, caller: f, mod: m, func: n, arity: a)
@@ -149,13 +149,14 @@ defmodule Argus.Rules.Clientlib.ProcessCalls do
   An argument that is a module: an atom, and not one of the atoms a
   child list, options or a flag would be.
   """
-  relation module_arg(id: instr_id, pos: number, mod: symbol)
+  relation module_arg(id: instr_id, pos: number, mod: module_name)
 
   rule module_arg(i, p, m) do
-    arg_term(id: i, pos: p, kind: "atom", value: m)
-    m != "nil"
-    m != "true"
-    m != "false"
+    arg_term(id: i, pos: p, kind: "atom", value: spelled)
+    spelled != "nil"
+    spelled != "true"
+    spelled != "false"
+    module_named(spelled, m)
   end
 
   rule started_as(mod, behaviour) do

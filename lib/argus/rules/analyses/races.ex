@@ -2142,7 +2142,7 @@ defmodule Argus.Rules.Analyses.Races do
 
   # A write another process makes, as made by calling `func`: the
   # function that names its key (rival, above).
-  type RivalWrite :: record(write: symbol, func: func_id)
+  type RivalWrite :: record(write: instr_id, func: func_id)
 
   @doc """
   The table is public or supplied by external callers, allowing writes from multiple

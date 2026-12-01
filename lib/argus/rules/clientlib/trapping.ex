@@ -152,7 +152,7 @@ defmodule Argus.Rules.Clientlib.Trapping do
   # ── Does the server trap while its callbacks run ────────────────────
 
   @doc "mod's server traps exits while its callbacks run (module_traps)."
-  relation server_traps(mod: symbol), inline: true
+  relation server_traps(mod: module_name), inline: true
 
   rule server_traps(mod), do: module_traps(mod: mod)
 
@@ -162,7 +162,7 @@ defmodule Argus.Rules.Clientlib.Trapping do
   exits, in the closure or in a helper it calls. If no process entry and no detached
   closure reaches the set, fall back to its defining module.
   """
-  relation module_traps(func: func_id, mod: symbol)
+  relation module_traps(func: func_id, mod: module_name)
 
   rule module_traps(func, mod) do
     process_entry(mod, entry)
@@ -192,7 +192,7 @@ defmodule Argus.Rules.Clientlib.Trapping do
   can enable it. Detached funs do not affect the starter. Use `server_traps` when a
   finding requires positive evidence of trapping.
   """
-  relation may_trap(mod: symbol)
+  relation may_trap(mod: module_name)
 
   rule may_trap(mod), do: server_traps(mod)
 

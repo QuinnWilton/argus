@@ -884,7 +884,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
     statem_info_open(mod: m, shape: "tuple")
   end
 
-  relation task_runs_in(mod: symbol, func: func_id)
+  relation task_runs_in(mod: module_name, func: func_id)
 
   rule task_runs_in(m, f) do
     starts_linked_task(func: f)
@@ -2655,7 +2655,7 @@ defmodule Argus.Rules.Analyses.Mailbox do
   The server takes its messages in handle_info/2: a gen_server-like
   behaviour's, not a gen_statem's.
   """
-  relation runs_gen_server(server: symbol)
+  relation runs_gen_server(server: module_name)
 
   rule runs_gen_server(m) do
     gen_server_like(m)

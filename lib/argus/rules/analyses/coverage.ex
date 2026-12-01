@@ -73,7 +73,7 @@ defmodule Argus.Rules.Analyses.Coverage do
 
   # ── A GenServer with no known traffic ───────────────────────────────
 
-  relation coverage_genserver_isolated(mod: symbol)
+  relation coverage_genserver_isolated(mod: module_name)
   output coverage_genserver_isolated
 
   @doc """
@@ -81,7 +81,7 @@ defmodule Argus.Rules.Analyses.Coverage do
   supervisor starts: nothing talks to it, or call-site resolution missed
   how.
   """
-  relation genserver_without_known_traffic(mod: symbol)
+  relation genserver_without_known_traffic(mod: module_name)
 
   rule genserver_without_known_traffic(mod) do
     behaves_as(mod, "GenServer")

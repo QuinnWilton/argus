@@ -142,7 +142,7 @@ defmodule Argus.Rules.Clientlib.Callbacks do
     not loop_module(mod)
   end
 
-  relation loop_module(mod: symbol), private: true
+  relation loop_module(mod: module_name), private: true
 
   rule loop_module(mod) do
     behaves_as(mod, b)
@@ -154,7 +154,7 @@ defmodule Argus.Rules.Clientlib.Callbacks do
   handlers. Merely defining init/1, as Plug or Ecto types do, does not establish
   process ownership.
   """
-  relation process_behaviour_module(mod: symbol)
+  relation process_behaviour_module(mod: module_name)
 
   rule process_behaviour_module(mod) do
     behaves_as(mod, b)
@@ -224,7 +224,7 @@ defmodule Argus.Rules.Clientlib.Callbacks do
   Treat handle_call/3 in an unlisted server behaviour as following the usual
   request/reply contract.
   """
-  relation gen_server_like(mod: symbol)
+  relation gen_server_like(mod: module_name)
 
   rule gen_server_like(mod) do
     behaves_as(mod, b)

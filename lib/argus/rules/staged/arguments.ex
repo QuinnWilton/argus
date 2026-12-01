@@ -355,21 +355,21 @@ defmodule Argus.Rules.Staged.Arguments do
   `mod`. Later sites can be ordered with `site_block` and
   `Argus.Rules.Clientlib.Trapping`. Computed flag values have no row.
   """
-  relation trap_exit(id: instr_id, func: func_id, mod: symbol), shared: true
+  relation trap_exit(id: instr_id, func: func_id, mod: module_name), shared: true
 
   @doc """
   A literal `trap_exit: false` process-flag call. Computed values,
   including restoration of an earlier flag value, use `trap_flag_unread`
   instead.
   """
-  relation untrap_exit(id: instr_id, func: func_id, mod: symbol), shared: true
+  relation untrap_exit(id: instr_id, func: func_id, mod: module_name), shared: true
 
   @doc """
   A process-flag call with unresolved `trap_exit` value. Establishes
   `may_trap` but does not prove trapping is enabled, so unknown values
   cannot be treated as defaults.
   """
-  relation trap_flag_unread(id: instr_id, func: func_id, mod: symbol), shared: true
+  relation trap_flag_unread(id: instr_id, func: func_id, mod: module_name), shared: true
 
   # Whose an exit signal is: the calling process's own, or another
   # process's or a port's.
@@ -395,7 +395,7 @@ defmodule Argus.Rules.Staged.Arguments do
   explicit declaration. `proc_lib` starts name functions and are
   excluded.
   """
-  relation started_as(mod: symbol, behaviour: symbol), shared: true
+  relation started_as(mod: module_name, behaviour: symbol), shared: true
 
   @doc """
   A `Process.monitor/1` or `:erlang.monitor/2` call, with the monitored

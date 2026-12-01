@@ -25,6 +25,10 @@ defmodule Argus.Rules.Analyses.Blocking do
   # The part of a process's life its code runs in.
   type phase :: one_of("run", "start")
 
+  # How a cycle of waits closes: through calls from callbacks, through
+  # two startup continuations, or a process calling itself.
+  type cycle_phase :: one_of("call", "continue", "self")
+
   @doc """
   Outputs:
   `call_chain`: request chains (`chain`), synchronous waits from casts (`cast`), or
@@ -490,7 +494,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   A handle_call/3 waits with no deadline on a server that may itself
   wait, so a caller waiting on the first waits forever with it.
   """
-  relation infinite_wait_in_chain(caller: module_name, server: symbol)
+  relation infinite_wait_in_chain(caller: module_name, server: module_name)
 
   rule infinite_wait_in_chain(caller, server) do
     handle_call_waits_forever_on(caller, {:mod, server})
@@ -644,7 +648,7 @@ defmodule Argus.Rules.Analyses.Blocking do
              mod_b: module_name,
              witness_a: func_id,
              witness_b: func_id,
-             phase: symbol,
+             phase: cycle_phase,
              site_a: where,
              site_b: where
            )
@@ -995,7 +999,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   Many modules wait on one shared server process: it answers them one at a
   time, and every call queues behind the others.
   """
-  relation serialization_bottleneck(server: symbol, callers: number)
+  relation serialization_bottleneck(server: module_name, callers: number)
 
   rule serialization_bottleneck(server, callers) do
     direct_callers(server, callers)
@@ -1012,7 +1016,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   Its own callers wait through it and are not counted again: callers that
   all go through one facade count once, as the facade's module.
   """
-  relation direct_caller(caller_mod: module_name, server: symbol, witness: func_id)
+  relation direct_caller(caller_mod: module_name, server: module_name, witness: func_id)
 
   rule direct_caller(caller_mod, server, f) do
     sync_dependency(f, {:mod, server})
@@ -1021,7 +1025,7 @@ defmodule Argus.Rules.Analyses.Blocking do
     gen_server_like(server)
   end
 
-  relation direct_callers(server: symbol, callers: number)
+  relation direct_callers(server: module_name, callers: number)
 
   rule direct_callers(server, n) do
     direct_caller(server: server)
@@ -1205,7 +1209,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   can give up ("bounded"): a finite or default timeout, or one the bytecode
   does not show.
   """
-  relation fan_in_waits(server: symbol, waits: symbol), prefer: [by: [:server]]
+  relation fan_in_waits(server: module_name, waits: symbol), prefer: [by: [:server]]
 
   rule fan_in_waits(m, "bounded") do
     serialization_bottleneck(server: m)
@@ -1214,7 +1218,7 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   rule fan_in_waits(m, "infinity"), tier: 1, do: serialization_bottleneck(server: m)
 
-  relation may_give_up(server: symbol)
+  relation may_give_up(server: module_name)
 
   rule may_give_up(m) do
     direct_caller(server: m, witness: f)
@@ -1228,7 +1232,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   end
 
   @doc "The number of modules calling each such server directly."
-  relation sync_call_fan_in(target_mod: symbol, callers: number, waits: symbol)
+  relation sync_call_fan_in(target_mod: module_name, callers: number, waits: symbol)
   output sync_call_fan_in
 
   rule sync_call_fan_in(target_mod, cnt, waits) do
@@ -1243,7 +1247,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   Keep one row per witness; deduplicate displayed frames by (caller_mod,
   target_mod).
   """
-  relation bottleneck_caller(caller_mod: module_name, target_mod: symbol, witness: func_id)
+  relation bottleneck_caller(caller_mod: module_name, target_mod: module_name, witness: func_id)
   output bottleneck_caller
 
   rule bottleneck_caller(caller_mod, target_mod, witness) do

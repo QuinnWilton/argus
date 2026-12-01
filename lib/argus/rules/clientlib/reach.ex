@@ -173,7 +173,7 @@ defmodule Argus.Rules.Clientlib.Reach do
   # identifies functions guarded on every entry path.
   component ForwardUnguardedSet do
     relation root(func: func_id, kind: symbol)
-    relation guarded(call: symbol, kind: symbol)
+    relation guarded(call: instr_id, kind: symbol)
     relation guarded_edge(func: func_id, callee: func_id, kind: symbol)
     relation reaches(func: func_id, kind: symbol)
 
@@ -202,7 +202,7 @@ defmodule Argus.Rules.Clientlib.Reach do
   # incoming paths are guarded, a seed reaches only itself.
   component BackwardUnguarded do
     relation seed(func: func_id, target: func_id)
-    relation guarded(call: symbol)
+    relation guarded(call: instr_id)
     relation reaches(func: func_id, target: func_id)
 
     rule reaches(f, t), do: seed(f, t)
@@ -234,7 +234,7 @@ defmodule Argus.Rules.Clientlib.Reach do
     type target
 
     relation seed(func: func_id, target: target)
-    relation guarded(call: symbol)
+    relation guarded(call: instr_id)
     relation reaches(func: func_id, target: target)
 
     rule reaches(f, t), do: seed(f, t)

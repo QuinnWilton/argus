@@ -69,7 +69,7 @@ defmodule Argus.Rules.Clientlib.Behaviours do
           {"Postgrex.ReplicationConnection", "GenServer"}
         ]
 
-  relation behaves_as(mod: symbol, canonical: symbol)
+  relation behaves_as(mod: module_name, canonical: symbol)
 
   rule behaves_as(mod, canonical) do
     implements_behaviour(mod, declared)
@@ -139,7 +139,7 @@ defmodule Argus.Rules.Clientlib.Behaviours do
   points-to's and the mailbox rules' (`Argus.Rules.Clientlib.ProcessStatem`,
   `Argus.Rules.Clientlib.ProcessKind`).
   """
-  relation statem_process(mod: symbol)
+  relation statem_process(mod: module_name)
 
   rule statem_process(mod), do: behaves_as(mod, "GenStateMachine")
 end

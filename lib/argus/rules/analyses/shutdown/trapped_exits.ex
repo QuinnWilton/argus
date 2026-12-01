@@ -8,14 +8,14 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
 
   use Herbrand.Rules
 
-  relation unhandled_exit_signal(mod: symbol, kind: symbol, witness: func_id)
+  relation unhandled_exit_signal(mod: module_name, kind: symbol, witness: func_id)
   output unhandled_exit_signal
 
   @doc """
   A trapping server defines no handle_info for EXIT messages. This heuristic counts any
   handle_info arity as a handler.
   """
-  relation exit_without_handler(mod: symbol, trap: func_id), private: true
+  relation exit_without_handler(mod: module_name, trap: func_id), private: true
 
   rule exit_without_handler(mod, trap) do
     module_traps(trap, mod)
@@ -30,7 +30,7 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
   gen_statem uses state functions or handle_event/4 and must not be checked for
   handle_info.
   """
-  relation hands_exits_to_handle_info(mod: symbol), private: true, inline: true
+  relation hands_exits_to_handle_info(mod: module_name), private: true, inline: true
 
   rule hands_exits_to_handle_info(mod), do: gen_server_like(mod)
 
@@ -55,7 +55,7 @@ defmodule Argus.Rules.Analyses.Shutdown.TrappedExits do
   watches) has no {:EXIT, ...} for handle_info/2 to miss. A wrapper behaviour's loop
   may not take its parent's exit and is still asked.
   """
-  relation links_only_to_parent(mod: symbol), private: true
+  relation links_only_to_parent(mod: module_name), private: true
 
   rule links_only_to_parent(mod) do
     module_traps(mod: mod)

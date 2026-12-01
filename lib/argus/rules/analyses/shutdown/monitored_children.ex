@@ -10,14 +10,15 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   crash-recovery logic and undo the deliberate stop. Require no release of that monitor
   on the path to the kill.
   """
-  relation kills_monitored_child(mod: symbol, site: instr_id, kill_site: instr_id)
+  relation kills_monitored_child(mod: module_name, site: instr_id, kill_site: instr_id)
   output kills_monitored_child
 
   @doc """
   The server stops a monitored process without releasing its monitor. The resulting
   DOWN reaches the handler intended for unexpected crashes.
   """
-  relation kill_of_monitored_child(mod: symbol, monitor: instr_id, kill: instr_id), private: true
+  relation kill_of_monitored_child(mod: module_name, monitor: instr_id, kill: instr_id),
+    private: true
 
   rule kill_of_monitored_child(mod, monitor, kill) do
     server_monitors(mod, monitor)
@@ -30,7 +31,7 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   The monitor belongs to the server's stack. Monitors created in detached tasks or
   spawns belong to those processes instead.
   """
-  relation server_monitors(mod: symbol, monitor: instr_id), private: true
+  relation server_monitors(mod: module_name, monitor: instr_id), private: true
 
   rule server_monitors(mod, monitor) do
     server_side(mod, f)
@@ -43,7 +44,7 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   terminate/2 alone makes is no such stop: the server exits once terminate/2 returns, so
   no callback ever sees the DOWN it causes.
   """
-  relation server_kills(mod: symbol, kill: instr_id), private: true
+  relation server_kills(mod: module_name, kill: instr_id), private: true
 
   rule server_kills(mod, kill) do
     live_server_reach.reaches(mod, g)
@@ -52,7 +53,7 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
 
   # Same-module work the server's callbacks other than terminate cause, spawned closures
   # included.
-  instance live_server_reach = Forward[root: symbol], edge: same_module_edge
+  instance live_server_reach = Forward[root: module_name], edge: same_module_edge
 
   rule live_server_reach.root(mod, func) do
     process_entry(mod, func)
@@ -156,7 +157,7 @@ defmodule Argus.Rules.Analyses.Shutdown.MonitoredChildren do
   `p` is started by a function on `mod`'s server stack and kept there
   (private_process): not a pid any caller handed the server.
   """
-  relation born_on_server(mod: symbol, process: object), private: true
+  relation born_on_server(mod: module_name, process: object), private: true
 
   rule born_on_server(mod, p) do
     private_process(process: p, func: g)
