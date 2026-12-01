@@ -29,6 +29,14 @@ defmodule Argus.Rules.Analyses.Blocking do
   # two startup continuations, or a process calling itself.
   type cycle_phase :: one_of("call", "continue", "self")
 
+  # Whether a receive in a callback can wait for ever: `false` when it has no
+  # timeout, `true` with one, and `down` when a monitor's :DOWN ends the wait.
+  type receive_bound :: one_of("down", "false", "true")
+
+  # How the callers of a server wait on it: every one with `:infinity`, or some
+  # with a timeout that can give up.
+  type fan_in_wait :: one_of("bounded", "infinity")
+
   @doc """
   Outputs:
   `call_chain`: request chains (`chain`), synchronous waits from casts (`cast`), or
@@ -109,7 +117,7 @@ defmodule Argus.Rules.Analyses.Blocking do
              callback: func_id,
              behaviour: symbol,
              proximity: symbol,
-             bounded: symbol,
+             bounded: receive_bound,
              timeout: symbol
            )
 
@@ -1213,7 +1221,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   can give up ("bounded"): a finite or default timeout, or one the bytecode
   does not show.
   """
-  relation fan_in_waits(server: module_name, waits: symbol), prefer: [by: [:server]]
+  relation fan_in_waits(server: module_name, waits: fan_in_wait), prefer: [by: [:server]]
 
   rule fan_in_waits(m, "bounded") do
     serialization_bottleneck(server: m)
@@ -1236,7 +1244,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   end
 
   @doc "The number of modules calling each such server directly."
-  relation sync_call_fan_in(target_mod: module_name, callers: number, waits: symbol)
+  relation sync_call_fan_in(target_mod: module_name, callers: number, waits: fan_in_wait)
   output sync_call_fan_in
 
   rule sync_call_fan_in(target_mod, cnt, waits) do

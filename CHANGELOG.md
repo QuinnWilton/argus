@@ -462,6 +462,10 @@ supervisor_site(m, {:at, site})
   A synchronous call's literal timeout of `0` is `ms(0)`, where it was
   read as unread, and one that is the function's own parameter says
   which.
+- These output columns are closed types, which a rule cannot compare
+  with another word: `receive_in_callback.bounded` (`receive_bound`),
+  `sync_call_fan_in.waits` (`fan_in_wait`), and the `aware` of
+  `unredacted_secret` and `unredacted_secret_inferred` (`awareness`).
 - A column of a closed type compared with a word the type does not list
   does not compile.
 - A relation argus marks `private: true` cannot be read from another

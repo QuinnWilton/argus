@@ -9,6 +9,9 @@ defmodule Argus.Rules.Analyses.Exposure do
   include Argus.Rules.Clientlib.Imports
   include Argus.Rules.Clientlib.Tooling
 
+  # Whether a schema hides any of its fields from `inspect/1`.
+  type awareness :: one_of("aware", "unaware")
+
   # A finding in code only developers' tools or tests run steps down a
   # level (Argus.Rules.Clientlib.Tooling, Argus.Findings.Tooling).
   output tooling
@@ -248,7 +251,7 @@ defmodule Argus.Rules.Analyses.Exposure do
              mod: module_name,
              field: symbol,
              kind: symbol,
-             aware: symbol,
+             aware: awareness,
              via: symbol,
              anchor: module_name
            ),
@@ -330,7 +333,7 @@ defmodule Argus.Rules.Analyses.Exposure do
              mod: module_name,
              field: symbol,
              kind: symbol,
-             aware: symbol,
+             aware: awareness,
              via: symbol,
              permille: number,
              anchor: module_name
