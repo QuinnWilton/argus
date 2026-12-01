@@ -423,7 +423,7 @@ defmodule Argus.Rules.Layer2 do
   A return scheduling `handle_continue/2` from init, a handler, or a returned helper result. `tag` is the continuation atom or tuple head. One row per enclosing first-argument clause tag, used by `Argus.Rules.Clientlib.Runs` to identify continuations that run once.
 
   """
-  input continue_return(id: instr_id, func: func_id, clause: symbol, tag: symbol)
+  input continue_return(id: instr_id, func: func_id, clause: clause_tag, tag: clause_tag)
 
   @doc """
   A call that registers a name or starts a process, including via registration and `start_child` with a name in its child spec.
@@ -1051,7 +1051,7 @@ defmodule Argus.Rules.Layer2 do
   A field set in returned state, including maps or records inside callback return tuples. Init sets every field it constructs; an unrecognized replacement state uses key `*`. One row per first-argument clause tag. Used by field-gate and restart-state rules.
 
   """
-  input returned_update(func: func_id, key: symbol, value: symbol, tag: symbol)
+  input returned_update(func: func_id, key: symbol, value: symbol, tag: clause_tag)
 
   @doc """
   A function returning a callee's result, by tail call or a subsequent return. Supports chains of result-forwarding wrappers.
@@ -1399,7 +1399,7 @@ defmodule Argus.Rules.Layer2 do
   A possible returned value for state field `key` in clause `clause`, including init, handlers, `code_change/3`, and local helpers. Only keys used by the module's state gates are tracked. Unchanged fields and process termination have no rows; a `throw` yields `dynamic`.
 
   """
-  input state_return(func: func_id, clause: symbol, key: symbol, value: symbol)
+  input state_return(func: func_id, clause: clause_tag, key: symbol, value: symbol)
 
   @doc "A {:call, from} clause returns without a reply action, without postponing, and without keeping `from`: the caller stays blocked. Pattern tests carry the previous clause's line, so `tag` is what a consumer with the source finds the clause head by; a clause taking the call by `_` has no line of its own."
   input statem_call_unreplied(mod: module_name, func: func_id, site: instr_id, tag: symbol)
@@ -1447,10 +1447,16 @@ defmodule Argus.Rules.Layer2 do
   input statem_initial(mod: module_name, state: symbol)
 
   @doc """
-  A constructed or literal `{:next_event, type, content}` action, whether returned or not. These events run before mailbox messages and are the source of `:internal` events. `{:call, from}` uses type `:call`; unresolved type or content uses `*`. Recorded per clause, using event type/content tags in event functions, for `Argus.Rules.Clientlib.Runs`.
+  A constructed or literal `{:next_event, type, content}` action, whether returned or not. These events run before mailbox messages and are the source of `:internal` events. `{:call, from}` uses type `:call`; unresolved type or content is `any()`. Recorded per clause, using event type/content tags in event functions, for `Argus.Rules.Clientlib.Runs`.
 
   """
-  input statem_insert(id: instr_id, func: func_id, clause: symbol, type: symbol, content: symbol)
+  input statem_insert(
+          id: instr_id,
+          func: func_id,
+          clause: clause_tag,
+          type: clause_tag,
+          content: clause_tag
+        )
 
   @doc "Module implementing gen_statem behaviour."
   input statem_module(mod: module_name, callback_mode: callback_mode)
@@ -1591,7 +1597,7 @@ defmodule Argus.Rules.Layer2 do
   A return arming a callback's idle timeout, including unresolved timeout values. Excludes `:infinity`, `:hibernate`, and continuations. The runtime sends `:timeout` only if no other message arrives first. Recorded in helpers as well as callbacks, once per enclosing clause; unlike `callback_timeout`, does not require a literal integer.
 
   """
-  input timeout_return(id: instr_id, func: func_id, clause: symbol)
+  input timeout_return(id: instr_id, func: func_id, clause: clause_tag)
 
   @doc """
   An armed timer, its destination, and message source: a fixed literal (`literal`), caller parameter (`param`, resolved via the values stage's `param_value`), or computed value (`dynamic`). Refines `mailbox_writer` timer kinds.

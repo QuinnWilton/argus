@@ -240,7 +240,7 @@ defmodule Argus.Test.Idioms.Concurrent do
   rule entry_reaches(e, f), do: runs.entry_reaches({:entry_module, e}, f)
   output entry_reaches
 
-  relation requested(mod: module, kind: symbol, tag: symbol)
+  relation requested(mod: module, kind: symbol, tag: clause_tag)
   rule requested(m, k, t), do: runs.requested(m, k, t)
   output requested
 end

@@ -154,13 +154,13 @@ defmodule Argus.Rules.CallbackReadersTest do
         Idioms.solve(Starts, %{
           "function_def" => [def_row("Srv", "init", 1), def_row("Srv", "init", 2)],
           "state_return" => [
-            [func: "Srv:init/1", clause: "1", key: "mode", value: ":idle"],
-            [func: "Srv:init/1", clause: "2", key: "mode", value: ":busy"],
-            [func: "Srv:init/1", clause: "1", key: "count", value: "0"],
-            [func: "Srv:init/1", clause: "2", key: "count", value: "0"],
+            [func: "Srv:init/1", clause: {:tag, "1"}, key: "mode", value: ":idle"],
+            [func: "Srv:init/1", clause: {:tag, "2"}, key: "mode", value: ":busy"],
+            [func: "Srv:init/1", clause: {:tag, "1"}, key: "count", value: "0"],
+            [func: "Srv:init/1", clause: {:tag, "2"}, key: "count", value: "0"],
             # A helper named init, of another arity: no callback.
-            [func: "Srv:init/2", clause: "1", key: "other", value: "a"],
-            [func: "Srv:init/2", clause: "2", key: "other", value: "b"]
+            [func: "Srv:init/2", clause: {:tag, "1"}, key: "other", value: "a"],
+            [func: "Srv:init/2", clause: {:tag, "2"}, key: "other", value: "b"]
           ]
         })
 

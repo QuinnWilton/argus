@@ -490,8 +490,8 @@ defmodule Argus.Schema.ErrorHandling do
            "the inspected map key, an Erlang record's field as its 0-based tuple position ({2}), " <>
              "or * for a whole state the fields do not spell"},
           {:value, :symbol, "the literal it is set to, inspected, or 'dynamic'"},
-          {:tag, :symbol,
-           "the tag of the clause the return is in, as clause_call spells it, or * for a return every clause shares"}
+          {:tag, {:value, :clause_tag},
+           "the tag of the clause the return is in, as clause_call spells it, or `any()` for a return every clause shares"}
         ],
         doc: """
         A field set in returned state, including maps or records inside callback return \

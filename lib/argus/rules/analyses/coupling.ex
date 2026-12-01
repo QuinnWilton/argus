@@ -140,8 +140,10 @@ defmodule Argus.Rules.Analyses.Coupling do
     once_path.reaches(k, g)
   end
 
+  # Only a message a tagged clause makes is followed: one made by code every clause
+  # of the handler shares (`part: any()`) is credited to no clause here.
   rule clause_remakes(caller: a, handler: h, tag: tag, func: g) do
-    enters(from: {:from, h}, part: tag, mod: a, func: h2, tag: tag2)
+    enters(from: {:from, h}, part: {:tag, tag}, mod: a, func: h2, tag: tag2)
     clause_remakes(caller: a, handler: h2, tag: tag2, func: g)
   end
 

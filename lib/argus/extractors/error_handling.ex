@@ -956,10 +956,10 @@ defmodule Argus.Extractors.ErrorHandling do
     end)
   end
 
-  defp return_clauses(nil), do: ["*"]
+  defp return_clauses(nil), do: [{:any}]
 
   defp return_clauses(set) do
-    if MapSet.member?(set, :any), do: ["*"], else: Enum.sort(set)
+    if MapSet.member?(set, :any), do: [{:any}], else: for(tag <- Enum.sort(set), do: {:tag, tag})
   end
 
   defp literal_value(nil), do: "[]"

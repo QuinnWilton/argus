@@ -39,7 +39,15 @@ defmodule Argus.Kinds.SelfMessageTest do
       module = Fixture.RearmsInCatchAll
 
       assert rows_of(rows, "produced", module) ==
-               [[{:from, func(module, :handle_info, 2)}, "*", inspect(module), "info", ":tick"]]
+               [
+                 [
+                   {:from, func(module, :handle_info, 2)},
+                   {:any},
+                   inspect(module),
+                   "info",
+                   {:tag, ":tick"}
+                 ]
+               ]
     end
 
     test "is the clause's that called the helper, when the clause names its message",
@@ -50,10 +58,10 @@ defmodule Argus.Kinds.SelfMessageTest do
                [
                  [
                    {:from, func(module, :handle_info, 2)},
-                   ":tick",
+                   {:tag, ":tick"},
                    inspect(module),
                    "info",
-                   ":tick"
+                   {:tag, ":tick"}
                  ]
                ]
     end
@@ -66,15 +74,15 @@ defmodule Argus.Kinds.SelfMessageTest do
 
       assert [
                {:from, func(module, :handle_info, 2)},
-               ":sweep",
+               {:tag, ":sweep"},
                inspect(module),
                "info",
-               ":expire"
+               {:tag, ":expire"}
              ] in produced
 
       # Whatever else the closure is put down to, it is this callback's `:expire`.
       for row <- produced do
-        assert [{:from, _handle_info}, _part, _module, "info", ":expire"] = row
+        assert [{:from, _handle_info}, _part, _module, "info", {:tag, ":expire"}] = row
       end
     end
   end
@@ -86,16 +94,16 @@ defmodule Argus.Kinds.SelfMessageTest do
     end
 
     test "carries the tag of the tuple its caller spells", %{rows: rows} do
-      assert armed_at_start(rows, Fixture.ArmsTaggedTuple) == [":poll"]
+      assert armed_at_start(rows, Fixture.ArmsTaggedTuple) == [{:tag, ":poll"}]
     end
 
     test "carries any tag where its caller computes the message", %{rows: rows} do
-      assert armed_at_start(rows, Fixture.ArmsWhatItComputes) == ["*"]
+      assert armed_at_start(rows, Fixture.ArmsWhatItComputes) == [{:any}]
     end
 
     test "carries any tag where the message is past the arguments a call is read at",
          %{rows: rows} do
-      assert armed_at_start(rows, Fixture.ArmsFifthArgument) == ["*"]
+      assert armed_at_start(rows, Fixture.ArmsFifthArgument) == [{:any}]
     end
   end
 
@@ -119,7 +127,15 @@ defmodule Argus.Kinds.SelfMessageTest do
       module = Fixture.CastsWhatItWasSent
 
       assert rows_of(rows, "produced", module) ==
-               [[{:from, func(module, :handle_info, 2)}, ":retry", inspect(module), "cast", "*"]]
+               [
+                 [
+                   {:from, func(module, :handle_info, 2)},
+                   {:tag, ":retry"},
+                   inspect(module),
+                   "cast",
+                   {:any}
+                 ]
+               ]
     end
 
     test "of a request it spells is one of that tag", %{rows: rows} do
@@ -129,10 +145,10 @@ defmodule Argus.Kinds.SelfMessageTest do
                [
                  [
                    {:from, func(module, :handle_info, 2)},
-                   ":retry",
+                   {:tag, ":retry"},
                    inspect(module),
                    "cast",
-                   ":flush"
+                   {:tag, ":flush"}
                  ]
                ]
     end

@@ -243,12 +243,12 @@ defmodule Argus.Extractors.GenStatem do
   # holds it (`[{:next_event, :internal, :go}]`); whether it is returned
   # is not asked, so one built for another use counts too. `type` is the
   # event type as a clause head tells it, `{:call, from}` by its tag
-  # (`:call`), and `*` when the function does not spell it (a parameter:
+  # (`:call`), and `any()` when the function does not spell it (a parameter:
   # ra's `{next_event, EvtType, Evt}`), and `content` the content's atom,
-  # or the atom a tuple content is headed by, `*` where it spells none.
+  # or the atom a tuple content is headed by, `any()` where it spells none.
   # The clause is the tag the function's first argument was established to
   # be on the paths to the tuple (`Dispatch.argument_tags/2`; for an event
-  # function, its event's type and content, `Dispatch.event_tags/3`), `*`
+  # function, its event's type and content, `Dispatch.event_tags/3`), `any()`
   # where none was.
   defp extract_inserts(facts, mod, functions, events) do
     Enum.reduce(functions, facts, fn {:function, name, arity, _entry, instrs}, acc ->
@@ -280,10 +280,10 @@ defmodule Argus.Extractors.GenStatem do
     end)
   end
 
-  defp insert_clauses(nil), do: ["*"]
+  defp insert_clauses(nil), do: [{:any}]
 
   defp insert_clauses(set) do
-    if MapSet.member?(set, :any), do: ["*"], else: Enum.sort(set)
+    if MapSet.member?(set, :any), do: [{:any}], else: for(tag <- Enum.sort(set), do: {:tag, tag})
   end
 
   defp inserted_events(
@@ -318,28 +318,28 @@ defmodule Argus.Extractors.GenStatem do
 
   defp literal_inserts(_term), do: []
 
-  defp literal_event_type(type) when is_atom(type), do: inspect(type)
+  defp literal_event_type(type) when is_atom(type), do: {:tag, inspect(type)}
 
   defp literal_event_type(type)
        when is_tuple(type) and tuple_size(type) > 0 and is_atom(elem(type, 0)),
-       do: inspect(elem(type, 0))
+       do: {:tag, inspect(elem(type, 0))}
 
-  defp literal_event_type(_type), do: "*"
+  defp literal_event_type(_type), do: {:any}
 
-  defp event_type(_instrs, _idx, {:atom, type}), do: inspect(type)
+  defp event_type(_instrs, _idx, {:atom, type}), do: {:tag, inspect(type)}
   defp event_type(_instrs, _idx, {:literal, type}), do: literal_event_type(type)
 
   defp event_type(instrs, idx, element) do
     with {kind, _} = reg when kind in [:x, :y] <- Instr.register(element),
          [w] when is_integer(w) <- Resolve.writers(instrs, idx, reg) do
       case Reaching.at(instrs, w) do
-        {:put_tuple2, _dst, {:list, [{:atom, head} | _]}} -> inspect(head)
-        {:move, {:atom, type}, _dst} -> inspect(type)
+        {:put_tuple2, _dst, {:list, [{:atom, head} | _]}} -> {:tag, inspect(head)}
+        {:move, {:atom, type}, _dst} -> {:tag, inspect(type)}
         {:move, {:literal, type}, _dst} -> literal_event_type(type)
-        _ -> "*"
+        _ -> {:any}
       end
     else
-      _ -> "*"
+      _ -> {:any}
     end
   end
 

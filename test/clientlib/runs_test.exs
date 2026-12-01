@@ -9,7 +9,7 @@ defmodule Argus.Clientlib.RunsTest.Rules do
 
   relation timeout(func: func_id)
   output timeout
-  rule timeout(f), do: self_message(func: f, kind: "info", tag: ":timeout")
+  rule timeout(f), do: self_message(func: f, kind: "info", tag: {:tag, ":timeout"})
 end
 
 defmodule Argus.Clientlib.RunsTest do

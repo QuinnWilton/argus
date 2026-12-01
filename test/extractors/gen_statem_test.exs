@@ -242,17 +242,22 @@ defmodule Argus.Extractors.GenStatemTest do
     test "an internal event init/1 and a cast clause insert, by their clauses" do
       # handle_event/4's clause is its event's type and content.
       assert inserts(Runs.InsertAgain) == [
-               {"handle_event/4", ":cast :rewatch", ":internal", ":watch"},
-               {"init/1", "*", ":internal", ":watch"}
+               {"handle_event/4", {:tag, ":cast :rewatch"}, {:tag, ":internal"},
+                {:tag, ":watch"}},
+               {"init/1", {:any}, {:tag, ":internal"}, {:tag, ":watch"}}
              ]
     end
 
     test "an event of a type the function does not spell is any type" do
-      assert {"handle_event/4", ":cast :redo", "*", ":watch"} in inserts(Runs.InsertAnyType)
+      assert {"handle_event/4", {:tag, ":cast :redo"}, {:any}, {:tag, ":watch"}} in inserts(
+               Runs.InsertAnyType
+             )
     end
 
     test "a helper's literal action list" do
-      assert {"watch/0", "*", ":internal", ":watch"} in inserts(Runs.InsertShared)
+      assert {"watch/0", {:any}, {:tag, ":internal"}, {:tag, ":watch"}} in inserts(
+               Runs.InsertShared
+             )
     end
   end
 

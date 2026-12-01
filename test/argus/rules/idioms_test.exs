@@ -198,7 +198,7 @@ defmodule Argus.Rules.IdiomsTest do
 
       # `start/2` of a module that is no application is no entry.
       assert rows["entry_reaches"] == [["App", "App:helper/0"]]
-      assert rows["requested"] == [["Srv", "call", "*"], ["Srv", "cast", "*"]]
+      assert rows["requested"] == [["Srv", "call", {:any}], ["Srv", "cast", {:any}]]
     end
   end
 

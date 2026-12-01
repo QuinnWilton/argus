@@ -243,8 +243,8 @@ defmodule Argus.Analyses.CouplingTest do
       reset =
         read
         |> Map.put(:returned_update, [
-          ["B:init/1", ":defs", ":none", "*"],
-          ["B:handle_call/3", ":defs", ":none", "*"]
+          ["B:init/1", ":defs", ":none", {:any}],
+          ["B:handle_call/3", ":defs", ":none", {:any}]
         ])
         |> Map.update!(:function_def, &[["B:init/1", "B", "init", "1", "1"] | &1])
 
@@ -252,8 +252,8 @@ defmodule Argus.Analyses.CouplingTest do
 
       kept =
         Map.put(reset, :returned_update, [
-          ["B:init/1", ":defs", ":none", "*"],
-          ["B:handle_call/3", ":defs", "dynamic", "*"]
+          ["B:init/1", ":defs", ":none", {:any}],
+          ["B:handle_call/3", ":defs", "dynamic", {:any}]
         ])
 
       assert [
@@ -275,8 +275,8 @@ defmodule Argus.Analyses.CouplingTest do
       # fixtures, test/soundness/coupling_test.exs).
       other_clause =
         Map.put(reset, :returned_update, [
-          ["B:init/1", ":defs", ":none", "*"],
-          ["B:handle_call/3", ":defs", "dynamic", ":put"]
+          ["B:init/1", ":defs", ":none", {:any}],
+          ["B:handle_call/3", ":defs", "dynamic", {:tag, ":put"}]
         ])
 
       assert [[_, "A", "B", "restart_isolation", "state" | _]] = coupling_rows(other_clause)

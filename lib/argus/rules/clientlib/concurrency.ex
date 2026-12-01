@@ -409,9 +409,9 @@ defmodule Argus.Rules.Clientlib.Concurrency do
       not report_clause(func: c, clause: clause, mod: m, tag: t)
     end
 
-    relation report_clause(func: func_id, clause: symbol, mod: module_name, tag: symbol)
+    relation report_clause(func: func_id, clause: clause_tag, mod: module_name, tag: symbol)
 
-    rule report_clause(func: c, clause: t, mod: m, tag: t) do
+    rule report_clause(func: c, clause: {:tag, t}, mod: m, tag: t) do
       sole_report(entry: m, tag: t)
       callback_function(m, "handle_info", c)
     end
@@ -447,39 +447,39 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     Resolve request tags at the sending function or callers that supply its message
     parameter.
     """
-    relation request_tag(func: func_id, site: instr_id, kind: symbol, tag: symbol)
+    relation request_tag(func: func_id, site: instr_id, kind: symbol, tag: clause_tag)
 
-    rule request_tag(func: f, site: id, kind: kind, tag: tag) do
+    rule request_tag(func: f, site: id, kind: kind, tag: {:tag, tag}) do
       request(id, f, kind)
       call_tag(id: id, caller: f, kind: kind, tag: tag)
     end
 
-    rule request_tag(func: f, site: id, kind: kind, tag: tag) do
+    rule request_tag(func: f, site: id, kind: kind, tag: {:tag, tag}) do
       request(id, f, kind)
       process_message_var(id: id, func: f, api_kind: kind, source: {:term, o})
       term_allocation(func: f, term: o, shape: "tuple", tag: tag)
       tag != ""
     end
 
-    rule request_tag(func: c, site: id, kind: kind, tag: tag) do
+    rule request_tag(func: c, site: id, kind: kind, tag: {:tag, tag}) do
       request(id, f, kind)
       process_message_var(id: id, func: f, api_kind: kind, source: {:param, n})
       call_arg_tuple(caller: c, callee: f, arg_pos: n, index: 0, value: {:literal, tag})
     end
 
-    rule request_tag(func: c, site: id, kind: kind, tag: tag) do
+    rule request_tag(func: c, site: id, kind: kind, tag: {:tag, tag}) do
       request(id, f, kind)
       process_message_var(id: id, func: f, api_kind: kind, source: {:param, n})
       call_arg(caller: c, callee: f, arg_pos: n, value: tag)
       erlang_atom(tag)
     end
 
-    rule request_tag(func: f, site: id, kind: kind, tag: "*") do
+    rule request_tag(func: f, site: id, kind: kind, tag: {:any}) do
       request(id, f, kind)
       not told_request(id, f, kind)
     end
 
-    rule request_tag(func: c, site: id, kind: kind, tag: "*") do
+    rule request_tag(func: c, site: id, kind: kind, tag: {:any}) do
       request(id, f, kind)
       process_message_var(id: id, func: f, api_kind: kind, source: {:param, q})
       untold_arg(c, f, q)
@@ -565,8 +565,8 @@ defmodule Argus.Rules.Clientlib.Concurrency do
       not call_arg(caller: c, callee: f, arg_pos: n, value: "dynamic")
     end
 
-    @doc "mod's server may be asked for a clause tagged `tag` (\"*\": any)."
-    relation requested(mod: module, kind: symbol, tag: symbol)
+    @doc "mod's server may be asked for a clause tagged `tag`, or for any (`any()`)."
+    relation requested(mod: module, kind: symbol, tag: clause_tag)
 
     rule requested(m, kind, tag) do
       request_tag(site: id, kind: kind, tag: tag)
@@ -580,7 +580,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
       server_process(mod: m)
     end
 
-    rule requested({:mod, m}, kind, "*") do
+    rule requested({:mod, m}, kind, {:any}) do
       server_process(mod: {:mod, m})
       request_kind(kind)
       not called_by_other_module(m)
@@ -592,14 +592,14 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     # module it names, or of any server where it names none. A clause
     # only such a call asks for is requested, and what it starts is
     # started.
-    rule requested({:mod, m}, kind, "*") do
+    rule requested({:mod, m}, kind, {:any}) do
       opaque_request(site: id, kind: kind, target: p)
       arg_term(id: id, pos: p, kind: "atom", value: spelled)
       module_named(spelled, m)
       server_process(mod: {:mod, m})
     end
 
-    rule requested({:mod, m}, kind, "*") do
+    rule requested({:mod, m}, kind, {:any}) do
       opaque_request(site: id, kind: kind)
       not names_server(id)
       server_process(mod: {:mod, m})
@@ -642,7 +642,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     rule unrequested(s, c) do
       request_clause(c, m, kind)
       clause_call(id: s, func: c)
-      not requested({:mod, m}, kind, "*")
+      not requested({:mod, m}, kind, {:any})
       not requested_at(site: s, callback: c, mod: m, kind: kind)
     end
 
@@ -663,7 +663,7 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     rule requested_at(site: s, callback: c, mod: m, kind: kind) do
       request_clause(c, m, kind)
       clause_call(s, c, t)
-      requested({:mod, m}, kind, t)
+      requested({:mod, m}, kind, {:tag, t})
     end
   end
 

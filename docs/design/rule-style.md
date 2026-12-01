@@ -476,11 +476,12 @@ else in the second union is another word there:
 | Word | Means, wherever it stands | In |
 |---|---|---|
 | `dynamic()` | what the bytecode does not name | `module`, `runs`, `acts_through`, `ident`, `remote_target`, `rpc_names`, `timer_message`, `message` |
-| `function(func)` | a function, by its ID | `runs`, `func_or_none`, `pid_giver` |
+| `function(func)` | a function, by its ID | `runs`, `func_or_none`, `pid_giver`, `code_place` |
+| `at(site)` | an instruction, by its ID | `where`, `code_place` |
 | `none()` | no function, where the column's doc says what that means | `func_or_none` |
 | `param(pos)` | the function's own parameter, by its position from 0 | `source`, `origin`, `ident`, `timeout`, `timer_message`, `argument_value`, `arg_identity`, `socket_mode` |
 | `literal(value)` | a literal, by its spelling | `source`, `ident`, `timer_message`, `arg_identity`, `message` |
-| `any()` | whatever value: no test tells one from another | `ident`, `message` |
+| `any()` | whatever value: no test tells one from another | `ident`, `message`, `clause_tag` |
 | `self()` | the process running the function | `source`, `ident`, `process_arg` |
 | `fun()` | a fun, where a function could be named | `remote_target`, `rpc_names` |
 | `arg(pos)` | the call's argument at a position from 0, in a table of calls | `timeout_form`, `optional_arg`, `process_arg`, `options_place`, `arg_or_fixed` |
@@ -506,7 +507,9 @@ kept for it.** A column that holds a position or "no such argument", a number of
 milliseconds or "for ever", a word beside columns only that word uses, is a
 union that names each: a timeout is a `timeout` (`ms(n) | forever() |
 param(pos) | bounded() | unread()`) in `sync_call_site`, `rpc_call` and
-`socket_wait`; a table of calls says where an argument is with `arg(pos)` or
+`socket_wait`; the clause a site is in, and the tag of a message a process sends
+itself, is a `clause_tag` (`tag(name) | any()`) in `continue_return`,
+`returned_update`, `produced` and `requested`; a table of calls says where an argument is with `arg(pos)` or
 `absent()`, and "every arity" with `any_arity()`. So no rule guards a join with
 `p >= 0`, and the checker lists every reader of a column whose meaning grows.
 Write no `-1`, no `""` and no `"*"` for "none" or "any" in a new column.

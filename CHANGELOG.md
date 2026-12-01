@@ -459,6 +459,8 @@ supervisor_site(m, {:at, site})
   | facts: `shorthand_arg`, `shorthand_option` | `at`, a position's text or a function's ID | `at`, a `start_place`: `listed(pos)` or `started_by(func)` |
   | facts: `sink_arg_bounded` | `list_param`, `""`, `atom`, `atoms` or a position's text | `bound`, an `argument_bound`: `by_values()`, `atom_name()`, `of_atoms()` or `by_list_param(pos)` |
   | facts: `code_arg_identity` | `kind`, one of `param`, `literal`, `unknown`, and `value`, a position's text, a literal or `""` | `value`, an `arg_identity`: `param(pos)`, `literal(value)` or `derived()` |
+  | facts: `continue_return` (`clause`, `tag`), `timeout_return` (`clause`), `statem_insert` (`clause`, `type`, `content`), `returned_update` (`tag`), `state_return` (`clause`) | a tag's text, or `*` for every clause or a tag not spelled | a `clause_tag`: `tag(name)` or `any()` |
+  | rules: `self_message`, `produced` (`part`, `tag`), `enters` (`part`), `requested`, `request_tag`, `kept`, `field_reset` | `tag` or `part`, a tag's text or `*`; `produced.part` the module's name under `start()` and `again()` | a `clause_tag`; `produced.part` is `any()` under `start()` and `again()` |
   | outputs: `orphan_process`, `exit_target_owner` | `target`, a supervised child's module, `other` or `""` | `target`, an `exit_recipient`: `supervised(mod)`, `a_process()` or `nobody()` |
   | outputs: `sibling_dependency` | `witness` and `site`, each an instruction's ID or a function's | each a `code_place`: `at(site)` or `function(func)` |
   | outputs: `blocks_on_peer` | `dependency`, a module's text, `dynamic`, `via:` and a registry, a lock's node list (`local`, `cluster`, `unknown`) or `""` | `dependency`, a `waited_on`: `peer(module)`, `nodes(list)` or `unnamed()` |
@@ -467,6 +469,8 @@ supervisor_site(m, {:at, site})
   A synchronous call's literal timeout of `0` is `ms(0)`, where it was
   read as unread, and one that is the function's own parameter says
   which.
+  The facts format is 9: a fact column of the table holds a value where
+  a directory of format 8 holds the word.
 - A message is a value (`message`) where a relation held the text a
   finding shows, and the facts format is 7. A rule matches the
   constructor it means where it compared the text, glued a tag into

@@ -126,14 +126,16 @@ defmodule Argus.Extractors.StateGateTest do
     |> Enum.sort()
   end
 
-  defp short(id), do: id |> String.split(":") |> List.last()
+  defp short(id) when is_binary(id), do: id |> String.split(":") |> List.last()
+  defp short({:tag, tag}), do: {:tag, short(tag)}
+  defp short(value), do: value
 
   describe "state_return: the clause, and the start" do
     test "a return is the clause's its message's tag names, and init/1's is the start" do
       rows = rows(RacesOrder.Trie, :state_return)
 
-      assert ["handle_info/2", "loaded", "status", "ready"] in rows
-      assert ["init/1", "*", "status", "init"] in rows
+      assert ["handle_info/2", {:tag, "loaded"}, "status", "ready"] in rows
+      assert ["init/1", {:any}, "status", "init"] in rows
       refute Enum.any?(rows, &match?(["handle_call/3" | _], &1))
     end
   end

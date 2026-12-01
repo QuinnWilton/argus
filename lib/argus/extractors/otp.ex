@@ -87,7 +87,7 @@ defmodule Argus.Extractors.OTP do
   # - `continue_return`: `{:ok, state, {:continue, t}}`, `{:noreply,
   #   state, {:continue, t}}` or `{:reply, reply, state, {:continue, t}}`
   #   hands the process to handle_continue/2 with `t`. Its tag is `t`'s
-  #   atom, or its tuple's first element, `*` when the return does not
+  #   atom, or its tuple's first element, `any()` when the return does not
   #   spell it.
   # - `timeout_return`: `{:ok, state, ms}`, `{:noreply, state, ms}` or
   #   `{:reply, reply, state, ms}` arms the loop's idle timeout, whose
@@ -99,7 +99,7 @@ defmodule Argus.Extractors.OTP do
   # returns (its callers are the rules' to follow), per return and clause:
   # the clause is the tag the function's first argument was established
   # to be on the paths to the return (Dispatch.argument_tags/2, as
-  # returned_update reads one), `*` where none was.
+  # returned_update reads one), `any()` where none was.
   defp extract_loop_asks(facts, mod, functions) do
     Enum.reduce(functions, facts, fn {:function, name, arity, _entry, instrs}, acc ->
       returns =
@@ -131,10 +131,10 @@ defmodule Argus.Extractors.OTP do
     end)
   end
 
-  defp return_clauses(nil), do: ["*"]
+  defp return_clauses(nil), do: [{:any}]
 
   defp return_clauses(set) do
-    if MapSet.member?(set, :any), do: ["*"], else: Enum.sort(set)
+    if MapSet.member?(set, :any), do: [{:any}], else: for(tag <- Enum.sort(set), do: {:tag, tag})
   end
 
   # What the tuple the return at idx hands back asks for: `{:continue,
@@ -210,7 +210,7 @@ defmodule Argus.Extractors.OTP do
   defp literal_asks(atom) when atom in [:infinity, :hibernate], do: []
   defp literal_asks(_term), do: []
 
-  defp continue_term_tag(_instrs, _at, {:atom, atom}), do: inspect(atom)
+  defp continue_term_tag(_instrs, _at, {:atom, atom}), do: {:tag, inspect(atom)}
   defp continue_term_tag(_instrs, _at, {:literal, term}), do: literal_tag(term)
 
   defp continue_term_tag(instrs, at, element) do
@@ -218,19 +218,19 @@ defmodule Argus.Extractors.OTP do
          [w] <- Resolve.writers(instrs, at, reg),
          true <- is_integer(w),
          {:put_tuple2, _dst, {:list, [{:atom, head} | _]}} <- Reaching.at(instrs, w) do
-      inspect(head)
+      {:tag, inspect(head)}
     else
-      _ -> "*"
+      _ -> {:any}
     end
   end
 
-  defp literal_tag(atom) when is_atom(atom), do: inspect(atom)
+  defp literal_tag(atom) when is_atom(atom), do: {:tag, inspect(atom)}
 
   defp literal_tag(tuple)
        when is_tuple(tuple) and tuple_size(tuple) > 0 and is_atom(elem(tuple, 0)),
-       do: inspect(elem(tuple, 0))
+       do: {:tag, inspect(elem(tuple, 0))}
 
-  defp literal_tag(_term), do: "*"
+  defp literal_tag(_term), do: {:any}
 
   # ── After the start is acknowledged ─────────────────────────────────
 

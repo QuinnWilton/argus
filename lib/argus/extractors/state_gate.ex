@@ -58,7 +58,7 @@ defmodule Argus.Extractors.StateGate do
     :name`). Read in every function
     (`Argus.Extractors.StateGate.Absent`).
   - `state_return(func, clause, key, value)` — a way the callback
-    completes, in the clause of its first argument's tag `clause` (`*`
+    completes, in the clause of its first argument's tag `clause` (`any()`
     where no tag is established on the way), hands back a state whose
     `key` holds `value`: a literal (inspected), `nonatom` (a value no atom
     is) or `dynamic` (anything, the state included when the return cannot
@@ -618,7 +618,7 @@ defmodule Argus.Extractors.StateGate do
   defp outside?(_out, _admitted), do: false
 
   # What each way the callback completes hands back under `key`, by the
-  # clause of its first argument's tag the completion is in ("*" where no
+  # clause of its first argument's tag the completion is in (`any()` where no
   # tag is established on the way, Dispatch.argument_tags/2): spelled
   # {clause, value} pairs, a way that keeps the field or ends the process
   # left out.
@@ -631,7 +631,7 @@ defmodule Argus.Extractors.StateGate do
 
     outs =
       if Enum.any?(Map.keys(reached), &throws?(instrs, &1, elem(tuple, &1))) do
-        [{["*"], :dynamic}]
+        [{[{:any}], :dynamic}]
       else
         for idx <- Map.keys(reached),
             completes?(elem(tuple, idx)),
@@ -649,8 +649,8 @@ defmodule Argus.Extractors.StateGate do
     tags
     |> Map.get(idx, MapSet.new([:any]))
     |> Enum.map(fn
-      :any -> "*"
-      tag -> tag
+      :any -> {:any}
+      tag -> {:tag, tag}
     end)
   end
 

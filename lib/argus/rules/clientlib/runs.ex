@@ -137,36 +137,25 @@ defmodule Argus.Rules.Clientlib.Runs do
 
   rule message_site_clause(s, h, t), do: clause_call(s, h, t)
 
-  rule message_site_clause(s, h, t) do
-    continue_return(id: s, func: h, clause: t)
-    t != "*"
-  end
-
-  rule message_site_clause(s, h, t) do
-    idle_timeout_return(s, h, t)
-    t != "*"
-  end
-
-  rule message_site_clause(s, h, t) do
-    statem_insert(id: s, func: h, clause: t)
-    t != "*"
-  end
+  rule message_site_clause(s, h, t), do: continue_return(id: s, func: h, clause: {:tag, t})
+  rule message_site_clause(s, h, t), do: idle_timeout_return(s, h, {:tag, t})
+  rule message_site_clause(s, h, t), do: statem_insert(id: s, func: h, clause: {:tag, t})
 
   @doc """
   self_message(site, func, kind, tag) identifies a message sent to func's own process;
-  "*" means any tag. Attribute each producer to the start callbacks, clauses and roots
+  `any()` means any tag. Attribute each producer to the start callbacks, clauses and roots
   that reach it on the same stack.
   """
-  relation self_message(site: symbol, func: func_id, kind: run_kind, tag: symbol)
+  relation self_message(site: symbol, func: func_id, kind: run_kind, tag: clause_tag)
 
   # A send to self(): the atom, or the tuple tagged by it.
-  rule self_message(site: id, func: f, kind: "info", tag: t) do
+  rule self_message(site: id, func: f, kind: "info", tag: {:tag, t}) do
     process_send_var(id: id, func: f, message: msg, source: {:self})
     sent_tag(msg, t)
     node_tag("info", t)
   end
 
-  rule self_message(site: id, func: f, kind: "info", tag: "*") do
+  rule self_message(site: id, func: f, kind: "info", tag: {:any}) do
     process_send_var(id: id, func: f, message: {:dynamic}, source: {:self})
   end
 
@@ -177,20 +166,20 @@ defmodule Argus.Rules.Clientlib.Runs do
   rule sent_tag({:tagged, t}, t), do: process_send_var(message: {:tagged, t})
 
   # A one-shot timer armed for the process (an interval is below).
-  rule self_message(site: id, func: f, kind: "info", tag: t) do
+  rule self_message(site: id, func: f, kind: "info", tag: {:tag, t}) do
     timer_arm(id: id, func: f, target: "self")
     not interval_arm(id)
     timer_tag(id: id, tag: t)
   end
 
-  rule self_message(site: id, func: f, kind: "info", tag: "*") do
+  rule self_message(site: id, func: f, kind: "info", tag: {:any}) do
     timer_arm(id: id, func: f, target: "self", message: m)
     not interval_arm(id)
     m != {:param, _}
     not timer_tag(id: id)
   end
 
-  rule self_message(site: id, func: f, kind: "info", tag: ":timeout") do
+  rule self_message(site: id, func: f, kind: "info", tag: {:tag, ":timeout"}) do
     start_timer_arm(id, f, "self")
   end
 
@@ -207,27 +196,27 @@ defmodule Argus.Rules.Clientlib.Runs do
     call_arg_forward(caller: f, callee: g, arg_pos: k, forward_pos: j)
   end
 
-  rule self_message(site: c, func: f, kind: "info", tag: t) do
+  rule self_message(site: c, func: f, kind: "info", tag: {:tag, t}) do
     self_arms_param(g, k)
     call_instr(f, g, c)
     call_arg(caller: f, callee: g, arg_pos: k, value: t)
     t != "dynamic"
   end
 
-  rule self_message(site: c, func: f, kind: "info", tag: t) do
+  rule self_message(site: c, func: f, kind: "info", tag: {:tag, t}) do
     self_arms_param(g, k)
     call_instr(f, g, c)
     call_arg_tuple(caller: f, callee: g, arg_pos: k, index: 0, value: {:literal, t})
   end
 
-  rule self_message(site: c, func: f, kind: "info", tag: "*") do
+  rule self_message(site: c, func: f, kind: "info", tag: {:any}) do
     self_arms_param(g, k)
     call_instr(f, g, c)
     call_arg(caller: f, callee: g, arg_pos: k, value: "dynamic")
     not call_arg_tuple(caller: f, callee: g, arg_pos: k, index: 0, value: {:literal, _})
   end
 
-  rule self_message(site: c, func: f, kind: "info", tag: "*") do
+  rule self_message(site: c, func: f, kind: "info", tag: {:any}) do
     self_arms_param(g, k)
     call_instr(f, g, c)
     not call_arg(caller: f, callee: g, arg_pos: k)
@@ -236,21 +225,21 @@ defmodule Argus.Rules.Clientlib.Runs do
 
   # A monitor's :DOWN, and that of a task the process starts and does not
   # await (Task.async unawaited, Task.Supervisor.async_nolink).
-  rule self_message(site: id, func: f, kind: "info", tag: ":DOWN") do
+  rule self_message(site: id, func: f, kind: "info", tag: {:tag, ":DOWN"}) do
     monitor_call(id: id, func: f)
   end
 
-  rule self_message(site: id, func: f, kind: "info", tag: ":DOWN") do
+  rule self_message(site: id, func: f, kind: "info", tag: {:tag, ":DOWN"}) do
     mailbox_writer(id, f, "task")
   end
 
-  rule self_message(site: id, func: f, kind: "info", tag: ":DOWN") do
+  rule self_message(site: id, func: f, kind: "info", tag: {:tag, ":DOWN"}) do
     mailbox_writer(id, f, "task_nolink")
   end
 
   # Idle timeouts returned by callbacks, directly or through returned helper results. Do
   # not interpret arbitrary helper tuples as callback returns.
-  rule self_message(site: id, func: f, kind: "info", tag: ":timeout") do
+  rule self_message(site: id, func: f, kind: "info", tag: {:tag, ":timeout"}) do
     idle_timeout_return(site: id, func: f)
     callback_result(f)
   end
@@ -261,7 +250,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   gen_statem's {ok, State, Data} and a gen_event handler's {ok, Reply, State}
   have the same shape, and neither behaviour has an idle timeout.
   """
-  relation idle_timeout_return(site: instr_id, func: func_id, tag: symbol), private: true
+  relation idle_timeout_return(site: instr_id, func: func_id, tag: clause_tag), private: true
 
   rule idle_timeout_return(s, h, t) do
     timeout_return(s, h, t)
@@ -280,12 +269,12 @@ defmodule Argus.Rules.Clientlib.Runs do
   end
 
   # A cast to self().
-  rule self_message(site: id, func: f, kind: "cast", tag: t) do
+  rule self_message(site: id, func: f, kind: "cast", tag: {:tag, t}) do
     process_call_var(id: id, func: f, api_kind: "cast", source: {:self})
     call_tag(id: id, caller: f, kind: "cast", tag: t)
   end
 
-  rule self_message(site: id, func: f, kind: "cast", tag: "*") do
+  rule self_message(site: id, func: f, kind: "cast", tag: {:any}) do
     process_call_var(id: id, func: f, api_kind: "cast", source: {:self})
     not call_tag(id: id, caller: f, kind: "cast")
   end
@@ -297,32 +286,30 @@ defmodule Argus.Rules.Clientlib.Runs do
 
   # Inserted gen_statem events by type and content. Unknown types or contents may match
   # any compatible event clause.
-  rule self_message(site: id, func: f, kind: "internal", tag: t) do
-    statem_insert(id: id, func: f, type: ":internal", content: c)
-    c != "*"
+  rule self_message(site: id, func: f, kind: "internal", tag: {:tag, t}) do
+    statem_insert(id: id, func: f, type: {:tag, ":internal"}, content: {:tag, c})
     t = ":internal " <> c
   end
 
-  rule self_message(site: id, func: f, kind: "internal", tag: ":internal") do
-    statem_insert(id: id, func: f, type: ":internal", content: "*")
+  rule self_message(site: id, func: f, kind: "internal", tag: {:tag, ":internal"}) do
+    statem_insert(id: id, func: f, type: {:tag, ":internal"}, content: {:any})
   end
 
-  rule self_message(site: id, func: f, kind: "internal", tag: ":internal") do
-    statem_insert(id: id, func: f, type: "*")
+  rule self_message(site: id, func: f, kind: "internal", tag: {:tag, ":internal"}) do
+    statem_insert(id: id, func: f, type: {:any})
   end
 
   @doc "The :internal events an insert spells the content of."
   relation internal_event(tag: symbol), private: true
 
   rule internal_event(":internal " <> c) do
-    statem_insert(type: ":internal", content: c)
-    c != "*"
+    statem_insert(type: {:tag, ":internal"}, content: {:tag, c})
   end
 
   # LiveView start_async/3,4 delivers results to handle_async/3 for the task's name.
   # Facts omit the call site, so a start in a clause function is attributed to every
   # clause in that function.
-  rule self_message(site: site, func: f, kind: "async", tag: t) do
+  rule self_message(site: site, func: f, kind: "async", tag: {:tag, t}) do
     func_text(f, site)
     call_arg(caller: f, callee: g, arg_pos: 1, value: t)
     t != "dynamic"
@@ -331,7 +318,7 @@ defmodule Argus.Rules.Clientlib.Runs do
     (a = 3) or (a = 4)
   end
 
-  rule self_message(site: site, func: f, kind: "async", tag: "*") do
+  rule self_message(site: site, func: f, kind: "async", tag: {:any}) do
     func_text(f, site)
     call_arg(caller: f, callee: g, arg_pos: 1, value: "dynamic")
     g = {:mfa, m, "start_async", a}
@@ -341,7 +328,7 @@ defmodule Argus.Rules.Clientlib.Runs do
 
   # A same-module clause-function call dispatches its first argument as a message on the
   # caller's stack. Exclude whole-message forwarding already covered by hands_on.
-  rule self_message(site: c, func: f, kind: k, tag: t) do
+  rule self_message(site: c, func: f, kind: k, tag: {:tag, t}) do
     clause_fn(func: h, kind: k)
     call_instr(f, h, c)
     not hands_on(func: f, callee: h, site: c)
@@ -354,7 +341,7 @@ defmodule Argus.Rules.Clientlib.Runs do
     t != "dynamic"
   end
 
-  rule self_message(site: c, func: f, kind: k, tag: "*") do
+  rule self_message(site: c, func: f, kind: k, tag: {:any}) do
     clause_fn(func: h, kind: k)
     call_instr(f, h, c)
     not hands_on(func: f, callee: h, site: c)
@@ -413,17 +400,17 @@ defmodule Argus.Rules.Clientlib.Runs do
     (a = 2) or (a = 3)
   end
 
-  relation repeated_message(site: instr_id, func: func_id, tag: symbol),
+  relation repeated_message(site: instr_id, func: func_id, tag: clause_tag),
     private: true,
     prefer: [by: [:site]]
 
-  rule repeated_message(id, f, t) do
+  rule repeated_message(id, f, {:tag, t}) do
     interval_arm(id)
     timer_arm(id: id, func: f, target: "self")
     timer_tag(id: id, tag: t)
   end
 
-  rule repeated_message(id, f, "*"), tier: 1 do
+  rule repeated_message(id, f, {:any}), tier: 1 do
     interval_arm(id)
     timer_arm(id: id, func: f, target: "self")
   end
@@ -504,24 +491,30 @@ defmodule Argus.Rules.Clientlib.Runs do
 
   @doc """
   A message producer for mod, kind, and tag. `from` identifies a clause function, start
-  phase, or repeatable root; `part` identifies its clause, with `*` for unrestricted
-  sites. A producer whose process is not known is in `produced_somewhere`.
+  phase, or repeatable root; `part` identifies its clause, with `any()` for unrestricted
+  sites and for a start phase or a root, which is no clause's. A producer whose process is not known is in `produced_somewhere`.
   """
-  relation produced(from: step_from, part: symbol, mod: module_name, kind: run_kind, tag: symbol)
+  relation produced(
+             from: step_from,
+             part: clause_tag,
+             mod: module_name,
+             kind: run_kind,
+             tag: clause_tag
+           )
 
-  rule produced(from: {:from, h}, part: t, mod: m, kind: k, tag: tag) do
+  rule produced(from: {:from, h}, part: {:tag, t}, mod: m, kind: k, tag: tag) do
     clause_fn(mod: m, func: h)
     self_message(site: s, func: h, kind: k, tag: tag)
     message_site_clause(s, h, t)
   end
 
-  rule produced(from: {:from, h}, part: "*", mod: m, kind: k, tag: tag) do
+  rule produced(from: {:from, h}, part: {:any}, mod: m, kind: k, tag: tag) do
     clause_fn(mod: m, func: h)
     self_message(site: s, func: h, kind: k, tag: tag)
     not message_site_clause(site: s, func: h)
   end
 
-  rule produced(from: {:from, h}, part: t, mod: m, kind: k, tag: tag) do
+  rule produced(from: {:from, h}, part: {:tag, t}, mod: m, kind: k, tag: tag) do
     clause_fn(mod: m, func: h)
     call_instr(h, g, c)
     not runs_elsewhere(h, g)
@@ -531,7 +524,7 @@ defmodule Argus.Rules.Clientlib.Runs do
     self_message(func: p, kind: k, tag: tag)
   end
 
-  rule produced(from: {:from, h}, part: "*", mod: m, kind: k, tag: tag) do
+  rule produced(from: {:from, h}, part: {:any}, mod: m, kind: k, tag: tag) do
     clause_fn(mod: m, func: h)
     call_instr(h, g, c)
     not runs_elsewhere(h, g)
@@ -541,7 +534,7 @@ defmodule Argus.Rules.Clientlib.Runs do
     self_message(func: p, kind: k, tag: tag)
   end
 
-  rule produced(from: {:from, h}, part: t, mod: m, kind: k, tag: tag) do
+  rule produced(from: {:from, h}, part: {:tag, t}, mod: m, kind: k, tag: tag) do
     clause_fn(mod: m, func: h)
     fun_handed(id: c, caller: h, callee: g)
     not runs_elsewhere(h, g)
@@ -550,7 +543,7 @@ defmodule Argus.Rules.Clientlib.Runs do
     self_message(func: p, kind: k, tag: tag)
   end
 
-  rule produced(from: {:from, h}, part: "*", mod: m, kind: k, tag: tag) do
+  rule produced(from: {:from, h}, part: {:any}, mod: m, kind: k, tag: tag) do
     clause_fn(mod: m, func: h)
     call_edge(h, g)
     not runs_elsewhere(h, g)
@@ -559,20 +552,20 @@ defmodule Argus.Rules.Clientlib.Runs do
     self_message(func: p, kind: k, tag: tag)
   end
 
-  rule produced(from: {:start}, part: m, mod: m, kind: k, tag: tag) do
+  rule produced(from: {:start}, part: {:any}, mod: m, kind: k, tag: tag) do
     start_callback(m, s)
     message_reach.reaches(s, p)
     self_message(func: p, kind: k, tag: tag)
   end
 
-  rule produced(from: {:again}, part: m, mod: m, kind: k, tag: tag) do
+  rule produced(from: {:again}, part: {:any}, mod: m, kind: k, tag: tag) do
     again_whole(r, m)
     message_reach.reaches(r, p)
     self_message(func: p, kind: k, tag: tag)
   end
 
   # An interval timer's message, in the process whose code arms it.
-  rule produced(from: {:again}, part: m, mod: m, kind: "info", tag: tag) do
+  rule produced(from: {:again}, part: {:any}, mod: m, kind: "info", tag: tag) do
     runs_in(m, p)
     repeated_message(func: p, tag: tag)
   end
@@ -625,7 +618,7 @@ defmodule Argus.Rules.Clientlib.Runs do
   a producer nothing roots, or under a repeatable root that runs in whatever
   process calls it. It has no module to be a row of `produced`.
   """
-  relation produced_somewhere(kind: run_kind, tag: symbol), private: true
+  relation produced_somewhere(kind: run_kind, tag: clause_tag), private: true
 
   rule produced_somewhere(k, tag) do
     self_message(func: p, kind: k, tag: tag)
@@ -716,16 +709,22 @@ defmodule Argus.Rules.Clientlib.Runs do
   enters(from, part, mod, func, tag): what runs at (from, part) makes a
   message clause (func, tag) takes in mod's process.
   """
-  relation enters(from: step_from, part: symbol, mod: module_name, func: func_id, tag: symbol)
+  relation enters(
+             from: step_from,
+             part: clause_tag,
+             mod: module_name,
+             func: func_id,
+             tag: symbol
+           )
 
   rule enters(from: a, part: b, mod: m, func: h, tag: t) do
     clause_node(mod: m, func: h, kind: k, tag: t)
-    produced(from: a, part: b, mod: m, kind: k, tag: t)
+    produced(from: a, part: b, mod: m, kind: k, tag: {:tag, t})
   end
 
   rule enters(from: a, part: b, mod: m, func: h, tag: t) do
     clause_node(mod: m, func: h, kind: k, tag: t)
-    produced(from: a, part: b, mod: m, kind: k, tag: "*")
+    produced(from: a, part: b, mod: m, kind: k, tag: {:any})
   end
 
   # Unknown-content internal events may enter any internal clause. Catch-all internal
@@ -733,19 +732,19 @@ defmodule Argus.Rules.Clientlib.Runs do
   rule enters(from: a, part: b, mod: m, func: h, tag: t) do
     clause_node(mod: m, func: h, kind: "internal", tag: t)
     clause_event(func: h, tag: t, type: ":internal")
-    produced(from: a, part: b, mod: m, kind: "internal", tag: ":internal")
+    produced(from: a, part: b, mod: m, kind: "internal", tag: {:tag, ":internal"})
   end
 
   rule enters(from: a, part: b, mod: m, func: h, tag: ":internal") do
     clause_node(mod: m, func: h, kind: "internal", tag: ":internal")
-    produced(from: a, part: b, mod: m, kind: "internal", tag: p)
+    produced(from: a, part: b, mod: m, kind: "internal", tag: {:tag, p})
     internal_event(p)
   end
 
-  rule enters(from: {:again}, part: "*", mod: m, func: h, tag: t) do
+  rule enters(from: {:again}, part: {:any}, mod: m, func: h, tag: t) do
     clause_node(mod: m, func: h, kind: k, tag: t)
 
-    produced_somewhere(k, t) or produced_somewhere(k, "*")
+    produced_somewhere(k, {:tag, t}) or produced_somewhere(k, {:any})
 
     opaque_stack(m)
   end
@@ -758,18 +757,18 @@ defmodule Argus.Rules.Clientlib.Runs do
 
   rule entered(m, h, t) do
     clause_node(mod: m, func: h, kind: k, tag: t)
-    produced(mod: m, kind: k, tag: t)
+    produced(mod: m, kind: k, tag: {:tag, t})
   end
 
   rule entered(m, h, t) do
     clause_node(mod: m, func: h, kind: "internal", tag: t)
     clause_event(func: h, tag: t, type: ":internal")
-    produced(mod: m, kind: "internal", tag: ":internal")
+    produced(mod: m, kind: "internal", tag: {:tag, ":internal"})
   end
 
   rule entered(m, h, ":internal") do
     clause_node(mod: m, func: h, kind: "internal", tag: ":internal")
-    produced(mod: m, kind: "internal", tag: p)
+    produced(mod: m, kind: "internal", tag: {:tag, p})
     internal_event(p)
   end
 
@@ -797,32 +796,40 @@ defmodule Argus.Rules.Clientlib.Runs do
     again_part(m, a, b)
   end
 
-  rule runs_again(m, h, t), do: enters_path(from: h, part: t, mod: m, func: h, tag: t)
+  rule runs_again(m, h, t) do
+    enters_path(from: h, part: {:tag, t}, mod: m, func: h, tag: t)
+  end
 
   @doc """
   Potentially repeated clause-function work: unclassified sites, externally driven
   clauses, clauses with no known tag producer, and clauses with repeated producers.
   """
-  relation again_part(mod: module_name, func: func_id, tag: symbol), private: true
+  relation again_part(mod: module_name, func: func_id, part: clause_tag), private: true
 
-  rule again_part(m, h, "*"), do: clause_fn(mod: m, func: h)
+  rule again_part(m, h, {:any}), do: clause_fn(mod: m, func: h)
 
-  rule again_part(m, h, t) do
-    produced(from: {:from, h}, part: t, mod: m)
+  rule again_part(m, h, {:tag, t}) do
+    produced(from: {:from, h}, part: {:tag, t}, mod: m)
     clause_fn(mod: m, func: h)
     not clause_node(mod: m, func: h, tag: t)
   end
 
-  rule again_part(m, h, t) do
+  rule again_part(m, h, {:tag, t}) do
     clause_node(mod: m, func: h, tag: t)
     not entered(m, h, t)
   end
 
-  rule again_part(m, h, t), do: runs_again(m, h, t)
+  rule again_part(m, h, {:tag, t}), do: runs_again(m, h, t)
 
   @doc "The clauses a clause's producers lead to, through the clauses between."
-  relation enters_path(from: func_id, part: symbol, mod: module_name, func: func_id, tag: symbol),
-    private: true
+  relation enters_path(
+             from: func_id,
+             part: clause_tag,
+             mod: module_name,
+             func: func_id,
+             tag: symbol
+           ),
+           private: true
 
   rule enters_path(from: a, part: b, mod: m, func: h, tag: t) do
     enters(from: {:from, a}, part: b, mod: m, func: h, tag: t)
@@ -831,7 +838,7 @@ defmodule Argus.Rules.Clientlib.Runs do
 
   rule enters_path(from: a, part: b, mod: m, func: h, tag: t) do
     enters_path(from: a, part: b, mod: m, func: g, tag: u)
-    enters(from: {:from, g}, part: u, mod: m, func: h, tag: t)
+    enters(from: {:from, g}, part: {:tag, u}, mod: m, func: h, tag: t)
   end
 
   relation runs_again_somewhere(func: func_id, tag: symbol), private: true
@@ -968,12 +975,12 @@ defmodule Argus.Rules.Clientlib.Runs do
 
   rule start_clause(m, h, t) do
     clause_node(mod: m, func: h, kind: "continue", tag: t)
-    enters(from: {:start}, part: m, mod: m, func: h, tag: t)
+    enters(from: {:start}, mod: m, func: h, tag: t)
   end
 
   rule start_clause(m, h, t) do
     clause_node(mod: m, func: h, kind: "continue", tag: t)
-    enters(from: {:from, a}, part: b, mod: m, func: h, tag: t)
+    enters(from: {:from, a}, part: {:tag, b}, mod: m, func: h, tag: t)
     start_clause(m, a, b)
   end
 

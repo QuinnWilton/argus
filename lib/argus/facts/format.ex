@@ -43,7 +43,12 @@ defmodule Argus.Facts.Format do
   # facts (`function_kind`, `closure_of`), which the rules read where
   # they tested a name's text: a directory of format 7 has neither, and
   # every rule that asks a kind would find none.
-  @format 8
+  # 9: a word or a number that stood for "none" or "any" in a fact's
+  # column is a constructor of a union (a clause's tag in
+  # `continue_return`, `timeout_return`, `statem_insert`, `returned_update`
+  # and `state_return`, and the columns converted with it): a directory
+  # of format 8 holds the words.
+  @format 9
 
   @file_name "facts.format"
 

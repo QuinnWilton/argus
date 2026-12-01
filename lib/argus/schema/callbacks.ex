@@ -246,9 +246,10 @@ defmodule Argus.Schema.Callbacks do
         fields: [
           {:id, :instr_id, "the return"},
           {:func, :func_id, "the function holding it"},
-          {:clause, :symbol,
-           "the tag of func's first argument on the paths to the return, `*` for none"},
-          {:tag, :symbol, "the continue term's atom or tuple tag, `*` when not spelled"}
+          {:clause, {:value, :clause_tag},
+           "the tag of func's first argument on the paths to the return, `any()` for none"},
+          {:tag, {:value, :clause_tag},
+           "the continue term's atom or tuple tag, `any()` when not spelled"}
         ],
         doc: """
         A return scheduling `handle_continue/2` from init, a handler, or a returned \
@@ -263,8 +264,8 @@ defmodule Argus.Schema.Callbacks do
         fields: [
           {:id, :instr_id, "the return"},
           {:func, :func_id, "the function holding it"},
-          {:clause, :symbol,
-           "the tag of func's first argument on the paths to the return, `*` for none"}
+          {:clause, {:value, :clause_tag},
+           "the tag of func's first argument on the paths to the return, `any()` for none"}
         ],
         doc: """
         A return arming a callback's idle timeout, including unresolved timeout values. \
@@ -356,8 +357,8 @@ defmodule Argus.Schema.Callbacks do
         layer: 2,
         fields: [
           {:func, :func_id, "a GenServer handler, code_change/3 or init/1"},
-          {:clause, :symbol,
-           "the tag of func's first argument on the paths to the return, `*` for none"},
+          {:clause, {:value, :clause_tag},
+           "the tag of func's first argument on the paths to the return, `any()` for none"},
           {:key, :symbol, "a field some state_gate or state_excluded row of the module names"},
           {:value, :symbol,
            "the literal it is set to, inspected; 'nonatom' for a value no atom is; " <>

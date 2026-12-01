@@ -476,11 +476,11 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
              record: symbol,
              func: func_id,
              callback: func_id,
-             tag: symbol
+             tag: clause_tag
            ),
            private: true
 
-  rule record_drop(mod: m, record: k, func: h, callback: h, tag: tag) do
+  rule record_drop(mod: m, record: k, func: h, callback: h, tag: {:tag, tag}) do
     consulted_store(mod: m, store: k)
     again_root(func: h)
     function_def(func: h, mod: m)
@@ -492,7 +492,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
     how != "argument"
   end
 
-  rule record_drop(mod: m, record: k, func: g, callback: h, tag: tag) do
+  rule record_drop(mod: m, record: k, func: g, callback: h, tag: {:tag, tag}) do
     consulted_store(mod: m, store: k)
     k != "*"
     again_root(func: h)
@@ -515,7 +515,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
     emptied(v)
   end
 
-  rule record_drop(mod: m, record: "table " <> t, func: h, callback: h, tag: tag) do
+  rule record_drop(mod: m, record: "table " <> t, func: h, callback: h, tag: {:tag, tag}) do
     consulted_store(mod: m, store: store)
     store = "table " <> t
     again_root(func: h)
@@ -526,7 +526,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
     not down_clause(h, tag)
   end
 
-  rule record_drop(mod: m, record: "table " <> t, func: g, callback: h, tag: tag) do
+  rule record_drop(mod: m, record: "table " <> t, func: g, callback: h, tag: {:tag, tag}) do
     consulted_store(mod: m, store: store)
     store = "table " <> t
     again_root(func: h)
@@ -572,7 +572,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   A callback clause or returned helper resets the last monitor record. Exclude resets
   in the monitor's own :DOWN clause because that target has already exited.
   """
-  relation reset_forgets(site: instr_id, func: func_id, callback: func_id, tag: symbol),
+  relation reset_forgets(site: instr_id, func: func_id, callback: func_id, tag: clause_tag),
     private: true
 
   rule reset_forgets(site: s, func: h, callback: h, tag: tag) do
@@ -580,10 +580,10 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
     again_root(func: h)
     function_def(func: h, mod: m)
     field_reset(func: h, key: k, tag: tag)
-    not down_clause(h, tag)
+    not in_down_clause(h, tag)
   end
 
-  rule reset_forgets(site: s, func: g, callback: h, tag: tag) do
+  rule reset_forgets(site: s, func: g, callback: h, tag: {:tag, tag}) do
     forgotten_at_reset(s, m, k)
     again_root(func: h)
     function_def(func: h, mod: m)
@@ -601,8 +601,16 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   """
   relation down_clause(func: func_id, tag: symbol), private: true
 
+  @doc """
+  The clause a return is in is a DOWN clause. A return every clause shares (`any()`)
+  is in none.
+  """
+  relation in_down_clause(func: func_id, tag: clause_tag), private: true
+
+  rule in_down_clause(h, {:tag, t}), do: down_clause(h, t)
+
   rule down_clause(h, ":DOWN"), do: clause_call(func: h, tag: ":DOWN")
-  rule down_clause(h, ":DOWN"), do: returned_update(func: h, tag: ":DOWN")
+  rule down_clause(h, ":DOWN"), do: returned_update(func: h, tag: {:tag, ":DOWN"})
   rule down_clause(h, t), do: clause_event(func: h, tag: t, type: ":info", content: ":DOWN")
 
   # A monitor taken with `tag: t` ends with a message tagged `t` in place of :DOWN: the
@@ -616,7 +624,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   rule down_clause(h, t) do
     down_tag(m, t)
     function_def(func: h, mod: m)
-    returned_update(func: h, tag: t)
+    returned_update(func: h, tag: {:tag, t})
   end
 
   rule down_clause(h, t) do
@@ -659,6 +667,14 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
 
   relation clause_releases(callback: func_id, tag: symbol), private: true
 
+  @doc """
+  The clause of `callback` a return or a site is in releases the monitor. A return
+  every clause shares (`any()`) is in no one clause, and none releases for it.
+  """
+  relation releases_in(callback: func_id, tag: clause_tag), private: true
+
+  rule releases_in(h, {:tag, tag}), do: clause_releases(h, tag)
+
   rule clause_releases(h, tag) do
     demonitor_call(id: x, func: h)
     clause_call(x, h, tag)
@@ -691,14 +707,14 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
 
   rule drops_record_of(g, s) do
     ends_record_of(site: s, func: g, callback: h, tag: tag)
-    not clause_releases(h, tag)
+    not releases_in(h, tag)
     not release_reach.reaches(g)
     g != h
   end
 
   rule drops_record_of(h, s) do
     ends_record_of(site: s, func: h, callback: h, tag: tag)
-    not clause_releases(h, tag)
+    not releases_in(h, tag)
   end
 
   @doc """
@@ -706,7 +722,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   `site` consults (record_drop), or resets a field that forgets it
   (reset_forgets).
   """
-  relation ends_record_of(site: instr_id, func: func_id, callback: func_id, tag: symbol),
+  relation ends_record_of(site: instr_id, func: func_id, callback: func_id, tag: clause_tag),
     private: true
 
   rule ends_record_of(site: s, func: g, callback: h, tag: tag) do

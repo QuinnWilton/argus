@@ -62,31 +62,33 @@ defmodule Argus.Extractors.ErrorHandlingTest do
 
     test "an Erlang record's fields, by position: an update in its clause, and the state init/1 builds" do
       assert updates(:restart_record_keeper) == [
-               {"handle_call/3", "{1}", "dynamic", ":register"},
-               {"init/1", "{1}", "[]", "*"},
-               {"init/1", "{2}", "0", "*"}
+               {"handle_call/3", "{1}", "dynamic", {:tag, ":register"}},
+               {"init/1", "{1}", "[]", {:any}},
+               {"init/1", "{2}", "0", {:any}}
              ]
     end
 
     test "a record the compiler builds afresh for a one-field update is read in the state slot" do
-      assert {"handle_cast/2", "{1}", ":none", ":invalidate"} in updates(:restart_reset_keeper)
+      assert {"handle_cast/2", "{1}", ":none", {:tag, ":invalidate"}} in updates(
+               :restart_reset_keeper
+             )
     end
 
     test "a state its fields do not spell is the whole state, and a read clause sets nothing" do
       assert updates(Restart.ComputedKeeper) == [
-               {"handle_call/3", "*", "dynamic", ":add_handler"}
+               {"handle_call/3", "*", "dynamic", {:tag, ":add_handler"}}
              ]
 
       assert updates(Restart.ClauseKeeper) == [
-               {"handle_call/3", ":pids", "dynamic", ":put"},
-               {"init/1", ":pids", "[]", "*"}
+               {"handle_call/3", ":pids", "dynamic", {:tag, ":put"}},
+               {"init/1", ":pids", "[]", {:any}}
              ]
     end
 
     test "a literal is spelled as the column spells it" do
       assert updates(Restart.FlagKeeper) == [
-               {"handle_cast/2", ":ready", "true", ":ready"},
-               {"init/1", ":ready", "false", "*"}
+               {"handle_cast/2", ":ready", "true", {:tag, ":ready"}},
+               {"init/1", ":ready", "false", {:any}}
              ]
     end
   end

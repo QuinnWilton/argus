@@ -275,34 +275,41 @@ defmodule Argus.Extractors.OTPTest do
 
     test "a continue from init/1 and from a handler's clause, by their tags" do
       assert asks(Runs.ContinueAgain, :continue_return) == [
-               ["handle_info/2", ":reset", ":setup"],
-               ["init/1", "*", ":setup"]
+               ["handle_info/2", {:tag, ":reset"}, {:tag, ":setup"}],
+               ["init/1", {:any}, {:tag, ":setup"}]
              ]
     end
 
     test "a continue a helper returns, and one whose term the return does not spell" do
-      assert ["reload/1", "*", ":setup"] in asks(Runs.ContinueFromHelper, :continue_return)
-      assert ["handle_info/2", ":next", "*"] in asks(Runs.ContinueAny, :continue_return)
+      assert ["reload/1", {:any}, {:tag, ":setup"}] in asks(
+               Runs.ContinueFromHelper,
+               :continue_return
+             )
+
+      assert ["handle_info/2", {:tag, ":next"}, {:any}] in asks(
+               Runs.ContinueAny,
+               :continue_return
+             )
     end
 
     test "a continue's tuple term is told by its first element" do
-      assert asks(Runs.LoopReturns, :continue_return) == [["init/1", "*", ":load"]]
+      assert asks(Runs.LoopReturns, :continue_return) == [["init/1", {:any}, {:tag, ":load"}]]
     end
 
     test "a timeout, spelled or not; :infinity, :hibernate and a continue are none" do
       assert asks(Runs.LoopReturns, :timeout_return) == [
-               ["handle_call/3", ":soon"],
-               ["handle_cast/2", ":wait"]
+               ["handle_call/3", {:tag, ":soon"}],
+               ["handle_cast/2", {:tag, ":wait"}]
              ]
 
       assert asks(Runs.TimeoutAgain, :timeout_return) == [
-               ["handle_cast/2", ":poke"],
-               ["init/1", "*"]
+               ["handle_cast/2", {:tag, ":poke"}],
+               ["init/1", {:any}]
              ]
 
       assert asks(Runs.TimeoutFromHelper, :timeout_return) == [
-               ["init/1", "*"],
-               ["rearm/1", "*"]
+               ["init/1", {:any}],
+               ["rearm/1", {:any}]
              ]
     end
   end

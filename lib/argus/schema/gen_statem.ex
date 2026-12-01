@@ -36,18 +36,19 @@ defmodule Argus.Schema.GenStatem do
         fields: [
           {:id, :instr_id, "where the action tuple is built or held"},
           {:func, :func_id, "the function holding it"},
-          {:clause, :symbol,
-           "the tag of func's clause on the paths to it (clause_call's spelling), `*` for none"},
-          {:type, :symbol, "the inserted event's type as a clause head tells it, `*` unspelled"},
-          {:content, :symbol,
+          {:clause, {:value, :clause_tag},
+           "the tag of func's clause on the paths to it (clause_call's spelling), `any()` for none"},
+          {:type, {:value, :clause_tag},
+           "the inserted event's type as a clause head tells it, `any()` unspelled"},
+          {:content, {:value, :clause_tag},
            "the inserted event's content as a clause head tells it (its atom, or a tuple's), " <>
-             "`*` unspelled"}
+             "`any()` unspelled"}
         ],
         doc: """
         A constructed or literal `{:next_event, type, content}` action, whether returned \
         or not. These events run before mailbox messages and are the source of \
         `:internal` events. `{:call, from}` uses type `:call`; unresolved type or \
-        content uses `*`. Recorded per clause, using event type/content tags in event \
+        content is `any()`. Recorded per clause, using event type/content tags in event \
         functions, for `Argus.Rules.Clientlib.Runs`.
         """
       },

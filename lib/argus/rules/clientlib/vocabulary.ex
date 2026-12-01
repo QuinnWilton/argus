@@ -126,10 +126,11 @@ defmodule Argus.Rules.Clientlib.Vocabulary do
   rule has_heir(site), do: ets_option(site, "heir", "true")
 
   @doc """
-  A callback return resetting field `key` to nil, undefined, or false in clause `tag`.
+  A callback return resetting field `key` to nil, undefined, or false in clause `tag`
+  (`any()`: a return every clause shares).
   Used to detect forgotten monitor records and drain logic re-enabling a fetch guard.
   """
-  relation field_reset(func: func_id, key: symbol, value: symbol, tag: symbol)
+  relation field_reset(func: func_id, key: symbol, value: symbol, tag: clause_tag)
 
   rule field_reset(func: f, key: k, value: v, tag: tag) do
     returned_update(func: f, key: k, value: v, tag: tag)
