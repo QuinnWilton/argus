@@ -1481,9 +1481,7 @@ defmodule Argus.Rules.Analyses.Startup do
   rule lock_in_init_closure(init, lock) do
     init_lock(init, lock)
     global_operation(id: lock, func: holder)
-    function_def(func: init, mod: m, name: n, arity: a)
-    holder = {:mfa, m, hn, _}
-    contains?(hn, "-" <> n <> "/" <> to_string(a) <> "-fun-")
+    closure_of(closure: holder, parent: init)
   end
 
   # ── Distributed operations in init ───────────────────────────────

@@ -591,8 +591,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   rule comprehension_loop(f, f) do
     call_edge(f, f)
-    function_def(func: f, name: n)
-    matches?(n, "-.*-l[b]?c[$].*")
+    function_kind(func: f, kind: "comprehension")
   end
 
   @doc "A closure handed to a fold, which calls it with its own last answer."
@@ -1430,8 +1429,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   # what that function holds.
   rule internal_export(f) do
     quoted_call_to(f, "expansion")
-    function_def(func: f, name: n)
-    matches?(n, "__.+__")
+    function_kind(func: f, kind: "dunder")
     not quoted_call_to(f, "function")
     not runtime_caller(f)
   end
@@ -1454,8 +1452,8 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   rule runtime_caller(f) do
     call_edge(c, f)
-    function_def(func: c, name: n)
-    not matches?(n, "MACRO-.*")
+    function_def(func: c)
+    not function_kind(func: c, kind: "macro")
   end
 
   # A protocol implementation is an external entry when the program defines and exposes
@@ -1652,8 +1650,8 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   rule command_entry(f) do
     closure_def(closure_func: f)
-    function_def(func: f, name: n)
-    not matches?(n, "-.*-fun-[0-9]+-")
+    function_def(func: f)
+    not function_kind(func: f, kind: "closure")
   end
 
   @doc """

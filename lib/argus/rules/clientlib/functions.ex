@@ -118,4 +118,25 @@ defmodule Argus.Rules.Clientlib.Functions do
   relation runs_defined(runs: runs)
 
   rule runs_defined({:function, f}), do: function_def(func: f)
+
+  @doc """
+  A text that spells an Erlang atom as `inspect/1` does, with a colon: no
+  module of Elixir's, no `nil` or boolean, and no word argus writes in an
+  atom's place (`dynamic`). Inline, and the one place the spelling is read.
+  """
+  relation erlang_atom(text: symbol), inline: true
+
+  rule erlang_atom(text), do: matches?(text, ":.*")
+
+  @doc """
+  A function a compiler lifted out of the function it is written in, and so
+  one that may run many times for one run of that function: an anonymous
+  function, a comprehension, or another the compiler named with a leading `-`
+  (a named fun of Erlang's, an inlined `lists` loop, an `after` block).
+  """
+  relation lifted_function(func: func_id), inline: true
+
+  rule lifted_function(f), do: function_kind(func: f, kind: "closure")
+  rule lifted_function(f), do: function_kind(func: f, kind: "comprehension")
+  rule lifted_function(f), do: function_kind(func: f, kind: "lifted")
 end

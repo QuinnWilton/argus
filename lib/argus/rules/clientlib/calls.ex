@@ -657,7 +657,7 @@ defmodule Argus.Rules.Clientlib.Calls do
 
   rule literal_first(f, g, a) do
     call_arg(caller: f, callee: g, arg_pos: 0, value: a)
-    matches?(a, ":.*")
+    erlang_atom(a)
     not call_arg(caller: f, callee: g, arg_pos: 0, value: "dynamic")
     not call_arg_forward(caller: f, callee: g, arg_pos: 0)
   end
@@ -694,7 +694,7 @@ defmodule Argus.Rules.Clientlib.Calls do
     not call_arg(caller: f, callee: g, arg_pos: 0, value: "dynamic")
     not forwards_untagged(f, g)
     call_arg(caller: f, callee: g, arg_pos: 0, value: a)
-    matches?(a, ":.*")
+    erlang_atom(a)
   end
 
   @doc """
@@ -724,7 +724,7 @@ defmodule Argus.Rules.Clientlib.Calls do
     call_arg_forward(caller: f, callee: g, arg_pos: 0, forward_pos: 0)
     call_instr(f, g, id)
     clause_call(id, f, t)
-    not matches?(t, ":.*")
+    not erlang_atom(t)
   end
 
   @doc "literal_first, for the functions site_request is asked of."

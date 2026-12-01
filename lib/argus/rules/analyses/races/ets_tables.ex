@@ -130,8 +130,7 @@ defmodule Argus.Rules.Analyses.Races.EtsTables do
 
   rule table_per_element(n) do
     ets_new(id: n, func: f)
-    function_def(func: f, name: name)
-    matches?(name, "-.*")
+    lifted_function(f)
   end
 
   rule table_per_element(n) do

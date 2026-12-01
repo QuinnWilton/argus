@@ -254,7 +254,7 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
   rule request_shape(id, tag, 0) do
     server_request(id: id)
     arg_term(id: id, pos: 1, kind: "atom", value: tag)
-    matches?(tag, ":.*")
+    erlang_atom(tag)
   end
 
   rule request_shape(id, tag, n) do
@@ -267,7 +267,7 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
     server_request(id: id)
     def_use(write_id, id)
     literal_value(write_id, "x1", tag)
-    matches?(tag, ":.*")
+    erlang_atom(tag)
   end
 
   rule call_tag(id: id, caller: caller, kind: kind, tag: tag) do
