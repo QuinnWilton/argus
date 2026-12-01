@@ -202,7 +202,6 @@ defmodule Herbrand.Vocabulary do
   @functions %{
     "strlen" => {[[:symbol]], :int32},
     "substr" => {[[:symbol], [:int32], [:int32]], :symbol},
-    "ord" => {[[:symbol]], :int32},
     "to_string" => {[@numeric_or_bool], :symbol},
     "to_number" => {[[:symbol]], :int32},
     "to_float" => {[[:symbol | @numbers]], :f64},

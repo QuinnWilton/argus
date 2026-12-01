@@ -444,8 +444,8 @@ defmodule Herbrand.ReferenceTest do
     end
 
     test "what the reference does not hold" do
-      # A float's power is the platform's in its last bits, and `ord` an
-      # engine's own numbering.
+      # A float's power is the platform's in its last bits, and a name
+      # that is no function of the language is not held either.
       for {column, value} <- [
             {"f64", "1.5 ^ 2.0"},
             {"number", "ord(x)"}

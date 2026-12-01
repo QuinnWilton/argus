@@ -100,6 +100,9 @@ Argus.analyze(modules, {:rules, MyApp.Rules.Wide})
   `.formatter.exs`, and check them on every compile with `compilers:
   Mix.compilers() ++ [:herbrand]` and a `use Herbrand.Program, entry:
   MyApp.Rules.Wide` module.
+- `ord(s)` is no function of the rule language (`H0412`). Its value was
+  an engine's own numbering of its strings, which no program can rest
+  on; compare the strings themselves.
 
 #### An analysis module of your own
 

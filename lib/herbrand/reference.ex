@@ -9,7 +9,7 @@ defmodule Herbrand.Reference.Error do
       recursion;
     * `:unsafe` — a rule with a variable nothing binds;
     * `:unsupported` — a feature the reference does not hold (`mean`,
-      a `sum` of floats, a float `^`, `ord`, external functions);
+      a `sum` of floats, a float `^`, external functions);
     * `:bad_input` — rows for a relation that is no input of the
       program, a row that is not of its relation's columns, a string
       that is no member of the closed type its column holds (the
@@ -61,7 +61,7 @@ defmodule Herbrand.Reference do
   ## What it accepts
 
   Everything `Herbrand.Check` accepts but `mean`, a `sum` of floats, a
-  float `^`, `ord` and external functions: components and instances,
+  float `^` and external functions: components and instances,
   demand, inline relations, ranges,
   floats, tuples, nominal types, union values and lists, `min` and `max`
   lattice columns, witness columns, preference, aggregates, negation,

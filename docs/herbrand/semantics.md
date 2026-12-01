@@ -880,9 +880,8 @@ definition's, with the one assumption "Identity" states.
 
 ## What the reference engine leaves out
 
-`mean`, a `sum` of floats, a float `^`, `ord` and external functions. It
+`mean`, a `sum` of floats, a float `^` and external functions. It
 answers `:unsupported` for a program that uses one. No rule argus ships uses
 any of them, so nothing is held to the reference engine on them, and they
-stay out until a program needs one: `ord` has no meaning apart from an
-engine's interning order, and a float sum's last bits, and a float power's,
-are not specified.
+stay out until a program needs one: a float sum's last bits, and a float
+power's, are not specified.

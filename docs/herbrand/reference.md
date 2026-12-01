@@ -274,7 +274,6 @@ argument that is not read, write `_`, `_owner`, or leave the field out.
 | `x = range(a, b)` | Each whole number from `a` toward `b`, and not `b`. Alone on one side of an `=` (`H0905`). |
 | `strlen(s)` | A string's length, in characters. |
 | `substr(s, start, length)` | A slice, counted in characters. A `start` past the end, or a negative `length`, has no value. |
-| `ord(s)` | The code point of a string's first character. |
 | `to_string(x)` | A number or a boolean as text. |
 | `to_number(s)` | Text read as a 32-bit integer: an optional sign and digits. Any other text has no value. |
 | `to_float(x)` | A number, or text, as an `f64`. |
