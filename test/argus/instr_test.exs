@@ -294,7 +294,7 @@ defmodule Argus.InstrTest do
             function <- data.functions,
             do: {mod, function}
 
-      check all({mod, function} <- member_of(functions), max_runs: 200) do
+      check all({mod, function} <- member_of(functions), max_runs: Argus.Test.Runs.runs(200)) do
         facts = Emit.emit_module(mod, [], [function])
         normalized = Normalize.normalize_function(mod, function)
         last = normalized |> List.last() |> elem(0)

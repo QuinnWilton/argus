@@ -322,7 +322,7 @@ defmodule Herbrand.Program.FlatTest do
     end
 
     property "a generated program's plan keeps its shape", %{tool: tool, tmp_dir: dir} do
-      check all(%{program: program} <- Generate.program(), max_runs: 25) do
+      check all(%{program: program} <- Generate.program(), max_runs: Argus.Test.Runs.runs(25)) do
         name = Integer.to_string(System.unique_integer([:positive]))
         {original, flat} = shapes(tool, dir, name, program)
         assert original == flat, Emit.emit(program)

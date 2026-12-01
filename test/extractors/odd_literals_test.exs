@@ -162,7 +162,7 @@ defmodule Argus.Extractors.OddLiteralsTest do
 
     check all(
             value <- odd_term(),
-            max_runs: Argus.Test.Runs.max_runs(10, 30),
+            max_runs: Argus.Test.Runs.runs(10),
             max_shrinking_steps: 20
           ) do
       beams = compile(value)

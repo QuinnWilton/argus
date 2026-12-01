@@ -129,7 +129,7 @@ defmodule Argus.TsvTest do
 
       check all(
               rows <- list_of(list_of(field(), length: 3), min_length: 1, max_length: 6),
-              max_runs: 15
+              max_runs: Argus.Test.Runs.runs(15)
             ) do
         facts_dir = Path.join(tmp_dir, "facts_#{System.unique_integer([:positive])}")
         File.mkdir_p!(facts_dir)

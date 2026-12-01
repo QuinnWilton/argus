@@ -14,6 +14,11 @@ _ = Argus.Test.Store.link_tmp()
 # starts, through the file server the run's tests share.
 Argus.Test.Files.rm_tmp_dirs!()
 
+# One variable sets the runs of every property (`Argus.Test.Runs`): a
+# property that names no count of its own takes it from StreamData's
+# default.
+if runs = Argus.Test.Runs.asked(), do: Application.put_env(:stream_data, :max_runs, runs)
+
 # Answers to the same solve are shared across the run (`Argus.Test.Memo`),
 # and facts and solves kept across runs in the blob store above.
 Argus.Test.Memo.start()

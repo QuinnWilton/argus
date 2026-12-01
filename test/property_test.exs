@@ -149,7 +149,7 @@ defmodule Argus.PropertyTest do
               relation <- atom(:alphanumeric),
               rows <-
                 list_of(list_of(string(:alphanumeric, min_length: 1), min_length: 1), length: n),
-              max_runs: Argus.Test.Runs.max_runs(25, 100)
+              max_runs: Argus.Test.Runs.runs(25)
             ) do
         result = Enum.reduce(rows, %{}, fn row, acc -> Facts.add_fact(acc, relation, row) end)
         assert length(result[relation]) == n

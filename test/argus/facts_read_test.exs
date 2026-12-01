@@ -31,7 +31,7 @@ defmodule Argus.FactsReadTest do
   property "answers each relation as a session assembled by hand reads it", ctx do
     store = Roux.Blob.open!(Path.join(ctx.tmp_dir, "store"))
 
-    check all(relation <- member_of(fact_relations()), max_runs: 40) do
+    check all(relation <- member_of(fact_relations()), max_runs: Argus.Test.Runs.runs(40)) do
       assert {:ok, rows} = Argus.facts(@modules, relation, store: store)
       assert Enum.sort(rows) == Enum.sort(Argus.Graph.Relations.rows(ctx.db, :test, relation))
     end

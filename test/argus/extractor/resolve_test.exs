@@ -256,7 +256,7 @@ defmodule Argus.Extractor.ResolveTest do
   defp expected(other), do: other
 
   property "a register resolves to what a straight-line run of the code leaves in it" do
-    check all(instrs <- list_of(instr(), max_length: 8), max_runs: 10_000) do
+    check all(instrs <- list_of(instr(), max_length: 8), max_runs: Argus.Test.Runs.runs(10_000)) do
       regs = Enum.reduce(instrs, %{}, &run/2)
 
       code =

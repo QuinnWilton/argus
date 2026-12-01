@@ -271,7 +271,7 @@ defmodule Herbrand.CheckGateTest do
               name <- member_of(@drawn),
               kind <- member_of(Mutate.kinds()),
               pick <- integer(0..100_000),
-              max_runs: 150
+              max_runs: Argus.Test.Runs.runs(150)
             ) do
         case mutated(Map.fetch!(linked, name), kind, pick) do
           {what, program} ->

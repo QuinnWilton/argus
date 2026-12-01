@@ -128,7 +128,10 @@ mutation` says which rules and literals no test holds.
 **Reproduce a property's failure.** It prints the knobs that reproduce it.
 `ARGUS_RECORD_REGRESSIONS=1` writes them to the regressions file beside the
 property, which every run checks first. `ARGUS_PROPERTY_RUNS` (argus) and
-`HERBRAND_PROPERTY_RUNS` (Herbrand) set the runs.
+`HERBRAND_PROPERTY_RUNS` (Herbrand) set the runs of every property; unset,
+each runs its own default (`Argus.Test.Runs.runs/1`,
+`Herbrand.Test.Property.runs/1`), which is what a property names instead of
+a count.
 
 ## What not to do
 

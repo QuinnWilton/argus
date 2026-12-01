@@ -38,7 +38,7 @@ defmodule Argus.RawFileTest do
   end
 
   property "files/2 finds what Path.wildcard/1 finds", %{tmp_dir: tmp} do
-    check all(entries <- tree(3), max_runs: 50) do
+    check all(entries <- tree(3), max_runs: Argus.Test.Runs.runs(50)) do
       root = Path.join(tmp, "t#{System.unique_integer([:positive])}")
       write!(root, entries)
 
@@ -47,7 +47,7 @@ defmodule Argus.RawFileTest do
   end
 
   property "cp_r! copies a tree as File.cp_r! does", %{tmp_dir: tmp} do
-    check all(entries <- tree(3), max_runs: 25) do
+    check all(entries <- tree(3), max_runs: Argus.Test.Runs.runs(25)) do
       root = Path.join(tmp, "t#{System.unique_integer([:positive])}")
       write!(Path.join(root, "src"), entries)
 

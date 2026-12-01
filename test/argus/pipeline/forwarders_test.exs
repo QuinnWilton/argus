@@ -293,7 +293,7 @@ defmodule Argus.Pipeline.ForwardersTest do
   defp unique(prefix), do: "#{prefix}#{System.unique_integer([:positive])}"
 
   property "forwarding helpers are read as the calls they make, written in place" do
-    check all(chain <- chain(), max_runs: 150) do
+    check all(chain <- chain(), max_runs: Argus.Test.Runs.runs(150)) do
       written = disassembled(written(unique("Argus.ForwardersTest.Written"), chain))
       by_hand = disassembled(by_hand(unique("Argus.ForwardersTest.ByHand"), chain))
 

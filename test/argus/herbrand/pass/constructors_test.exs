@@ -1043,7 +1043,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
 
       check all(
               steps <- list_of(edges, min_length: 2, max_length: 5),
-              max_runs: 15
+              max_runs: Argus.Test.Runs.runs(15)
             ) do
         run = Path.join(tmp, "run-#{System.unique_integer([:positive])}")
         kept = start.()

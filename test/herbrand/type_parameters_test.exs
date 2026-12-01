@@ -202,7 +202,7 @@ defmodule Herbrand.TypeParametersTest do
               StreamData.fixed_list(
                 Enum.map(types, &StreamData.list_of(number(&1), min_length: 1, max_length: 4))
               ),
-            max_runs: 100
+            max_runs: Herbrand.Test.Property.runs(100)
           ) do
       program = signed(types)
 

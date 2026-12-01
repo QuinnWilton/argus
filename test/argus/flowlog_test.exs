@@ -1232,7 +1232,10 @@ defmodule Argus.FlowLogTest do
               )
           })
 
-        check all(steps <- list_of(step, min_length: 1, max_length: 6), max_runs: 15) do
+        check all(
+                steps <- list_of(step, min_length: 1, max_length: 6),
+                max_runs: Argus.Test.Runs.runs(15)
+              ) do
           run = Path.join(tmp, "run-#{System.unique_integer([:positive])}")
           kept = start!(built)
 
