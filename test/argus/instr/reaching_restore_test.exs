@@ -15,9 +15,21 @@ defmodule Argus.Instr.ReachingRestoreTest do
     assert :ok = Reaching.restore(functions, exported)
     assert :erts_debug.same(before, Process.get(@cache))
 
+    # A copy of the list is another list: it is kept beside the first,
+    # found by itself and never by comparing the two, and nothing is solved.
+    solved = Reaching.solved()
+    assert map_size(solved) == 1
     {copied_functions, copied_exported} = copy({functions, exported})
     assert :ok = Reaching.restore(copied_functions, copied_exported)
-    assert :erts_debug.same(before, Process.get(@cache))
+    {_module, kept} = Process.get(@cache)
+    assert [[{copied, _}, {original, _}]] = Map.values(kept)
+    assert :erts_debug.same(copied, instructions(hd(copied_functions)))
+    assert :erts_debug.same(original, instructions(hd(functions)))
+
+    for functions <- [functions, copied_functions],
+        do: assert(Reaching.sources(instructions(hd(functions)), 2, {:x, 0}) == [1])
+
+    assert Reaching.solved() == solved
   end
 
   test "a changed exported solution replaces the current one for identical instructions" do

@@ -182,11 +182,9 @@ defmodule Argus.Pipeline.Emit do
   #
   # The passes that follow values through the registers share one list
   # of the function's instructions. `Argus.Instr.Reaching` keeps a
-  # function's solution by the list it was asked with, and finds it
-  # again at once only for that very list: a pass that mapped a list of
-  # its own had every one of its queries compared with the kept list
-  # instruction by instruction, which on a function of fifty thousand
-  # instructions and six thousand calls was all of a minute.
+  # function's solution by the list it was asked with and finds it again
+  # only for that very list: a pass that maps a list of its own has the
+  # function solved again for it.
   defp emit_instructions(facts, func_id, normalized, line_table, :in_process),
     do: emit_instructions_loop(facts, func_id, normalized, 0, line_table, nil, :in_process)
 

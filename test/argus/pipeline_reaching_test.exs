@@ -36,6 +36,47 @@ defmodule Argus.PipelineReachingTest do
     assert MapSet.size(expected) > 20
   end
 
+  describe "extraction with every extractor" do
+    # A function has two lists, the emitter's normalized one and the raw
+    # one every extractor walks, and `Argus.Instr.Reaching` solves each
+    # once. A walk that asks with a list of its own (a copy made from a
+    # tuple, a mapped list) is solved again at every such list, which is
+    # work that grows with the walk's queries on a large function: it
+    # shows here as a function solved a third time.
+    @library [:lists, :gen_server, :gen_statem, :ssl_gen_statem, :erl_lint, Enum, GenServer] ++
+               [Registry, Mix.Tasks.Test, Argus.Extractor.Resolve]
+
+    defp kinds_fixtures do
+      for beam <- Path.wildcard(Path.join(Mix.Project.compile_path(), "*.beam")),
+          String.starts_with?(Path.basename(beam), "Elixir.Argus.Test.Fixtures.Kinds."),
+          do: beam
+    end
+
+    test "solves no function more than twice" do
+      extractors = Argus.Graph.Extraction.extractors()
+      beams = Enum.map(@library, &to_string(:code.which(&1))) ++ kinds_fixtures()
+
+      {asked, over} =
+        beams
+        |> Task.async_stream(
+          fn beam ->
+            {:ok, data} = Disassemble.disassemble_path(beam)
+            {:ok, _} = Argus.Pipeline.extract_data(data, producers: [:base | extractors])
+            Argus.Instr.Reaching.solved()
+          end,
+          timeout: :infinity,
+          ordered: false
+        )
+        |> Enum.reduce({0, []}, fn {:ok, solved}, {asked, over} ->
+          {asked + map_size(solved), for({f, times} <- solved, times > 2, do: f) ++ over}
+        end)
+
+      assert over == []
+      # The counts are read where the work was done.
+      assert asked > length(beams)
+    end
+  end
+
   test "reaching/1 takes what the pipeline attached, even when it is nil" do
     assert Helpers.reaching(%{reaching: nil, typed: %{}}) == nil
     assert Helpers.reaching(%{reaching: MapSet.new([:x])}) == MapSet.new([:x])

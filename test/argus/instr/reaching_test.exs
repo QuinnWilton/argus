@@ -25,6 +25,76 @@ defmodule Argus.Instr.ReachingTest do
     end
   end
 
+  describe "a kept solution is found by the very list it was made of" do
+    # Comparing the list asked with against the one kept walks both when
+    # they are equal and not one list: every query of a walk that builds
+    # its own list then costs the length of the function, and nothing
+    # shows it but the clock. Found by identity, such a list is plainly
+    # not kept, and `solved/0` counts the walk that asks with it.
+    defp function_of(calls) do
+      body = Enum.flat_map(1..calls, &[{:move, {:integer, &1}, {:x, 0}}, {:call, 1, {:m, :f, 1}}])
+      [{:label, 1}, {:func_info, {:atom, :m}, {:atom, :f}, 1}, {:label, 2}] ++ body ++ [:return]
+    end
+
+    defp forget do
+      Process.delete(:argus_instr_reaching)
+      Process.delete(:argus_instr_reaching_solved)
+    end
+
+    defp solved, do: Reaching.solved() |> Map.values() |> Enum.sum()
+
+    property "queries with one list solve it once; an equal list that is not it is solved again" do
+      check all(
+              calls <- integer(1..200),
+              queries <- list_of(integer(0..(2 * calls + 3)), min_length: 1, max_length: 30),
+              max_runs: Argus.Test.Runs.max_runs(25, 100)
+            ) do
+        forget()
+        instrs = function_of(calls)
+
+        answers = for idx <- queries, do: Reaching.sources(instrs, idx, {:x, 0})
+        assert solved() == 1
+
+        copy = function_of(calls)
+        assert copy == instrs and not :erts_debug.same(copy, instrs)
+        assert answers == for(idx <- queries, do: Reaching.sources(copy, idx, {:x, 0}))
+        assert solved() == 2
+
+        # Both are now kept: neither is solved again, in any order.
+        for idx <- queries, list <- [instrs, copy], do: Reaching.at(list, idx)
+        assert solved() == 2
+      end
+    end
+
+    test "a list built anew for each query is solved at each: the count shows the walk" do
+      forget()
+      for _ <- 1..7, do: Reaching.sources(function_of(5), 3, {:x, 0})
+      assert Map.values(Reaching.solved()) == [7]
+    end
+
+    test "code with no func_info at its head is a fragment, found by its list all the same" do
+      forget()
+      one = [{:move, {:atom, :a}, {:x, 0}}, :return]
+      other = [{:move, {:atom, :b}, {:x, 1}}, :return]
+
+      for _ <- 1..3 do
+        assert Reaching.sources(one, 1, {:x, 0}) == [0]
+        assert Reaching.sources(other, 1, {:x, 0}) == []
+        assert Reaching.sources(other, 1, {:x, 1}) == [0]
+      end
+
+      assert solved() == 2
+    end
+
+    test "another module's functions start the counts again" do
+      forget()
+      Reaching.at(function_of(2), 0)
+      assert solved() == 1
+      Reaching.at([{:func_info, {:atom, :other}, {:atom, :f}, 0}, :return], 0)
+      assert Map.keys(Reaching.solved()) == [{:func_info, {:atom, :other}, {:atom, :f}, 0}]
+    end
+  end
+
   describe "sources/3" do
     test "the last write in the block, else what reaches the block" do
       instrs = [
@@ -163,7 +233,7 @@ defmodule Argus.Instr.ReachingTest do
       assert Reaching.at(normalized, 3) == Enum.at(normalized, 3)
     end
 
-    test "the list asked for last is the first one compared" do
+    test "the list asked for last is kept first" do
       {:ok, data} = Disassemble.disassemble_path(to_string(:code.which(:lists)))
 
       {raw, normalized} =
@@ -182,7 +252,7 @@ defmodule Argus.Instr.ReachingTest do
       answers = {Reaching.sources(raw, 5, {:x, 0}), Reaching.sources(normalized, 5, {:x, 0})}
       assert :erts_debug.same(first_kept.(), normalized)
 
-      # A run of walks over one list compares it with the other once.
+      # The list asked with is the first one looked at, whichever it is.
       for instrs <- [raw, raw, normalized, normalized, raw] do
         assert Reaching.sources(instrs, 5, {:x, 0}) == elem(answers, 0)
         assert :erts_debug.same(first_kept.(), instrs)

@@ -926,50 +926,36 @@ defmodule Argus.Pipeline.EmitTest do
     end
   end
 
-  describe "a very large function" do
-    # The passes that resolve what a call is handed ask
-    # `Argus.Instr.Reaching` about every argument of every call, and it
-    # finds a function's solution at once only for the list it was first
-    # asked with. When each pass mapped a list of its own, every query
+  describe "the passes that follow values through the registers" do
+    # They ask `Argus.Instr.Reaching` about every argument of every call,
+    # a spawn's and an apply's too, and it finds a function's solution
+    # only for the very list it was asked with. When each pass mapped a
+    # list of its own and lists were found by comparing them, every query
     # compared two equal lists of the whole function: quadratic, a minute
-    # on a generated lexer of fifty thousand instructions. No clock is
-    # held to a bound here, which a busy machine would miss: the same
-    # function at four times the size is timed beside it, and takes about
-    # four times as long when the work is linear and sixteen when it is
-    # not.
-    @calls 6_000
+    # on a generated lexer of fifty thousand instructions, and visible
+    # only to a clock. A list that is not the one kept is now solved
+    # again and counted, so the passes share one list exactly when no
+    # function is solved twice.
+    @modules [:gen_server, :proc_lib, :supervisor, :lists, :erl_lint, Enum, Task.Supervised] ++
+               [Task.Supervisor, Registry, GenServer, Mix.Tasks.Test]
 
-    defp emit_calls(calls) do
-      module = Argus.Test.ManyCalls
+    for module <- @modules do
+      test "solve no function of #{inspect(module)} twice" do
+        {:ok, data} =
+          Argus.Pipeline.Disassemble.disassemble_path(to_string(:code.which(unquote(module))))
 
-      body =
-        Enum.flat_map(1..calls, fn n ->
-          [{:move, {:integer, n}, {:x, 0}}, {:call, 7, {module, :step, 7}}]
-        end)
+        # In a process of its own, whose count starts at nothing.
+        task =
+          Task.async(fn ->
+            facts = Emit.emit(data)
+            {facts, Argus.Instr.Reaching.solved()}
+          end)
 
-      function =
-        {:function, :step, 7, 2,
-         [{:label, 1}, {:func_info, {:atom, module}, {:atom, :step}, 7}, {:label, 2}] ++
-           body ++ [:return]}
-
-      # In a process of its own: `Argus.Instr.Reaching` keeps a function's
-      # solution with the list it was asked with, in the process that
-      # asked, and a second run here would compare its equal list with
-      # the first's at every query, which is the quadratic work again
-      # and none of the emitter's.
-      task = Task.async(fn -> :timer.tc(fn -> Emit.emit_module(module, [], [function]) end) end)
-      {micros, facts} = Task.await(task, :infinity)
-      assert length(facts.local_call) == calls
-      micros
-    end
-
-    test "is emitted in time that does not grow with its square" do
-      # The least of three runs each, so that one pause does not decide it.
-      small = Enum.min(for _ <- 1..3, do: emit_calls(@calls))
-      large = Enum.min(for _ <- 1..3, do: emit_calls(4 * @calls))
-
-      assert large < 10 * small,
-             "#{4 * @calls} calls took #{div(large, 1000)} ms, #{@calls} took #{div(small, 1000)} ms"
+        {facts, solved} = Task.await(task, :infinity)
+        assert facts.local_call ++ facts.remote_call != []
+        assert map_size(solved) > 0
+        assert for({function, times} <- solved, times > 1, do: function) == []
+      end
     end
   end
 end

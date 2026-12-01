@@ -28,6 +28,14 @@ defmodule Argus.Instr.Reaching do
   `restore/2` carry a module's solutions to another process, so the
   walks over a module's kept base (`Argus.Pipeline.Base`) find its
   functions solved.
+
+  A kept solution is found by the very list it was made of, not by a
+  list equal to it: the lookup asks whether the two are one term, which
+  takes the same time whatever the function's size. A walk that builds
+  a list of its own for each query therefore finds nothing kept and
+  solves again, and `solved/0` counts it by function; comparing the lists instead
+  made every query of such a walk cost the length of the function,
+  unseen. Hold on to the list a function was first asked with.
   """
 
   alias Argus.Dataflow
@@ -49,6 +57,7 @@ defmodule Argus.Instr.Reaching do
             {:reaching_prepared, [{{term(), term()}, [Instr.instr()], solution()}]}
 
   @cache :argus_instr_reaching
+  @solved :argus_instr_reaching_solved
 
   @doc """
   What can have written `register` when control reaches instruction
@@ -242,12 +251,28 @@ defmodule Argus.Instr.Reaching do
     Enum.each(entries, fn {key, instrs, solution} -> install(key, instrs, solution) end)
   end
 
+  @doc """
+  How many times this process has solved each function of the module in
+  hand, or taken up a list of it that it had not kept: once for each
+  list a function is asked with, however many queries follow, by the
+  function's `func_info`. The emitter's and the extractors' walks over a
+  module therefore count one or two a function, and a count that grows
+  with the queries is a walk asking with a new list each time. A
+  different module starts the counts again, as it replaces what is kept.
+  """
+  @spec solved() :: %{term() => pos_integer()}
+  def solved do
+    case {Process.get(@solved), Process.get(@cache)} do
+      {{module, counts}, {module, _functions}} -> counts
+      _other -> %{}
+    end
+  end
+
   defp restored_solution(instrs, blocks) do
     {module, key} = cache_key(instrs)
-    cached = module |> cached_functions() |> Map.get(key, [])
 
     solution =
-      case cached_solution(cached, instrs) do
+      case module |> cached_functions() |> Map.get(key, []) |> kept_solution(instrs) do
         %{blocks: ^blocks} = solution ->
           solution
 
@@ -265,9 +290,7 @@ defmodule Argus.Instr.Reaching do
   end
 
   defp install({module, key} = cache_key, instrs, solution) do
-    cached = module |> cached_functions() |> Map.get(key, [])
-
-    case cached_solution(cached, instrs) do
+    case module |> cached_functions() |> Map.get(key, []) |> kept_solution(instrs) do
       %{blocks: blocks} when blocks === solution.blocks -> :ok
       _ -> keep(cache_key, instrs, solution)
     end
@@ -275,36 +298,56 @@ defmodule Argus.Instr.Reaching do
 
   # --- the per-function solution -----------------------------------------
 
-  # The list asked for is compared with each one kept, and a comparison
-  # with the other list of the same function walks both as far as they
-  # agree, which is most of the way: the two differ only where an operand
-  # is typed. So the list last asked for is kept first, where the
-  # comparison is of one list with itself, and a run of walks over one
-  # list (the emitter's, then every extractor's) pays for the other once.
+  # Two lists are kept a function: the emitter walks the normalized list,
+  # the extractors the raw one. The one asked for last is kept first.
   defp solution(instrs) do
     {module, key} = cache_key(instrs)
     functions = cached_functions(module)
 
     case Map.get(functions, key, []) do
-      [{^instrs, solution} | _] ->
-        solution
+      [{first, solution} | rest] = cached ->
+        if same?(first, instrs),
+          do: solution,
+          else: second(rest, instrs, hd(cached), {module, key}, functions)
 
-      [other, {^instrs, solution} = asked] ->
-        Process.put(@cache, {module, Map.put(functions, key, [asked, other])})
-        solution
-
-      cached ->
-        solution = solve(instrs, cached)
-        keep({module, key}, instrs, solution)
-        solution
+      [] ->
+        solve_and_keep({module, key}, instrs, [])
     end
   end
 
-  # List.keyfind uses numeric equality: literals such as {1} and {1.0}
-  # would select the same entry. Match the complete list exactly once.
-  defp cached_solution([{instrs, solution} | _], instrs), do: solution
-  defp cached_solution([_ | rest], instrs), do: cached_solution(rest, instrs)
-  defp cached_solution([], _instrs), do: nil
+  defp second([{kept, solution} = asked], instrs, first, {module, key}, functions) do
+    if same?(kept, instrs) do
+      Process.put(@cache, {module, Map.put(functions, key, [asked, first])})
+      solution
+    else
+      solve_and_keep({module, key}, instrs, [first, asked])
+    end
+  end
+
+  defp second([], instrs, first, cache_key, _functions),
+    do: solve_and_keep(cache_key, instrs, [first])
+
+  defp solve_and_keep(cache_key, instrs, cached) do
+    solution = solve(instrs, cached)
+    keep(cache_key, instrs, solution)
+    {module, key} = cache_key
+    Process.put(@solved, {module, Map.update(solved(), key, 1, &(&1 + 1))})
+    solution
+  end
+
+  # Whether the two are one term in memory, in constant time. `==` and a
+  # pinned match walk two equal lists to their ends when they are not
+  # the same list, and a list equal to the kept one must not be found by
+  # that walk: it would be paid at every query (see the module's
+  # documentation). Identity also keeps apart what equality's coercion
+  # would not need to: `{1}` and `{1.0}` are never one term.
+  defp same?(kept, asked), do: :erts_debug.same(kept, asked)
+
+  defp kept_solution([{kept, solution} | rest], instrs) do
+    if same?(kept, instrs), do: solution, else: kept_solution(rest, instrs)
+  end
+
+  defp kept_solution([], _instrs), do: nil
 
   defp keep({module, key}, instrs, solution) do
     functions = cached_functions(module)
@@ -319,16 +362,18 @@ defmodule Argus.Instr.Reaching do
     end
   end
 
-  # A function is named by its func_info; code without one (a fragment
-  # a caller built) by its hash. The instruction list itself is kept and
-  # compared on a hit, so two versions of one function never share an
-  # answer — the comparison is a pointer check for the list cached. Two
-  # are kept per function: the emitter walks the normalized list, the
-  # extractors the raw one.
+  # A function is named by its func_info, which is looked for among its
+  # first instructions only (a label, sometimes a line, then it), so
+  # that naming a list costs the same whatever its length. Code without
+  # one there (a fragment a caller built) shares one name with every
+  # other fragment. The name only says where to look: which list a kept
+  # solution is of is decided by `same?/2`.
+  @head 4
+
   defp cache_key(instrs) do
-    case Enum.find(instrs, &match?({:func_info, _, _, _}, &1)) do
+    case instrs |> Enum.take(@head) |> Enum.find(&match?({:func_info, _, _, _}, &1)) do
       {:func_info, module, _name, _arity} = func_info -> {module, func_info}
-      nil -> {nil, :erlang.phash2(instrs)}
+      nil -> {nil, :fragment}
     end
   end
 
