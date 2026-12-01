@@ -680,19 +680,23 @@ defmodule Argus.Extractors.ErrorHandling do
           kept == [] and not read? and not Map.get(env, :read, false) and Instr.known?(instr) ->
             {"discarded", ""}
 
-          # A call the ref is no argument of leaves it where a stack
-          # slot holds it (`ref = send_after(...)`, a log line, then
-          # `%{state | timer: ref}`): the walk goes on with the slots.
-          Instr.call?(instr) and not read? and kept != [] and Instr.falls_through?(instr) ->
-            ref_walk(rest, kept, instrs, at + 1, env)
-
-          Instr.call?(instr) or not Instr.falls_through?(instr) ->
+          leaves_walk?(instr, read?, kept) ->
             {"dynamic", ""}
 
           true ->
             ref_walk(rest, kept, instrs, at + 1, env)
         end
     end
+  end
+
+  # Whether the ref goes where the walk does not follow: past a tail
+  # call, a jump or a raise, or into a call it is an argument of. A call
+  # the ref is no argument of leaves it where a stack slot holds it
+  # (`ref = send_after(...)`, a log line, then `%{state | timer: ref}`),
+  # and the walk goes on with the slots; with no slot holding it, the
+  # call clobbered every register that did.
+  defp leaves_walk?(instr, read?, kept) do
+    not Instr.falls_through?(instr) or (Instr.call?(instr) and (read? or kept == []))
   end
 
   # A call to a function of this module with the ref as argument k: where
