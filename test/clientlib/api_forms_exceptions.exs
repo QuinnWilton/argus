@@ -190,7 +190,16 @@
       "option_merge_api: Keyword.merge/3",
       "option_merge_api: Map.merge/3",
       "inspect_renderer_api: Inspect.Any.inspect/2",
-      "inspect_renderer_api: Inspect.Map.inspect/2"
+      "inspect_renderer_api: Inspect.Map.inspect/2",
+      "erpc_call_api: :erpc.call/2",
+      "erpc_call_api: :erpc.call/3",
+      "raises_nothing: :inet.getaddr/3",
+      "raises_nothing: :inet.getaddrs/3",
+      "raises_nothing: :inet.gethostbyaddr/2",
+      "raises_nothing: :inet.gethostbyname/3",
+      "raises_nothing: Exception.normalize/2",
+      "fun_sink: :application.set_env/1",
+      "fun_sink: :application.set_env/2"
     ]
   },
   %{

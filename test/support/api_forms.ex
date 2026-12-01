@@ -4,7 +4,8 @@ defmodule Argus.Test.ApiForms do
   one of them as the table means it to.
 
   A table of calls (`Argus.Rules.Clientlib.ApiTables` and the tables
-  beside it) names a call by module, function and arity. One API has
+  beside it) names a call by module, function and arity, in three
+  columns or in one that holds the function (a `func_id`). One API has
   several such names: an arity for each argument it defaults, the
   Erlang function an Elixir wrapper is compiled to, the same function
   under the module it is also exported from. A table that lists some
@@ -15,7 +16,7 @@ defmodule Argus.Test.ApiForms do
   So the forms are derived, not listed by hand (`forms/0`):
 
   - `:listed`: each row of each table whose first three columns are a
-    module, a name and an arity.
+    module, a name and an arity, or whose first column is a function.
   - `:sibling`: each other arity the module exports the function with,
     read from the module as compiled here.
   - `:twin`: the same function and arity under each module the table
@@ -41,8 +42,18 @@ defmodule Argus.Test.ApiForms do
   alias Argus.Test.Files
   alias Argus.Test.Metamorphic
 
-  @typedoc "A table: the rule module that states it, its relation and its rows."
-  @type table :: %{module: module(), relation: String.t(), rows: [[term()]]}
+  @typedoc """
+  A table: the rule module that states it, its relation, how it names
+  a call (`key`: in the three columns `mod`, `name` and `arity`, or in
+  the one named column that holds a function), and its rows, each with
+  the call in its first three columns however the table holds it.
+  """
+  @type table :: %{
+          module: module(),
+          relation: String.t(),
+          key: :columns | {:function, String.t()},
+          rows: [[term()]]
+        }
 
   @typedoc """
   One way of spelling a call a table names: the table's relation, the
@@ -66,17 +77,34 @@ defmodule Argus.Test.ApiForms do
   @doc """
   The tables of calls: every relation of a rule module under
   `Argus.Rules` whose first three columns are `mod`, `name` and
-  `arity`, with the facts the module states for it.
+  `arity`, or whose first column is a function (`func_id`), with the
+  facts the module states for it.
   """
   @spec tables() :: [table()]
   def tables do
     for module <- rule_modules(),
         ir = module.__herbrand__(:ir),
         %Herbrand.IR.Relation{name: relation, fields: fields} <- ir.statements,
-        match?([%{name: "mod"}, %{name: "name"}, %{name: "arity"} | _], fields),
+        key = key(fields),
         rows = Map.get(Argus.Tables.rows(module), relation, []),
-        rows != [],
-        do: %{module: module, relation: relation, rows: rows}
+        rows != [] do
+      %{module: module, relation: relation, key: key, rows: Enum.map(rows, &spread(key, &1))}
+    end
+  end
+
+  # How a relation's columns name a call, or `nil` for one that names
+  # none.
+  defp key([%{name: "mod"}, %{name: "name"}, %{name: "arity"} | _rest]), do: :columns
+  defp key([%{name: column, type: {:named, "func_id"}} | _rest]), do: {:function, column}
+  defp key(_fields), do: nil
+
+  # A row with its call in three columns: a function's column is read
+  # as its ID (`Argus.Tables.rows/1`), and is spread into its parts.
+  defp spread(:columns, row), do: row
+
+  defp spread({:function, _column}, [id | rest]) do
+    {:mfa, mod, name, arity} = Argus.Values.function(id)
+    [mod, name, arity | rest]
   end
 
   defp rule_modules do
@@ -331,8 +359,29 @@ defmodule Argus.Test.ApiForms do
             include Argus.Rules.Base
 
             unquote_splicing(
-              for module <- Enum.uniq(Enum.map(tables, & &1.module)) do
+              for module <- Enum.uniq(for %{key: :columns} = table <- tables, do: table.module) do
                 quote(do: include(unquote(module)))
+              end
+            )
+
+            # A table that holds the function in one column is asked
+            # about through a copy of its rows: its module may let no
+            # other name it, or be a part of an analysis that stands
+            # only within its program. Its rules join it on the whole
+            # function, which the copy does as well.
+            unquote_splicing(
+              for %{key: {:function, _column}} = table <- tables do
+                copy = copy(table)
+
+                rows =
+                  for [mod, name, arity | _rest] <- table.rows,
+                      uniq: true,
+                      do: quote(do: {{:mfa, unquote(mod), unquote(name), unquote(arity)}})
+
+                quote do
+                  relation unquote(copy)(callee: func_id)
+                  facts [{unquote(copy), unquote(rows)}]
+                end
               end
             )
 
@@ -348,34 +397,58 @@ defmodule Argus.Test.ApiForms do
             relation api_form_hit(relation: symbol, func: func_id)
             output api_form_hit
 
-            unquote_splicing(
-              for %{relation: relation} <- tables do
-                table = String.to_atom(relation)
-
-                quote do
-                  rule api_form_hit(unquote(relation), f) do
-                    api_form_call(func: f, mod: m, name: n, arity: a)
-                    unquote(table)(mod: m, name: n, arity: a)
-                  end
-
-                  rule api_form_hit(unquote(relation), f) do
-                    api_form_call(func: f, mod: m, name: n)
-                    unquote(table)(mod: m, name: n, arity: -1)
-                  end
-
-                  rule api_form_hit(unquote(relation), f) do
-                    unquote(table)(mod: m, name: n, arity: a)
-                    call_instruction(mod: m, name: n, arity: a, op: op)
-                    instruction(func: f, op: op)
-                  end
-                end
-              end
-            )
+            unquote_splicing(Enum.map(tables, &hit_rules/1))
           end,
           Macro.Env.location(__ENV__)
         )
 
       module
     end)
+  end
+
+  defp copy(%{module: module, relation: relation}) do
+    owner = module |> Module.split() |> List.last() |> Macro.underscore()
+    String.to_atom("api_form_copy_#{owner}_#{relation}")
+  end
+
+  # The rules that say a form's function holds a call of the table's.
+  defp hit_rules(%{relation: relation, key: :columns}) do
+    table = String.to_atom(relation)
+
+    quote do
+      rule api_form_hit(unquote(relation), f) do
+        api_form_call(func: f, mod: m, name: n, arity: a)
+        unquote(table)(mod: m, name: n, arity: a)
+      end
+
+      rule api_form_hit(unquote(relation), f) do
+        api_form_call(func: f, mod: m, name: n)
+        unquote(table)(mod: m, name: n, arity: -1)
+      end
+
+      rule api_form_hit(unquote(relation), f) do
+        unquote(table)(mod: m, name: n, arity: a)
+        call_instruction(mod: m, name: n, arity: a, op: op)
+        instruction(func: f, op: op)
+      end
+    end
+  end
+
+  # A function's column holds one arity, so no row is of every arity.
+  defp hit_rules(%{relation: relation, key: {:function, _column}} = table) do
+    copy = copy(table)
+
+    quote do
+      rule api_form_hit(unquote(relation), f) do
+        api_form_call(func: f, mod: m, name: n, arity: a)
+        unquote(copy)(callee: {:mfa, m, n, a})
+      end
+
+      rule api_form_hit(unquote(relation), f) do
+        unquote(copy)(callee: {:mfa, m, n, a})
+        call_instruction(mod: m, name: n, arity: a, op: op)
+        instruction(func: f, op: op)
+      end
+    end
   end
 end

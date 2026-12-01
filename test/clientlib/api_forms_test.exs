@@ -49,7 +49,12 @@ defmodule Argus.Clientlib.ApiFormsTest do
 
     # Derived, so a table moved or a column renamed must not empty the
     # check without anyone seeing it.
-    assert "spawn_api" in Enum.map(ApiForms.tables(), & &1.relation)
+    tables = ApiForms.tables()
+    assert "spawn_api" in Enum.map(tables, & &1.relation)
+    # A table that holds the function in one column, and one only its
+    # own module may name.
+    assert %{key: {:function, "callee"}} = Enum.find(tables, &(&1.relation == "fun_sink"))
+    assert Enum.any?(tables, &(&1.relation == "verification_payload_api"))
     for origin <- [:listed, :sibling, :twin], do: assert(Enum.any?(forms, &(&1.origin == origin)))
   end
 
