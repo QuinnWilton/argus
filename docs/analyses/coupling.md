@@ -29,7 +29,9 @@ Recognized links and dependencies exclusively on privately started instances are
 excluded, and so is a caller that makes each lost request again when it learns of the
 receiver's restart: from the `:DOWN` clause of a monitor on the receiver, or from its
 clause for the call or cast the receiver's startup makes to it, on its own stack or
-through a message it sends itself. The finding identifies the tree, startup request
+through a message it sends itself. Where the handler has no clause for the news, the
+code it runs for a message no clause is picked for counts as that clause does. The
+finding identifies the tree, startup request
 and retaining operation. Cached PIDs are the reverse dependency: the caller retains
 the receiver's identity.
 

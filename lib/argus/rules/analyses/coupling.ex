@@ -79,32 +79,63 @@ defmodule Argus.Rules.Analyses.Coupling do
   end
 
   @doc """
-  The caller learns that the keeper restarted, and a clause of its own
+  The caller learns that the keeper restarted, and what its handler runs
   for the news runs g, the function making the request, again: the
-  :DOWN of a monitor on the keeper's process, or the call or cast the
-  keeper's start code makes to the caller.
+  clause for the news's tag, or code no clause is picked for, where the
+  handler has no clause for that tag.
   """
   relation remakes_on_restart(caller: module_name, keeper: module_name, func: func_id)
 
   rule remakes_on_restart(a, b, g) do
     holds_in(a: a, b: b, func: g)
+    restart_news(caller: a, keeper: b, handler: h, tag: {:tag, tag})
+    clause_remakes(caller: a, handler: h, tag: {:tag, tag}, func: g)
+  end
+
+  # A handler that compares its message with the news's tag anywhere has a
+  # clause for it, and the news may never reach the code no clause is picked for.
+  rule remakes_on_restart(a, b, g) do
+    holds_in(a: a, b: b, func: g)
+    restart_news(caller: a, keeper: b, handler: h, tag: {:tag, tag})
+    clause_remakes(caller: a, handler: h, tag: {:any}, func: g)
+    not callback_tag(func: h, tag: tag)
+  end
+
+  @doc """
+  How the caller learns that the keeper restarted, and the handler of its
+  own that takes the news: the :DOWN of a monitor on the keeper's
+  process, or the call or cast the keeper's start code makes to the
+  caller, with its tag. A request whose message the keeper computes
+  names no clause, and is no news here.
+  """
+  relation restart_news(
+             caller: module_name,
+             keeper: symbol,
+             handler: func_id,
+             tag: clause_tag
+           )
+
+  rule restart_news(caller: a, keeper: b, handler: h, tag: {:tag, ":DOWN"}) do
     monitors_keeper(a, b)
     clause_callback(a, h, "info")
-    clause_remakes(caller: a, handler: h, tag: ":DOWN", func: g)
   end
 
-  rule remakes_on_restart(a, b, g) do
-    holds_in(a: a, b: b, func: g)
-    once_request(a: b, b: {:mod, a}, kind: "cast", tag: tag)
+  rule restart_news(caller: a, keeper: b, handler: h, tag: tag) do
+    told_by(caller: a, keeper: b, kind: "cast", tag: tag)
     clause_callback(a, h, "cast")
-    clause_remakes(caller: a, handler: h, tag: tag, func: g)
   end
 
-  rule remakes_on_restart(a, b, g) do
-    holds_in(a: a, b: b, func: g)
-    once_request(a: b, b: {:mod, a}, kind: "call", tag: tag)
+  rule restart_news(caller: a, keeper: b, handler: h, tag: tag) do
+    told_by(caller: a, keeper: b, kind: "call", tag: tag)
     handle_call_function(a, h)
-    clause_remakes(caller: a, handler: h, tag: tag, func: g)
+  end
+
+  @doc "The keeper's start code makes the caller a request of this kind and tag."
+  relation told_by(caller: module_name, keeper: symbol, kind: handler_kind, tag: clause_tag)
+
+  rule told_by(caller: a, keeper: b, kind: kind, tag: {:tag, tag}) do
+    once_request(a: b, b: {:mod, a}, kind: kind, tag: tag)
+    tag != "any"
   end
 
   @doc "A function of the caller's process monitors the keeper's process."
@@ -121,17 +152,19 @@ defmodule Argus.Rules.Analyses.Coupling do
   The clause of a's handler h for `tag` runs g, a function making a
   request a's keeper holds: g is the handler, with the request in that
   clause; a call the clause makes reaches g on a's stack; or the clause
-  sends a's process a message whose clause runs g.
+  sends a's process a message whose clause runs g. Under `any()`, the
+  code of h that no clause is picked for does: a call or a message made
+  on a path that establishes no tag.
   """
-  relation clause_remakes(caller: symbol, handler: func_id, tag: symbol, func: func_id)
+  relation clause_remakes(caller: symbol, handler: func_id, tag: clause_tag, func: func_id)
 
-  rule clause_remakes(caller: a, handler: g, tag: tag, func: g) do
+  rule clause_remakes(caller: a, handler: g, tag: {:tag, tag}, func: g) do
     holds_in(a: a, b: b, func: g)
     request_site(func: g, site: site, mod: {:mod, b})
     clause_call(site, g, tag)
   end
 
-  rule clause_remakes(caller: a, handler: h, tag: tag, func: g) do
+  rule clause_remakes(caller: a, handler: h, tag: {:tag, tag}, func: g) do
     holds_in(a: a, func: g)
     handler_function(a, h)
     clause_call(c, h, tag)
@@ -140,11 +173,20 @@ defmodule Argus.Rules.Analyses.Coupling do
     once_path.reaches(k, g)
   end
 
-  # Only a message a tagged clause makes is followed: one made by code every clause
-  # of the handler shares (`part: any()`) is credited to no clause here.
-  rule clause_remakes(caller: a, handler: h, tag: tag, func: g) do
-    enters(from: {:from, h}, part: {:tag, tag}, mod: a, func: h2, tag: tag2)
-    clause_remakes(caller: a, handler: h2, tag: tag2, func: g)
+  # A call that hands the whole message on is the callee's clauses', not this code's.
+  rule clause_remakes(caller: a, handler: h, tag: {:any}, func: g) do
+    holds_in(a: a, func: g)
+    handler_function(a, h)
+    call_instr(h, k, c)
+    not clause_call(id: c, func: h)
+    not hands_on(mod: a, func: h, callee: k, site: c)
+    not runs_elsewhere(h, k)
+    once_path.reaches(k, g)
+  end
+
+  rule clause_remakes(caller: a, handler: h, tag: part, func: g) do
+    enters(from: {:from, h}, part: part, mod: a, func: h2, tag: tag2)
+    clause_remakes(caller: a, handler: h2, tag: {:tag, tag2}, func: g)
   end
 
   @doc """

@@ -1104,6 +1104,11 @@ and by relations between the fixtures, and each has a fixture pair.
     module.
   - `dual_restart_authority` is reported where the `:DOWN` clause
     follows a clause for a wider tuple.
+  - `sibling_dependency` (`restart_isolation`) no longer reports a
+    server that registers again in code its handler runs whatever the
+    message (a catch-all clause, a handler of one clause), where the
+    handler has no clause of its own for the `:DOWN` or for the request
+    the restarted sibling makes it.
 - `effects`: `effect_in_context` follows a transaction's body through a
   wrapper that hands its own parameter to `transaction/1,2`.
 - `failure`:
