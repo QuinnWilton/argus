@@ -326,7 +326,8 @@ defmodule Argus.Rules.Analyses.Races.PublishOrder do
     not returns_tracked(called)
   end
 
-  rule open_source(g, s) do
+  # A parameter is open where a caller fills it from a source that is open there.
+  rule open_source(g, {:param, n}) do
     from_table_asked(g, {:param, n})
     call_arg_reads(caller: c, callee: g, arg_pos: n, origin: s)
     open_source(c, s)

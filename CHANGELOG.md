@@ -1197,6 +1197,12 @@ and by relations between the fixtures, and each has a fixture pair.
     module's public table.
   - A task started in a `handle_call/3` clause that is asked for only
     by `:gen_server.send_request`, `multi_call` or `abcast` is followed.
+  - `ets_publish_order` is reported where the reader is a private
+    function whose key an export hands it at another position than the
+    export takes it (`def fetch(opts, id), do: get(id, opts)`). The
+    key's open origin was filed under the caller's parameter, and met
+    the reader only where the two positions were the same. Held by a
+    generated scenario (`published_read`) in place of a fixture pair.
 - `shutdown`:
   - `kills_monitored_child` is reported for a monitored process stopped
     with `Agent.stop`, `:gen_server.stop`, `:gen_statem.stop`,
