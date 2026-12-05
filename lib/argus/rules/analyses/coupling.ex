@@ -81,8 +81,9 @@ defmodule Argus.Rules.Analyses.Coupling do
   @doc """
   The caller learns that the keeper restarted, and what its handler runs
   for the news runs g, the function making the request, again: the
-  clause for the news's tag, or code no clause is picked for, where the
-  handler has no clause for that tag.
+  clause for the news's tag; code no clause is picked for, where the
+  handler has no clause for that tag; or whatever the handler takes,
+  where the keeper computes the message.
   """
   relation remakes_on_restart(caller: module_name, keeper: module_name, func: func_id)
 
@@ -101,12 +102,17 @@ defmodule Argus.Rules.Analyses.Coupling do
     not callback_tag(func: h, tag: tag)
   end
 
+  rule remakes_on_restart(a, b, g) do
+    holds_in(a: a, b: b, func: g)
+    restart_news(caller: a, keeper: b, handler: h, tag: {:any})
+    remakes_whatever(a, h, g)
+  end
+
   @doc """
   How the caller learns that the keeper restarted, and the handler of its
   own that takes the news: the :DOWN of a monitor on the keeper's
   process, or the call or cast the keeper's start code makes to the
-  caller, with its tag. A request whose message the keeper computes
-  names no clause, and is no news here.
+  caller, with its tag, or `any()` where the keeper computes the message.
   """
   relation restart_news(
              caller: module_name,
@@ -136,6 +142,36 @@ defmodule Argus.Rules.Analyses.Coupling do
   rule told_by(caller: a, keeper: b, kind: kind, tag: {:tag, tag}) do
     once_request(a: b, b: {:mod, a}, kind: kind, tag: tag)
     tag != "any"
+  end
+
+  rule told_by(caller: a, keeper: b, kind: kind, tag: {:any}) do
+    once_request(a: b, b: {:mod, a}, kind: kind, tag: "any")
+  end
+
+  @doc """
+  Whatever message the handler takes, it runs g again: each clause its
+  head names does, and so does the code no clause is picked for, where a
+  clause takes a message by its shape or takes any.
+  """
+  relation remakes_whatever(caller: symbol, handler: func_id, func: func_id)
+
+  rule remakes_whatever(a, h, g) do
+    clause_remakes(caller: a, handler: h, func: g)
+    not takes_without_remaking(a, h, g)
+  end
+
+  relation takes_without_remaking(caller: symbol, handler: func_id, func: func_id)
+
+  rule takes_without_remaking(a, h, g) do
+    clause_remakes(caller: a, handler: h, func: g)
+    callback_tag_shape(func: h, tag: tag)
+    not clause_remakes(caller: a, handler: h, tag: {:tag, tag}, func: g)
+  end
+
+  rule takes_without_remaking(a, h, g) do
+    clause_remakes(caller: a, handler: h, func: g)
+    callback_total(func: h) or callback_open(func: h)
+    not clause_remakes(caller: a, handler: h, tag: {:any}, func: g)
   end
 
   @doc "A function of the caller's process monitors the keeper's process."

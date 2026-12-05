@@ -2,8 +2,10 @@ defmodule Argus.Kinds.AsksAgainTest do
   @moduledoc """
   A server that registers with a sibling as it starts is reported when
   the sibling's restart loses the registration, and is not when it
-  registers again on the news in code no clause of its handler is
-  picked for, where the handler has no clause of its own for the news.
+  registers again on the news: in code no clause of its handler is
+  picked for, where the handler has no clause of its own for the news,
+  or in every clause, where the sibling computes the message it tells
+  the server with.
   """
 
   use ExUnit.Case, async: true
@@ -54,6 +56,20 @@ defmodule Argus.Kinds.AsksAgainTest do
     test "is reported when the sibling's cast has a clause of its own that does not",
          %{lost: lost} do
       assert Fixture.ToldAndIgnores.Owner in lost
+    end
+  end
+
+  describe "a server the restarted sibling casts a message it computes" do
+    test "is not reported when each of its clauses for a cast registers", %{lost: lost} do
+      refute Fixture.ToldSomething.Owner in lost
+    end
+
+    test "is reported when one of them does not", %{lost: lost} do
+      assert Fixture.ToldSomethingIgnored.Owner in lost
+    end
+
+    test "is reported when it drops a cast it has no clause for", %{lost: lost} do
+      assert Fixture.ToldSomethingDropped.Owner in lost
     end
   end
 end

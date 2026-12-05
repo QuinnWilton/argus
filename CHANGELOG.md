@@ -1109,6 +1109,9 @@ and by relations between the fixtures, and each has a fixture pair.
     message (a catch-all clause, a handler of one clause), where the
     handler has no clause of its own for the `:DOWN` or for the request
     the restarted sibling makes it.
+  - Nor a server the restarted sibling tells with a message it computes
+    (`GenServer.cast(owner, Keyword.get(opts, :news))`), where every
+    clause of the server's handler registers again.
 - `effects`: `effect_in_context` follows a transaction's body through a
   wrapper that hands its own parameter to `transaction/1,2`.
 - `failure`:

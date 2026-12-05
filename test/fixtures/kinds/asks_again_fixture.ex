@@ -3,8 +3,8 @@ defmodule Argus.Test.Fixtures.Kinds.AsksAgain do
   Servers that register with a sibling as they start, under a
   `one_for_one` supervisor that restarts the sibling alone, and what
   each does when it learns of the restart: the ones that ask again in
-  code no clause of the handler is picked for, beside the nearest ones
-  that do not.
+  code no clause of the handler is picked for, or on news whose message
+  the sibling computes, beside the nearest ones that do not.
   """
 
   defmodule Sup do
@@ -24,7 +24,13 @@ defmodule Argus.Test.Fixtures.Kinds.AsksAgain do
         Argus.Test.Fixtures.Kinds.AsksAgain.Told.Keeper,
         Argus.Test.Fixtures.Kinds.AsksAgain.Told.Owner,
         Argus.Test.Fixtures.Kinds.AsksAgain.ToldAndIgnores.Keeper,
-        Argus.Test.Fixtures.Kinds.AsksAgain.ToldAndIgnores.Owner
+        Argus.Test.Fixtures.Kinds.AsksAgain.ToldAndIgnores.Owner,
+        Argus.Test.Fixtures.Kinds.AsksAgain.ToldSomething.Keeper,
+        Argus.Test.Fixtures.Kinds.AsksAgain.ToldSomething.Owner,
+        Argus.Test.Fixtures.Kinds.AsksAgain.ToldSomethingIgnored.Keeper,
+        Argus.Test.Fixtures.Kinds.AsksAgain.ToldSomethingIgnored.Owner,
+        Argus.Test.Fixtures.Kinds.AsksAgain.ToldSomethingDropped.Keeper,
+        Argus.Test.Fixtures.Kinds.AsksAgain.ToldSomethingDropped.Owner
       ]
 
       Supervisor.init(children, strategy: :one_for_one)
@@ -241,6 +247,162 @@ defmodule Argus.Test.Fixtures.Kinds.AsksAgain do
         :ok = Keeper.register(self())
         {:noreply, state}
       end
+    end
+  end
+
+  defmodule ToldSomething do
+    @moduledoc """
+    Quiet: the keeper casts its owner a message it computes as it
+    starts, and each clause of the owner for a cast registers again.
+    """
+
+    defmodule Keeper do
+      @moduledoc "Keeps its owner's registration, and tells the owner what its options name."
+      use GenServer
+
+      def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
+
+      @impl true
+      def init(opts) do
+        GenServer.cast(
+          Argus.Test.Fixtures.Kinds.AsksAgain.ToldSomething.Owner,
+          Keyword.get(opts, :news, :started)
+        )
+
+        {:ok, %{}}
+      end
+
+      def register(pid), do: GenServer.call(__MODULE__, {:register, pid})
+
+      @impl true
+      def handle_call({:register, pid}, _from, registered),
+        do: {:reply, :ok, Map.put(registered, pid, true)}
+    end
+
+    defmodule Owner do
+      @moduledoc "Registers as it starts, and again on either cast it takes."
+      use GenServer
+
+      alias Argus.Test.Fixtures.Kinds.AsksAgain.ToldSomething.Keeper
+
+      def start_link(_), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
+
+      @impl true
+      def init(_) do
+        :ok = Keeper.register(self())
+        {:ok, %{}}
+      end
+
+      @impl true
+      def handle_cast(:started, state) do
+        :ok = Keeper.register(self())
+        {:noreply, state}
+      end
+
+      def handle_cast(:resumed, state) do
+        :ok = Keeper.register(self())
+        {:noreply, state}
+      end
+    end
+  end
+
+  defmodule ToldSomethingIgnored do
+    @moduledoc "Reported: the same, but one of the owner's clauses for a cast does not register."
+
+    defmodule Keeper do
+      @moduledoc "Keeps its owner's registration, and tells the owner what its options name."
+      use GenServer
+
+      def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
+
+      @impl true
+      def init(opts) do
+        GenServer.cast(
+          Argus.Test.Fixtures.Kinds.AsksAgain.ToldSomethingIgnored.Owner,
+          Keyword.get(opts, :news, :started)
+        )
+
+        {:ok, %{}}
+      end
+
+      def register(pid), do: GenServer.call(__MODULE__, {:register, pid})
+
+      @impl true
+      def handle_call({:register, pid}, _from, registered),
+        do: {:reply, :ok, Map.put(registered, pid, true)}
+    end
+
+    defmodule Owner do
+      @moduledoc "Registers as it starts, and again on one of the two casts it takes."
+      use GenServer
+
+      alias Argus.Test.Fixtures.Kinds.AsksAgain.ToldSomethingIgnored.Keeper
+
+      def start_link(_), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
+
+      @impl true
+      def init(_) do
+        :ok = Keeper.register(self())
+        {:ok, %{}}
+      end
+
+      @impl true
+      def handle_cast(:started, state) do
+        :ok = Keeper.register(self())
+        {:noreply, state}
+      end
+
+      def handle_cast(:resumed, state), do: {:noreply, state}
+    end
+  end
+
+  defmodule ToldSomethingDropped do
+    @moduledoc "Reported: the same, but the owner drops a cast it has no clause for."
+
+    defmodule Keeper do
+      @moduledoc "Keeps its owner's registration, and tells the owner what its options name."
+      use GenServer
+
+      def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
+
+      @impl true
+      def init(opts) do
+        GenServer.cast(
+          Argus.Test.Fixtures.Kinds.AsksAgain.ToldSomethingDropped.Owner,
+          Keyword.get(opts, :news, :started)
+        )
+
+        {:ok, %{}}
+      end
+
+      def register(pid), do: GenServer.call(__MODULE__, {:register, pid})
+
+      @impl true
+      def handle_call({:register, pid}, _from, registered),
+        do: {:reply, :ok, Map.put(registered, pid, true)}
+    end
+
+    defmodule Owner do
+      @moduledoc "Registers as it starts, and again on the one cast it has a clause for."
+      use GenServer
+
+      alias Argus.Test.Fixtures.Kinds.AsksAgain.ToldSomethingDropped.Keeper
+
+      def start_link(_), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
+
+      @impl true
+      def init(_) do
+        :ok = Keeper.register(self())
+        {:ok, %{}}
+      end
+
+      @impl true
+      def handle_cast(:started, state) do
+        :ok = Keeper.register(self())
+        {:noreply, state}
+      end
+
+      def handle_cast(_other, state), do: {:noreply, state}
     end
   end
 end
