@@ -376,6 +376,26 @@ defmodule Argus.Test.Metamorphic do
     do: run(beams, Keyword.put_new_lazy(opts, :store, &store/0))
 
   @doc """
+  Every fixture module the suite compiles (the fixtures of the analyses'
+  tests, of the soundness tests and of the exclusions), with what the
+  built-in analyses report of them all as one program: solved once for
+  the run, by whichever test asks first.
+  """
+  @spec suite_fixtures() :: %{beams: [Path.t()], findings: [Argus.Findings.finding()]}
+  def suite_fixtures do
+    once(:suite_fixtures, fn ->
+      prefixes = ["Elixir.Argus.Test.Fixtures.", "Elixir.Argus.Test.Soundness.", "Elixir.Excl."]
+
+      beams =
+        for beam <- Path.wildcard(Path.join(Mix.Project.compile_path(), "*.beam")),
+            String.starts_with?(Path.basename(beam), prefixes),
+            do: beam
+
+      %{beams: beams, findings: findings(beams)}
+    end)
+  end
+
+  @doc """
   The store this layer's solves keep their facts in: made for the run
   by the first solve and removed when the suite ends, never the
   suite's own. One for the run and not one a solve, because a store

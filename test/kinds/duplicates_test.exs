@@ -63,13 +63,8 @@ defmodule Argus.Kinds.DuplicatesTest do
 
   @tag :parity
   test "nor is any finding of the fixture modules the suite compiles" do
-    prefixes = ["Elixir.Argus.Test.Fixtures.", "Elixir.Argus.Test.Soundness.", "Elixir.Excl."]
+    %{beams: beams, findings: findings} = Metamorphic.suite_fixtures()
 
-    beams =
-      for beam <- Path.wildcard(Path.join(Mix.Project.compile_path(), "*.beam")),
-          String.starts_with?(Path.basename(beam), prefixes),
-          do: beam
-
-    beams |> Metamorphic.findings() |> pairs(beams, &inspect/1) |> check!(listed(:suite))
+    findings |> pairs(beams, &inspect/1) |> check!(listed(:suite))
   end
 end
