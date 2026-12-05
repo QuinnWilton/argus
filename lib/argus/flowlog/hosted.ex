@@ -355,25 +355,21 @@ defmodule Argus.FlowLog.Hosted do
   defp with_inputs(%Herbrand.IR.Program{} = program, rows),
     do: Herbrand.Program.given(program, given(program, rows))
 
-  @doc """
-  Rows as the host spells them (`t:Argus.Analysis.inputs/0`: what a row
-  argus hands out holds for the column, `Argus.FlowLog.Values`, "How a
-  column is spelled") as the rows Herbrand takes
-  (`Herbrand.Program.given/2`), by the types of the program's
-  relations. Only the types host code holds as text differ: a function,
-  a module and a `runs` are read from their text
-  (`Argus.Values.spelled/2`), at the top of a row and inside a value,
-  and an object from the name an extractor gives one, or handed as its
-  value where a rule built it, whose name is not read back.
-
-  Everything else is left for Herbrand to hold to its type, so a value
-  that is none of its column's is refused there, by the column's name.
-  Raises `ArgumentError` for a function, a module or a `runs` handed as
-  a tuple: each has one spelling, the text.
-  """
-  @spec given(Herbrand.IR.Program.t(), %{optional(atom() | String.t()) => [[term()]]}) ::
-          %{optional(atom() | String.t()) => [[term()]]}
-  def given(%Herbrand.IR.Program{statements: statements} = program, rows) when is_map(rows) do
+  # Rows as the host spells them (`t:Argus.Analysis.inputs/0`: what a row
+  # argus hands out holds for the column, `Argus.FlowLog.Values`, "How a
+  # column is spelled") as the rows Herbrand takes
+  # (`Herbrand.Program.given/2`), by the types of the program's
+  # relations. Only the types host code holds as text differ: a function,
+  # a module and a `runs` are read from their text
+  # (`Argus.Values.spelled/2`), at the top of a row and inside a value,
+  # and an object from the name an extractor gives one, or handed as its
+  # value where a rule built it, whose name is not read back.
+  #
+  # Everything else is left for Herbrand to hold to its type, so a value
+  # that is none of its column's is refused there, by the column's name.
+  # A function, a module or a `runs` handed as a tuple raises
+  # `ArgumentError`: each has one spelling, the text.
+  defp given(%Herbrand.IR.Program{statements: statements} = program, rows) when is_map(rows) do
     schema = Schema.new(program)
 
     fields =
