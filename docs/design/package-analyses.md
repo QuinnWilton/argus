@@ -61,7 +61,8 @@ they are is the question, and the analysis answers it.
 
 ### In the query graph
 
-A package's analysis is keyed by its module and its written program
+A package's analysis module is keyed by its module, its written program
+and the names it reports under in the run
 (`Argus.Analysis.Packaged.key/1`):
 
 - its **program** is the rule module written with its inputs as facts
@@ -74,21 +75,23 @@ A package's analysis is keyed by its module and its written program
   to the extractor extracts again, an edit to the prose builds the
   findings again, and neither touches the other;
 - `findings` builds from the program's solve with the module's
-  `finding/2` and the program's table of instructions, and `located`
-  places them. Both are the queries argus's own analyses run.
+  `finding/2` and the program's table of instructions, holding each
+  finding to the names in the key, and `located` places them. Both are
+  the queries argus's own analyses run, once for the module whatever
+  the number of names.
 
 So a package's findings are line-free, kept and placed as argus's are,
 and a warm run of a project that names one validates and writes
 nothing.
 
-The program is the one thing made before the session opens, and
+The program is the one thing made before anything is solved, and
 linking and lowering a large one takes seconds. So it is written once
-for the analyses of a run that name the same rule module with the same
+for the modules of a run that name the same rule module with the same
 rows, and the store remembers where, under the digests of the rule
 modules it reaches, of the code that lowers them, and the rows: a warm
 run looks it up and lowers nothing. `[:argus, :program, :written]`
 (`lowered?:`) says which happened, and `ran`'s `load_ms` is the time
-it took the analysis that paid for it. A driver run carries the same
+it took the module that paid for it, under each of its names. A driver run carries the same
 (`Argus.Driver.Result`'s `timings`), and `mix argus --timings` prints
 it after the report: what a package costs a project is a table its
 user can read, and send its author.
@@ -105,78 +108,96 @@ solved its plan (and compiled engine), keyed by the program's text.
 The toolchain is minutes to build, so it is shared on purpose; the
 table is in `Argus.Run`, "What a run writes, and where".
 
-### Part of a relation
+### Several names over one program
 
-An analysis reports under one name, and a package with a few generic
-report relations has its categories by a column's value: its rules
-write `call_error(site, kind, ...)` and the user selects, overrides and
-ignores `shapes` or `options`. Each category is an analysis module over
-the same program and the same output relations, and `finding/2` answers
-`:skip` for a row that is not its own:
+A package with a few generic report relations has its categories by a
+column's value: its rules write `call_error(site, kind, ...)` and the
+user selects, overrides and ignores `shapes` or `options`. The
+categories are names of one module:
 
 ```elixir
-def finding(:call_error, [_site, kind | _]) when kind not in @kinds, do: :skip
-def finding(:call_error, row), do: MyPkg.Findings.build(:call_error, row)
+def analyses(_options) do
+  [shapes: [doc: "operands whose shapes do not meet"], options: [doc: "options a call rejects"]]
+end
+
+def finding(:call_error, [_site, kind | _] = row),
+  do: {category(kind), MyPkg.Findings.build(:call_error, row)}
 ```
 
-- The program has no relation per category, so nothing in the rules
-  knows the categories and a finding's `kind` is the relation the
-  rules write (`call_error/axis`) whichever analysis reports it.
-- The modules share the written program and the solve, as any two
-  that name one rule module with the same rows do.
-- A row is deduplicated by its relation's key before it is offered, so
-  a category sees the same representative row any other does.
-- Any other answer than a finding or `:skip` is a builder's fault and
-  costs that row, as a raise does: `nil` among them, which does not
-  take the analysis down.
-- An analysis that skips a row renders the evidence frames of the
-  findings it reports and no other's (`Argus.Findings.Evidence.frames/6`
-  with the findings wanted), so the frames of a shared relation are
-  built once among its categories. Every category is still offered
-  every finding row: that is one function call a row.
+`analyses/1` declares the names and `finding/2` answers each finding
+with the one it is reported under. Without `analyses/1` a module
+reports under its one `name/0`, and `finding/2` answers the finding
+alone, as every built-in does.
+
+**Why one module, and not a module for each category.** A category is
+a function of a row. Written as one function, it is total: every row
+has an answer, or the function raises on it. Written as a module for
+each category, each deciding for itself whether a row is its own, the
+same function exists only as the agreement of those modules, and
+nothing holds them to it. A row none of them takes is reported by
+none, a row two of them take is two findings, a relation one of them
+forgot to declare is dropped for its rows, and each of these needs a
+check written and run by the package's author to be seen. With one
+module none of them can be written:
+
+- **A row cannot be dropped.** There is no answer that reports
+  nothing. A row that is no finding is not a row of an output relation,
+  which is the rules' to say.
+- **A row cannot be reported twice.** It is built once and has one
+  name.
+- **A name cannot be misspelt quietly.** A finding for a name the
+  module does not declare is a fault of its row, as a builder that
+  raises is: the row is reported with its raw columns under the
+  module's own name, and the run says which module and which row
+  (`Argus.Run.Core`, a `degraded` entry or a notice). So is a kind the
+  rules gained and the category function does not know.
+- **A program is not solved twice by accident.** One module is one
+  program and one set of rows. The same module named twice with
+  different rows or options is refused where the selection is resolved.
+
+What a run assumes of an analysis is kept, for each name: one name,
+one code (`[argus.shapes]`), one severity, one description, one entry
+in `ran`. What moves is the unit the graph keys, from the name to the
+module, which is what is solved in any case:
+
+- `findings` and `located` run once for the module. `Argus.Run.Core`
+  splits the answer by name: each name the run wants has its findings,
+  its count and the program's cost; a name it does not want is left out
+  after the build; a program that reported nothing says so under each
+  name wanted of it.
+- A row that could be given no name is under the module's own
+  `name/0`, which then has an entry of its own. That name is none of
+  the names the module declares, so it cannot be mistaken for a
+  category, and it is where `severity:` and `ignore:` reach such rows.
+- The module's own name stands for its names as a set's does for its
+  members: `mix argus tensors` runs the default ones, and `severity:
+  [tensors: :info]` is all of them.
+- The names in the graph's key are the run's, since the options may
+  decide them (`analyses/1` is given the options): a build holds each
+  finding to the names the run declared.
+- A row is deduplicated by its relation's key before it is built, and
+  an evidence relation's frames are built once, for the one module.
 
 Considered and not built: a filter declared on the output relation
 (`where: {:kind, [...]}`), which says the same thing in data but adds a
 second place for "which rows" beside the builder that already matches
-on them; and one module reporting under several names (`name/2` of a
-row), which breaks what everything else assumes of an analysis: one
-name, one code, one entry in `ran`.
+on them; and an answer that reports nothing for a row, which is the
+one thing that lets a row go missing.
 
-#### Rows nobody claims
-
-A row every category skips is reported by none: a kind the rules
-gained and no category lists goes missing with no word. A run is the
-wrong place to say so. A run that leaves out an analysis the package
-offers (an opt-in one, or any one when the user names another) sees
-that analysis's rows skipped by every analysis it runs, and would
-warn of rows that are claimed; asking the analyses left out would mean
-loading and calling code the user did not select, on every run.
-
-So it is a question a package's tests ask, over everything the
-package offers:
-
-```elixir
-assert {:ok, []} = Argus.Package.unclaimed(MyPkg, fixture_modules, store: tmp_dir)
-```
-
-`unclaimed/3` solves each of the package's programs once
-(`Argus.analyze/3`) and answers every row of a finding relation that
-each analysis declaring it skips, with the relation and those
-analyses' names; `Argus.Analysis.Packaged.unclaimed/2` is the same over
-rows already solved. It is as good as the fixtures: a kind no fixture
-produces is not seen. A static check (which texts can reach a column)
-needs a reader of the linked program's rules, which is the IR
-(`Herbrand.Link`, `Herbrand.IR`), and is left to the package.
+Not checked: that the names a module declares are all reachable. A
+name no row is ever built under is a name with no findings, which a
+run cannot tell from a clean program. A package's tests hold a fixture
+for each kind its rules write.
 
 ### Options once
 
-A package of several analyses is named once, with its options in its
-user's words. Its module implements `Argus.Package`:
+A package is named once, with its options in its user's words. Its
+module implements `Argus.Package`:
 
 ```elixir
 defmodule MyPkg do
   @behaviour Argus.Package
-  def analyses(_options), do: [MyPkg.Analyses.Shapes, MyPkg.Analyses.Types]
+  def analyses(_options), do: [MyPkg.Tensors]
   def inputs(options), do: %{unsupported_type: rows(options[:unsupported_types])}
 end
 
@@ -186,63 +207,49 @@ argus: [analyses: [:default, {MyPkg, unsupported_types: [:c128]}]]
 
 - The entry is a plain term, so a `mix.exs` (read before the
   dependencies are loaded) can write it; it is expanded when the
-  configuration is loaded, into each analysis with the rows the
-  options mean. There is no set name for the package: the analyses
-  keep their own names for `severity:`, `ignore:` and the command line.
+  configuration is loaded, into each analysis module with the rows the
+  options mean and the options themselves.
 - Rows are the rules' vocabulary and options the user's; `inputs/1` is
   where the package converts one to the other, once for all its
-  analyses, so they cannot be given different rows by accident.
-- **Analyses over one program are given the same rows**
-  (`Argus.Analysis.Packaged.same_rows!/1`). Two entries that name one
-  rule module with different rows would be a second program and a
-  second solve with no word, so they are an error at the configuration,
-  which names both modules and the relations that differ. A package
-  that does want two solves has two rule modules.
+  modules.
+- `analyses/1` answers a module for each program the package has: a
+  package that wants two solves has two rule modules, and a module for
+  each.
+- The options reach each module's own `analyses/1`, which is where a
+  name's `default:` is decided.
 - Options a package refuses are an error under its name, at its entry
   (`MyPkg: unknown keys [...]`, `at: :argus → :analyses → MyPkg`).
 
-Not built: options on a single analysis module in its own words (it
-takes `inputs:` rows; a one-analysis package can be a package), and a
-choice of program by what the run selects (`analyses/1` is given the
-options, not the command line's selection).
+Not built: a choice of program by what the run selects (`analyses/1` is
+given the options, not the command line's selection).
 
-### Analyses that run only when asked for
+### Names that run only when asked for
 
 argus's own analyses are not all in `:default`: `ets` and `blocking`
-exist, are listed, take a severity, and run when named. A package's
-analyses are the same: "offered" and "run on every compile" are two
-lists.
-
-`analyses/1` answers every analysis the package offers and an optional
-`default/1` those that run where the package is named and none of its
-analyses is:
+exist, are listed, take a severity, and run when named. A module's
+names are the same: "offered" and "run on every compile" are two
+things, and the second is `default:` where the name is declared.
 
 ```elixir
-def analyses(_options), do: [Shapes, Types, Backend]
-def default(_options), do: [Shapes, Types]
+def analyses(options) do
+  [shapes: [], types: [], backend: [default: options[:backend] != nil]]
+end
 ```
 
-- A configuration knows all of them by name (`packaged`) and runs the
-  default ones (`analyses`). So `severity:` and `ignore:` take
-  `:backend`, `mix argus backend` and `--all` run it, and `--list`
-  shows it unmarked beside the marked two, each as for argus's own.
+- A configuration knows every name (`packaged`) and runs the default
+  ones (`analyses`). So `severity:` and `ignore:` take `:backend`, `mix
+  argus backend` and `--all` run it, and `--list` shows it unmarked
+  beside the marked two, each as for argus's own.
 - A name beside the package turns one on for every run:
-  `analyses: [:default, MyPkg, :backend]`. No package option is
-  needed for it, though `default/1` is given the options and a package
-  may read its own selection word there.
-- `default/1` may answer none: a package all of whose analyses are
+  `analyses: [:default, MyPkg, :backend]`.
+- Whether a name is default may depend on the options, which is why it
+  is said by a function of them and not by a module attribute.
+- Every name may be `default: false`: a module all of whose names are
   asked for by name.
-- It answers some of what `analyses/1` answers for the same options, or
-  the entry is refused.
 
-Considered: a flag on the analysis module (`default?/0`). The package
-is where a user's options are read, and whether an analysis runs
-unasked may depend on them; one callback beside `analyses/1` keeps
-both lists in one place.
-
-Not built: the program still does not follow the selection. A run
-without `backend` solves the program that derives its relations, if
-the modules share one rule module.
+Not built: the program does not follow the selection. A run without
+`backend` solves the program that derives its relations, and leaves its
+findings out after the build.
 
 ### One expansion of a selection
 
@@ -250,9 +257,11 @@ What `analyses:` names is expanded in one place,
 `Argus.Analysis.Selection.resolve/2`, for a configuration, the command
 line (with the configuration's packaged analyses known already) and
 `Argus.run_analyses/2`. An entry is a name, a set's name, an analysis
-module (alone or with `inputs:`), a package (alone or with options), or
-the name of an analysis a package in the list offers; the answer is
-the names to run and every packaged analysis known. So
+module (alone, or with `inputs:` and `options:`), a package (alone or
+with options), a name such a module in the list reports under, or the
+module's own name; the answer is the names to run and every module of
+a package's own known, with its names. `entries/2` then groups the
+names to run by module, which is what a run solves. So
 `Argus.run_analyses(modules, analyses: [:default, MyPkg])`, the first
 test an author writes from their own README, runs what the
 configuration would. A fault is data (`{:invalid,
@@ -275,7 +284,7 @@ that keeps the steps apart.
 | `Argus.run_analyses/2`, `Argus.analyze/3` | yes: the module is loaded in the caller's VM |
 | the `:argus` Mix compiler, `mix argus` | yes: the package is a dependency of the project, compiled and loaded when the task runs; named in `argus: [analyses: ...]`, and by its name in `severity:`, `ignore:` and on the command line |
 | the `argus` escript, the rebar3 plugin | no: the escript holds argus's code alone, and keeps the analyzed project's ebins off its code path by design. A module named in `argus.config` is an unknown analysis there |
-| `mix argus --list` | lists the built-ins, then every analysis the packages the project's configuration names offer, by name, those the configuration runs marked (the project is compiled first when it names any) |
+| `mix argus --list` | lists the built-ins, then every name the modules of the packages the project's configuration names report under, each with what the module says of it, those the configuration runs marked (the project is compiled first when it names any) |
 | `mix argus --format json` | each finding with its `kind`, a package's as argus's own |
 
 A package needs no task of its own for reporting: the project's configuration names its analyses and `mix
@@ -320,15 +329,13 @@ every spelling that changed before the first release.
 
 ## Not done
 
-- **A set name of a package's own** (`:nx` for a package's analyses, to write
-  in `severity:` or on the command line). The package's module stands
-  for them in `analyses:`.
-- **A program chosen by the selection**: see "Analyses that run only
-  when asked for".
-- **A word in a run for rows nobody claims**: see "Rows nobody
-  claims".
-- **The package's own order in `--list`**: the packaged analyses are
-  kept by name, and listed sorted.
+- **A set name of a package's own** over several modules (`:nx` for
+  every module of a package, to write in `severity:` or on the command
+  line). A module's own name stands for its names, and the package's
+  module for its modules in `analyses:`.
+- **A program chosen by the selection**: see "Names that run only when
+  asked for".
+- **The package's own order in `--list`**: the names are listed sorted.
 - **Loading a package's analysis in the escript**, which would mean
   running project-supplied code in the analyzer.
 - **Erlang-term configuration** of inputs (`argus.config`): the files
