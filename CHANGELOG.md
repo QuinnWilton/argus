@@ -1245,6 +1245,13 @@ and by relations between the fixtures, and each has a fixture pair.
   facts, `mix argus.priors` refuses an option it does not have, and
   `mix argus.corpus accept` fails where a checkout kept its old
   baseline.
+- An extractor that writes a value with a constructor its type does not
+  declare (a name the type has none of, or another number of fields)
+  raises out of the run, naming the relation, the column and the value.
+  It was recorded as an extraction error of every module the extractor
+  read, a notice each and no rows, though no module's content causes
+  it. An extractor that raises on a module, or hands a term that is no
+  value at all, is still that module's extraction error.
 
 ## 0.25.0 — 2026-10-22
 

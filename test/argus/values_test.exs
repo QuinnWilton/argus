@@ -460,10 +460,6 @@ defmodule Argus.ValuesTest do
       Values.encode(%{value_call: [["M:f/0", "M:f/0#1"]]}, declared)
     end
 
-    assert_raise ArgumentError, ~r/is no value of the type callee/, fn ->
-      Values.encode(%{value_call: [["M:f/0", {:aimed, "s", {:unknown}}]]}, declared)
-    end
-
     assert_raise ArgumentError, ~r/"1" is no number/, fn ->
       Values.encode(%{value_call: [["M:f/0", {:aimed, "s", {:known, "M", "g", "1"}}]]}, declared)
     end
@@ -475,6 +471,35 @@ defmodule Argus.ValuesTest do
     assert_raise ArgumentError, ~r/has no given row/, fn ->
       Values.decode(%{value_call: [["M:f/0", "12"]]}, declared)
     end
+  end
+
+  test "a value of a constructor its type does not declare is refused with an error of its own" do
+    declared = Values.declared([Extractor])
+
+    # A name the type has no constructor of, in a value inside the column's.
+    row = ["M:f/0", {:aimed, "s", {:unknown}}]
+
+    error =
+      assert_raise Values.ConstructorError, fn ->
+        Values.encode(%{value_call: [row]}, declared)
+      end
+
+    assert %{relation: :value_call, column: :target, row: ^row} = error
+    assert %{type: :callee, value: {:unknown}} = error
+    assert {:known, 3} in error.declared
+
+    # The constructor with another number of fields, and one misspelt.
+    for value <- [{:aimed, "s"}, {:aimd, "s", {:known, "M", "g", 1}}] do
+      error =
+        assert_raise Values.ConstructorError, fn ->
+          Values.encode(%{value_call: [["M:f/0", value]]}, declared)
+        end
+
+      assert %{relation: :value_call, column: :target, type: :target, value: ^value} = error
+    end
+
+    # Asked for alone, the value has no row to name.
+    assert_raise Values.ConstructorError, fn -> Values.id({:unknown}, :callee, declared) end
   end
 
   test "a row of another width than its relation's is refused when read, as when written" do

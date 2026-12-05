@@ -128,6 +128,50 @@ defmodule Argus.Pipeline.ValuesTest do
            end)
   end
 
+  test "an extractor that writes a constructor its type does not declare raises out of the run",
+       %{tmp_dir: dir} do
+    defmodule Misspelt do
+      @moduledoc false
+      @behaviour Argus.Extractor
+      def relations, do: [:value_call]
+      def declarations, do: Extractor.declarations()
+
+      # `aimed`, misspelt: no content of the module read makes the name.
+      def extract(%{module: module}) do
+        func = inspect(module) <> ":f/0"
+        %{value_call: [[func, {:aimd, func <> "#1", {:known, "M", "g", 1}}]]}
+      end
+    end
+
+    beam = World.modules() |> hd() |> :code.which() |> List.to_string()
+
+    # Every way in: the files, the rows in memory, one module.
+    for run <- [
+          fn -> Argus.Pipeline.run(World.modules(), dir, extractors: [Misspelt]) end,
+          fn -> Argus.Pipeline.extract(World.modules(), extractors: [Misspelt]) end,
+          fn -> Argus.Pipeline.extract_module(beam, producers: [Misspelt]) end
+        ] do
+      error = assert_raise Argus.Values.ConstructorError, run
+
+      assert %{relation: :value_call, column: :target, type: :target} = error
+      assert {:aimd, _site, {:known, "M", "g", 1}} = error.value
+      assert [_func, {:aimd, _, _}] = error.row
+    end
+
+    # The run goes on past the same extractor's failure on a module's
+    # content: a raise of its own is that module's extraction error.
+    defmodule Raises do
+      @moduledoc false
+      @behaviour Argus.Extractor
+      def relations, do: [:value_call]
+      def declarations, do: Extractor.declarations()
+      def extract(%{module: module}), do: raise("no rows for #{inspect(module)}")
+    end
+
+    assert {:ok, facts} = Argus.Pipeline.extract(World.modules(), extractors: [Raises])
+    assert Enum.any?(facts.extraction_error, fn [_m, step, _reason] -> step =~ "Raises" end)
+  end
+
   @tag :flowlog
   test "a lowered program over the fact files answers as the reference engine over the values",
        %{tmp_dir: dir} do

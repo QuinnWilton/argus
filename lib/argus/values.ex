@@ -99,6 +99,8 @@ defmodule Argus.Values do
   `Herbrand.Values.encode/2`.
   """
 
+  alias Argus.Values.ConstructorError
+
   @typedoc "A value (see the moduledoc): a tuple, or a function's ID."
   @type value :: tuple() | String.t()
 
@@ -672,8 +674,9 @@ defmodule Argus.Values do
 
   @doc """
   The id of a value of the type named, as a lowered program computes it
-  (see the moduledoc). Raises `ArgumentError` for a term that is no
-  value of the type.
+  (see the moduledoc). Raises for a term that is no value of the type:
+  `ArgumentError`, or an error that names the type's constructors for a
+  tuple that is none of them.
   """
   @spec id(value(), atom(), declared() | %{atom() => type()}) :: non_neg_integer()
   def id(value, type, %{types: types}), do: id(value, type, types)
@@ -767,8 +770,13 @@ defmodule Argus.Values do
       %{fields: declared} = constructor when length(declared) == length(fields) ->
         {constructor, fields}
 
+      # A constructor is spelled in the code that wrote the value: no
+      # module's content makes one up.
       _none ->
-        raise ArgumentError, "#{inspect(value)} is no value of the type #{type}"
+        raise ConstructorError,
+          type: type,
+          value: value,
+          declared: for(%{name: name, fields: fields} <- constructors, do: {name, length(fields)})
     end
   end
 
@@ -806,7 +814,12 @@ defmodule Argus.Values do
 
   Raises `ArgumentError` for a term that is no value of its column's
   type, for a word that is no member of its column's closed type, and
-  for a row whose width is not its relation's.
+  for a row whose width is not its relation's. A value written with a
+  constructor its type does not declare, by name or by its number of
+  fields, raises an error of its own, which names the relation, the
+  column and the value: the code that wrote the row is at fault, not
+  the module it read, and the pipeline does not take it for a module's
+  extraction error.
   """
   @spec encode(%{atom() => [list()]}, declared()) :: %{atom() => [[String.t()]]}
   def encode(facts, declared) when is_map(facts) do
@@ -856,11 +869,11 @@ defmodule Argus.Values do
     end)
   end
 
-  defp encode_row(_relation, row, fields, types, state)
+  defp encode_row(relation, row, fields, types, state)
        when length(row) == length(fields) do
     Enum.map_reduce(Enum.zip(row, fields), state, fn
-      {value, {_name, {:value, type}}}, state ->
-        {id, state} = built(value, type, types, state)
+      {value, {name, {:value, type}}}, state ->
+        {id, state} = built_in(relation, name, row, value, type, types, state)
         {Integer.to_string(id), state}
 
       {column, _field}, state ->
@@ -871,6 +884,15 @@ defmodule Argus.Values do
   defp encode_row(relation, row, fields, _types, _state) do
     raise ArgumentError,
           "relation #{relation} expects #{length(fields)} fields, got row #{inspect(row)}"
+  end
+
+  # A value's id, as `built/4` answers it, with the row it was written
+  # in named where its constructor is none of its type's.
+  defp built_in(relation, column, row, value, type, types, state) do
+    built(value, type, types, state)
+  rescue
+    error in ConstructorError ->
+      reraise %{error | relation: relation, column: column, row: row}, __STACKTRACE__
   end
 
   defp text(row) do

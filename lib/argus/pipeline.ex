@@ -45,6 +45,12 @@ defmodule Argus.Pipeline do
   everything else. Only an input that cannot be read ends it with
   `{:error, reason}`.
 
+  One failure is no module's, and raises out of the run: a value an
+  extractor writes with a constructor its type does not declare. The
+  constructor is spelled in the extractor's code, so it would fail on
+  every module alike; the error names the relation, the column and the
+  value.
+
   ## A module as compiled, and as the analyses read it
 
   `run/3`, `extract/2` and `extract_module/2` read a module as its BEAM
@@ -66,6 +72,7 @@ defmodule Argus.Pipeline do
   alias Argus.Schema.Reads
   alias Argus.Specs.Memo
   alias Argus.Transcript
+  alias Argus.Values.ConstructorError
 
   @typedoc """
   Who emits a row: `:base` (the emitter and the derivations every
@@ -231,6 +238,10 @@ defmodule Argus.Pipeline do
 
           {:error, reason}, {:ok, writer} ->
             {:halt, {:error, reason, writer}}
+
+          {:fault, fault, stacktrace}, {:ok, writer} ->
+            Writer.close(writer)
+            reraise fault, stacktrace
         end)
         |> case do
           {:ok, writer} ->
@@ -307,6 +318,9 @@ defmodule Argus.Pipeline do
 
             {:error, reason}, _acc ->
               throw({:extraction_error, reason})
+
+            {:fault, fault, stacktrace}, _acc ->
+              reraise fault, stacktrace
           end)
         after
           Memo.close(memo)
@@ -406,6 +420,9 @@ defmodule Argus.Pipeline do
 
           [{:error, reason}] ->
             {:error, reason}
+
+          [{:fault, fault, stacktrace}] ->
+            reraise fault, stacktrace
         end
       after
         Memo.close(memo)
@@ -578,6 +595,8 @@ defmodule Argus.Pipeline do
   # One `{:ok, shaped} | {:lost, shaped} | {:error, reason}` per module,
   # in input order: `:lost` for a module that outlived the timeout or
   # whose worker exited, whose facts are its one `extraction_error` row.
+  # A `{:fault, exception, stacktrace}` in their place is a producer's
+  # own fault, for the caller to raise.
   #
   # Nothing a module does takes the caller down. The workers are linked to
   # the caller, so a raise that escaped one would exit the caller (the
@@ -587,7 +606,9 @@ defmodule Argus.Pipeline do
   # (`on_timeout: :kill_task`) rather than failing the whole stream. Both
   # come back as an `extraction_error` row: what was lost is recorded
   # beside what was extracted, and the run goes on. Only an input that
-  # cannot be read at all (`{:error, reason}` from disassembly) ends it.
+  # cannot be read at all (`{:error, reason}` from disassembly) ends it,
+  # and a fault of a producer's own code, which the worker hands back to
+  # be raised in the caller.
   #
   # `shape` is what the worker does to a module's facts — a list of
   # `{producer, facts}`, `:base` first — before they cross to the caller,
@@ -606,7 +627,15 @@ defmodule Argus.Pipeline do
     |> Task.async_stream(
       fn {path, kept} ->
         how = Map.put(how, :kept, kept)
-        extract_module(path, extractors, trace?, how, shape, memo)
+
+        # A worker is linked to the caller: a fault of a producer's own
+        # code crosses as a value, `{:fault, exception, stacktrace}`, and
+        # is raised by the caller that reads the stream.
+        try do
+          extract_module(path, extractors, trace?, how, shape, memo)
+        rescue
+          fault in ConstructorError -> {:fault, fault, __STACKTRACE__}
+        end
       end,
       max_concurrency: concurrency,
       # Ordered so that extracting the same modules twice produces the
@@ -664,6 +693,7 @@ defmodule Argus.Pipeline do
       {:ok, shape.(facts, kept, reads)}
     end
   rescue
+    fault in ConstructorError -> reraise fault, __STACKTRACE__
     exception -> {:crashed, lost_module(path, describe(:error, exception, __STACKTRACE__))}
   catch
     kind, reason -> {:crashed, lost_module(path, describe(kind, reason, __STACKTRACE__))}
@@ -888,8 +918,10 @@ defmodule Argus.Pipeline do
   # (`Argus.Values.declared/1`): each becomes its id here, with its
   # constructors' given rows among the producer's own, so everything
   # past this point holds text. A term that is no value of its column's
-  # type fails the producer's step. Every producer hands a function, so
-  # every producer's rows are read against the declared types.
+  # type fails the producer's step, but for a value of a constructor
+  # the type does not declare, which is the producer's code at fault on
+  # every module and raises out of the run. Every producer hands a
+  # function, so every producer's rows are read against the declared types.
   defp valued(facts, producer) do
     declared = Argus.Values.declared(if producer == :base, do: [], else: [producer])
     if Argus.Values.any?(declared), do: Argus.Values.encode(facts, declared), else: facts
@@ -972,10 +1004,14 @@ defmodule Argus.Pipeline do
   end
 
   # `{value, errors}`: the step's result, or nil with the failure added to
-  # `errors` as `{step, reason}`.
+  # `errors` as `{step, reason}`. A value written with a constructor its
+  # type does not declare is no failure of the step on this module
+  # (`Argus.Values.ConstructorError`): it would fail on every module, as
+  # a notice each and no rows, so it is let out of the run.
   defp attempt(step, fun, errors) do
     {fun.(), errors}
   rescue
+    fault in ConstructorError -> reraise fault, __STACKTRACE__
     exception -> {nil, [{step, describe(:error, exception, __STACKTRACE__)} | errors]}
   catch
     kind, reason -> {nil, [{step, describe(kind, reason, __STACKTRACE__)} | errors]}
