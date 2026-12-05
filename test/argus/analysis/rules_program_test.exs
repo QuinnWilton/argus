@@ -77,7 +77,8 @@ defmodule Argus.Analysis.RulesProgramTest.Handed do
           at: where,
           mark: mark,
           times: number,
-          word: symbol
+          word: symbol,
+          ratio: f64
         )
 
   relation back(
@@ -87,15 +88,16 @@ defmodule Argus.Analysis.RulesProgramTest.Handed do
              at: where,
              mark: mark,
              times: number,
-             word: symbol
+             word: symbol,
+             ratio: f64
            )
 
   output back
 
   # A program reads a relation of the facts: one with no input is no
   # program an engine keeps.
-  rule back(func: f, mod: m, runs: r, at: a, mark: k, times: n, word: w) do
-    handed(func: f, mod: m, runs: r, at: a, mark: k, times: n, word: w)
+  rule back(func: f, mod: m, runs: r, at: a, mark: k, times: n, word: w, ratio: x) do
+    handed(func: f, mod: m, runs: r, at: a, mark: k, times: n, word: w, ratio: x)
     branch(_, _)
   end
 end
@@ -238,9 +240,12 @@ defmodule Argus.Analysis.RulesProgramTest do
           {:at, "Demo:run/1#3"},
           {:seen, "Demo:run/1", 2},
           3,
-          "word"
+          "word",
+          0.5
         ],
-        ["Demo:stop/0", "dynamic", "dynamic", {:nowhere}, {:unseen}, -1, ""]
+        # A float is a float both ways.
+        ["Demo:stop/0", "dynamic", "dynamic", {:nowhere}, {:unseen}, -1, "", -2.5e-3],
+        ["Demo:stop/0", "dynamic", "dynamic", {:nowhere}, {:unseen}, 1, "", 2.0e10]
       ]
 
       handed = {:rules, __MODULE__.Handed}
@@ -254,7 +259,7 @@ defmodule Argus.Analysis.RulesProgramTest do
 
     test "a function, a module and a `runs` have the text alone" do
       handed = {:rules, __MODULE__.Handed}
-      row = ["Demo:run/1", "Demo.Server", "dynamic", {:nowhere}, {:unseen}, 0, ""]
+      row = ["Demo:run/1", "Demo.Server", "dynamic", {:nowhere}, {:unseen}, 0, "", 0.25]
 
       for {at, tuple, type} <- [
             {0, {:mfa, "Demo", "run", 1}, "func_id"},

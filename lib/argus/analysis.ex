@@ -135,7 +135,7 @@ defmodule Argus.Analysis do
   |---|---|
   | `symbol`, an `instr_id`, a `module_name`, any subtype of text | the text |
   | `number`, any integer type | an integer (`3`) |
-  | `f32`, `f64` | the digits the engine writes, as text (`"0.5"`, `"NaN"`); `inputs:` takes a float, the one column not given as it is read |
+  | `f32`, `f64` | a float (`0.5`); `:nan`, `:infinity` or `:neg_infinity` where a rule computed what is no number, which `inputs:` does not take |
   | `func_id` | the function's ID, `"Mod:name/arity"` (`Argus.InstrId`) |
   | `module`, `runs`, `object` | the text host code holds one as (`Argus.Values.spelling/2`: a module's name or `"dynamic"`) |
   | any other union: argus's (`where`, `source`, `ident`, ...) or the program's own | the value: a tuple that starts with the constructor's name, then a value for each field (`{:at, "Mod:f/1#3"}`, `{:nowhere}`, `{:wide, 3}`) |

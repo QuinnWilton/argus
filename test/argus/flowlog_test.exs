@@ -1012,15 +1012,16 @@ defmodule Argus.FlowLogTest do
       for engine <- [:generic, :compiled] do
         assert {:ok, results} = FlowLog.run(facts, program, engine: engine), "#{engine}"
 
-        # An integer of any width is an integer, a float the text the
-        # engine wrote, and the rows in the order of that text.
+        # An integer of any width is an integer, a float a float (what
+        # is no number among them an atom, as a row given to a solve
+        # spells it), and the rows in the order of the engine's text.
         assert results == %{
-                 # A float's `-0` is written `0`; a NaN as `NaN`.
+                 # A float's `-0` is written `0`, and read as zero.
                  "same" => [
-                   [-1, 2, -3, quarter_64, 0, 1, 2, half_u64, "0", "-2.5"],
-                   [0, 0, 0, 10, 1, 1, 1, 5, "NaN", "0"],
+                   [-1, 2, -3, quarter_64, 0, 1, 2, half_u64, 0.0, -2.5],
+                   [0, 0, 0, 10, 1, 1, 1, 5, :nan, 0.0],
                    [127, -32_768, 2_147_483_647, min64, 255, 65_535, 4_294_967_295, max_u64] ++
-                     ["1.5", "0.25"]
+                     [1.5, 0.25]
                  ],
                  # Each has no value past its own width: 127 + 1 at `int8`,
                  # 255 + 1 at `uint8`, twice 2^62 or the least `int64`, and
@@ -1032,23 +1033,24 @@ defmodule Argus.FlowLogTest do
                  "above" => [[max_u64], [half_u64]],
                  "below" => [[min64]],
                  # `-0` is `0`, as a compiled engine's `OrderedFloat` holds it.
-                 "zero" => [["0"]],
+                 "zero" => [[0.0]],
                  # Float division by zero is IEEE's, not a partial function's.
+                 # The last column is text a rule made of the float.
                  "halves" => [
-                   ~w(-2.5 -1.25 -0.4 -2.5),
-                   ~w(0 0 inf 0),
-                   ~w(0.25 0.125 4 0.25)
+                   [-2.5, -1.25, -0.4, "-2.5"],
+                   [0.0, 0.0, :infinity, "0"],
+                   [0.25, 0.125, 4.0, "0.25"]
                  ],
                  "count64" => [[3]],
                  "sum64" => [[-4_611_686_018_427_387_894]],
                  "extremes" => [[5, max_u64]],
-                 "average" => [["-0.75"]],
+                 "average" => [[-0.75]],
                  "lowest" => [["all", min64]],
-                 "highest" => [~w(all 0.25)],
+                 "highest" => [["all", 0.25]],
                  "unpacked" => [
-                   [min64, max_u64, "0.25"],
-                   [10, 5, "0"],
-                   [quarter_64, half_u64, "-2.5"]
+                   [min64, max_u64, 0.25],
+                   [10, 5, 0.0],
+                   [quarter_64, half_u64, -2.5]
                  ],
                  "ids" =>
                    [

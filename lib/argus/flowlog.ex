@@ -31,10 +31,21 @@ defmodule Argus.FlowLog do
 
   @typedoc """
   What a column of a row holds: text as it is, a number as an integer, a
-  boolean, a union value as a tuple that opens with its constructor's
-  name (a function as its ID), and a list as a list of these.
+  float as a float (`:nan`, `:infinity` and `:neg_infinity` for the three
+  that are no number), a boolean, a union value as a tuple that opens
+  with its constructor's name (a function as its ID), and a list as a
+  list of these.
   """
-  @type value :: String.t() | integer() | boolean() | tuple() | [value()]
+  @type value ::
+          String.t()
+          | integer()
+          | float()
+          | :nan
+          | :infinity
+          | :neg_infinity
+          | boolean()
+          | tuple()
+          | [value()]
 
   @typedoc "A solve's rows by relation, each column a `t:value/0`."
   @type result :: %{String.t() => [[value()]]}

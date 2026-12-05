@@ -149,7 +149,11 @@ way wherever argus hands a row out or takes one in (`Argus.analyze/3`,
 `Argus.FactsDir.run_rules/3`, the row `finding/2`, `evidence/2` and
 `kind/2` are handed, `Argus.facts/3`, and the rows `inputs:` gives a
 program): a number is an integer, at the top of a row as inside a
-value, and a column of a union type holds the value, a tuple that
+value, a float is a float where it was the engine's digits as text
+(`:nan`, `:infinity` and `:neg_infinity` where a rule computed what is
+no number; a large or a small float given through `inputs:` no longer
+fails the program with a syntax error), and a column
+of a union type holds the value, a tuple that
 starts with the constructor's name. A function, a module, what a
 process runs and a points-to object are still the text they were
 (`"Mod:name/arity"`, `"Mod"`, `"dynamic"`), and so is every column of

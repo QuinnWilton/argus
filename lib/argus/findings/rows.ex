@@ -157,12 +157,17 @@ defmodule Argus.Findings.Rows do
 
   # A column as text, for the generic rendering and for order: text as it
   # is, a number as its digits (which is how rows were ordered while a
-  # number was text: the order must not move), a `where` as the instruction's ID or the word the column held
+  # number was text: the order must not move), a float as its shortest
+  # decimal, a `where` as the instruction's ID or the word the column held
   # before it was a value, a message as a finding shows it (the
   # constructors only `message` has: a row is handed no type), any other
   # value as its constructor's term.
   defp text(value) when is_binary(value), do: value
   defp text(value) when is_integer(value), do: Integer.to_string(value)
+  defp text(value) when is_float(value), do: Float.to_string(value)
+  defp text(:nan), do: "NaN"
+  defp text(:infinity), do: "inf"
+  defp text(:neg_infinity), do: "-inf"
   defp text({:at, id}) when is_binary(id), do: id
   defp text({:nowhere}), do: ""
   defp text({:somewhere}), do: "dynamic"

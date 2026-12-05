@@ -37,14 +37,16 @@ defmodule Argus.FlowLog.Values do
   #     written: each id as the value it stands for (a tuple of the
   #     constructor's name, as an atom, and its fields; a list for a list;
   #     a tuple of its fields for a record; a function's ID for a
-  #     function), a number as an integer, and text as the text the
-  #     engine wrote.
+  #     function), a number as an integer, a float as a float, and text
+  #     as the text the engine wrote.
   #
   # ## How a column is spelled
   #
   # A row argus hands out holds, for each column, what `decode/2` reads
   # there, and nothing else in argus says so: text for text, an integer
-  # for a number (`scalar/1`), a value for a union or a list, and for the
+  # for a number and a float for a float (`scalar/1`; what a rule
+  # computed that is no number is `:nan`, `:infinity` or `:neg_infinity`,
+  # as Herbrand's own rows spell them), a value for a union or a list, and for the
   # types host code holds as text (a function, a module, a `runs`, an
   # object) that text (`Argus.Values.spelling/2`). A column at the top of
   # a row is read as one inside a value is. A program with no sidecar
@@ -59,10 +61,10 @@ defmodule Argus.FlowLog.Values do
 
   @typedoc """
   What a column of a relation holds, and so what a row holds for it:
-  text as it is, a number as an integer, a boolean, or a value of a
-  type by its id.
+  text as it is, a number as an integer, a float, a boolean, or a value
+  of a type by its id.
   """
-  @type column :: :text | :number | :bool | {:value, String.t()}
+  @type column :: :text | :number | :float | :bool | {:value, String.t()}
 
   @typedoc """
   How a constructor's field is made of its relation's columns after the
@@ -142,11 +144,14 @@ defmodule Argus.FlowLog.Values do
   # 3: a column of an output says whether it holds a number, as a column
   # inside a value does. A sidecar written before calls every such column
   # text, and its rows would be read as text.
-  @format 3
+  # 4: a column of a float type holds a float. A sidecar written before
+  # calls it text.
+  @format 4
 
   # The engine's integer types, by the names its manifest gives them,
   # which are Herbrand's too.
   @integers ~w(int8 int16 int32 int64 uint8 uint16 uint32 uint64)
+  @floats ~w(f32 f64 float)
 
   @doc "The format of a plan this code writes and reads."
   @spec format() :: pos_integer()
@@ -156,8 +161,9 @@ defmodule Argus.FlowLog.Values do
   What a column that holds no value is read as, by its type's name: a
   primitive type of Herbrand's (`:int32`) or the name an engine's
   manifest gives a column's type (`"int32"`). An integer type is a
-  number, `bool` a boolean, and everything else the text the engine
-  wrote: text itself, a float, and an id that nothing here reads back.
+  number, a float type a float, `bool` a boolean, and everything else
+  the text the engine wrote: text itself, and an id that nothing here
+  reads back.
 
   This is the one place that says how a scalar column is spelled. A
   plan's columns are made by it (`Argus.FlowLog.Hosted.plan/1`,
@@ -170,11 +176,12 @@ defmodule Argus.FlowLog.Values do
       :text
 
       iex> Argus.FlowLog.Values.scalar(:f64)
-      :text
+      :float
   """
-  @spec scalar(atom() | String.t()) :: :text | :number | :bool
+  @spec scalar(atom() | String.t()) :: :text | :number | :float | :bool
   def scalar(type) when is_atom(type), do: scalar(Atom.to_string(type))
   def scalar(type) when type in @integers, do: :number
+  def scalar(type) when type in @floats, do: :float
   def scalar("bool"), do: :bool
   def scalar(type) when is_binary(type), do: :text
 
@@ -609,6 +616,7 @@ defmodule Argus.FlowLog.Values do
 
   defp column(text, :text, _plan, _tables), do: text
   defp column(text, :number, _plan, _tables), do: number!(text)
+  defp column(text, :float, _plan, _tables), do: float!(text)
   defp column("true", :bool, _plan, _tables), do: true
   defp column("false", :bool, _plan, _tables), do: false
 
@@ -654,6 +662,20 @@ defmodule Argus.FlowLog.Values do
     case Integer.parse(text) do
       {integer, ""} -> integer
       _other -> raise ArgumentError, "expected a number in a column of one, got #{inspect(text)}"
+    end
+  end
+
+  # A float the engine wrote: a decimal with no exponent, or one of the
+  # three that are no number, which a rule can compute (a division by
+  # zero) and no given row holds. An engine writes its zero unsigned.
+  defp float!("NaN"), do: :nan
+  defp float!("inf"), do: :infinity
+  defp float!("-inf"), do: :neg_infinity
+
+  defp float!(text) do
+    case Float.parse(text) do
+      {float, ""} -> float
+      _other -> raise ArgumentError, "expected a float in a column of one, got #{inspect(text)}"
     end
   end
 
