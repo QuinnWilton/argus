@@ -340,6 +340,8 @@ defmodule Herbrand.Test.Invariants do
     errors = prepared.lowered.program |> Check.diagnostics() |> Enum.filter(&Diagnostic.error?/1)
     hold!(errors == [], shown, "lowered for FlowLog it is refused: #{inspect(errors)}")
 
+    spelled!(prepared, shown)
+
     # A program that holds values is solved as ids and read back; one
     # that holds none is its lowered program over the same rows. Where
     # the written program stops at a limit, which stop the lowered one
@@ -356,6 +358,44 @@ defmodule Herbrand.Test.Invariants do
 
     :ok
   end
+
+  @doc """
+  The text an engine is given spells the lowered program and nothing
+  else: parsed, it is that program, statement for statement. An emitter
+  that drops a negation, a limit or a column's type writes text that
+  parses to another program, whatever an engine would answer over the
+  rows a case happens to give it.
+  """
+  @spec spelled!(Herbrand.FlowLog.Prepared.t(), shown()) :: :ok
+  def spelled!(%Herbrand.FlowLog.Prepared{text: text, lowered: lowered}, shown) do
+    parsed =
+      case Herbrand.Dl.Parser.parse_string(IO.iodata_to_binary(text)) do
+        {:ok, parsed} ->
+          parsed.program
+
+        {:error, error} ->
+          flunk("the emitted text does not parse: #{Exception.message(error)}\n#{shown.()}")
+      end
+
+    written = %{lowered.program | statements: Enum.map(lowered.program.statements, &unmarked/1)}
+
+    apart =
+      Enum.reject(Enum.zip(parsed.statements, written.statements), fn {a, b} -> a == b end)
+
+    hold!(
+      parsed == written,
+      shown,
+      "the emitted text parses to another program than the one it was emitted from; " <>
+        "the statements that differ (parsed, then lowered): " <>
+        inspect(Enum.take(apart, 3), limit: :infinity)
+    )
+  end
+
+  # What a lowered program says of a relation that its text has no word
+  # for: that nothing outside a library reads it, which the checker held
+  # of the written program and an engine is told nothing of.
+  defp unmarked(%IR.Relation{} = relation), do: %{relation | library: false}
+  defp unmarked(statement), do: statement
 
   @doc """
   An elaborated program holds no component and no instance, names
