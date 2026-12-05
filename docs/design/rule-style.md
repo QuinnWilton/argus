@@ -252,7 +252,12 @@ rules do with it.
 
 An engine plans its own joins: there is no join-order hint. A join that
 holds millions of updates is restated, for instance by negating before a
-join that brings in columns the negation does not read.
+join that brings in columns the negation does not read. A term matched in
+an atom (`requested({:mod, m}, kind, {:tag, t})`) joins as a column does
+where the atoms written before it bind its fields: the value is looked up
+first and the atom joins on it. A term with a field nothing before binds
+is compared after its atom's join, so write the atoms that bind a term's
+fields ahead of the atom that matches it.
 
 ### Trying a rule
 

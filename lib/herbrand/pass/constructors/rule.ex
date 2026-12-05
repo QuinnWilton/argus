@@ -153,7 +153,7 @@ defmodule Herbrand.Pass.Constructors.Rule do
         {args, state} =
           if state.strict?, do: Enum.map_reduce(args, state, &computed/2), else: {args, state}
 
-        body = Enum.concat(second) ++ Enum.reverse(state.extra)
+        body = Enum.concat(looked_up(second)) ++ Enum.reverse(state.extra)
 
         # A value of a type with a limit, built in a recursion, is
         # built by a rule of its own and read back by the rule that
@@ -192,6 +192,65 @@ defmodule Herbrand.Pass.Constructors.Rule do
            rules, state.helpers}
     end
   end
+
+  # A term of an atom whose fields the literals before the atom all bind
+  # is looked up ahead of it: its constructor's atom goes first, and the
+  # atom then joins on the id. A constructor's relation is a function
+  # from its fields to the id, so the lookup multiplies no row. Left
+  # after the atom, the id is all that links the constructor's atom to
+  # it, and an engine that joins a body in its written order has joined
+  # the atom on whatever else it shares with the rule before the term's
+  # fields are compared: every request with every clause, where the rule
+  # asked for the requests of one tag.
+  #
+  # A term with a field nothing before it binds stays after its atom,
+  # which binds its id: read first it would bring every value of its
+  # constructor.
+  defp looked_up(groups) do
+    {groups, _bound} =
+      Enum.map_reduce(groups, MapSet.new(), fn literals, bound ->
+        literals =
+          case literals do
+            [%IR.Atom{relation: relation} = atom | terms] when is_binary(relation) ->
+              {ahead, terms} = ahead(terms, bound, [])
+              ahead ++ [atom | terms]
+
+            other ->
+              other
+          end
+
+        {literals, Enum.reduce(literals, bound, &binds/2)}
+      end)
+
+    groups
+  end
+
+  # The constructors' atoms that can be looked up, in the order they can
+  # be: a term inside another is looked up first, and its id is then one
+  # of the outer term's bound fields.
+  defp ahead(terms, bound, ahead) do
+    case Enum.find(terms, &lookup?(&1, bound)) do
+      nil -> {Enum.reverse(ahead), terms}
+      term -> ahead(List.delete(terms, term), binds(term, bound), [term | ahead])
+    end
+  end
+
+  defp lookup?(%IR.Atom{relation: {:read, _constructor}, args: [_id | fields]}, bound) do
+    Enum.all?(fields, fn
+      %IR.Var{name: name} -> MapSet.member?(bound, name)
+      %IR.Wildcard{} -> false
+      _constant -> true
+    end)
+  end
+
+  defp lookup?(_literal, _bound), do: false
+
+  # What a positive atom binds for the literals after it.
+  defp binds(%IR.Atom{relation: relation, args: args}, bound)
+       when is_binary(relation) or elem(relation, 0) == :read,
+       do: for(%IR.Var{name: name} <- args, into: bound, do: name)
+
+  defp binds(_literal, bound), do: bound
 
   # A head's argument with each value it computes computed in the body.
   defp computed(%struct{} = simple, state)

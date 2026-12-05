@@ -53,7 +53,11 @@ defmodule Herbrand.Pass.Constructors do
   #   * **Taken apart**: a term as a positive atom's argument, or equal to
   #     a value the rule holds. It is an atom of the constructor's
   #     relation: a join. Every value a relation holds was built by a rule
-  #     or a fact, so its rows are there.
+  #     or a fact, so its rows are there. The constructor's atom stands
+  #     after the atom the term is an argument of, or ahead of it where
+  #     the literals before bind every field: the term is then looked
+  #     up, and its atom joins on the id
+  #     (`Herbrand.Pass.Constructors.Rule`).
   #   * **Re-spelled**: a term the body takes apart and the rule spells
   #     again, in its head, in a negated atom or in a comparison, is the
   #     one id.
