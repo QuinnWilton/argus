@@ -56,19 +56,20 @@ defmodule Argus.Config do
       argus: [analyses: [:default, MyApp.Analyses.Wide]]
       argus: [analyses: [:default, {MyApp.Analyses.Wide, inputs: %{at_least: [[3]]}}]]
 
-  and a package of several as its module, once, with its options as the
-  package words them (`Argus.Package`):
+  and a package as its module, once, with its options as the package
+  words them (`Argus.Package`):
 
       argus: [analyses: [:default, {MyPkg, unsupported_types: [:c128]}]]
 
-  which stands for the analyses the package runs by default, each given
-  the rows the options mean. A package may offer more than it runs by
-  default (`c:Argus.Package.default/1`): each of those is known by its
-  name too, to `severity:`, `ignore:`, `mix argus NAME`, `--all` and
-  `--list`, and runs on every run once it is named beside the package
-  (`analyses: [:default, MyPkg, :backend]`). Analyses that name one
-  program are given the same rows: two entries that give them different
-  ones are an error, not two solves.
+  which stands for the package's analysis modules, each given the rows
+  the options mean. A module may report under several names
+  (`c:Argus.Analysis.analyses/1`), some of which run only when asked
+  for: each is known by its name to `severity:`, `ignore:`, `mix argus
+  NAME`, `--all` and `--list`, and runs on every run once it is named
+  beside the package (`analyses: [:default, MyPkg, :backend]`). The
+  module's own name stands for all its names, as a set's does for its
+  members. One module is one program: two entries that give it
+  different rows or options are an error, not two solves.
 
   It is run, reported and failed on as argus's own are, under its own
   name (`[argus.wide]`), which `severity:`, `ignore: [findings: ...]`
@@ -151,10 +152,10 @@ defmodule Argus.Config do
 
   @type t :: %__MODULE__{
           analyses: [atom()],
-          # Every analysis of a package's own the configuration knows,
-          # by name: those it runs (`analyses`) and those a package it
-          # names offers besides.
-          packaged: %{optional(atom()) => Argus.Analysis.Packaged.spec()},
+          # Every analysis module of a package's own the configuration
+          # knows, with the names it reports under: those the
+          # configuration runs (`analyses`) and those offered besides.
+          packaged: Selection.packaged(),
           severity: %{optional(atom()) => :error | :warning | :info},
           ignore_modules: [Regex.t() | module()],
           ignore_files: [String.t()],
@@ -210,22 +211,19 @@ defmodule Argus.Config do
 
     unknown_keys(ctx, [:ignore], ignore, @ignore_keys)
 
-    # The analyses of a package's own the configuration names, by the
-    # name each reports under: names `severity:` and `ignore:` take too.
-    # A package's are all it offers, whichever of them it runs when none
-    # is named (`Argus.Package`).
+    # The analysis modules of packages' own the configuration names,
+    # with every name each reports under, whichever of them it runs
+    # when none is named: names `severity:` and `ignore:` take too.
     %Selection{analyses: analyses, packaged: packaged} =
       select!(ctx, Keyword.get(raw, :analyses, Argus.Graph.default_analyses()), %{})
-
-    own = Map.keys(packaged)
 
     %__MODULE__{
       analyses: analyses,
       packaged: packaged,
-      severity: severity!(ctx, Keyword.get(raw, :severity, []), own),
+      severity: severity!(ctx, Keyword.get(raw, :severity, []), packaged),
       ignore_modules: ignore_modules!(ctx, Keyword.get(ignore, :modules, [])),
       ignore_files: ignore_files!(ctx, Keyword.get(ignore, :files, [])),
-      ignore_findings: ignore_findings!(ctx, Keyword.get(ignore, :findings, []), own),
+      ignore_findings: ignore_findings!(ctx, Keyword.get(ignore, :findings, []), packaged),
       include_deps: boolean!(ctx, :include_deps, Keyword.get(raw, :include_deps, false)),
       fail_on: enum!(ctx, [:fail_on], Keyword.get(raw, :fail_on, :error), [:error, :warning]),
       engine: enum!(ctx, [:engine], Keyword.get(raw, :engine, :warn), [:warn, :require]),
@@ -340,12 +338,11 @@ defmodule Argus.Config do
   @doc """
   The analyses `names` select — concerns and sets, validated as
   `analyses:` is — for a caller that names them apart from the rest of
-  the configuration (the command line). `packaged` is the analyses of a
-  package's own a configuration names (`t:t/0`'s `packaged`), each
-  selectable by its name.
+  the configuration (the command line). `packaged` is the analysis
+  modules of packages' own a configuration names (`t:t/0`'s
+  `packaged`), each selectable by the names it reports under.
   """
-  @spec analyses([atom()], origin(), %{optional(atom()) => Argus.Analysis.Packaged.spec()}) ::
-          [atom()]
+  @spec analyses([atom()], origin(), Selection.packaged()) :: [atom()]
   def analyses(names, origin \\ :cli, packaged \\ %{}),
     do: select!(ConfigError.context(origin), names, packaged).analyses
 
@@ -452,16 +449,17 @@ defmodule Argus.Config do
   defp entry_step(module) when is_atom(module), do: [module]
   defp entry_step(_entries), do: []
 
-  # An analysis module of a package's own takes rows and nothing else.
+  # An analysis module of a package's own takes rows and its user's
+  # options, and nothing else.
   defp spec_options!(ctx, {module, opts} = entry) when is_atom(module) do
     if Packaged.package?(module) and
-         not (Keyword.keyword?(opts) and Keyword.keys(opts) -- [:inputs] == []) do
+         not (Keyword.keyword?(opts) and Keyword.keys(opts) -- [:inputs, :options] == []) do
       fail(
         ctx,
         [:analyses],
         entry,
-        "an analysis module takes `inputs:` (rows by relation) and nothing else, " <>
-          "got: #{show(ctx, entry)}"
+        "an analysis module takes `inputs:` (rows by relation), `options:` (a keyword " <>
+          "list) and nothing else, got: #{show(ctx, entry)}"
       )
     end
   end
@@ -474,13 +472,18 @@ defmodule Argus.Config do
 
   defp resolvable?(name, known), do: name in known or match?({:ok, _}, Argus.Analysis.set(name))
 
-  # A set is its members; anything else resolvable is a concern.
-  defp resolve(name) do
-    case Argus.Analysis.set(name) do
-      {:ok, members} -> members
-      :error -> [name]
-    end
+  # A set is its members, and the name of a module of a package's own
+  # the names it reports under; anything else resolvable is a concern.
+  defp resolve(name, packaged) do
+    with :error <- Argus.Analysis.set(name),
+         :error <- Selection.members(packaged, name),
+         do: [name],
+         else: ({:ok, members} -> members)
   end
+
+  # Every name of a package's own a severity or an ignore may be
+  # written under: each a module reports under, and each module's own.
+  defp own_names(packaged), do: Enum.uniq(Selection.names(packaged) ++ Map.keys(packaged))
 
   # An unknown name is most often a typo of a concern or a set, or the
   # name of a finding written where its analysis goes (an output
@@ -538,7 +541,7 @@ defmodule Argus.Config do
   # takes the severity). Later entries win, so `[default: :warning, mailbox:
   # :error]` raises one concern above the rest of its set.
   defp severity!(ctx, pairs, own) when is_list(pairs) do
-    known = Argus.Analysis.builtin_analyses() ++ own
+    known = Argus.Analysis.builtin_analyses() ++ own_names(own)
 
     ctx
     |> keyword!([:severity], pairs, "severity must be a keyword list")
@@ -565,7 +568,7 @@ defmodule Argus.Config do
         )
       end
 
-      Enum.map(resolve(analysis), &{&1, severity})
+      Enum.map(resolve(analysis, own), &{&1, severity})
     end)
     |> Map.new()
   end
@@ -576,7 +579,7 @@ defmodule Argus.Config do
   # `{analysis, module}` or `{analysis, {module, function, arity}}`; the
   # analysis a concern or a set, as severity: takes it.
   defp ignore_findings!(ctx, entries, own) when is_list(entries) do
-    known = Argus.Analysis.builtin_analyses() ++ own
+    known = Argus.Analysis.builtin_analyses() ++ own_names(own)
 
     Enum.flat_map(entries, fn
       {analysis, target} = entry when is_atom(analysis) ->
@@ -593,7 +596,7 @@ defmodule Argus.Config do
         end
 
         target = finding_target!(ctx, entry, target)
-        [%{entry: {analysis, target}, analyses: resolve(analysis), target: target}]
+        [%{entry: {analysis, target}, analyses: resolve(analysis, own), target: target}]
 
       other ->
         fail(

@@ -78,8 +78,8 @@ end
 
 defmodule Argus.Test.Package.Arities do
   @moduledoc """
-  A second analysis of the suite's package over the same program, with
-  the same options: the two share one written program and one solve.
+  A second analysis module over the same rule module, with the same
+  rows: the two share one written program and one solve.
   """
 
   @behaviour Argus.Analysis
@@ -113,92 +113,69 @@ defmodule Argus.Test.Package.Arities do
   end
 end
 
-for {module, name, kind} <- [{Wide, :wide_shapes, "wide"}, {Nullary, :nullary_shapes, "nullary"}] do
-  defmodule Module.concat(Argus.Test.Package, module) do
-    @moduledoc """
-    A category of the suite's package by a column's value: the rows of
-    the shared relation that are of its kind, and no other's.
-    """
+defmodule Argus.Test.Package.Kinds do
+  @moduledoc """
+  The suite's package's program as its user sees it: one module, which
+  reports each row of the shared relation under the name of its kind.
+  `optional:` names the names that run only when asked for.
+  """
 
-    @behaviour Argus.Analysis
+  @behaviour Argus.Analysis
 
-    alias Argus.Test.Package.Shapes
+  alias Argus.Test.Package.Shapes
 
-    @kind kind
+  @names [wide_shapes: "wide functions", nullary_shapes: "nullary functions"]
 
-    @impl true
-    def name, do: unquote(name)
+  @impl true
+  def name, do: :shape_kinds
 
-    @impl true
-    def description, do: "#{@kind} functions"
+  @impl true
+  def description, do: "functions by the kind of their shape"
 
-    @impl true
-    defdelegate rules, to: Shapes
-
-    @impl true
-    defdelegate extractors, to: Shapes
-
-    @impl true
-    defdelegate inputs, to: Shapes
-
-    @impl true
-    defdelegate output_relations, to: Shapes
-
-    @impl true
-    def finding(:shape, [_func, @kind, _arity] = row), do: Shapes.finding(:shape, row)
-    def finding(:shape, _another_kind), do: :skip
-
-    @impl true
-    defdelegate kind(relation, row), to: Shapes
+  @impl true
+  def analyses(options) do
+    optional = Keyword.get(options, :optional, [])
+    for {name, doc} <- @names, do: {name, doc: doc, default: name not in optional}
   end
+
+  @impl true
+  defdelegate rules, to: Shapes
+
+  @impl true
+  defdelegate extractors, to: Shapes
+
+  @impl true
+  defdelegate inputs, to: Shapes
+
+  @impl true
+  defdelegate output_relations, to: Shapes
+
+  @impl true
+  def finding(:shape, [_func, kind, _arity] = row),
+    do: {String.to_existing_atom(kind <> "_shapes"), Shapes.finding(:shape, row)}
+
+  @impl true
+  defdelegate kind(relation, row), to: Shapes
 end
 
 defmodule Argus.Test.Package do
   @moduledoc """
-  The suite's package, as its user names it: its categories by kind,
-  and one option in the user's own words (`wide_from:`, the least arity
-  that is wide), which it turns into its rules' rows.
+  The suite's package, as its user names it: its one program, and two
+  options in the user's own words. `wide_from:` is the least arity that
+  is wide, which it turns into its rules' rows; `optional:` is the names
+  that run only when asked for, which its analysis module reads.
   """
 
   @behaviour Argus.Package
-
-  @impl true
-  def analyses(options) do
-    _ = Keyword.validate!(options, wide_from: 3)
-    [Argus.Test.Package.Wide, Argus.Test.Package.Nullary]
-  end
-
-  @impl true
-  def inputs(options) do
-    options = Keyword.validate!(options, wide_from: 3)
-    %{at_least: [[options[:wide_from]]]}
-  end
-end
-
-defmodule Argus.Test.Package.Optional do
-  @moduledoc """
-  The suite's package with an analysis that runs only when asked for:
-  it offers both categories, and runs the wide one where none is named
-  (or, with `only_named: true`, none at all).
-  """
-
-  @behaviour Argus.Package
-
-  alias Argus.Test.Package
 
   @impl true
   def analyses(options) do
     _ = options!(options)
-    [Package.Wide, Package.Nullary]
-  end
-
-  @impl true
-  def default(options) do
-    if options!(options)[:only_named], do: [], else: [Package.Wide]
+    [Argus.Test.Package.Kinds]
   end
 
   @impl true
   def inputs(options), do: %{at_least: [[options!(options)[:wide_from]]]}
 
-  defp options!(options), do: Keyword.validate!(options, wide_from: 3, only_named: false)
+  defp options!(options), do: Keyword.validate!(options, wide_from: 3, optional: [])
 end

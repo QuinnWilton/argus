@@ -56,66 +56,62 @@ defmodule Argus.Findings.BuildTest do
     assert [%{label: "witness", mfa: {Foo, :f, 0}}] = finding.related
   end
 
-  for {module, mine} <- [{Odd, "odd"}, {Even, "even"}] do
-    defmodule Module.concat(__MODULE__, module) do
-      @moduledoc false
-      # A category over the shared relations: the findings of its kind,
-      # and a message to the test for each evidence row it renders.
-      alias Argus.Findings.BuildTest.CustomEvidence
+  defmodule Parity do
+    @moduledoc false
+    # One module over the shared relations that reports each finding
+    # under the name of its kind, and sends the test a message for each
+    # evidence row it renders.
+    alias Argus.Findings.BuildTest.CustomEvidence
 
-      def name, do: unquote(String.to_atom(mine))
-      defdelegate output_relations, to: CustomEvidence
+    def name, do: :parity
+    def analyses(_options), do: [odd: [], even: []]
+    defdelegate output_relations, to: CustomEvidence
 
-      def finding(:finding, [unquote(mine) <> _ = mod]),
-        do: CustomEvidence.finding(:finding, [mod])
+    def finding(:finding, ["Odd" <> _ = mod]), do: {:odd, CustomEvidence.finding(:finding, [mod])}
+    def finding(:finding, [mod]), do: {:even, CustomEvidence.finding(:finding, [mod])}
 
-      def finding(:finding, _another), do: :skip
-
-      def evidence(:witness, row) do
-        send(self(), {:rendered, name(), row})
-        CustomEvidence.evidence(:witness, row)
-      end
+    def evidence(:witness, row) do
+      send(self(), {:rendered, row})
+      CustomEvidence.evidence(:witness, row)
     end
   end
 
-  test "analyses that share a relation each build the frames of the findings they report" do
+  test "a module that reports under several names builds each finding once, with its frames" do
     results = %{
-      "finding" => [["odd1"], ["even2"], ["odd3"]],
+      "finding" => [["Odd1"], ["Even2"], ["Odd3"]],
       "witness" => [
-        ["odd1", "Foo:f/0#1"],
-        ["even2", "Foo:f/0#2"],
-        ["even2", "boom"],
-        ["odd3", "Foo:f/0#3"],
-        ["nobody", "Foo:f/0#4"]
+        ["Odd1", "Foo:f/0#1"],
+        ["Even2", "Foo:f/0#2"],
+        ["Even2", "boom"],
+        ["Odd3", "Foo:f/0#3"],
+        ["Nobody", "Foo:f/0#4"]
       ]
     }
 
-    assert {odd, []} = Build.build(__MODULE__.Odd, results)
+    assert {found, [%{relation: :witness, row: ["Even2", "boom"]}]} =
+             Build.build(Parity, results)
 
-    assert {even, [%{relation: :witness, row: ["even2", "boom"]}]} =
-             Build.build(__MODULE__.Even, results)
+    assert Enum.sort(Enum.map(found, &{inspect(&1.module), &1.analysis})) ==
+             [{"Even2", :even}, {"Odd1", :odd}, {"Odd3", :odd}]
 
-    # Each finding has its frames, as the whole relation's builder gives them.
+    # Each finding has its frames, as a module with one name gives them.
     {whole, _failures} = Build.build(CustomEvidence, results)
     frames = fn findings -> Enum.sort(Enum.map(findings, &{&1.module, &1.related})) end
-    assert frames.(odd ++ even) == frames.(whole)
-    assert Enum.all?(odd ++ even, &(&1.related != []))
+    assert frames.(found) == frames.(whole)
+    assert Enum.all?(found, &(&1.related != []))
 
-    # And each evidence row of a reported finding was rendered once, by
-    # the analysis that reports it; the row that joins no finding by none.
-    rendered = fn name ->
+    # And each evidence row was rendered once, whatever its finding's name.
+    rendered =
       Stream.repeatedly(fn ->
         receive do
-          {:rendered, ^name, row} -> row
+          {:rendered, row} -> row
         after
           0 -> nil
         end
       end)
       |> Enum.take_while(&(&1 != nil))
-    end
 
-    assert rendered.(:odd) == [["odd1", "Foo:f/0#1"], ["odd3", "Foo:f/0#3"]]
-    assert rendered.(:even) == [["even2", "Foo:f/0#2"], ["even2", "boom"]]
+    assert Enum.sort(rendered) == Enum.sort(results["witness"])
   end
 
   test "relations the analysis does not declare are ignored" do

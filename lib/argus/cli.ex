@@ -16,6 +16,7 @@ defmodule Argus.CLI do
   builder raised, a crash).
   """
 
+  alias Argus.Analysis.Selection
   alias Argus.CLI.Options
   alias Argus.Config.Source
   alias Argus.Driver.Result
@@ -177,16 +178,16 @@ defmodule Argus.CLI do
   @doc """
   `config` with the command line's overrides: its analyses (validated
   as the configuration's are) or every analysis, and `--include-deps`.
-  An analysis of a package's own the configuration names
-  (`Argus.Analysis.Packaged`), or that a package it names offers
-  (`Argus.Package`), is selected by its name, and is one of every
-  analysis, whether or not the configuration runs it.
+  A name an analysis module of a package's own reports under
+  (`Argus.Analysis.Packaged`), the configuration naming the module or
+  its package (`Argus.Package`), is selected as argus's own are, and is
+  one of every analysis, whether or not the configuration runs it.
   """
   @spec override(Argus.Config.t(), Options.t()) :: Argus.Config.t()
   def override(%Argus.Config{} = config, %Options{} = options) do
     analyses =
       cond do
-        options.all -> all_analyses() ++ Enum.sort(Map.keys(config.packaged))
+        options.all -> all_analyses() ++ Selection.names(config.packaged)
         options.analyses -> Argus.Config.analyses(options.analyses, :cli, config.packaged)
         true -> config.analyses
       end
@@ -328,7 +329,8 @@ defmodule Argus.CLI do
   list` prints them, and after them the analyses of the packages a
   project's configuration names (`t:Argus.Config.t/0`'s `packaged`),
   each by the name it is selected, overridden and ignored by: every
-  analysis a package offers, those the configuration runs marked.
+  name a package's modules report under, with what the module says of
+  it, those the configuration runs marked.
   """
   @spec list(Argus.Config.t() | nil) :: String.t()
   def list(config \\ nil) do
@@ -358,12 +360,11 @@ defmodule Argus.CLI do
 
   defp packaged_list(%Argus.Config{packaged: packaged, analyses: configured}) do
     rows =
-      packaged
-      |> Enum.sort()
-      |> Enum.map_join("\n", fn {name, spec} ->
-        module = Argus.Analysis.Packaged.module(spec)
+      for({_own, %{spec: spec, names: names}} <- packaged, name <- names, do: {name, spec})
+      |> Enum.sort_by(fn {name, _spec} -> name.name end)
+      |> Enum.map_join("\n", fn {%{name: name, doc: doc}, spec} ->
         marker = if name in configured, do: "*", else: " "
-        "  #{marker} #{name} — #{module.description()} (#{inspect(module)})"
+        "  #{marker} #{name} — #{doc} (#{inspect(Argus.Analysis.Packaged.module(spec))})"
       end)
 
     "\nAnalyses of packages this project's configuration names " <>

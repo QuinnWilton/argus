@@ -60,11 +60,14 @@ defmodule Argus.Findings do
   - A package's analysis whose program cannot be written (its rule
     module is none, or the lowering refuses it) → a `degraded` entry
     for that analysis, and every other analysis still runs and reports.
-  - A finding builder raising on a row it did not expect → that row is
-    reported with its raw columns (a generic finding, or a generic frame
-    for an evidence row, whose help says so) and the analysis gets a
-    `degraded` entry as well as its `ran` one; every other row of the
-    concern reports as usual.
+  - A finding builder raising on a row it did not expect, or answering
+    a finding under a name its module does not declare
+    (`c:Argus.Analysis.analyses/1`) → that row is reported with its raw
+    columns (a generic finding, or a generic frame for an evidence row,
+    whose help says so) and the analysis gets a `degraded` entry as
+    well as its `ran` one; every other row of the concern reports as
+    usual. For a module that reports under several names, the row, the
+    entry and the degradation are under the module's own name.
   - An extraction step failing on one module (an extractor raising on a
     shape it did not expect, a module outliving the per-module timeout)
     → an `extraction_errors` entry naming the module, the step and the
@@ -197,6 +200,8 @@ defmodule Argus.Findings do
   part of it spent writing its program: none for one of argus's own,
   whose programs a build wrote, and for a package's analysis whose
   program another analysis of the run wrote first, or a run before.
+  The names one module reports under share one run of its program, and
+  each entry holds what that run cost.
   """
   @type ran_entry :: %{
           analysis: atom(),
@@ -282,10 +287,10 @@ defmodule Argus.Findings do
     its inputs (`{MyApp.Analyses.Slow, inputs: %{threshold: [[500]]}}`:
     `Argus.Analysis.Packaged`), a package, alone or with its options
     (`{MyPkg, unsupported_types: [:c128]}`: `Argus.Package`), which
-    stands for the analyses it runs by default, or the name of an
-    analysis a package in the list offers. A package's extractors run,
-    and its findings come back with the built-ins', under its
-    analyses' names. An entry that names nothing is
+    stands for the names its modules report under that are default, or
+    a name a module in the list reports under. A package's extractors
+    run, and its findings come back with the built-ins', each under the
+    name it was reported under. An entry that names nothing is
     `{:error, {:unknown_analysis, entry}}`, a selection that is neither
     a set nor a list `{:error, {:invalid_analyses, value}}`.
   - `:store` — the blob store the facts and solves are kept in (a

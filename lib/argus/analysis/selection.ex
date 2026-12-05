@@ -9,15 +9,18 @@ defmodule Argus.Analysis.Selection do
     * the name of one of argus's analyses (`:mailbox`);
     * a set's name, which stands for its members (`:default`);
     * an analysis module of a package's own, alone or with rows for its
-      inputs (`Argus.Analysis.Packaged`);
+      inputs and its user's options (`Argus.Analysis.Packaged`), which
+      stands for the names it reports under that are default;
     * a package, alone or with its user's options (`Argus.Package`),
-      which stands for the analyses it runs by default;
-    * the name of an analysis a package in the list offers, whether or
-      not the package runs it by default.
+      which stands for its analysis modules;
+    * a name such a module in the list reports under, whether or not
+      it is default, or the module's own name, which stands for its
+      default names as the module does.
 
   `resolve/2` answers the names to run, each once, in the order first
-  asked for, and every analysis of a package's own the selection knows
-  by its name: those it runs and those its packages offer besides.
+  asked for, and every analysis module of a package's own the selection
+  knows, with the names it reports under: those it runs and those it
+  offers besides.
 
       iex> {:ok, selection} = Argus.Analysis.Selection.resolve([:security, :mailbox, :exposure])
       iex> selection.analyses
@@ -37,13 +40,19 @@ defmodule Argus.Analysis.Selection do
   defstruct [:analyses, :packaged]
 
   @typedoc """
-  The names a selection runs, and the analyses of a package's own it
-  knows, by the name each reports under.
+  An analysis module of a package's own, as a selection knows it: how a
+  run takes it, and the names it reports under.
   """
-  @type t :: %__MODULE__{
-          analyses: [atom()],
-          packaged: %{optional(atom()) => Packaged.spec()}
-        }
+  @type program :: %{spec: Packaged.spec(), names: [Packaged.declared()]}
+
+  @typedoc """
+  The analysis modules of packages' own a selection knows, each by its
+  own name (`c:Argus.Analysis.name/0`).
+  """
+  @type packaged :: %{optional(atom()) => program()}
+
+  @typedoc "The names a selection runs, and the modules of packages' own it knows."
+  @type t :: %__MODULE__{analyses: [atom()], packaged: packaged()}
 
   @typedoc """
   Why a selection names no run:
@@ -52,8 +61,8 @@ defmodule Argus.Analysis.Selection do
     * `{:unknown, entries, known}`: entries that name no analysis and
       no set, with the names that do name an analysis;
     * `{:refused, entry, message}`: an analysis module or a package
-      (`entry`; several entries when they are refused together) that
-      cannot stand there, and why. For a package, `message` names it.
+      (`entry`) that cannot stand there, and why. For a package,
+      `message` names it.
   """
   @type fault ::
           {:invalid, term()}
@@ -61,11 +70,11 @@ defmodule Argus.Analysis.Selection do
           | {:refused, term(), String.t()}
 
   @doc """
-  The selection, expanded. `packaged` is analyses of a package's own
+  The selection, expanded. `packaged` is the modules of packages' own
   known already (a configuration's, for a selection made apart from it:
-  the command line's), each selectable by its name.
+  the command line's), each selectable by its names.
   """
-  @spec resolve(term(), %{optional(atom()) => Packaged.spec()}) :: {:ok, t()} | {:error, fault()}
+  @spec resolve(term(), packaged()) :: {:ok, t()} | {:error, fault()}
   def resolve(selection, packaged \\ %{})
 
   def resolve(set, packaged) when is_atom(set) and set not in [nil, true, false] do
@@ -76,11 +85,11 @@ defmodule Argus.Analysis.Selection do
   end
 
   def resolve(entries, packaged) when is_list(entries) and is_map(packaged) do
-    with {:ok, entries, offered} <- expand(entries),
-         specs = Enum.filter(entries ++ offered, &Packaged.package?/1),
-         {:ok, packaged} <- packaged(specs, packaged),
-         :ok <- same_rows(Enum.uniq(specs ++ Map.values(packaged))) do
-      names(entries, packaged)
+    with {:ok, entries} <- expand(entries),
+         specs = for({:modules, specs} <- entries, spec <- specs, do: spec),
+         {:ok, packaged} <- known(specs, packaged),
+         :ok <- distinct(packaged) do
+      run(entries, packaged)
     end
   end
 
@@ -97,107 +106,213 @@ defmodule Argus.Analysis.Selection do
   def error({:unknown, [entry | _], _known}), do: {:error, {:unknown_analysis, entry}}
   def error({:refused, _entry, message}), do: raise(ArgumentError, message)
 
-  # Each package replaced, where it stands, by the analyses it runs when
-  # none is named; beside the entries, everything the packages offer.
-  defp expand(entries) do
-    Enum.reduce_while(entries, {:ok, [], []}, fn entry, {:ok, expanded, offered} ->
-      if Argus.Package.package?(entry) do
-        case offered(entry) do
-          {:ok, default, all} -> {:cont, {:ok, expanded ++ default, offered ++ all}}
-          {:error, _} = error -> {:halt, error}
-        end
-      else
-        {:cont, {:ok, expanded ++ [entry], offered}}
+  @doc """
+  Every name the modules of `packaged` report under, sorted: what
+  `--all` adds to argus's own.
+  """
+  @spec names(packaged()) :: [atom()]
+  def names(packaged) when is_map(packaged) do
+    Enum.sort(for {_own, %{names: names}} <- packaged, %{name: name} <- names, do: name)
+  end
+
+  @doc """
+  What a name of a package's own stands for where a severity or an
+  ignore is written: itself for a name a module reports under, and for
+  a module's own name every name the module reports under and the name
+  itself, which a row its builder gave no name is reported under.
+  `:error` for a name `packaged` does not know.
+  """
+  @spec members(packaged(), atom()) :: {:ok, [atom()]} | :error
+  def members(packaged, name) when is_map(packaged) and is_atom(name) do
+    case packaged do
+      %{^name => %{names: names}} ->
+        {:ok, Enum.uniq(Enum.map(names, & &1.name) ++ [name])}
+
+      _ ->
+        if name in names(packaged), do: {:ok, [name]}, else: :error
+    end
+  end
+
+  @doc """
+  The analyses a run makes of `analyses` (names, as `resolve/2` answers
+  them), as `Argus.Run.Core.run/4` takes them: argus's own by name, and
+  each module of a package's own once, where its first name stands,
+  with the names of its own the run wants.
+  """
+  @spec entries([atom()], packaged()) :: [Argus.Run.Core.entry()]
+  def entries(analyses, packaged) when is_list(analyses) and is_map(packaged) do
+    owner =
+      for {own, %{names: names}} <- packaged, %{name: name} <- names, into: %{}, do: {name, own}
+
+    wanted = Enum.group_by(Enum.filter(analyses, &is_map_key(owner, &1)), &Map.fetch!(owner, &1))
+
+    analyses
+    |> Enum.map(fn name ->
+      case owner do
+        %{^name => own} -> {Map.fetch!(packaged, own).spec, Map.fetch!(wanted, own)}
+        _ -> name
       end
     end)
+    |> Enum.uniq()
+  end
+
+  # Each entry as the modules of a package's own it brings (a package's,
+  # or the one it is) or as the name it is.
+  defp expand(entries) do
+    Enum.reduce_while(entries, {:ok, []}, fn entry, {:ok, expanded} ->
+      cond do
+        Argus.Package.package?(entry) ->
+          case offered(entry) do
+            {:ok, specs} -> {:cont, {:ok, [{:modules, specs} | expanded]}}
+            {:error, _} = error -> {:halt, error}
+          end
+
+        Packaged.package?(entry) ->
+          {:cont, {:ok, [{:modules, [entry]} | expanded]}}
+
+        true ->
+          {:cont, {:ok, [{:name, entry} | expanded]}}
+      end
+    end)
+    |> case do
+      {:ok, expanded} -> {:ok, Enum.reverse(expanded)}
+      error -> error
+    end
   end
 
   # What a package refuses says whose refusal it is: a user reads it
   # under `analyses:`, which may name several.
   defp offered(entry) do
-    {:ok, Argus.Package.default(entry), Argus.Package.analyses(entry)}
+    {:ok, Argus.Package.analyses(entry)}
   rescue
-    error in ArgumentError ->
-      module = Packaged.module(entry)
-      message = Exception.message(error)
-
-      if String.contains?(message, inspect(module)),
-        do: {:error, {:refused, entry, message}},
-        else: {:error, {:refused, entry, "#{inspect(module)}: #{message}"}}
+    error in ArgumentError -> {:error, {:refused, entry, named(entry, error)}}
   end
 
-  # The analyses of a package's own among `specs`, by name, with those
-  # known already.
-  defp packaged(specs, known) do
+  defp named(entry, error) do
+    module = Packaged.module(entry)
+    message = Exception.message(error)
+
+    if String.contains?(message, inspect(module)),
+      do: message,
+      else: "#{inspect(module)}: #{message}"
+  end
+
+  # The modules `specs` name, by their own names, with those known
+  # already. One module is one program in a run: named twice, it is
+  # given the same rows and the same options both times.
+  defp known(specs, known) do
     Enum.reduce_while(specs, {:ok, known}, fn spec, {:ok, packaged} ->
       module = Packaged.module(spec)
 
-      case name(module) do
-        {:ok, name} when is_map_key(packaged, name) and :erlang.map_get(name, packaged) != spec ->
-          other = Packaged.module(Map.fetch!(packaged, name))
-
-          {:halt,
-           {:error,
-            {:refused, spec,
-             "#{inspect(module)} and #{inspect(other)} both report as #{inspect(name)} " <>
-               "(or one is named twice): each analysis has a name of its own"}}}
-
-        {:ok, name} ->
-          {:cont, {:ok, Map.put(packaged, name, spec)}}
-
-        {:error, message} ->
-          {:halt, {:error, {:refused, spec, message}}}
+      with {:ok, own, program} <- program(spec),
+           :ok <- same(packaged, own, spec) do
+        {:cont, {:ok, Map.put_new(packaged, own, program)}}
+      else
+        {:error, message} -> {:halt, {:error, {:refused, spec, message}}}
+        {:other, other} -> {:halt, {:error, {:refused, spec, twice(module, other, own!(module))}}}
       end
     end)
   end
 
-  defp name(module) do
-    {:ok, Packaged.name!(module)}
+  # A spec that cannot run is refused here, where its entry is known,
+  # and not when the run loads it.
+  defp program(spec) do
+    _given = Packaged.given(spec)
+    {:ok, Packaged.name!(Packaged.module(spec)), %{spec: spec, names: Packaged.declared!(spec)}}
   rescue
-    error in ArgumentError -> {:error, Exception.message(error)}
+    error in ArgumentError -> {:error, named(spec, error)}
   end
 
-  # Analyses over one program are given the same rows
-  # (`Argus.Analysis.Packaged.same_rows!/1`).
-  defp same_rows(specs) do
-    Packaged.same_rows!(specs)
-  rescue
-    error in ArgumentError -> {:error, {:refused, specs, Exception.message(error)}}
+  defp own!(module), do: Packaged.name!(module)
+
+  defp same(packaged, own, spec) do
+    case packaged do
+      %{^own => %{spec: other}} ->
+        if Packaged.module(other) == Packaged.module(spec) and
+             Packaged.given(other) == Packaged.given(spec),
+           do: :ok,
+           else: {:other, Packaged.module(other)}
+
+      _ ->
+        :ok
+    end
   end
 
-  # The names to run: a package's analysis by the name it reports under,
-  # a set by its members, anything else a name of argus's own or of an
-  # analysis the selection knows.
-  defp names(entries, packaged) do
-    known = Analysis.builtin_analyses() ++ Enum.sort(Map.keys(packaged))
+  defp twice(module, module, _own) do
+    "#{inspect(module)} is named twice, with different rows or options: one module is " <>
+      "one program in a run. Name it once, or name its package once with its options " <>
+      "(`Argus.Package`)"
+  end
 
-    named =
-      Enum.map(entries, fn entry ->
-        if Packaged.package?(entry),
-          do: [Packaged.name!(Packaged.module(entry))],
-          else: named(entry)
+  defp twice(module, other, own) do
+    "#{inspect(module)} and #{inspect(other)} are both named #{inspect(own)}: each " <>
+      "analysis has a name of its own"
+  end
+
+  # No name stands for two things: each name a module reports under,
+  # and each module's own, is one module's.
+  defp distinct(packaged) do
+    claims =
+      for {own, %{spec: spec, names: names}} <- packaged,
+          name <- Enum.uniq([own | Enum.map(names, & &1.name)]),
+          do: {name, Packaged.module(spec)}
+
+    case Enum.find(
+           Enum.group_by(claims, &elem(&1, 0), &elem(&1, 1)),
+           &match?({_, [_, _ | _]}, &1)
+         ) do
+      nil ->
+        :ok
+
+      {name, [first, second | _]} ->
+        spec =
+          Enum.find_value(packaged, fn {_own, %{spec: spec}} ->
+            if Packaged.module(spec) == second, do: spec
+          end)
+
+        {:error,
+         {:refused, spec,
+          "#{inspect(first)} and #{inspect(second)} both report under #{inspect(name)}: " <>
+            "each name is one module's"}}
+    end
+  end
+
+  # The names to run: a module of a package's own by the names it
+  # reports under that are default, a set by its members, a module's
+  # own name as the module, anything else a name of argus's own or one
+  # a module the selection knows reports under.
+  defp run(entries, packaged) do
+    offered = names(packaged)
+    known = Enum.uniq(Analysis.builtin_analyses() ++ offered ++ Enum.sort(Map.keys(packaged)))
+
+    stood =
+      Enum.map(entries, fn
+        {:modules, specs} ->
+          {:ok, Enum.flat_map(specs, &default(packaged, Packaged.name!(Packaged.module(&1))))}
+
+        {:name, name} when is_atom(name) ->
+          cond do
+            match?({:ok, _}, Analysis.set(name)) -> Analysis.set(name)
+            name in offered -> {:ok, [name]}
+            is_map_key(packaged, name) -> {:ok, default(packaged, name)}
+            name in known -> {:ok, [name]}
+            true -> {:unknown, name}
+          end
+
+        {:name, other} ->
+          {:unknown, other}
       end)
 
-    unknown =
-      for {entry, names} <- Enum.zip(entries, named),
-          not Enum.all?(names, &(&1 in known)),
-          do: entry
-
-    case unknown do
+    case for({:unknown, entry} <- stood, do: entry) do
       [] ->
-        {:ok, %__MODULE__{analyses: named |> List.flatten() |> Enum.uniq(), packaged: packaged}}
+        analyses = stood |> Enum.flat_map(fn {:ok, names} -> names end) |> Enum.uniq()
+        {:ok, %__MODULE__{analyses: analyses, packaged: packaged}}
 
       unknown ->
         {:error, {:unknown, unknown, known}}
     end
   end
 
-  defp named(name) when is_atom(name) do
-    case Analysis.set(name) do
-      {:ok, members} -> members
-      :error -> [name]
-    end
-  end
-
-  defp named(other), do: [other]
+  defp default(packaged, own),
+    do: for(%{name: name, default: true} <- Map.fetch!(packaged, own).names, do: name)
 end

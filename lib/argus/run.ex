@@ -92,7 +92,6 @@ defmodule Argus.Run do
   alias Argus.Analysis
   alias Argus.Analysis.Packaged
   alias Argus.Analysis.Selection
-  alias Argus.Analysis.Sets
   alias Argus.Findings
   alias Argus.Findings.Degradation
   alias Argus.Graph
@@ -110,26 +109,23 @@ defmodule Argus.Run do
     {selection, opts} = Keyword.pop(opts, :analyses, :all)
 
     # The selection as a configuration reads one: sets and names, and a
-    # package as the analyses it runs by default, each with its
-    # options' rows (`Argus.Analysis.Selection`).
+    # package as its analysis modules, each with its options' rows
+    # (`Argus.Analysis.Selection`).
     case Selection.resolve(selection) do
       {:ok, %Selection{analyses: names, packaged: packaged}} ->
-        {own, builtin} = Enum.split_with(names, &is_map_key(packaged, &1))
-        run_selected(modules, builtin, Enum.map(own, &{&1, Map.fetch!(packaged, &1)}), opts)
+        run_selected(modules, Selection.entries(names, packaged), opts)
 
       {:error, fault} ->
         Selection.error(fault)
     end
   end
 
-  # `own` is the analyses of packages' own, each by its name and its
-  # spec. The run itself is `Argus.Run.Core`'s, which a project's run
-  # shares (`Argus.Driver`).
-  defp run_selected(modules, builtin, own, opts) do
+  # The run itself is `Argus.Run.Core`'s, which a project's run shares
+  # (`Argus.Driver`).
+  defp run_selected(modules, entries, opts) do
     with_store(opts, fn _store, opts ->
-      with {:ok, requests} <- Sets.resolve(builtin),
-           :ok <- ensure_engine() do
-        case Enum.map(requests, & &1.name()) ++ own do
+      with :ok <- ensure_engine() do
+        case entries do
           [] -> {:ok, %Findings{}}
           entries -> in_session(modules, [], :by_run, opts, &findings(&1, entries, opts))
         end

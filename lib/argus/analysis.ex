@@ -218,42 +218,67 @@ defmodule Argus.Analysis do
       A caller replaces a relation's with `{MyApp.Analyses.Slow,
       inputs: %{threshold: [[500]]}}` where it names the analysis.
 
-  #### Several analyses over one relation
+  #### Several names over one program
 
-  An analysis reports under one name, and a package's categories are
-  often by a column's value (a `kind`) rather than by relation. Each
-  category is then an analysis module that names the same program,
-  declares the same output relations, and answers `:skip` for the rows
-  that are not its own:
+  A module reports under one name unless it says otherwise, and a
+  package's categories are often by a column's value (a `kind`) rather
+  than by relation. The module then declares the names
+  (`c:analyses/1`), and its `c:finding/2` answers each finding with the
+  name it is reported under:
 
-      defmodule MyApp.Analyses.Shapes do
+      defmodule MyApp.Analyses.Tensors do
         @behaviour Argus.Analysis
-        @kinds ~w(broadcast axis)
 
-        def name, do: :shapes
+        def name, do: :tensors
+        def description, do: "calls a tensor library rejects"
         def rules, do: MyApp.Rules.Tensors
-        def output_relations, do: MyApp.Analyses.relations()
-        def finding(:call_error, [_site, kind | _]) when kind not in @kinds, do: :skip
-        def finding(:call_error, row), do: MyApp.Analyses.finding(:call_error, row)
+        def extractors, do: []
+        def output_relations, do: [%{name: :call_error, fields: [...], doc: "..."}]
+
+        def analyses(_options) do
+          [
+            shapes: [doc: "operands whose shapes do not meet"],
+            types: [doc: "types a backend lacks", default: false]
+          ]
+        end
+
+        def finding(:call_error, [_site, kind | _] = row),
+          do: {category(kind), Argus.Findings.new(...)}
+
         def kind(:call_error, [_site, kind | _]), do: kind
+
+        defp category(kind) when kind in ~w(broadcast axis), do: :shapes
+        defp category(kind) when kind in ~w(unsupported narrowed), do: :types
       end
 
-  The modules share one written program and one solve, and a finding's
-  `kind` is the relation the rules write with what `c:kind/2` reads off
-  the row (`call_error/axis`), whichever analysis reports it. Each
-  builds the evidence frames of the findings it reports alone. A row
-  every category skips is reported by none, and no run says so: hold
-  the categories to the rules in the package's tests, with
-  `Argus.Package.unclaimed/3` (`assert {:ok, []} = ...`).
+  Each name is an analysis to a run: `shapes` and `types` are selected
+  (`mix argus shapes`), overridden (`severity: [types: :error]`),
+  ignored, listed and timed by name, and a finding's `kind` is the
+  relation the rules write with what `c:kind/2` reads off the row
+  (`call_error/axis`). `default: false` is a name that runs only when
+  it is asked for. The module is still one program: one solve and one
+  build, whichever names a run wants, with the others left out after
+  the build.
 
-  A package of several analyses gives its user one module to name,
-  with options in the user's own words, which it turns into rows once
-  for all of them (`Argus.Package`): `analyses: [{MyPkg,
-  unsupported_types: [:c128]}]`. It may offer analyses it runs only
-  when they are named (`c:Argus.Package.default/1`). Analyses that name
-  one rule module are one program and are given the same rows;
-  different rows for two of them are refused
-  (`Argus.Analysis.Packaged.same_rows!/1`).
+  `finding/2` has an answer for every row, so a row cannot go missing
+  between categories. A kind the rules gain and `category/1` does not
+  know raises there, and a finding answered under a name the module
+  does not declare is refused: either way the row is reported with its
+  raw columns under the module's own name (`tensors`), and the run says
+  which module and which row (a `degraded` entry of
+  `Argus.run_analyses/2`, a notice of `mix argus`).
+
+  The module's own name is none of the names it declares. It stands for
+  them as a set does for its members: `mix argus tensors` runs the
+  default ones, and `severity: [tensors: :info]` is all of them.
+
+  A package gives its user one module to name, with options in the
+  user's own words, which it turns into rows for its modules
+  (`Argus.Package`): `analyses: [{MyPkg, unsupported_types: [:c128]}]`.
+  The options reach each module's `c:analyses/1` too, so whether a name
+  is default may follow them. One module is one program in a run: a
+  module named twice with different rows or options is refused
+  (`Argus.Analysis.Selection`).
 
   Where it is named:
 
@@ -352,8 +377,49 @@ defmodule Argus.Analysis do
           optional(:retier) => :tooling
         }
 
+  @typedoc """
+  A name a module reports under, as `c:analyses/1` declares it: `doc`
+  is what `mix argus --list` shows beside it (the module's
+  `c:description/0` without one), and `default` whether it runs where
+  the module, or its package, is named and none of its names is (true
+  without it).
+  """
+  @type declared :: {atom(), [doc: String.t(), default: boolean()]}
+
+  @doc """
+  The name the analysis reports under: a finding's `analysis`, the code
+  it is shown with (`[argus.mailbox]`), and what `severity:`, `ignore:
+  [findings: ...]` and the command line select it by.
+
+  For a module that declares its names (`c:analyses/1`) it is the name
+  of the program as a whole, and none of them. A run that names it runs
+  the names that are default, `severity:` and `ignore:` take it for all
+  of them, and a row the builder could not give a name is reported under
+  it.
+  """
   @callback name() :: atom()
+
+  @doc "What the analysis finds, in a phrase: what `mix argus --list` shows."
   @callback description() :: String.t()
+
+  @doc """
+  The names the module reports under, for the options its user gave
+  where the module or its package is named (none, for a module named
+  alone): the categories of one program's findings, each selected,
+  overridden and ignored under its own name, as an analysis is.
+
+  Optional. Without it the module reports under its one `c:name/0`, as
+  every built-in does. With it, `c:finding/2` says which name each
+  finding is reported under, and a finding for a name that is not
+  declared here is a fault of that row. The names are atoms, each once,
+  none of them the module's `c:name/0`, one of argus's analyses or a
+  set's name.
+
+  The options are the user's, so whether a name is default may follow
+  them. Options the module does not take are the package's to refuse
+  (`c:Argus.Package.analyses/1`).
+  """
+  @callback analyses(options :: keyword()) :: [declared()]
 
   @doc """
   The analysis's program: the rule module it is linked from
@@ -401,15 +467,18 @@ defmodule Argus.Analysis do
   representative (the lexicographically least row), so finding counts do
   not depend on how many sites witness the same defect.
 
-  `:skip` reports nothing for the row. It is how an analysis takes part
-  of a relation: where a program writes a few generic relations and a
-  column says which kind each row is, each category is an analysis that
-  declares the relation and skips the rows of the other categories'
-  kinds ("Several analyses over one relation", above). Any other answer
-  (`nil`, say) is a fault of the builder, reported for that row as a
-  raise is.
+  The answer is the finding, reported under the module's `c:name/0`,
+  or `{name, finding}` for a module that declares its names
+  (`c:analyses/1`): which of them this row is reported under. Every row
+  has an answer. There is no way to report nothing for a row: a row
+  that is no finding is not a row of an output relation, which is the
+  rules' to say. Any other answer (`nil`, say), and a name the module
+  does not declare, is a fault of the builder: the row is reported with
+  its raw columns under the module's `c:name/0`, and the run says so,
+  as it does for a builder that raises.
   """
-  @callback finding(relation :: atom(), row :: row()) :: Argus.Findings.attrs() | :skip
+  @callback finding(relation :: atom(), row :: row()) ::
+              Argus.Findings.attrs() | {name :: atom(), Argus.Findings.attrs()}
 
   @doc """
   Converts one row of an evidence relation into a related frame of the
@@ -426,7 +495,7 @@ defmodule Argus.Analysis do
   """
   @callback kind(relation :: atom(), row :: [term()]) :: String.t() | nil
 
-  @optional_callbacks inputs: 0, finding: 2, evidence: 2, kind: 2
+  @optional_callbacks analyses: 1, inputs: 0, finding: 2, evidence: 2, kind: 2
 
   # Public API types.
 

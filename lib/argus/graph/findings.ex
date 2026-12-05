@@ -17,10 +17,13 @@ defmodule Argus.Graph.Findings do
       place. They read the analysis's code as a value
       (`Argus.Graph.Code`'s `analysis_code`), whose prose and identity
       rules build them: an edit to one analysis rebuilds its findings
-      alone. An analysis of a package's own is keyed by its module
-      and its program (`Argus.Analysis.Packaged.key/1`): its rows are
-      that program's solve, and its code the digest the session's
-      extension holds.
+      alone. An analysis module of a package's own is keyed by its
+      module, its program and the names it reports under in the run
+      (`Argus.Analysis.Packaged.key/1`): its rows are that program's
+      solve, its code the digest the session's extension holds, and
+      each finding is held to those names. One module is one query,
+      whatever the number of names: a run takes the names it wants from
+      the answer (`Argus.Run.Core`).
     * `extraction_errors(program)` — each module extraction could not
       read at all (`step: "module"`), and each step it recorded as
       failing on a module (the `extraction_error` relation: an extractor
@@ -40,11 +43,11 @@ defmodule Argus.Graph.Findings do
     store: :blob,
     transient: &match?({:error, _}, &1),
     returns: {:ok, [Argus.Findings.finding()], [Build.failure()]} | {:error, term()} do
-    {code, solved} = named(analysis)
+    {code, solved, names} = named(analysis)
 
     with {:ok, results} <- results(db, program, solved),
          {module, _digest} <- Runtime.query(db, :analysis_code, code) do
-      {findings, failures} = Build.build(module, results, Sites.of_program(db, program))
+      {findings, failures} = Build.build(module, results, Sites.of_program(db, program), names)
       {:ok, Inlined.once(findings, Runtime.query(db, :inlined_written, program)), failures}
     else
       :unknown -> {:error, {:unknown_analysis, code}}
@@ -55,12 +58,15 @@ defmodule Argus.Graph.Findings do
     end
   end
 
-  # What an analysis's code is asked by, and its program: a built-in's
-  # name for both, and for one of a package's own
-  # (`t:Argus.Analysis.Packaged.key/0`) its module and the program it was
-  # written as.
-  defp named({module, {:dl, _path} = program}) when is_atom(module), do: {module, program}
-  defp named(analysis), do: {analysis, analysis}
+  # What an analysis's code is asked by, its program, and the names it
+  # reports under: a built-in's name for the first two and for the third
+  # its module's to say, and for one of a package's own
+  # (`t:Argus.Analysis.Packaged.key/0`) its module, the program it was
+  # written as and the names the run declared.
+  defp named({module, {:dl, _path} = program, names}) when is_atom(module),
+    do: {module, program, names}
+
+  defp named(analysis), do: {analysis, analysis, nil}
 
   @doc """
   An analysis's solved output rows, restricted to the relations it

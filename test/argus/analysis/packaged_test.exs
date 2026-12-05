@@ -132,9 +132,6 @@ defmodule Argus.Analysis.PackageTest.Unwritten do
 
   @impl true
   def output_relations, do: []
-
-  @impl true
-  def finding(_relation, _row), do: :skip
 end
 
 defmodule Argus.Analysis.PackageTest.Raises do
@@ -200,6 +197,7 @@ defmodule Argus.Analysis.PackageTest do
   alias Argus.Analysis
   alias Argus.Analysis.Catalog
   alias Argus.Extractor.Declarations
+  alias Argus.Findings.Build
   alias Argus.Test.Fixtures.PidFlow
   alias Argus.Test.Package
   alias Argus.Test.Projects
@@ -413,7 +411,14 @@ defmodule Argus.Analysis.PackageTest do
         )
 
       assert config.analyses == [:structure, :wide]
-      assert config.packaged == %{wide: {__MODULE__.Analysis, inputs: %{at_least: [[3]]}}}
+
+      assert config.packaged == %{
+               wide: %{
+                 spec: {__MODULE__.Analysis, inputs: %{at_least: [[3]]}},
+                 names: [%{name: :wide, doc: "functions of many arguments", default: true}]
+               }
+             }
+
       assert config.severity == %{wide: :error}
       assert [%{analyses: [:wide]}] = config.ignore_findings
 
@@ -429,7 +434,7 @@ defmodule Argus.Analysis.PackageTest do
       end
 
       assert_raise Argus.ConfigError,
-                   ~r/takes `inputs:` \(rows by relation\) and nothing else/,
+                   ~r/takes `inputs:` \(rows by relation\), `options:` \(a keyword list\) and nothing else/,
                    fn ->
                      Argus.Config.load(analyses: [{__MODULE__.Analysis, rows: %{}}])
                    end
@@ -578,9 +583,9 @@ defmodule Argus.Analysis.PackageTest do
     end
   end
 
-  describe "analyses that each take part of one relation" do
+  describe "a module that reports under several names" do
     defmodule Declines do
-      @moduledoc "An analysis whose builder answers nothing for a row it should skip."
+      @moduledoc "A module whose builder answers nothing for the rows of one kind."
       @behaviour Argus.Analysis
 
       @impl true
@@ -596,6 +601,9 @@ defmodule Argus.Analysis.PackageTest do
       def extractors, do: []
 
       @impl true
+      defdelegate inputs, to: Package.Shapes
+
+      @impl true
       defdelegate output_relations, to: Package.Shapes
 
       @impl true
@@ -603,12 +611,42 @@ defmodule Argus.Analysis.PackageTest do
       def finding(:shape, _row), do: nil
     end
 
+    defmodule Stray do
+      @moduledoc "A module that reports the rows of one kind under a name it does not declare."
+      @behaviour Argus.Analysis
+
+      @impl true
+      def name, do: :stray
+
+      @impl true
+      def description, do: "declares one name of two"
+
+      @impl true
+      def analyses(_options), do: [stray_wide: [doc: "wide functions"]]
+
+      @impl true
+      def rules, do: Package.Rules
+
+      @impl true
+      def extractors, do: []
+
+      @impl true
+      defdelegate inputs, to: Package.Shapes
+
+      @impl true
+      defdelegate output_relations, to: Package.Shapes
+
+      @impl true
+      def finding(:shape, [_func, kind, _arity] = row),
+        do: {String.to_atom("stray_" <> kind), Package.Shapes.finding(:shape, row)}
+    end
+
     defp by_function(findings),
       do: findings |> Enum.map(&{&1.mfa, &1.kind, &1.title, &1.line}) |> Enum.sort()
 
-    test "report the rows of their own kinds, under the relation's name", %{tmp_dir: dir} do
+    test "is one program, its rows each under the name of its kind", %{tmp_dir: dir} do
       store = Path.join(dir, "store")
-      analyses = [Package.Wide, Package.Nullary, Package.Shapes]
+      analyses = [Package.Kinds, Package.Shapes]
 
       assert {{:ok, found}, [{Package.Rules, true}]} =
                writes(store, fn ->
@@ -623,87 +661,160 @@ defmodule Argus.Analysis.PackageTest do
       assert Enum.all?(wide, &(&1.kind == "shape/wide"))
       assert Enum.all?(nullary, &(&1.kind == "shape/nullary"))
 
-      # Every row is one category's: the two are the whole relation's
+      # Every row is under one name: the two are the whole relation's
       # findings, each once, at the same lines.
       assert by_function(wide ++ nullary) == by_function(of.(:shapes))
+
+      # Each name has its own entry, with its own findings counted, and
+      # the module's own name has none: no row was left without one.
+      ran = Map.new(found.ran, &{&1.analysis, &1})
+      assert Enum.sort(Map.keys(ran)) == [:nullary_shapes, :shapes, :wide_shapes]
+      assert ran.wide_shapes.finding_count == length(wide)
+      assert ran.nullary_shapes.finding_count == length(nullary)
     end
 
-    test "a row skipped is no finding, and an answer that is none costs its row alone" do
+    test "a name the run does not ask for is left out after the build", %{tmp_dir: dir} do
+      store = Path.join(dir, "store")
+      run = fn analyses -> Argus.run_analyses(@modules, analyses: analyses, store: store) end
+
+      assert {:ok, both} = run.([Package.Kinds])
+      assert {:ok, one} = run.([{Package.Kinds, options: [optional: [:wide_shapes]]}])
+
+      assert Enum.map(one.ran, & &1.analysis) == [:nullary_shapes]
+      assert one.degraded == []
+      assert [_ | _] = one.findings
+      assert one.findings == Enum.filter(both.findings, &(&1.analysis == :nullary_shapes))
+
+      # The module's own name stands for the names that are default.
+      config = Argus.Config.load(analyses: [Package.Kinds])
+      assert Argus.Config.analyses([:shape_kinds], :cli, config.packaged) == config.analyses
+      assert config.analyses == [:wide_shapes, :nullary_shapes]
+    end
+
+    test "a finding is built under the name its builder answers" do
       rows = %{
         "shape" => [["Mod:run/3", "wide", "3"], ["Mod:stop/0", "nullary", "0"]]
       }
 
-      assert [%{analysis: :wide_shapes, kind: "shape/wide", mfa: {Mod, :run, 3}}] =
-               Argus.Findings.build(Package.Wide, rows)
+      assert [
+               %{analysis: :nullary_shapes, kind: "shape/nullary", mfa: {Mod, :stop, 0}},
+               %{analysis: :wide_shapes, kind: "shape/wide", mfa: {Mod, :run, 3}}
+             ] = Enum.sort_by(Argus.Findings.build(Package.Kinds, rows), & &1.analysis)
 
-      assert [%{analysis: :nullary_shapes, kind: "shape/nullary", mfa: {Mod, :stop, 0}}] =
-               Argus.Findings.build(Package.Nullary, rows)
-
-      # `nil` for a row is the builder's fault: the row is shown raw,
-      # the failure says what to answer, and the other row is built.
-      assert {findings, [failure]} = Argus.Findings.Build.build(Declines, rows)
-      assert [built] = Enum.filter(findings, &(&1.title == "A wide function"))
+      # `nil` for a row is the builder's fault: the row is shown raw
+      # under the module's name, the failure says what to answer, and
+      # the other row is built.
+      assert {findings, [failure]} = Build.build(Declines, rows)
+      assert [built] = Enum.filter(findings, &(&1.mfa == {Mod, :run, 3}))
       assert [raw] = findings -- [built]
 
-      assert built.title == "A wide function"
+      assert built.kind == "shape"
       assert raw.mfa == {Mod, :stop, 0}
-      assert Enum.any?(raw.help, &(&1 =~ "answers a finding (`Argus.Findings.new/4`) or `:skip`"))
+      assert raw.analysis == :declines
       assert %{relation: :shape, exception: %ArgumentError{}} = failure
+      assert Exception.message(failure.exception) =~ "answered nil"
     end
-  end
 
-  describe "rows that no analysis of a package claims" do
-    defmodule Lone do
-      @moduledoc "A package that offers one category of the two its rules report."
-      @behaviour Argus.Package
+    test "a finding for a name the module does not declare is a fault of its row" do
+      rows = %{
+        "shape" => [["Mod:run/3", "wide", "3"], ["Mod:stop/0", "nullary", "0"]]
+      }
+
+      assert {findings, [failure]} = Build.build(Stray, rows)
+
+      # The row is reported once, raw, under the module's own name, and
+      # never under the name nobody declared.
+      assert [declared, raw] = Enum.sort_by(findings, & &1.analysis, :desc)
+      assert %{analysis: :stray_wide, mfa: {Mod, :run, 3}} = declared
+      assert %{analysis: :stray, mfa: {Mod, :stop, 0}} = raw
+      assert %{relation: :shape, row: ["Mod:stop/0", "nullary", "0"]} = failure
+      assert Exception.message(failure.exception) =~ ":stray_nullary"
+
+      # The names a run declares are the ones a build holds to.
+      assert {[_, _], []} =
+               Build.build(Stray, rows, Argus.Sites.spelled(), [
+                 :stray_wide,
+                 :stray_nullary
+               ])
+    end
+
+    test "a run says which module left a row without a name, and reports the row", %{
+      tmp_dir: dir
+    } do
+      store = Path.join(dir, "store")
+      assert {:ok, found} = Argus.run_analyses(@modules, analyses: [Stray], store: store)
+      assert {:ok, whole} = Argus.run_analyses(@modules, analyses: [Package.Kinds], store: store)
+
+      # Under the module's own name: a degradation, an entry of its own
+      # and the rows, each once.
+      assert [%{analysis: :stray, reason: {:finding_builder_crashed, %ArgumentError{}}}] =
+               found.degraded
+
+      assert Enum.map(found.ran, & &1.analysis) == [:stray_wide, :stray]
+      of = fn found, name -> Enum.filter(found.findings, &(&1.analysis == name)) end
+
+      assert [_ | _] = raw = of.(found, :stray)
+
+      assert Enum.sort(Enum.map(raw, & &1.mfa)) ==
+               Enum.sort(Enum.map(of.(whole, :nullary_shapes), & &1.mfa))
+
+      assert Enum.sort(Enum.map(of.(found, :stray_wide), & &1.mfa)) ==
+               Enum.sort(Enum.map(of.(whole, :wide_shapes), & &1.mfa))
+
+      assert length(found.findings) == length(whole.findings)
+
+      # Its name is taken where an analysis's is, for all its names.
+      config = Argus.Config.load(analyses: [Stray], severity: [stray: :error])
+      assert config.severity == %{stray: :error, stray_wide: :error}
+    end
+
+    defmodule Refused do
+      @moduledoc "A module that declares what the test says it does."
+      @behaviour Argus.Analysis
 
       @impl true
-      def analyses(_options), do: [Package.Wide]
+      def name, do: :refused
+
+      @impl true
+      def description, do: "declares what it should not"
+
+      @impl true
+      def analyses(_options), do: Process.get({__MODULE__, :declared})
+
+      @impl true
+      def rules, do: Package.Rules
+
+      @impl true
+      def extractors, do: []
+
+      @impl true
+      def output_relations, do: []
     end
 
-    test "are answered with their relation and the analyses that skip them", %{tmp_dir: dir} do
-      store = Path.join(dir, "store")
-
-      # Every row is one category's, whether or not it runs by default.
-      assert {:ok, []} = Argus.Package.unclaimed(Package, @modules, store: store)
-      assert {:ok, []} = Argus.Package.unclaimed(Package.Optional, @modules, store: store)
-
-      # A package without the nullary category leaves those rows to no one.
-      assert {:ok, [_ | _] = unclaimed} = Argus.Package.unclaimed(Lone, @modules, store: store)
-
-      for row <- unclaimed do
-        assert %{relation: :shape, row: [_func, "nullary", "0"], analyses: [:wide_shapes]} = row
+    test "a declaration a run cannot keep is refused where the module is named" do
+      for {declared, message} <- [
+            {[], ~r/and at least one/},
+            {[:plain], ~r/each `\{name, opts\}`/},
+            {[plain: [severity: :error]], ~r/each `\{name, opts\}`/},
+            {[plain: [], plain: []], ~r/declares a name twice: \[:plain\]/},
+            {[refused: []], ~r/declares :refused, which is its own name/},
+            {[mailbox: []], ~r/declares :mailbox, which is one of argus's own/},
+            {[default: []], ~r/declares :default, which is a set of argus's/}
+          ] do
+        Process.put({Refused, :declared}, declared)
+        assert_raise ArgumentError, message, fn -> Analysis.Packaged.declared!(Refused) end
+        assert_raise Argus.ConfigError, message, fn -> Argus.Config.load(analyses: [Refused]) end
       end
-
-      # They are the rows the missing category reports.
-      assert {:ok, found} = Argus.run_analyses(@modules, analyses: [Package], store: store)
-      nullary = Enum.filter(found.findings, &(&1.analysis == :nullary_shapes))
-      assert length(unclaimed) == length(nullary)
-    end
-
-    test "a builder that raises on a row has not skipped it" do
-      # The builder matches three columns, and this row has two.
-      rows = %{"shape" => [["Mod:stop/0", "nullary"]]}
-
-      assert_raise FunctionClauseError, fn ->
-        Package.Shapes.finding(:shape, hd(rows["shape"]))
-      end
-
-      assert Analysis.Packaged.unclaimed([Package.Shapes], rows) == []
     end
   end
 
   describe "a package named once, with its user's options" do
-    test "is its analyses, each given the rows the options mean", %{tmp_dir: dir} do
+    test "is its analysis modules, each given the rows the options mean", %{tmp_dir: dir} do
       assert Argus.Package.package?(Package)
-      refute Argus.Package.package?(Package.Wide)
+      refute Argus.Package.package?(Package.Kinds)
       refute Analysis.Packaged.package?(Package)
 
-      assert Argus.Package.expand([:structure, {Package, wide_from: 2}]) == [
-               :structure,
-               {Package.Wide, inputs: %{at_least: [[2]]}},
-               {Package.Nullary, inputs: %{at_least: [[2]]}}
-             ]
+      assert Argus.Package.analyses(Package) == [{Package.Kinds, inputs: %{at_least: [[3]]}}]
 
       store = Path.join(dir, "store")
       run = fn analyses -> Argus.run_analyses(@modules, analyses: analyses, store: store) end
@@ -733,7 +844,7 @@ defmodule Argus.Analysis.PackageTest do
       # is among the analyses it names.
       error =
         assert_raise Argus.ConfigError, ~r/unknown keys \[:wide\]/, fn ->
-          Argus.Config.load(analyses: [:default, Package.Optional, {Package, wide: 2}])
+          Argus.Config.load(analyses: [:default, Package.Shapes, {Package, wide: 2}])
         end
 
       assert error.key == [:analyses, Package]
@@ -745,11 +856,11 @@ defmodule Argus.Analysis.PackageTest do
       end
 
       assert_raise ArgumentError, ~r/takes its options as a keyword list/, fn ->
-        Argus.Package.expand([{Package, [2]}])
+        Argus.Package.analyses({Package, [2]})
       end
     end
 
-    test "a configuration names it once, and its analyses by their names" do
+    test "a configuration names it once, and its names where a name goes" do
       config =
         Argus.Config.load(
           analyses: [:structure, {Package, wide_from: 2}],
@@ -759,11 +870,24 @@ defmodule Argus.Analysis.PackageTest do
       assert config.analyses == [:structure, :wide_shapes, :nullary_shapes]
 
       assert config.packaged == %{
-               wide_shapes: {Package.Wide, inputs: %{at_least: [[2]]}},
-               nullary_shapes: {Package.Nullary, inputs: %{at_least: [[2]]}}
+               shape_kinds: %{
+                 spec: {Package.Kinds, inputs: %{at_least: [[2]]}, options: [wide_from: 2]},
+                 names: [
+                   %{name: :wide_shapes, doc: "wide functions", default: true},
+                   %{name: :nullary_shapes, doc: "nullary functions", default: true}
+                 ]
+               }
              }
 
+      assert config.severity == %{wide_shapes: :error}
       assert Argus.Config.analyses([:wide_shapes], :cli, config.packaged) == [:wide_shapes]
+
+      # The module's own name stands for its names, as a set's does for
+      # its members, and for the rows its builder could give no name.
+      every = Argus.Config.load(analyses: [Package], severity: [shape_kinds: :info])
+
+      assert every.severity ==
+               %{wide_shapes: :info, nullary_shapes: :info, shape_kinds: :info}
 
       # And the list of what is available names them, after argus's own.
       listed = Argus.CLI.list(config)
@@ -773,22 +897,13 @@ defmodule Argus.Analysis.PackageTest do
 
              Analyses of packages this project's configuration names (* = run when none is named):
 
-               * nullary_shapes — nullary functions (Argus.Test.Package.Nullary)
-               * wide_shapes — wide functions (Argus.Test.Package.Wide)
+               * nullary_shapes — nullary functions (Argus.Test.Package.Kinds)
+               * wide_shapes — wide functions (Argus.Test.Package.Kinds)
              """
     end
 
-    test "an analysis it offers and does not run by default is known by its name" do
-      rows = [inputs: %{at_least: [[2]]}]
-      package = {Package.Optional, wide_from: 2}
-
-      assert Argus.Package.default(package) == [{Package.Wide, rows}]
-      assert Argus.Package.analyses(package) == [{Package.Wide, rows}, {Package.Nullary, rows}]
-      assert Argus.Package.expand([:structure, package]) == [:structure, {Package.Wide, rows}]
-      assert Argus.Package.default({Package.Optional, only_named: true}) == []
-
-      # A package without the callback runs every analysis it offers.
-      assert Argus.Package.default(Package) == Argus.Package.analyses(Package)
+    test "a name it offers and does not run by default is known all the same" do
+      package = {Package, wide_from: 2, optional: [:nullary_shapes]}
 
       config =
         Argus.Config.load(
@@ -799,8 +914,7 @@ defmodule Argus.Analysis.PackageTest do
 
       # Run when none is named: the default one. Known: both.
       assert config.analyses == [:structure, :wide_shapes]
-      assert Enum.sort(Map.keys(config.packaged)) == [:nullary_shapes, :wide_shapes]
-      assert config.packaged.nullary_shapes == {Package.Nullary, rows}
+      assert Analysis.Selection.names(config.packaged) == [:nullary_shapes, :wide_shapes]
       assert config.severity == %{nullary_shapes: :error}
       assert [%{analyses: [:nullary_shapes]}] = config.ignore_findings
 
@@ -816,8 +930,8 @@ defmodule Argus.Analysis.PackageTest do
 
              Analyses of packages this project's configuration names (* = run when none is named):
 
-                 nullary_shapes — nullary functions (Argus.Test.Package.Nullary)
-               * wide_shapes — wide functions (Argus.Test.Package.Wide)
+                 nullary_shapes — nullary functions (Argus.Test.Package.Kinds)
+               * wide_shapes — wide functions (Argus.Test.Package.Kinds)
              """
 
       # Named beside its package, it runs on every run.
@@ -825,31 +939,33 @@ defmodule Argus.Analysis.PackageTest do
       assert always.analyses == [:wide_shapes, :nullary_shapes]
       assert Argus.CLI.list(always) =~ "  * nullary_shapes"
 
-      # A package may run none of its analyses unasked.
-      none = Argus.Config.load(analyses: [:structure, {Package.Optional, only_named: true}])
+      # A package may run none of its names unasked.
+      asked = {Package, optional: [:wide_shapes, :nullary_shapes]}
+      none = Argus.Config.load(analyses: [:structure, asked])
       assert none.analyses == [:structure]
-      assert Enum.sort(Map.keys(none.packaged)) == [:nullary_shapes, :wide_shapes]
+      assert Analysis.Selection.names(none.packaged) == [:nullary_shapes, :wide_shapes]
     end
 
-    test "run_analyses/2 runs the analyses the package runs by default", %{tmp_dir: dir} do
+    test "run_analyses/2 runs the names the package runs by default", %{tmp_dir: dir} do
       assert {:ok, found} =
                Argus.run_analyses(@modules,
-                 analyses: [Package.Optional],
+                 analyses: [{Package, optional: [:nullary_shapes]}],
                  store: Path.join(dir, "store")
                )
 
       assert [%{analysis: :wide_shapes}] = found.ran
       assert [_ | _] = found.findings
+      assert Enum.all?(found.findings, &(&1.analysis == :wide_shapes))
     end
 
     test "run_analyses/2 takes the list a configuration takes", %{tmp_dir: dir} do
       store = Path.join(dir, "store")
       ran = fn {:ok, found} -> Enum.map(found.ran, & &1.analysis) end
       run = fn analyses -> Argus.run_analyses(@modules, analyses: analyses, store: store) end
-      package = {Package.Optional, wide_from: 2}
+      package = {Package, wide_from: 2, optional: [:nullary_shapes]}
 
-      # A set beside a package, and an analysis the package offers, by
-      # its name: what `analyses:` in a `mix.exs` says.
+      # A set beside a package, and a name the package offers: what
+      # `analyses:` in a `mix.exs` says.
       selection = [:effects, package, :nullary_shapes, :structure]
       config = Argus.Config.load(analyses: selection)
       assert config.analyses == [:effects, :wide_shapes, :nullary_shapes, :structure]
@@ -863,19 +979,6 @@ defmodule Argus.Analysis.PackageTest do
       # A set alone, as before, and in a list.
       assert ran.(run.(:effects)) == [:effects]
       assert ran.(run.([:effects, :effects])) == [:effects]
-    end
-
-    test "a default that names an analysis the package does not offer is refused" do
-      defmodule Stray do
-        @behaviour Argus.Package
-        def analyses(_options), do: [Package.Wide]
-        def default(_options), do: [Package.Nullary]
-      end
-
-      message = ~r/Stray.default\/1 answers the analyses that run when none is named/
-
-      assert_raise ArgumentError, message, fn -> Argus.Package.default(Stray) end
-      assert_raise Argus.ConfigError, message, fn -> Argus.Config.load(analyses: [Stray]) end
     end
 
     test "a placed finding of run_analyses/2 is locate/3's, taken apart and put back", %{
@@ -901,11 +1004,9 @@ defmodule Argus.Analysis.PackageTest do
       assert Enum.map(located, & &1.file) == Enum.map(found.findings, & &1.file)
     end
 
-    test "analyses over one program given different rows are refused" do
-      differing = [Package.Wide, {Package.Nullary, inputs: %{at_least: [[2]]}}]
-
-      message =
-        ~r/Package.Wide and Argus.Test.Package.Nullary name one program \(Argus.Test.Package.Rules\) and are given different rows for `at_least`/
+    test "a module named twice with different rows or options is refused" do
+      differing = [Package.Kinds, {Package.Kinds, inputs: %{at_least: [[2]]}}]
+      message = ~r/Package.Kinds is named twice, with different rows or options/
 
       assert_raise ArgumentError, message, fn ->
         Argus.run_analyses(@modules, analyses: differing)
@@ -913,13 +1014,33 @@ defmodule Argus.Analysis.PackageTest do
 
       assert_raise Argus.ConfigError, message, fn -> Argus.Config.load(analyses: differing) end
 
-      # The same rows written twice are one program.
-      same = [{Package.Wide, inputs: %{at_least: [[2]]}}, {Package, wide_from: 2}]
+      assert_raise Argus.ConfigError, message, fn ->
+        Argus.Config.load(analyses: [Package, {Package, optional: [:wide_shapes]}])
+      end
 
-      assert %{packaged: %{wide_shapes: _, nullary_shapes: _}} =
-               Argus.Config.load(analyses: Enum.drop(same, 1) ++ [:structure])
+      # The same module written twice the same way is one program.
+      same = [{Package.Kinds, inputs: %{at_least: [[2]]}, options: [wide_from: 2]}]
 
-      assert :ok = Analysis.Packaged.same_rows!(Argus.Package.expand(same))
+      assert %{packaged: %{shape_kinds: _} = packaged} =
+               Argus.Config.load(analyses: same ++ [{Package, wide_from: 2}, :structure])
+
+      assert map_size(packaged) == 1
+    end
+
+    test "two modules may not report under one name" do
+      defmodule Echo do
+        @behaviour Argus.Analysis
+        def name, do: :echo
+        def description, do: "a name another module has"
+        def analyses(_options), do: [wide_shapes: []]
+        def rules, do: Package.Rules
+        def extractors, do: []
+        def output_relations, do: []
+      end
+
+      assert_raise Argus.ConfigError, ~r/both report under :wide_shapes/, fn ->
+        Argus.Config.load(analyses: [Package, Echo])
+      end
     end
   end
 

@@ -162,7 +162,8 @@ defmodule Argus.Driver do
       {located, failures, timings, notices} =
         if solver? do
           :ok = Graph.set_priors(db, @program, config.priors)
-          run = Core.run(db, @program, entries(config))
+          entries = Argus.Analysis.Selection.entries(config.analyses, config.packaged)
+          run = Core.run(db, @program, entries)
 
           {run.located, run.failures, run.timings,
            extraction_notices(run.extraction_errors, discovered) ++ run.notices}
@@ -187,18 +188,6 @@ defmodule Argus.Driver do
 
   defp configured_store(%Argus.Config{store: nil}, _project), do: nil
   defp configured_store(%Argus.Config{store: dir}, project), do: Path.expand(dir, project.root)
-
-  # The run's analyses as `Argus.Run.Core` takes them: argus's own by
-  # name, and each of a package's own (`config.packaged`) by its name
-  # and its spec.
-  defp entries(%Argus.Config{analyses: analyses, packaged: packaged}) do
-    Enum.map(analyses, fn name ->
-      case packaged do
-        %{^name => spec} -> {name, spec}
-        _ -> name
-      end
-    end)
-  end
 
   # Whether the run moved an input or computed an entry the manifest
   # does not hold. The manifest is also rewritten for a beam whose stamp

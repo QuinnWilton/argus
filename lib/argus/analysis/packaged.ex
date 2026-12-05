@@ -6,16 +6,19 @@ defmodule Argus.Analysis.Packaged do
 
   Wherever a run names its analyses (`Argus.run_analyses/2`'s
   `:analyses`, a project's `analyses:`), such a module stands beside
-  argus's own names, alone or with rows for its program's inputs:
+  argus's own names, alone, with rows for its program's inputs, or with
+  its user's options:
 
       MyApp.Analyses.Wide
       {MyApp.Analyses.Wide, inputs: %{at_least: [[3]]}}
+      {MyApp.Analyses.Tensors, options: [backend: :emlx]}
 
-  `load/2` makes one ready to run: its name, its program written as the
-  query graph reads it (`Argus.Analysis.Catalog.written/2`), and the
-  extractors that are its package's. From there it is solved, built and
-  placed as a built-in is (`key/1` is what the graph knows it by), and
-  its findings carry its name.
+  `load/2` makes one ready to run: its name and the names it reports
+  under (`declared!/1`), its program written as the query graph reads
+  it (`Argus.Analysis.Catalog.written/2`), and the extractors that are
+  its package's. From there it is solved, built and placed as a
+  built-in is (`key/1` is what the graph knows it by), and each of its
+  findings carries the name it was answered under.
 
     * Its extractors (`c:Argus.Analysis.extractors/0`) that are none of
       argus's run over every module beside argus's
@@ -23,13 +26,12 @@ defmodule Argus.Analysis.Packaged do
     * Its inputs are the rows `c:Argus.Analysis.inputs/0` answers, each
       relation's replaced by the rows given with the module
       (`inputs:`). A relation given by neither is a missing relation.
-    * Analyses that name one rule module are one program, written once
-      and solved once, and are given the same rows (`same_rows!/1`). A
-      package of several is named once, with its user's options
-      (`Argus.Package`), and is these specs where a run reads them.
-    * Analyses that share an output relation each report the rows that
-      are their own and skip the rest; `unclaimed/2` answers the rows
-      every one of them skips.
+    * Its options (`options:`) are what `c:Argus.Analysis.analyses/1`
+      is given: the user's own words, which a package hands each of its
+      modules with the rows they mean (`Argus.Package`).
+    * One module is one program, one solve and one build, whatever the
+      number of names it reports under: a run selects among the names
+      after the build.
 
   The design is `docs/design/package-analyses.md`.
   """
@@ -37,28 +39,44 @@ defmodule Argus.Analysis.Packaged do
   alias Argus.Analysis
   alias Argus.Analysis.Catalog
 
-  @enforce_keys [:module, :name, :program, :extractors]
-  defstruct [:module, :name, :program, :extractors, load_us: 0]
-
-  @typedoc "An analysis module, or one with rows for its program's inputs."
-  @type spec :: module() | {module(), [inputs: Analysis.inputs()]}
+  @enforce_keys [:module, :name, :names, :program, :extractors]
+  defstruct [:module, :name, :names, :program, :extractors, load_us: 0]
 
   @typedoc """
-  A package's analysis ready to run: its module and name, its program
-  as written (`{:dl, path}`), its package's own extractors, and the
-  microseconds its program took to write (`load_us`: none for an
-  analysis whose program another of the run's had written already).
+  An analysis module, alone or with rows for its program's inputs
+  (`inputs:`) and its user's options (`options:`, a keyword list).
+  """
+  @type spec :: module() | {module(), [inputs: Analysis.inputs(), options: keyword()]}
+
+  @typedoc """
+  A name a module reports under, with what `mix argus --list` shows
+  beside it and whether it runs where the module is named and none of
+  its names is.
+  """
+  @type declared :: %{name: atom(), doc: String.t(), default: boolean()}
+
+  @typedoc """
+  A package's analysis ready to run: its module and name, the names it
+  reports under, its program as written (`{:dl, path}`), its package's
+  own extractors, and the microseconds its program took to write
+  (`load_us`: none for one whose program another of the run's had
+  written already).
   """
   @type t :: %__MODULE__{
           module: module(),
           name: atom(),
+          names: [atom()],
           program: {:dl, Path.t()},
           extractors: [module()],
           load_us: non_neg_integer()
         }
 
-  @typedoc "What the query graph knows a package's analysis by: its module and its program."
-  @type key :: {module(), {:dl, Path.t()}}
+  @typedoc """
+  What the query graph knows a package's analysis by: its module, its
+  program, and the names it reports under in this run, which its
+  options may decide and a build holds each finding to.
+  """
+  @type key :: {module(), {:dl, Path.t()}, [atom()]}
 
   @doc """
   Whether `spec` names an analysis of a package's own: a loaded module
@@ -90,12 +108,92 @@ defmodule Argus.Analysis.Packaged do
   def module(module) when is_atom(module), do: module
 
   @doc """
-  A selection's package analyses and the rest of it: a list is split,
-  and a named set (which holds argus's own alone) is left as it is.
+  The names the module of `spec` reports under, in the order it
+  declares them: what `c:Argus.Analysis.analyses/1` answers for the
+  spec's options, and its one `c:Argus.Analysis.name/0` for a module
+  without the callback.
+
+  Raises `ArgumentError` for a declaration a run cannot keep: no name,
+  a name twice, one that is the module's own `c:Argus.Analysis.name/0`
+  (which stands for them all), one of argus's analyses or a set's, or
+  anything beside `doc:` (text) and `default:` (a boolean) with a name.
+
+      iex> Argus.Analysis.Packaged.declared!(Argus.Test.Package.Shapes)
+      [%{name: :shapes, doc: "functions by their shape", default: true}]
+
+      iex> for name <- Argus.Analysis.Packaged.declared!(Argus.Test.Package.Kinds), do: name.name
+      [:wide_shapes, :nullary_shapes]
   """
-  @spec split(term()) :: {[spec()], term()}
-  def split(selection) when is_list(selection), do: Enum.split_with(selection, &package?/1)
-  def split(selection), do: {[], selection}
+  @spec declared!(spec()) :: [declared()]
+  def declared!(spec) do
+    {module, options} = module_options!(spec)
+    own = name!(module)
+
+    if function_exported?(module, :analyses, 1) do
+      declared = module.analyses(options)
+
+      unless is_list(declared) and declared != [] and Enum.all?(declared, &declaration?/1) do
+        raise ArgumentError,
+              "#{inspect(module)}.analyses/1 answers the names the module reports under, " <>
+                "each `{name, opts}` with `doc:` (text) and `default:` (a boolean) for " <>
+                "options, and at least one, got: #{inspect(declared)}"
+      end
+
+      names = Enum.map(declared, &elem(&1, 0))
+
+      cond do
+        own in names ->
+          raise ArgumentError,
+                "#{inspect(module)} declares #{inspect(own)}, which is its own name " <>
+                  "(`name/0`): that name stands for all the names the module reports " <>
+                  "under, and is none of them"
+
+        names != Enum.uniq(names) ->
+          raise ArgumentError,
+                "#{inspect(module)}.analyses/1 declares a name twice: " <>
+                  inspect(Enum.uniq(names -- Enum.uniq(names)))
+
+        true ->
+          for {name, opts} <- declared do
+            %{
+              name: free!(module, name, "declares"),
+              doc: Keyword.get_lazy(opts, :doc, &module.description/0),
+              default: Keyword.get(opts, :default, true)
+            }
+          end
+      end
+    else
+      [%{name: own, doc: module.description(), default: true}]
+    end
+  end
+
+  defp declaration?({name, opts}) when is_atom(name) and is_list(opts) do
+    Keyword.keyword?(opts) and Keyword.keys(opts) -- [:doc, :default] == [] and
+      is_binary(Keyword.get(opts, :doc, "")) and is_boolean(Keyword.get(opts, :default, true))
+  end
+
+  defp declaration?(_other), do: false
+
+  # A spec's module and its user's options.
+  defp module_options!(module) when is_atom(module), do: module_options!({module, []})
+
+  defp module_options!({module, opts}) when is_atom(module) and is_list(opts) do
+    unless package?(module) do
+      raise ArgumentError,
+            "#{inspect(module)} is no analysis of a package's own: it implements " <>
+              "`Argus.Analysis` and names its program with `rules/0` (a rule module)"
+    end
+
+    opts = Keyword.validate!(opts, [:inputs, :options])
+    options = Keyword.get(opts, :options, [])
+
+    unless Keyword.keyword?(options) do
+      raise ArgumentError,
+            "#{inspect(module)} takes its options as a keyword list, got: #{inspect(options)}"
+    end
+
+    {module, options}
+  end
 
   @doc """
   The analysis ready to run: its program written with its inputs.
@@ -122,21 +220,18 @@ defmodule Argus.Analysis.Packaged do
   answer: one whose program cannot be written does not cost the others
   theirs.
 
-  A program is written once for the run: analyses that name one rule
-  module with the same rows share what the first wrote, as they share
-  its solve, and only the first's `load_us` counts it. (A warm run
-  writes none: `Argus.Analysis.Catalog.written/3`.)
-
-  Analyses that name one rule module are given the same rows
-  (`same_rows!/1`), or the call raises `ArgumentError`.
+  A program is written once for the run: modules that name one rule
+  module with the same rows share what the first wrote, and only the
+  first's `load_us` counts it. (A warm run writes none:
+  `Argus.Analysis.Catalog.written/3`.)
   """
   @spec load_each([spec()], store: Roux.Blob.t() | Path.t()) :: [{:ok, t()} | {:error, term()}]
   def load_each(specs, run \\ []) when is_list(specs) and is_list(run) do
     checked = Enum.map(specs, &checked/1)
-    same_rows!(checked)
 
     {loaded, _written} =
-      Enum.map_reduce(checked, %{}, fn {module, extractors, inputs}, written ->
+      Enum.map_reduce(checked, %{}, fn {spec, extractors, inputs}, written ->
+        module = module(spec)
         key = {module.rules(), inputs}
 
         {program, load_us, written} =
@@ -156,6 +251,7 @@ defmodule Argus.Analysis.Packaged do
             %__MODULE__{
               module: module,
               name: name!(module),
+              names: Enum.map(declared!(spec), & &1.name),
               program: program,
               extractors: extractors,
               load_us: load_us
@@ -169,133 +265,33 @@ defmodule Argus.Analysis.Packaged do
   end
 
   @doc """
-  Holds the analyses of a run that name one rule module to the same
-  rows for its inputs, raising `ArgumentError` otherwise.
+  What a spec gives its module beyond the module's own code: the rows
+  of its program's inputs (the module's, each relation's replaced by
+  the spec's; nil for a program with none) and its user's options. Two
+  specs of one module that agree here are one analysis, and two that do
+  not would be two programs under one name, which a selection refuses
+  (`Argus.Analysis.Selection`).
 
-  Two analyses over one program are solved together. Given different
-  rows they would be two programs and two solves, with nothing to say
-  so: the options of one package written twice, differently. A package
-  named once with its options (`Argus.Package`) cannot differ.
+  Raises `ArgumentError` as `load/2` does.
   """
-  @spec same_rows!([spec()]) :: :ok
-  def same_rows!(specs) when is_list(specs) do
-    specs
-    |> Enum.map(fn
-      {_module, _extractors, _inputs} = checked -> checked
-      spec -> checked(spec)
-    end)
-    |> Enum.group_by(fn {module, _extractors, _inputs} -> module.rules() end)
-    |> Enum.each(fn {rules, [{first, _, rows} | rest]} ->
-      case Enum.find(rest, fn {_module, _extractors, other} -> other != rows end) do
-        nil ->
-          :ok
-
-        {second, _extractors, other} ->
-          raise ArgumentError,
-                "#{inspect(first)} and #{inspect(second)} name one program " <>
-                  "(#{inspect(rules)}) and are given different rows for " <>
-                  "#{differing(rows, other)}: analyses over one program are solved " <>
-                  "together, over the same rows. Give each the same `inputs:`, or name " <>
-                  "their package once with its options (`Argus.Package`)"
-      end
-    end)
+  @spec given(spec()) :: {Analysis.inputs() | nil, keyword()}
+  def given(spec) do
+    {spec, _extractors, inputs} = checked(spec)
+    {_module, options} = module_options!(spec)
+    {inputs, options}
   end
 
-  defp differing(rows, other) do
-    relations =
-      for relation <- Enum.uniq(Map.keys(rows || %{}) ++ Map.keys(other || %{})),
-          (rows || %{})[relation] != (other || %{})[relation],
-          do: "`#{relation}`"
-
-    Enum.join(Enum.sort(relations), ", ")
-  end
-
-  # A spec as a module, its package's own extractors and its inputs,
-  # each checked.
+  # A spec, its package's own extractors and its inputs, each checked.
   defp checked(module) when is_atom(module), do: checked({module, []})
 
-  defp checked({module, opts}) when is_atom(module) and is_list(opts) do
-    unless package?(module) do
-      raise ArgumentError,
-            "#{inspect(module)} is no analysis of a package's own: it implements " <>
-              "`Argus.Analysis` and names its program with `rules/0` (a rule module)"
-    end
-
-    opts = Keyword.validate!(opts, [:inputs])
+  defp checked({module, opts} = spec) when is_atom(module) and is_list(opts) do
+    {module, _options} = module_options!(spec)
     _name = name!(module)
     extractors = Enum.uniq(module.extractors()) -- Argus.Graph.Extraction.extractors()
     Argus.Run.check_extractors!(extractors)
     inputs = inputs(module, Keyword.get(opts, :inputs))
     if inputs, do: Argus.Run.check_inputs!(inputs, extractors)
-    {module, extractors, inputs}
-  end
-
-  @doc "`load/2` for each of `specs`, or the first one's error."
-  @spec load_all([spec()], store: Roux.Blob.t() | Path.t()) :: {:ok, [t()]} | {:error, term()}
-  def load_all(specs, run \\ []) when is_list(specs) and is_list(run) do
-    loaded = load_each(specs, run)
-
-    case Enum.find(loaded, &match?({:error, _}, &1)) do
-      nil -> {:ok, same_names!(for {:ok, package} <- loaded, do: package)}
-      error -> error
-    end
-  end
-
-  @typedoc """
-  A row no analysis reports: its relation, the row, and the analyses
-  that declare the relation and each skip it.
-  """
-  @type unclaimed :: %{relation: atom(), row: [term()], analyses: [atom()]}
-
-  @doc """
-  The rows of `results` that nobody claims: each row of a relation
-  that every one of `modules` declaring it answers `:skip` for
-  (`c:Argus.Analysis.finding/2`).
-
-  Analyses that share an output relation each take the rows of their
-  own kinds, and nothing in a run says when a row is no one's: a kind
-  the rules gained and no category lists is reported by none. Given
-  every analysis a package offers over one program and that program's
-  rows (`Argus.analyze/3`'s answer for any of them), this is the check;
-  `Argus.Package.unclaimed/3` solves and asks for a whole package.
-
-  A relation's rows are deduplicated by its key first, as a build does
-  (`Argus.Findings.Rows`), evidence and tooling relations are no
-  findings and are left out, and a builder that raises on a row or
-  answers anything but `:skip` has not skipped it.
-
-      iex> rows = %{"shape" => [["Mod:run/3", "wide", "3"], ["Mod:stop/0", "nullary", "0"]]}
-      iex> Argus.Analysis.Packaged.unclaimed([Argus.Test.Package.Wide], rows)
-      [%{relation: :shape, row: ["Mod:stop/0", "nullary", "0"], analyses: [:wide_shapes]}]
-      iex> both = [Argus.Test.Package.Wide, Argus.Test.Package.Nullary]
-      iex> Argus.Analysis.Packaged.unclaimed(both, rows)
-      []
-  """
-  @spec unclaimed([module()], Analysis.result()) :: [unclaimed()]
-  def unclaimed(modules, results) when is_list(modules) and is_map(results) do
-    declaring =
-      for module <- modules,
-          relation <- module.output_relations(),
-          not Map.has_key?(relation, :evidence),
-          not Map.has_key?(relation, :retier),
-          reduce: %{} do
-        declaring ->
-          Map.update(declaring, relation.name, {relation, [module]}, fn {first, modules} ->
-            {first, modules ++ [module]}
-          end)
-      end
-
-    for {name, {relation, modules}} <- Enum.sort(declaring),
-        row <- Argus.Findings.Rows.dedupe(relation, Map.get(results, Atom.to_string(name), [])),
-        Enum.all?(modules, &skips?(&1, name, row)) do
-      %{relation: name, row: row, analyses: Enum.map(modules, & &1.name())}
-    end
-  end
-
-  defp skips?(module, relation, row) do
-    function_exported?(module, :finding, 2) and module.finding(relation, row) == :skip
-  rescue
-    _raised -> false
+    {spec, extractors, inputs}
   end
 
   @doc """
@@ -309,55 +305,36 @@ defmodule Argus.Analysis.Packaged do
 
   @doc "What the query graph knows the analysis by (`t:key/0`)."
   @spec key(t()) :: key()
-  def key(%__MODULE__{module: module, program: program}), do: {module, program}
+  def key(%__MODULE__{module: module, program: program, names: names}),
+    do: {module, program, names}
 
   @doc """
-  The name a package's analysis reports under, which is none of
-  argus's: not a built-in's, and not a set's. Raises `ArgumentError`
-  otherwise, since a finding's analysis would then name two.
+  The name of a package's analysis (`c:Argus.Analysis.name/0`), which
+  is none of argus's: not a built-in's, and not a set's. Raises
+  `ArgumentError` otherwise, since a finding's analysis would then name
+  two.
   """
   @spec name!(module()) :: atom()
-  def name!(module) when is_atom(module) do
-    name = module.name()
+  def name!(module) when is_atom(module), do: free!(module, module.name(), "is named")
 
+  # A name of the module's that no analysis and no set of argus's has.
+  defp free!(module, name, how) do
     cond do
       not is_atom(name) or name in [nil, true, false] ->
-        raise ArgumentError, "#{inspect(module)}.name/0 answers no name: #{inspect(name)}"
+        raise ArgumentError, "#{inspect(module)} answers no name: #{inspect(name)}"
 
       name in Catalog.names() ->
         raise ArgumentError,
-              "#{inspect(module)} is named #{inspect(name)}, which is one of argus's own " <>
+              "#{inspect(module)} #{how} #{inspect(name)}, which is one of argus's own " <>
                 "analyses: a package's analysis has a name of its own"
 
       match?({:ok, _}, Analysis.set(name)) ->
         raise ArgumentError,
-              "#{inspect(module)} is named #{inspect(name)}, which is a set of argus's " <>
+              "#{inspect(module)} #{how} #{inspect(name)}, which is a set of argus's " <>
                 "analyses: a package's analysis has a name of its own"
 
       true ->
         name
-    end
-  end
-
-  # Two analyses of one name would report under one code, and one's
-  # findings be taken for the other's.
-  defp same_names!(packages) do
-    case packages |> Enum.uniq_by(& &1.module) |> Enum.group_by(& &1.name, & &1.module) do
-      groups when map_size(groups) == length(packages) ->
-        packages
-
-      groups ->
-        case Enum.find(groups, fn {_name, modules} -> length(modules) > 1 end) do
-          {name, modules} ->
-            raise ArgumentError,
-                  "the analyses #{Enum.map_join(modules, " and ", &inspect/1)} are both " <>
-                    "named #{inspect(name)}: each analysis of a run has a name of its own"
-
-          nil ->
-            raise ArgumentError,
-                  "an analysis is named more than once: " <>
-                    Enum.map_join(packages, ", ", &inspect(&1.module))
-        end
     end
   end
 

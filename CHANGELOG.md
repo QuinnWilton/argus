@@ -123,6 +123,14 @@ and a placing of its own: name it in `analyses:` and it runs as a
 built-in does ("Added", below). `finding/2` and `evidence/2` are handed
 values in the columns listed next.
 
+`finding/2` answers a finding for every row it is given: the finding
+itself, reported under the module's `name/0`, or `{name, finding}` in a
+module that declares several names with the new optional `analyses/1`.
+Any other answer is a fault of that row, which is then reported with
+its raw columns, and the run says so. A module that answered `nil` for
+a row to report nothing took the whole analysis down in 0.25; a row
+that is no finding is one the rules do not write to an output relation.
+
 #### Rows: `Argus.analyze/3`, `finding/2`, `Argus.Graph.Relations.rows/3`
 
 A row was a list of strings. A column of a union type now holds the
@@ -753,20 +761,30 @@ there was no entry.
     their rows (a threshold, names to leave out), and a caller replaces
     them where it names the analysis: `{MyApp.Analyses.Wide, inputs:
     %{at_least: [[3]]}}`.
-  - `finding/2` may answer `:skip`, so several analysis modules report
-    parts of one output relation over one program and one solve. The
-    optional `kind/2` says what tells a relation's kinds apart.
-  - `Argus.Package` gives a package of several analyses one name and
-    its options in its user's words: `analyses: [:default, {MyPkg,
-    unsupported_types: [:c128]}]`. `analyses/1` lists them, `inputs/1`
-    turns the options into rows once for all, and the optional
-    `default/1` names those that run when only the package is named;
-    the others run when named (`mix argus NAME`, `--all`).
-    `Argus.Package.unclaimed/3` answers, for a package's tests, the rows
-    every one of its analyses skips.
-  - Analyses that name one rule module are one program: it is written
-    once for a run and not at all when nothing moved, and two entries
-    that give it different rows are an error, not two solves.
+  - One module may report under several names. The optional
+    `analyses/1` declares them, each with what `--list` shows beside it
+    (`doc:`) and whether it runs unasked (`default:`), and `finding/2`
+    answers `{name, finding}`. Each name is selected, overridden,
+    ignored, listed and timed as an analysis is; the module is one
+    program, solved and built once whichever names a run wants. A
+    finding for a name the module does not declare is a fault of its
+    row: it is reported with its raw columns under the module's own
+    name, and the run says so, so a row is never dropped between
+    categories and never reported twice. The module's own name stands
+    for its names as a set does for its members (`mix argus tensors`,
+    `severity: [tensors: :info]`). The optional `kind/2` says what
+    tells a relation's kinds apart.
+  - `Argus.Package` gives a package one name and its options in its
+    user's words: `analyses: [:default, {MyPkg, unsupported_types:
+    [:c128]}]`. `analyses/1` lists its analysis modules, one for each
+    program, and `inputs/1` turns the options into rows once for all of
+    them. The options reach each module's own `analyses/1`, so whether
+    a name is default may follow them; a name that is not runs when it
+    is named (`mix argus NAME`, `--all`, or beside the package in
+    `analyses:`).
+  - A module's program is written once for a run and not at all when
+    nothing moved. The same module named twice with different rows or
+    options is an error, not two solves.
   - The `argus` escript and the rebar3 plugin hold argus's code alone
     and load no package's module.
 
@@ -784,7 +802,7 @@ there was no entry.
 - **`Argus.run_analyses/2`**:
   - takes the list a configuration takes: a set's name stands for its
     members inside a list (`analyses: [:default, MyPkg]`), and a package
-    stands for its default analyses (`Argus.Analysis.Selection.resolve/2`
+    stands for its modules' default names (`Argus.Analysis.Selection.resolve/2`
     is the one expansion the configuration, the command line and this
     call share);
   - answers `notices` (`t:Argus.Findings.notice/0`): the points-to stage
@@ -804,8 +822,9 @@ there was no entry.
   report and on stderr whatever the format, what each analysis took, the
   part of it spent writing a package's program, and the findings it
   placed. `Argus.Driver.Result` carries the same as `timings`.
-- **`mix argus --list`** lists the analyses of the packages the
-  project's configuration names, after argus's own, and `--all` runs
+- **`mix argus --list`** lists the names the analysis modules of the
+  packages the project's configuration names report under, after
+  argus's own, each with what its module says of it, and `--all` runs
   them.
 - **`store:` in a project's `argus:` configuration** names the blob
   store its runs keep their facts, solves and written programs in.
@@ -1141,11 +1160,11 @@ and by relations between the fixtures, and each has a fixture pair.
   of a temporary store the run had removed.
 - `mix argus`, the `:argus` compiler and the escript say when an
   analysis's finding builder raised on a row: a `builder_crashed` notice
-  names the analysis and the first row, and the command exits 3. The
-  row was shown with its raw columns and nothing said why;
-  `Argus.run_analyses/2` already answered it in `degraded`. Both now
-  make one run (`Argus.Run.Core`), and `Argus.Driver.Result` carries
-  the rows as `failures`.
+  names the analysis and the first row, and the escript exits 3, as it
+  does for an analysis that degraded. The row was shown with its raw
+  columns and nothing said why; `Argus.run_analyses/2` already answered
+  it in `degraded`. Both now make one run (`Argus.Run.Core`), and
+  `Argus.Driver.Result` carries the rows as `failures`.
 - `Argus.Analysis.extract_facts/3` leaves no half-written directory
   behind when a stage fails.
 - `mix argus.flowlog facts` refuses a directory that holds more than

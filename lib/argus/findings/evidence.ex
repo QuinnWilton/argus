@@ -78,29 +78,21 @@ defmodule Argus.Findings.Evidence do
   other sites do this", not a census). Each row is rendered by
   `mod.evidence/2` under `guard`; the failures it records come back
   beside the frames.
-
-  `wanted` names the findings whose frames are built (`key/3` of each):
-  an analysis that skips rows of a relation it shares builds the frames
-  of the rows it reports and no other's, so the frames of a relation
-  are built once among the analyses that share it, by the one that
-  reports each finding. Without it every evidence row is rendered.
   """
   @spec frames(
           module(),
           %{String.t() => Analysis.output_relation()},
           Argus.Analysis.result(),
           joins(),
-          guard(),
-          MapSet.t({atom(), [String.t()]}) | nil
+          guard()
         ) :: {frames(), [map()]}
-  def frames(mod, relations, results, joins, guard, wanted \\ nil) do
+  def frames(mod, relations, results, joins, guard) do
     {frames, failures} =
       for {of, {evidence_name, positions}} <- joins,
           evidence = Map.fetch!(relations, Atom.to_string(evidence_name)),
           row <-
             Rows.dedupe(evidence, Rows.sort(Map.get(results, Atom.to_string(evidence_name), []))),
           key = {of, Enum.map(positions, fn {at, _} -> joined(Enum.at(row, at)) end)},
-          wanted == nil or MapSet.member?(wanted, key),
           reduce: {%{}, []} do
         {acc, failures} ->
           limit = Map.get(evidence.evidence, :limit)

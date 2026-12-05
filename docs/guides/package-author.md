@@ -16,11 +16,12 @@ Every example here runs (`test/docs/guides_test.exs`).
 - **Rule modules** (`Herbrand.Rules`) that `include` the modules of argus's
   library they read. `Argus.Rules.Clientlib.Imports` brings the facts, the
   stages' relations and the shared concepts.
-- **An analysis module** for each concern (`Argus.Analysis`): its name, its
-  rule module (`c:Argus.Analysis.rules/0`), its report relations, and the
-  prose of its findings.
-- **A package module** (`Argus.Package`) that names the analyses and takes
-  the user's options, so a user names one module.
+- **An analysis module** for each program (`Argus.Analysis`): its name, its
+  rule module (`c:Argus.Analysis.rules/0`), its report relations, the prose
+  of its findings, and the names it reports them under where one is not
+  enough.
+- **A package module** (`Argus.Package`) that names the analysis modules and
+  takes the user's options, so a user names one module.
 - Optionally **extractors** of its own (`Argus.Extractor`), for facts argus
   does not write.
 
@@ -49,7 +50,7 @@ The program under analysis:
 ```elixir
 defmodule Till.Drawer do
   def open(user), do: {user, :erlang.system_time(:second)}
-  def audit(drawer), do: {drawer, :os.system_time(:second)}
+  def audit(drawer), do: {drawer, :os.timestamp()}
 end
 ```
 
@@ -71,7 +72,7 @@ defmodule Chrono.Rules.WallClock do
   @doc "A function that reads the wall clock."
   relation clock_call(mod: module_name, func: symbol), private: true
 
-  facts clock_call: [{":erlang", "system_time"}, {":os", "system_time"}]
+  facts clock_call: [{":erlang", "system_time"}, {":os", "system_time"}, {":os", "timestamp"}]
 
   @doc "A read of the wall clock in a function not allowed one."
   relation wall_clock_read(func: func_id, site: instr_id, clock: symbol)
@@ -141,8 +142,8 @@ defmodule Chrono.Analyses.WallClock do
 end
 ```
 
-The package names its analyses and turns its user's options into rows of its
-rules' inputs. It raises `ArgumentError` for an option it does not take,
+The package names its analysis modules and turns its user's options into rows
+of its rules' inputs. It raises `ArgumentError` for an option it does not take,
 which a configuration reports at the entry.
 
 ```elixir
@@ -169,6 +170,85 @@ iex> {:ok, result} = Argus.run_analyses([Till.Drawer], analyses: [{Chrono, allow
 iex> for finding <- result.findings, do: {finding.analysis, finding.kind, finding.mfa}
 [{:wall_clock, "wall_clock_read/system_time", {Till.Drawer, :open, 1}}]
 ```
+
+## Several names over one program
+
+A module reports under its one name unless it declares more. Where a
+program's findings fall into categories a user wants to select, override
+and ignore apart, the module declares a name for each
+(`c:Argus.Analysis.analyses/1`) and its `finding/2` answers each finding with
+the name it is reported under:
+
+```elixir
+defmodule Chrono.Analyses.Clocks do
+  @moduledoc "Reads of the wall clock, by what the clock answers."
+
+  @behaviour Argus.Analysis
+
+  alias Chrono.Analyses.WallClock
+
+  @impl true
+  def name, do: :clocks
+
+  @impl true
+  def description, do: "reads of the wall clock, by what the clock answers"
+
+  @impl true
+  def analyses(_options) do
+    [
+      clock_units: [doc: "reads of the wall clock in a unit"],
+      clock_tuples: [doc: "reads of the wall clock as a tuple", default: false]
+    ]
+  end
+
+  @impl true
+  defdelegate rules, to: WallClock
+
+  @impl true
+  defdelegate extractors, to: WallClock
+
+  @impl true
+  defdelegate inputs, to: WallClock
+
+  @impl true
+  defdelegate output_relations, to: WallClock
+
+  @impl true
+  def finding(:wall_clock_read, [_func, _site, clock] = row),
+    do: {category(clock), WallClock.finding(:wall_clock_read, row)}
+
+  @impl true
+  defdelegate kind(relation, row), to: WallClock
+
+  defp category("system_time"), do: :clock_units
+  defp category("timestamp"), do: :clock_tuples
+end
+```
+
+Each name is an analysis to a run. `clock_tuples` is not default, so it runs
+where it is named, here beside its module:
+
+```elixir
+iex> analyses = [Chrono.Analyses.Clocks, :clock_tuples]
+iex> {:ok, result} = Argus.run_analyses([Till.Drawer], analyses: analyses)
+iex> for finding <- result.findings, do: {finding.analysis, finding.mfa}
+[{:clock_tuples, {Till.Drawer, :audit, 1}}, {:clock_units, {Till.Drawer, :open, 1}}]
+iex> for entry <- result.ran, do: entry.analysis
+[:clock_units, :clock_tuples]
+```
+
+- **One module is one program.** It is solved and built once whichever names
+  a run wants, and the others are left out after the build.
+- **Every row has a name.** `finding/2` answers for every row, so a row
+  cannot fall between categories. A clock `category/1` does not know raises
+  there, and a finding answered under a name the module does not declare is
+  refused. Either way the row is reported with its raw columns under the
+  module's own name (`clocks`), and the run says which module and which row.
+- **The module's own name stands for its names**, as a set does for its
+  members: `mix argus clocks` runs the default ones and `severity: [clocks:
+  :info]` is all of them. It is none of the names the module declares.
+- **A name may follow the user's options.** `analyses/1` is given the options
+  its package was named with, so `default:` can be read from them.
 
 ## Names: argus's, yours, and private ones
 
@@ -388,14 +468,16 @@ directory of the test's own. These need a FlowLog engine: the first run
 builds argus's toolchain with Rust, or fetches a released bundle. Assert on
 a finding's `kind` and where it is, and leave its prose free to change.
 
-**Every row is some analysis's.** Analyses that share a report relation each
-skip the others' rows (`finding/2` answers `:skip`), and a row every one of
-them skips is reported by none. `Argus.Package.unclaimed/3` solves the
-package's programs and answers such rows:
+**Every kind your rules write has a name.** A module that reports under
+several names is given a fixture for each kind its rules write, and a test
+that the run over them has no `degraded` entry: a kind the rules gained and
+the module's `finding/2` does not place is one, under the module's own name.
 
 ```elixir
-iex> Argus.Package.unclaimed(Chrono, [Till.Drawer])
-{:ok, []}
+iex> analyses = [Chrono.Analyses.Clocks, :clock_tuples]
+iex> {:ok, result} = Argus.run_analyses([Till.Drawer], analyses: analyses)
+iex> result.degraded
+[]
 ```
 
 **Types of your derived columns.** `mix herbrand.nominal` reports which of
