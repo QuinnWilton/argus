@@ -341,12 +341,30 @@ defmodule Argus.Test.Scenarios do
   @spec knobs(atom()) :: StreamData.t(knobs())
   def knobs(class) do
     shape = for {knob, values} <- shapes(class), into: %{}, do: {knob, member_of(values)}
-    fixed_map(Map.merge(shape, %{class: constant(class), noise: noise()}))
+
+    shape
+    |> Map.merge(%{class: constant(class), noise: noise()})
+    |> fixed_map()
+    |> filter(&shape?/1, 100)
+  end
+
+  @doc """
+  Whether `knobs` describe a shape of their class: every combination of
+  its shape knobs' values, but for those its module says are none
+  (`c:Argus.Test.Scenarios.Class.shape?/1`).
+  """
+  @spec shape?(knobs()) :: boolean()
+  def shape?(%{class: class} = knobs) do
+    home = home(class)
+
+    home == nil or not (Code.ensure_loaded?(home) and function_exported?(home, :shape?, 1)) or
+      home.shape?(knobs)
   end
 
   @doc """
   Every scenario of `class` with no noise: each combination of its
-  shape knobs' values, the plainest first.
+  shape knobs' values that is a shape of it (`shape?/1`), the plainest
+  first.
   """
   @spec every(atom()) :: [knobs()]
   def every(class) do
@@ -356,21 +374,23 @@ defmodule Argus.Test.Scenarios do
     |> Enum.reduce([%{class: class, noise: @plain_noise}], fn {knob, values}, scenarios ->
       for value <- values, scenario <- scenarios, do: Map.put(scenario, knob, value)
     end)
+    |> Enum.filter(&shape?/1)
   end
 
   @doc """
   A slice of `class`'s scenarios with no noise, chosen by `seed`: every
-  pair of values of two of its shape knobs is in some scenario of the
-  slice, and so is every value of a knob that lists an API table's
-  forms. Another seed is another slice, so the whole product
-  (`every/1`) is covered over a few runs, and by one run that asks for
-  it.
+  pair of values of two of its shape knobs that some shape of the class
+  holds is in some scenario of the slice, and so is every value of a
+  knob too long to pair (one that lists an API table's forms, or a
+  class's many repairs). Another seed is another slice, so the whole
+  product (`every/1`) is covered over a few runs, and by one run that
+  asks for it.
   """
   @spec sample(atom(), integer()) :: [knobs()]
   def sample(class, seed) do
     shapes = shapes(class)
-    # A knob that lists a table's forms is too long to pair with every
-    # other knob's values: its forms go round the slice's scenarios.
+    # A knob of many values (a table's forms) is too long to pair with
+    # every other knob's values: its forms go round the slice's scenarios.
     {long, short} = Enum.split_with(shapes, fn {_knob, values} -> length(values) > 6 end)
     rand = :rand.seed_s(:exsss, {seed, :erlang.phash2(class), 1})
 
@@ -380,6 +400,7 @@ defmodule Argus.Test.Scenarios do
       |> Enum.reduce([%{}], fn {knob, values}, rows ->
         for value <- values, row <- rows, do: Map.put(row, knob, value)
       end)
+      |> Enum.filter(&shape?(Map.put(&1, :class, class)))
       |> shuffle(rand)
 
     rows = pairwise(product, short)
@@ -392,12 +413,37 @@ defmodule Argus.Test.Scenarios do
         {{knob, values}, rand}
       end)
 
-    for {row, index} <- Enum.with_index(rows) do
-      Enum.reduce(long, row, fn {knob, values}, row ->
-        Map.put(row, knob, Enum.at(values, rem(index, length(values))))
-      end)
-      |> Map.merge(%{class: class, noise: @plain_noise})
-    end
+    # A form that makes no shape of its row gives its turn to the next
+    # that does.
+    slice =
+      for {row, index} <- Enum.with_index(rows) do
+        Enum.reduce(long, Map.put(row, :class, class), fn {knob, values}, row ->
+          {before, from} = Enum.split(values, rem(index, length(values)))
+          value = Enum.find(from ++ before, hd(from), &shape?(Map.put(row, knob, &1)))
+          Map.put(row, knob, value)
+        end)
+        |> Map.put(:noise, @plain_noise)
+      end
+
+    # And a form no row took in its turn is in the first shape that
+    # holds it.
+    left =
+      for {knob, values} <- long,
+          value <- values,
+          not Enum.any?(slice, &(&1[knob] == value)),
+          do: {knob, value}
+
+    slice ++
+      if left == [] do
+        []
+      else
+        {every, _rand} = shuffle(every(class), rand)
+
+        for {knob, value} <- left,
+            scenario = Enum.find(every, &(&1[knob] == value)),
+            uniq: true,
+            do: scenario
+      end
   end
 
   defp shuffle(list, rand) do

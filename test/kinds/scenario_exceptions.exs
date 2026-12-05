@@ -18,6 +18,79 @@
         "bring back the namesake fault a field's bare name had (11d96cfa)."
   },
   %{
+    name:
+      "a published value's row written two calls down, by way of a helper that writes nothing",
+    property: :planted,
+    knobs: %{class: :published_early, complete: :helper_relay},
+    reason:
+      "A miss, a limit of `ets_effect_order` (extractors/ets.ex): the writer calls " <>
+        "`index/2`, which does work of its own and calls `store/2`, which inserts. A " <>
+        "call's arguments are named (`ets_call_arg`) only in a function whose effects " <>
+        "are ordered: one that inserts itself, or calls two writers of its module. " <>
+        "`index/2` is neither, so the row's key, a parameter of `store/2`, is never " <>
+        "read in the writer's terms (`key_in`). With an insert of its own in " <>
+        "`index/2` (`complete: :helper_chain`) it is reported."
+  },
+  %{
+    name: "a value published by a helper, and its row written by another module",
+    property: :planted,
+    knobs: %{class: :published_early, publish: [:helper, :helper_literal], complete: :remote},
+    reason:
+      "A miss, a stated limit of `ets_effect_order` (extractors/ets.ex): a function " <>
+        "with no insert of its own is ordered where it calls two functions of its " <>
+        "module that insert, and which functions of another module insert is not " <>
+        "known while this one is extracted. With either write in the writer itself " <>
+        "the pair is reported."
+  },
+  %{
+    name: "a process's own row checked and counted in two functions",
+    property: :planted,
+    knobs: %{class: :row_missing, key: :own, where: [:act_helper, :check_helper]},
+    reason:
+      "A miss of `CheckThenAct` (clientlib/check_then_act.ex): a key that is " <>
+        "`self()` at the check and `self()` at the act is one key where a function " <>
+        "holds both, and the process is the same in a helper it calls, but " <>
+        "`crosses_calls` carries literals, `any()`, names and tables across a call " <>
+        "and not `self()`, so the pair never meets. With the lookup and the count in " <>
+        "one function it is reported."
+  },
+  %{
+    name: "an agent started under a looked-up name by a helper that hands the answer back",
+    property: :planted,
+    knobs: %{class: :name_claimed, start: :agent, where: :helper},
+    reason:
+      "A miss, its cause not found: `Agent.start_link(fn -> %{} end, name: name)` in " <>
+        "a helper that binds the answer, yields and returns it is not reported, " <>
+        "however its caller takes the answer. The same helper around " <>
+        "`Agent.start_link(Map, :new, [], name: name)`, which makes no fun, is " <>
+        "reported, as is the start with the fun spelled in the function that looks " <>
+        "the name up, and a `GenServer.start_link/3` in either place."
+  },
+  %{
+    name: "a key looked up and registered in a registry the caller hands in",
+    property: :planted,
+    knobs: %{class: :child_claimed, registry: :variable, claim: :register},
+    reason:
+      "A miss of `names.check` and `names.act` (races/names.ex): a registry that is " <>
+        "a variable is the resource `dynamic()` at the lookup and at the " <>
+        "registration, and two of those are not known to be one registry, though " <>
+        "here one variable holds both. With the registry named it is reported, and " <>
+        "so is a child started after the lookup in the variable's registry, since a " <>
+        "start_child's registry is any."
+  },
+  %{
+    name: "a completed row read under a key taken out of a persistent term",
+    property: :planted,
+    knobs: %{class: :published_read, key: :of_term},
+    reason:
+      "A miss, its cause not found: a reader keyed by " <>
+        "`:persistent_term.get(:current)` reads a value the program does not show " <>
+        "the origin of, which `open_source` (races/publish_order.ex) says may be the " <>
+        "published one, by its rule for a call nothing tracks the answer of. Nothing " <>
+        "is reported. Keyed by `String.to_integer(text)` of its parameter the same " <>
+        "reader is reported, as an export's parameter is open."
+  },
+  %{
     name: "an exit signal sent to a monitored process",
     property: :planted,
     knobs: %{class: :kills_monitored, stop: :exit_kill},

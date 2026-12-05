@@ -137,7 +137,8 @@ it documents names only types of documented modules.
 **Add a scenario class.** In the analysis's module under
 `test/support/scenarios/` (an `Argus.Test.Scenarios.Class`): the class in
 `classes/0`, its shape knobs in `shapes/1` (plainest first), `expectation/1`,
-and the planted and repaired module in `body/3`. The properties (planted, repaired, noise, once, quiet)
+and the planted and repaired module in `body/3`; `shape?/1` where some
+combination of the knobs' values is no program of the class. The properties (planted, repaired, noise, once, quiet)
 then hold of it with no expected value written anywhere.
 
 **Retire a hand-written test.** When a scenario class or a property holds

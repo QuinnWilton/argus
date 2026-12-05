@@ -98,6 +98,21 @@
     ]
   },
   %{
+    relation: :extract_calls,
+    moved: ["Process.exit/2"],
+    reason:
+      "A miss: with `Process.exit(pid, :kill)` moved into a helper, of any of the " <>
+        "four shapes, `cancel/2` loses `ets_broad_delete/after_kill`; with the " <>
+        "`:ets.new/2`, the `:ets.insert_new/2` or the `:ets.delete/2` moved it keeps " <>
+        "it. The rule reads the kill and the delete in one function " <>
+        "(`broad_delete`, races/broad_deletes.ex: `kills(e, f)` and " <>
+        "`key_delete(d, f)`), and the exit of a helper that only forwards is not " <>
+        "read where the helper is called, as its ETS operations are.",
+    modules: [
+      "Scenario.ClaimCleared.Planted"
+    ]
+  },
+  %{
     relation: :duplicate,
     reason:
       "By design: a call is put down to the one server with a clause for its " <>

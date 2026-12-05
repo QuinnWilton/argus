@@ -23,6 +23,19 @@ defmodule Argus.Test.Scenarios.Class do
   """
   @callback shapes(class :: atom()) :: keyword([term()] | atom())
 
+  @doc """
+  Whether a combination of a class's shape knobs' values is a shape of
+  it. A module leaves this out where every combination is; one whose
+  repairs are not all repairs of every spelling says which are (a row
+  under another literal key repairs nothing where the key is any term).
+  It is asked of some of a class's knobs alone too, while a slice is put
+  together (`Scenarios.sample/2`), and answers true where a knob it would
+  read is not there yet.
+  """
+  @callback shape?(Scenarios.knobs()) :: boolean()
+
+  @optional_callbacks shape?: 1
+
   @doc "What the planted module of a scenario must be reported as."
   @callback expectation(Scenarios.knobs()) :: Scenarios.expectation()
 
