@@ -81,10 +81,10 @@ defmodule Argus.Graph.ValuesTest do
        %{dir: dir, store: store} do
     path = write!(dir, "callees")
     {:ok, on_graph} = Argus.analyze(@modules, {:dl, path}, store: store)
-    {:ok, facts} = Argus.Analysis.extract_facts(@modules, [{:dl, path}], store: store)
+    {:ok, facts} = Argus.FactsDir.extract(@modules, [{:dl, path}], store: store)
 
     try do
-      assert {:ok, over_facts} = Argus.Analysis.run_rules(facts, {:dl, path})
+      assert {:ok, over_facts} = Argus.FactsDir.run_rules(facts, {:dl, path})
 
       assert Map.new(over_facts, fn {name, rows} -> {name, Enum.sort(rows)} end) ==
                Map.new(on_graph, fn {name, rows} -> {name, Enum.sort(rows)} end)

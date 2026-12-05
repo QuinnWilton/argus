@@ -67,6 +67,7 @@ defmodule Argus.TiersTest do
   @reading [
     Argus.Facts,
     Argus.Facts.Format,
+    Argus.FactsDir,
     Argus.Pipeline,
     Argus.Transcript.Function,
     Argus.Tsv,

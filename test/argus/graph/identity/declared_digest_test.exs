@@ -31,7 +31,7 @@ defmodule Argus.Graph.Identity.DeclaredDigestTest do
     {:ok, analyses} = Argus.Analysis.set(:all)
 
     {:ok, facts} =
-      Argus.Analysis.extract_facts(Argus.Test.FixtureSpread.all(), analyses ++ [:coverage])
+      Argus.FactsDir.extract(Argus.Test.FixtureSpread.all(), analyses ++ [:coverage])
 
     on_exit(fn -> File.rm_rf!(Path.dirname(facts)) end)
 

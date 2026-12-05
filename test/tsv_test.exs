@@ -166,7 +166,7 @@ defmodule Argus.TsvTest do
           end
         )
 
-      assert {:ok, facts_dir} = Argus.Analysis.extract_facts([beam], [:structure])
+      assert {:ok, facts_dir} = Argus.FactsDir.extract([beam], [:structure])
 
       rules = Path.join(tmp_dir, "names.dl")
 

@@ -147,7 +147,7 @@ defmodule Argus.Schema do
   # the bulk of the fact volume (instruction, next, def and use alone are
   # more than half of it on a large project). The query graph extracts
   # them only for a program of a caller's own that reads one
-  # (`module_in_process`), and `Argus.Analysis.extract_facts/3` writes
+  # (`module_in_process`), and `Argus.FactsDir.extract/3` writes
   # them only for such a program; `Argus.InProcessRelationsTest` fails if
   # a rule of argus's starts reading one.
   @in_process_only for %{in_process: true, name: name} <- @declared, do: name
@@ -335,7 +335,7 @@ defmodule Argus.Schema do
 
   Declaring more than a given analysis reads is free: FlowLog prunes input
   relations no rule that reaches an output reads, which is why each
-  analysis's true input set (`Argus.Analysis.input_relations/1`, read from
+  analysis's true input set (`Argus.FactsDir.input_relations/1`, read from
   the program's manifest) stays narrow regardless of what was declared.
 
   `mix argus.gen.rules` prints this text as the layer's rule module

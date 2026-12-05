@@ -54,7 +54,7 @@ defmodule Argus.Findings do
     (past `:timeout`, or past its row budget even field-insensitive)
     grounds the analyses that read it. A points-to stage that runs
     selective or field-insensitive is no failure: which stage runs is a function of the facts,
-    not of time (`Argus.Analysis.Extraction.derive_points_to/2`), and
+    not of time (`Argus.FactsDir.derive_points_to/2`), and
     the result says so in `notices` (`t:notice/0`), as it does of a
     values stage that ran knowing no value; a warning is logged too.
   - A package's analysis whose program cannot be written (its rule
@@ -353,7 +353,7 @@ defmodule Argus.Findings do
 
   @doc """
   The extraction errors recorded in a facts directory
-  (`Argus.Analysis.extract_facts/3` writes them as `extraction_error`),
+  (`Argus.FactsDir.extract/3` writes them as `extraction_error`),
   in the order they were written. A directory without the file raises
   `Argus.MissingRelationError`: every extraction writes it, empty when
   nothing failed.

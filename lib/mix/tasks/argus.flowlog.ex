@@ -42,7 +42,7 @@ defmodule Mix.Tasks.Argus.Flowlog do
   join holds millions of updates is the one to restate.
 
   `facts` extracts a project's facts into `OUT_DIR` once, with every
-  stage's outputs (`Argus.Analysis.extract_facts/3` for every analysis):
+  stage's outputs (`Argus.FactsDir.extract/3` for every analysis):
   a corpus checkout's (`--checkout ash-09f4259`, as `mix argus.corpus
   fetch` names them), or the beams of ebin directories or files.
 
@@ -289,7 +289,7 @@ defmodule Mix.Tasks.Argus.Flowlog do
     beams = facts_beams(opts)
     info("argus: extracting the facts of #{length(beams)} beams")
 
-    case Argus.Analysis.extract_facts(beams, Argus.Analysis.Catalog.names(), timeout: :infinity) do
+    case Argus.FactsDir.extract(beams, Argus.Analysis.Catalog.names(), timeout: :infinity) do
       {:ok, dir} ->
         try do
           File.rm_rf!(out)

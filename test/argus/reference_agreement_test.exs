@@ -91,7 +91,7 @@ defmodule Argus.ReferenceAgreementTest do
   end
 
   test "over fixture modules' facts, every program's relations are the same" do
-    {:ok, facts} = Argus.Analysis.extract_facts(modules(), Argus.Analysis.Catalog.names())
+    {:ok, facts} = Argus.FactsDir.extract(modules(), Argus.Analysis.Catalog.names())
     on_exit(fn -> File.rm_rf(Path.dirname(facts)) end)
 
     assert programs() != []

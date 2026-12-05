@@ -70,10 +70,10 @@ defmodule Argus.Analysis.PackageStoreTest do
         {:ok, placed} = Argus.locate(modules, found.findings, store: store)
 
         {:ok, facts} =
-          Argus.Analysis.extract_facts(modules, [{:rules, Package.Rules}], store: store)
+          Argus.FactsDir.extract(modules, [{:rules, Package.Rules}], store: store)
 
         solved =
-          Argus.Analysis.run_rules(facts, {:rules, Package.Rules},
+          Argus.FactsDir.run_rules(facts, {:rules, Package.Rules},
             inputs: %{at_least: [[2]]},
             store: store
           )
@@ -120,12 +120,12 @@ defmodule Argus.Analysis.PackageStoreTest do
     {default, tmp, solved, read} =
       Peer.run(peer, fn ->
         rules = {:rules, Package.Rules}
-        {:ok, facts} = Argus.Analysis.extract_facts(modules, [rules])
+        {:ok, facts} = Argus.FactsDir.extract(modules, [rules])
 
         # Neither call names a store: the program each writes is in a
         # temporary one, gone when it returns.
-        solved = Argus.Analysis.run_rules(facts, rules, inputs: %{at_least: [[2]]})
-        read = Argus.Analysis.input_relations(rules)
+        solved = Argus.FactsDir.run_rules(facts, rules, inputs: %{at_least: [[2]]})
+        read = Argus.FactsDir.input_relations(rules)
         File.rm_rf!(Path.dirname(facts))
         {Argus.Store.root(), System.tmp_dir!(), solved, read}
       end)
@@ -155,7 +155,7 @@ defmodule Argus.Analysis.PackageStoreTest do
     refute String.starts_with?(path, default <> "/")
   end
 
-  test "extract_facts/3 leaves no directory behind when a step of it fails", %{tmp_dir: _dir} do
+  test "extract/3 leaves no directory behind when a step of it fails", %{tmp_dir: _dir} do
     # A store of its own, so that every solve runs, against a deadline
     # none can meet.
     peer = Peer.start!(store: :own)
@@ -163,7 +163,7 @@ defmodule Argus.Analysis.PackageStoreTest do
 
     {result, left} =
       Peer.run(peer, fn ->
-        result = Argus.Analysis.extract_facts(modules, [:failure], timeout: 1)
+        result = Argus.FactsDir.extract(modules, [:failure], timeout: 1)
         {result, Path.wildcard(Path.join(System.tmp_dir!(), "argus_[0-9]*"))}
       end)
 

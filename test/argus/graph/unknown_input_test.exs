@@ -64,7 +64,6 @@ defmodule Argus.Graph.UnknownInputTest do
 
   use ExUnit.Case, async: true
 
-  alias Argus.Analysis
   alias Argus.Graph.Relations
   alias Argus.Test.Files
   alias Argus.Test.Rules
@@ -97,11 +96,11 @@ defmodule Argus.Graph.UnknownInputTest do
   end
 
   test "over a facts directory, it is the same error", ctx do
-    {:ok, dir} = Analysis.extract_facts(@modules, [:mailbox], store: ctx.store)
+    {:ok, dir} = Argus.FactsDir.extract(@modules, [:mailbox], store: ctx.store)
 
     try do
       assert {:error, %Argus.MissingRelationError{} = error} =
-               Analysis.run_rules(dir, {:dl, ctx.unknown})
+               Argus.FactsDir.run_rules(dir, {:dl, ctx.unknown})
 
       assert error.relation == "call_edg"
       assert Path.basename(error.path) == "call_edg.facts"
@@ -124,10 +123,10 @@ defmodule Argus.Graph.UnknownInputTest do
     assert Exception.message(error) =~ "Argus.locate/3"
 
     # A facts directory holds its file, and a solve over one reads it.
-    {:ok, dir} = Analysis.extract_facts(@modules, [rules], store: ctx.store)
+    {:ok, dir} = Argus.FactsDir.extract(@modules, [rules], store: ctx.store)
 
     try do
-      assert {:ok, %{"line_of" => [_ | _]}} = Analysis.run_rules(dir, rules)
+      assert {:ok, %{"line_of" => [_ | _]}} = Argus.FactsDir.run_rules(dir, rules)
     after
       Files.rm_rf!(Path.dirname(dir))
     end
@@ -163,11 +162,11 @@ defmodule Argus.Graph.UnknownInputTest do
     assert {:ok, %{"out" => [], "seen" => [_ | _] = seen}} =
              Argus.analyze(@modules, {:dl, ctx.empty}, store: ctx.store)
 
-    {:ok, dir} = Analysis.extract_facts(@modules, [{:dl, ctx.empty}], store: ctx.store)
+    {:ok, dir} = Argus.FactsDir.extract(@modules, [{:dl, ctx.empty}], store: ctx.store)
 
     try do
       assert {:ok, %{"out" => [], "seen" => ^seen}} =
-               Analysis.run_rules(dir, {:dl, ctx.empty})
+               Argus.FactsDir.run_rules(dir, {:dl, ctx.empty})
     after
       Files.rm_rf!(Path.dirname(dir))
     end

@@ -17,7 +17,7 @@ defmodule Argus.FlowLog.Bench do
   # and its peak.
   #
   # The facts directory holds every input the programs read: a directory
-  # `Argus.Analysis.extract_facts/3` writes (`mix argus.flowlog facts`), or a
+  # `Argus.FactsDir.extract/3` writes (`mix argus.flowlog facts`), or a
   # debug bundle's facts. A program whose input is not there is not
   # benchmarked, and a solve a `.limitsize` stopped is measured as far as
   # it got.

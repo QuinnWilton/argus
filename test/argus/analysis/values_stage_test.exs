@@ -14,7 +14,7 @@ defmodule Argus.Analysis.ValuesStageTest do
 
   import ExUnit.CaptureLog
 
-  alias Argus.{Analysis, Pipeline}
+  alias Argus.Pipeline
   alias Argus.Test.Fixtures.Values
 
   @modules [
@@ -32,7 +32,7 @@ defmodule Argus.Analysis.ValuesStageTest do
   defp facts!(tmp) do
     dir = Path.join(tmp, "facts")
     {:ok, _} = Pipeline.run(@modules, dir, extractors: [Argus.Extractors.TermFlow])
-    :ok = Analysis.derive_stage0(dir)
+    :ok = Argus.FactsDir.derive_stage0(dir)
     dir
   end
 
@@ -72,7 +72,7 @@ defmodule Argus.Analysis.ValuesStageTest do
   describe "the full stage" do
     setup %{tmp_dir: tmp} do
       dir = facts!(tmp)
-      assert :ok = Analysis.derive_values(dir)
+      assert :ok = Argus.FactsDir.derive_values(dir)
       %{dir: dir}
     end
 
@@ -189,7 +189,7 @@ defmodule Argus.Analysis.ValuesStageTest do
       unknown_rules_path: Path.join(root, "values_unknown.dl")
     ]
 
-    log = capture_log(fn -> assert :ok = Analysis.derive_values(dir, opts) end)
+    log = capture_log(fn -> assert :ok = Argus.FactsDir.derive_values(dir, opts) end)
 
     assert log =~ "values: the stage outgrew its budget"
     assert rows(dir, "param_value") == []

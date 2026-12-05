@@ -6,7 +6,6 @@ defmodule Argus.Test.Calls do
   them, as a run derives them.
   """
 
-  alias Argus.Analysis
   alias Argus.Pipeline
 
   @doc """
@@ -102,7 +101,7 @@ defmodule Argus.Test.Calls do
           inline_helpers: true
         )
 
-      :ok = Analysis.derive_arguments(dir)
+      :ok = Argus.FactsDir.derive_arguments(dir)
 
       given = for %{name: name} <- Argus.Values.given(Argus.Schema.types()), do: "#{name}"
 

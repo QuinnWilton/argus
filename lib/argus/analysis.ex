@@ -30,18 +30,15 @@ defmodule Argus.Analysis do
     returns findings: what most callers want.
   - `run/3` (`Argus.analyze/3`) runs one analysis and returns its raw
     rows.
-  - `extract_facts/3`, then `run_rules/3` per analysis, is the same run
-    in two steps, for a caller that keeps the facts directory;
-    `derive_stage0/2`, `derive_arguments/2`, `derive_points_to/2`,
-    `input_relations/1` and `filter_to_outputs/2` serve incremental
-    consumers that project a directory per analysis.
+  - `Argus.FactsDir` is the same run in steps, for a caller that keeps
+    the facts as a directory of files: `Argus.FactsDir.extract/3`, then
+    `Argus.FactsDir.run_rules/3` per analysis.
 
-  The code behind these lives in the modules delegated to from
-  here: `Argus.Analysis.Sets` (concerns, sets and how a selection
-  resolves), `Argus.Analysis.Catalog` (discovering the built-in modules
-  from the `:argus_beam` application's module list, and their rules
-  paths) and `Argus.Analysis.Extraction` (the facts directory: the
-  pipeline, the stages, priors).
+  The code behind the sets and the built-in analyses lives in the
+  modules delegated to from here: `Argus.Analysis.Sets` (concerns, sets
+  and how a selection resolves) and `Argus.Analysis.Catalog`
+  (discovering the built-in modules from the `:argus_beam` application's
+  module list, and their rules paths).
 
   ## Defining a custom analysis
 
@@ -130,7 +127,7 @@ defmodule Argus.Analysis do
 
   A row is a list with one element for each column, and a column is
   spelled one way wherever argus hands a row out or takes one in: in
-  what `run/3` and `run_rules/3` answer, in the row `c:finding/2`,
+  what `run/3` and `Argus.FactsDir.run_rules/3` answer, in the row `c:finding/2`,
   `c:evidence/2` and `c:kind/2` are handed, and in the rows `inputs:`
   and `c:inputs/0` give a program. By the column's type:
 
@@ -188,7 +185,7 @@ defmodule Argus.Analysis do
       only what moved. Each declares its relations
       (`c:Argus.Extractor.declarations/0`), which
       `Argus.Extractor.Declarations.from_rules/2` reads off the rule
-      module, so they are written once, as `input name(...)`. `Argus.Analysis.extract_facts/3` takes the option
+      module, so they are written once, as `input name(...)`. `Argus.FactsDir.extract/3` takes the option
       too, and writes those relations' files beside the schema's.
     * `:inputs` — rows for input relations that are the program's own
       and that nothing extracts: a list of rows by relation, each row a
@@ -196,7 +193,7 @@ defmodule Argus.Analysis do
       (`Herbrand.Program.given/2`), so a solve is kept by them as it is
       by the rules, and a relation given no rows holds none. A relation
       of the facts or of a stage is not given this way.
-      `Argus.Analysis.run_rules/3` takes the option too.
+      `Argus.FactsDir.run_rules/3` takes the option too.
 
   A relation the program reads that neither the facts, a stage, an
   extractor nor `:inputs` gives is `Argus.MissingRelationError`, by its
@@ -345,7 +342,6 @@ defmodule Argus.Analysis do
   """
 
   alias Argus.Analysis.Catalog
-  alias Argus.Analysis.Extraction
   alias Argus.Analysis.Sets
 
   # Behaviour callbacks.
@@ -595,98 +591,6 @@ defmodule Argus.Analysis do
   @spec finding_relations(atom()) :: {:ok, [output_relation()]} | :error
   defdelegate finding_relations(name), to: Catalog
 
-  # ── Extraction (Argus.Analysis.Extraction) ──────────────────────────
-
-  @doc """
-  Extracts facts from the given modules once, for one or more analyses,
-  into a directory of their own (`Argus.Run.extract_facts/3`): every
-  relation the analyses' producers write, stage 0's call graph, the
-  arguments stage's relations, and the points-to stage when one of them reads it. The directory feeds
-  `run_rules/3` for each of the analyses without re-extraction; the
-  caller removes it (and its parent) when done.
-  """
-  @spec extract_facts(modules :: [atom() | String.t()], [analysis()], keyword()) ::
-          {:ok, Path.t()} | {:error, term()}
-  def extract_facts(modules, analyses, opts \\ []),
-    do: Argus.Run.extract_facts(modules, analyses, opts)
-
-  @doc """
-  Derives the stage-0 relations (the shared call graph) into an existing
-  facts directory: see `Argus.Analysis.Extraction.derive_stage0/2`.
-  Incremental consumers call it directly and memoize the result.
-  """
-  @spec derive_stage0(Path.t(), keyword()) :: :ok | {:error, term()}
-  defdelegate derive_stage0(facts_dir, opts \\ []), to: Extraction
-
-  @doc "The path to the stage-0 rules file."
-  @spec stage0_rules_path() :: Path.t()
-  defdelegate stage0_rules_path(), to: Extraction
-
-  @doc "The relations stage 0 writes."
-  @spec stage0_relations() :: [String.t()]
-  defdelegate stage0_relations(), to: Extraction
-
-  @doc """
-  Derives the arguments stage's relations (what the argument facts say
-  of each call) into an existing facts directory: see
-  `Argus.Analysis.Extraction.derive_arguments/2`.
-  """
-  @spec derive_arguments(Path.t(), keyword()) :: :ok | {:error, term()}
-  defdelegate derive_arguments(facts_dir, opts \\ []), to: Extraction
-
-  @doc "The path to the arguments stage's rules file."
-  @spec arguments_rules_path() :: Path.t()
-  defdelegate arguments_rules_path(), to: Extraction
-
-  @doc "The relations the arguments stage writes."
-  @spec arguments_relations() :: [String.t()]
-  defdelegate arguments_relations(), to: Extraction
-
-  @doc """
-  Derives the points-to stage (which process a pid can be) into a facts
-  directory stage 0 has been derived into: see
-  `Argus.Analysis.Extraction.derive_points_to/2`. Incremental consumers
-  call it directly and memoize the result.
-  """
-  @spec derive_points_to(Path.t(), keyword()) :: :ok | {:error, term()}
-  defdelegate derive_points_to(facts_dir, opts \\ []), to: Extraction
-
-  @doc "The path to the points-to stage's rules file."
-  @spec points_to_rules_path() :: Path.t()
-  defdelegate points_to_rules_path(), to: Extraction
-
-  @doc "The path to the selective points-to stage's rules file."
-  @spec points_to_selective_rules_path() :: Path.t()
-  defdelegate points_to_selective_rules_path(), to: Extraction
-
-  @doc "The path to the field-insensitive points-to stage's rules file."
-  @spec points_to_field_insensitive_rules_path() :: Path.t()
-  defdelegate points_to_field_insensitive_rules_path(), to: Extraction
-
-  @doc "The relations the points-to stage writes."
-  @spec points_to_relations() :: [String.t()]
-  defdelegate points_to_relations(), to: Extraction
-
-  @doc """
-  Derives the values stage (which literals a parameter may hold) into a
-  facts directory stage 0 has been derived into: see
-  `Argus.Analysis.Extraction.derive_values/2`.
-  """
-  @spec derive_values(Path.t(), keyword()) :: :ok | {:error, term()}
-  defdelegate derive_values(facts_dir, opts \\ []), to: Extraction
-
-  @doc "The path to the values stage's rules file."
-  @spec values_rules_path() :: Path.t()
-  defdelegate values_rules_path(), to: Extraction
-
-  @doc "The path to the values stage's fallback rules file, which knows no value."
-  @spec values_unknown_rules_path() :: Path.t()
-  defdelegate values_unknown_rules_path(), to: Extraction
-
-  @doc "The relations the values stage writes."
-  @spec values_relations() :: [String.t()]
-  defdelegate values_relations(), to: Extraction
-
   # ── Solving ─────────────────────────────────────────────────────────
 
   @doc """
@@ -713,129 +617,6 @@ defmodule Argus.Analysis do
   @spec run(modules :: [atom() | String.t()], analysis() | packaged(), keyword()) ::
           Argus.FlowLog.Refusal.outcome(result())
   def run(modules, analysis, opts \\ []), do: Argus.Run.analyze(modules, analysis, opts)
-
-  @doc """
-  The relations an analysis actually reads, as FlowLog resolves them.
-
-  Read from the program's manifest (`Argus.FlowLog.manifest/2`), which
-  FlowLog's front end and planner produce after pruning every relation
-  no output reaches: the source over-approximates (declared inputs that
-  are never read survive in it), and following `.include` by hand
-  under-approximates. The manifest's inputs are the relations the
-  engine genuinely loads.
-
-  Incremental consumers use this to project a per-analysis fact directory,
-  so an analysis only re-solves when a relation it truly reads has moved.
-
-  Returns `{:ok, [relation_name]}` or `{:error, reason}`.
-  """
-  @spec input_relations(analysis(), keyword()) :: {:ok, [String.t()]} | {:error, term()}
-  def input_relations(analysis, opts \\ []) do
-    with_program_store(analysis, Keyword.get(opts, :store), fn store ->
-      with {:ok, rules_path} <- Catalog.rules_path(analysis, store: store) do
-        Argus.FlowLog.input_relations(rules_path, Keyword.take(opts, [:progress]))
-      end
-    end)
-  end
-
-  # The store a rule module's program is written under by a call that
-  # opens no session: the one it names, else the default, and under
-  # `ARGUS_NO_CACHE` a temporary one that goes with the call, as a
-  # run's does. Nothing else is written, so only a rule module needs
-  # one.
-  defp with_program_store({:rules, _module}, nil, fun) do
-    if Argus.Store.keep?() do
-      fun.(nil)
-    else
-      store = Roux.Blob.temporary()
-
-      try do
-        fun.(store)
-      after
-        Roux.Blob.destroy(store)
-      end
-    end
-  end
-
-  defp with_program_store(_analysis, store, fun), do: fun.(store)
-
-  @doc """
-  Runs a single analysis's Datalog rules against an existing facts directory.
-
-  The facts directory must contain `.facts` files for every relation the
-  compiled program reads as input — `extract_facts/3` guarantees this when the
-  analysis was included in its analyses list.
-
-  `:inputs` gives a rule module the rows of inputs of its own
-  (`t:inputs/0`), which then need no file. `:store` is the blob store a
-  rule module's program is written under (a `Roux.Blob`, or the root of
-  one; the default store without it): the one thing a solve over a
-  facts directory keeps. Under `ARGUS_NO_CACHE` a call that names no
-  store keeps nothing: the program is written in a temporary store that
-  goes with the call.
-
-  Returns `{:ok, results}`, `{:refused, refusal}` where the program's
-  own limits say there is no answer (`Argus.FlowLog.Refusal`), or
-  `{:error, reason}`.
-  """
-  @spec run_rules(Path.t(), analysis(), keyword()) ::
-          Argus.FlowLog.Refusal.outcome(result())
-  def run_rules(facts_dir, analysis, opts \\ []) do
-    {inputs, opts} = Keyword.pop(opts, :inputs)
-    {store, opts} = Keyword.pop(opts, :store)
-
-    with_program_store(analysis, store, fn store ->
-      with {:ok, analysis} <- Catalog.written(analysis, inputs, store: store),
-           {:ok, rules_path} <- Catalog.rules_path(analysis),
-           :ok <- reads_text(rules_path),
-           :ok <- Extraction.ensure_stage0(facts_dir, opts),
-           :ok <- Extraction.ensure_arguments(facts_dir, opts),
-           :ok <- Extraction.ensure_points_to(facts_dir, [analysis], opts),
-           :ok <- Extraction.ensure_values(facts_dir, [analysis], opts) do
-        Argus.FlowLog.run(facts_dir, rules_path, opts)
-      end
-    end)
-  end
-
-  # A program with no sidecar is `.dl` text (or a rule module that
-  # declares a valued column as text): it cannot read a relation that
-  # holds union values, which are ids it has no rows for.
-  defp reads_text(rules_path) do
-    with :none <- Argus.FlowLog.Values.read(rules_path),
-         {:ok, inputs} <- Argus.FlowLog.input_relations(rules_path),
-         relation when relation != nil <- Enum.find(inputs, &valued?/1) do
-      {:error, {:valued_relation, relation, rules_path}}
-    else
-      _plan_or_no_valued_input -> :ok
-    end
-  end
-
-  @doc """
-  Whether a relation holds union values: a fact relation of the schema,
-  or one a stage publishes, with a column of a union type, or the
-  given relation of a type's constructor. A program reads one only
-  with the type declared (a rule module that includes argus's own,
-  `Argus.Analysis.Catalog.written/1`); `.dl` text is refused it by name
-  (`{:valued_relation, relation, path}`).
-  """
-  @spec valued?(String.t()) :: boolean()
-  def valued?(relation) when is_binary(relation) do
-    valued = fn columns ->
-      Enum.any?(columns, fn {_name, kind} -> Argus.Values.type_of(kind) != nil end)
-    end
-
-    case Argus.Staged.columns(relation) do
-      {:ok, columns} ->
-        valued.(columns)
-
-      :error ->
-        Enum.any?(Map.keys(Argus.Schema.valued()), &(Atom.to_string(&1) == relation)) or
-          Enum.any?(
-            Argus.Values.given(Argus.Schema.types()),
-            &(Atom.to_string(&1.name) == relation)
-          )
-    end
-  end
 
   @doc """
   Restricts raw engine results to the relations a built-in analysis

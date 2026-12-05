@@ -41,10 +41,10 @@ defmodule Argus.Clientlib.HubObjectsTest do
   use ExUnit.Case, async: true
   @moduletag :flowlog
 
-  alias Argus.{Analysis, Pipeline}
+  alias Argus.Pipeline
 
   # The staged relations, each a `.facts` file both stages write.
-  @staged Analysis.points_to_relations()
+  @staged Argus.FactsDir.points_to_relations()
 
   setup_all do
     dir = Path.join(System.tmp_dir!(), "argus_hub_objects_#{System.unique_integer([:positive])}")
@@ -74,16 +74,17 @@ defmodule Argus.Clientlib.HubObjectsTest do
         ]
       )
 
-    :ok = Analysis.derive_stage0(facts_dir)
-    :ok = Analysis.derive_arguments(facts_dir)
+    :ok = Argus.FactsDir.derive_stage0(facts_dir)
+    :ok = Argus.FactsDir.derive_arguments(facts_dir)
 
-    full = solve(dir, facts_dir, "full", Analysis.points_to_rules_path())
+    full = solve(dir, facts_dir, "full", Argus.FactsDir.points_to_rules_path())
 
     # The full stage's terms: what each variable points to.
     full_terms =
       program(dir, facts_dir, "full_terms", __MODULE__.FullTerms)
 
-    selective = solve(dir, facts_dir, "selective", Analysis.points_to_selective_rules_path())
+    selective =
+      solve(dir, facts_dir, "selective", Argus.FactsDir.points_to_selective_rules_path())
 
     # The selective stage with TargetA's instances made hub objects, and
     # its field-insensitive pass's own view of every use.

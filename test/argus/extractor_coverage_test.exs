@@ -115,14 +115,14 @@ defmodule Argus.ExtractorCoverageTest do
     outputs = extractor_outputs()
     derived = derived()
     handed = handed()
-    staged = Analysis.points_to_relations()
-    {:ok, stage_reads} = Argus.FlowLog.input_relations(Analysis.points_to_rules_path())
-    values = Analysis.values_relations()
-    {:ok, values_reads} = Argus.FlowLog.input_relations(Analysis.values_rules_path())
+    staged = Argus.FactsDir.points_to_relations()
+    {:ok, stage_reads} = Argus.FlowLog.input_relations(Argus.FactsDir.points_to_rules_path())
+    values = Argus.FactsDir.values_relations()
+    {:ok, values_reads} = Argus.FlowLog.input_relations(Argus.FactsDir.values_rules_path())
 
     gaps =
       for mod <- Analysis.builtin_analysis_modules(),
-          {:ok, reads} = Analysis.input_relations(mod.name()),
+          {:ok, reads} = Argus.FactsDir.input_relations(mod.name()),
           reads = through_stage(reads, staged, stage_reads),
           reads = through_stage(reads, values, values_reads),
           produced =

@@ -5,7 +5,7 @@ defmodule Argus.InProcessRelationsTest do
 
   @moduledoc """
   `Argus.Schema.in_process_only/0` names the relations
-  `Argus.Analysis.extract_facts/3` leaves out of the directory it stages.
+  `Argus.FactsDir.extract/3` leaves out of the directory it stages.
   That is only sound while no program reads them, which this test asks
   FlowLog itself (the pruned manifest is the oracle, as in
   `Argus.DlDeclarationsTest`). The build asks the same of the linked

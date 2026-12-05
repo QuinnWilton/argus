@@ -6,13 +6,11 @@ defmodule Argus.Test.Stages do
   `clientlib/imports.dl` reads every staged relation it declares.
   """
 
-  alias Argus.Analysis
-
   @doc "Derives stage 0 and the arguments stage, then the stages over them, into `facts_dir`."
   @spec derive!(Path.t()) :: Path.t()
   def derive!(facts_dir) do
-    :ok = Analysis.derive_stage0(facts_dir)
-    :ok = Analysis.derive_arguments(facts_dir)
+    :ok = Argus.FactsDir.derive_stage0(facts_dir)
+    :ok = Argus.FactsDir.derive_arguments(facts_dir)
     derive_over_stage0!(facts_dir)
   end
 
@@ -22,8 +20,8 @@ defmodule Argus.Test.Stages do
   """
   @spec derive_over_stage0!(Path.t()) :: Path.t()
   def derive_over_stage0!(facts_dir) do
-    :ok = Analysis.derive_points_to(facts_dir)
-    :ok = Analysis.derive_values(facts_dir)
+    :ok = Argus.FactsDir.derive_points_to(facts_dir)
+    :ok = Argus.FactsDir.derive_values(facts_dir)
     facts_dir
   end
 end

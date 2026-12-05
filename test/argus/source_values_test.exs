@@ -55,7 +55,7 @@ defmodule Argus.SourceValuesTest do
     do: dir |> Path.join("#{relation}.facts") |> File.read!() |> Argus.Tsv.decode()
 
   defp facts!(analyses, opts \\ []) do
-    {:ok, dir} = Analysis.extract_facts(modules(), analyses, opts)
+    {:ok, dir} = Argus.FactsDir.extract(modules(), analyses, opts)
     on_exit(fn -> Files.rm_rf!(Path.dirname(dir)) end)
     dir
   end
@@ -67,7 +67,7 @@ defmodule Argus.SourceValuesTest do
   end
 
   setup_all do
-    {:ok, dir} = Analysis.extract_facts(modules(), [:shutdown])
+    {:ok, dir} = Argus.FactsDir.extract(modules(), [:shutdown])
     on_exit(fn -> Files.rm_rf!(Path.dirname(dir)) end)
     %{dir: dir}
   end
@@ -83,12 +83,12 @@ defmodule Argus.SourceValuesTest do
     assert {:ok, columns} = Argus.Staged.columns("call_edge")
     refute Enum.any?(columns, &match?({_name, {:value, _type}}, &1))
 
-    assert Analysis.valued?("var_process") and Analysis.valued?("call_arg_var")
-    assert Analysis.valued?("source__param__given")
+    assert Argus.FactsDir.valued?("var_process") and Argus.FactsDir.valued?("call_arg_var")
+    assert Argus.FactsDir.valued?("source__param__given")
     # A function is a value too: a relation with a function's column
     # holds one, and one with neither holds none.
-    assert Analysis.valued?("call_edge") and Analysis.valued?("function_def")
-    refute Analysis.valued?("block_flow") or Analysis.valued?("implements_behaviour")
+    assert Argus.FactsDir.valued?("call_edge") and Argus.FactsDir.valued?("function_def")
+    refute Argus.FactsDir.valued?("block_flow") or Argus.FactsDir.valued?("implements_behaviour")
   end
 
   describe "a facts directory" do
@@ -152,8 +152,8 @@ defmodule Argus.SourceValuesTest do
     test "derived over the directory hands the same values on as the graph does", %{dir: dir} do
       deferred = facts!([:shutdown], points_to: :deferred)
       refute File.exists?(Path.join(deferred, "var_process.facts"))
-      :ok = Analysis.derive_points_to(deferred)
-      :ok = Analysis.derive_values(deferred)
+      :ok = Argus.FactsDir.derive_points_to(deferred)
+      :ok = Argus.FactsDir.derive_values(deferred)
 
       for relation <- [:var_process, :var_table | given()] do
         assert Enum.sort(read(deferred, relation)) == Enum.sort(read(dir, relation)),
@@ -162,7 +162,7 @@ defmodule Argus.SourceValuesTest do
     end
 
     test "is solved as the graph solves the modules", %{dir: dir} do
-      assert {:ok, over_dir} = Analysis.run_rules(dir, :shutdown)
+      assert {:ok, over_dir} = Argus.FactsDir.run_rules(dir, :shutdown)
       assert {:ok, on_graph} = Argus.analyze(modules(), :shutdown)
       sorted = &Map.new(&1, fn {name, rows} -> {name, Enum.sort(rows)} end)
       assert sorted.(Analysis.filter_to_outputs(over_dir, :shutdown)) == sorted.(on_graph)
@@ -190,7 +190,7 @@ defmodule Argus.SourceValuesTest do
       for [f, source, p] <- handed, do: assert({f, source, p} in sources)
 
       # Over the directory it answers the same.
-      assert {:ok, over_dir} = Analysis.run_rules(dir, @rules)
+      assert {:ok, over_dir} = Argus.FactsDir.run_rules(dir, @rules)
       assert Enum.sort(over_dir["process_load"]) == Enum.sort(by_load)
       assert Enum.sort(over_dir["handed_process"]) == Enum.sort(handed)
 
@@ -231,7 +231,7 @@ defmodule Argus.SourceValuesTest do
         assert {:error, {:valued_relation, ^relation, ^path} = reason} =
                  Argus.analyze(modules(), {:dl, path})
 
-        assert {:error, ^reason} = Analysis.run_rules(dir, {:dl, path})
+        assert {:error, ^reason} = Argus.FactsDir.run_rules(dir, {:dl, path})
         message = Argus.FlowLog.describe_error(reason)
         assert message =~ "reads `#{relation}`"
         assert message =~ "{:rules, Module}"
@@ -249,7 +249,7 @@ defmodule Argus.SourceValuesTest do
         """)
 
       assert {:ok, %{"followed" => [_ | _] = rows}} = Argus.analyze(modules(), {:dl, plain})
-      assert Analysis.run_rules(dir, {:dl, plain}) == {:ok, %{"followed" => rows}}
+      assert Argus.FactsDir.run_rules(dir, {:dl, plain}) == {:ok, %{"followed" => rows}}
     end
   end
 

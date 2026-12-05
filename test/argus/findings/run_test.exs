@@ -54,7 +54,7 @@ defmodule Argus.Findings.RunTest do
         for call <- [
               fn -> Findings.run([:lists], [{option, value}]) end,
               fn -> Argus.analyze([:lists], :effects, [{option, value}]) end,
-              fn -> Argus.Analysis.extract_facts([:lists], [:effects], [{option, value}]) end,
+              fn -> Argus.FactsDir.extract([:lists], [:effects], [{option, value}]) end,
               fn -> Argus.locate([:lists], [], [{option, value}]) end
             ] do
           error = assert_raise ArgumentError, call

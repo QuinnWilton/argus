@@ -44,9 +44,10 @@ defmodule Argus do
       `Argus.FlowLog.solve/3`, and looks at what a run derived in a
       bundle (`Argus.Debug`).
     * **A reader of raw facts** uses `Argus.Facts`, `Argus.Values`,
-      `Argus.Pipeline.extract/2`, `Argus.Tsv` for the files of a facts
-      directory, and `Argus.Transcript.Function` for the labels a BEAM
-      file's own disassembly shows.
+      `Argus.Pipeline.extract/2`, `Argus.FactsDir` to keep the facts as
+      a directory of files and solve an analysis over it (`Argus.Tsv`
+      is the text of its files), and `Argus.Transcript.Function` for the
+      labels a BEAM file's own disassembly shows.
 
   Those modules are the ones with a page here. Everything else is how
   argus works (the query graph under `Argus.Graph`, the pipeline's

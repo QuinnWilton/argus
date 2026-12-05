@@ -1,20 +1,19 @@
-defmodule Argus.Analysis.ExtractionTest do
+defmodule Argus.FactsDirTest do
   use ExUnit.Case, async: true
 
-  alias Argus.Analysis
-  alias Argus.Analysis.Extraction
+  alias Argus.FactsDir
   alias Argus.Test.Files
 
   @moduletag :tmp_dir
 
   @tag :flowlog
   test "an extraction is staged: stage 0 is in the directory it returns" do
-    assert {:ok, facts_dir} = Analysis.extract_facts([:lists], [:startup])
+    assert {:ok, facts_dir} = FactsDir.extract([:lists], [:startup])
 
     try do
-      assert "call_edge" in Extraction.stage0_relations()
+      assert "call_edge" in FactsDir.stage0_relations()
 
-      for relation <- Extraction.stage0_relations() do
+      for relation <- FactsDir.stage0_relations() do
         assert File.exists?(Path.join(facts_dir, "#{relation}.facts"))
       end
     after
@@ -29,7 +28,7 @@ defmodule Argus.Analysis.ExtractionTest do
 
     test "the directory is read-only links into the store", %{tmp_dir: store} do
       modules = [Argus.Test.Fixtures.EtsBounded, Argus.Test.Fixtures.MissingRow, :gen_server]
-      assert {:ok, dir} = Analysis.extract_facts(modules, [:startup, :races], store: store)
+      assert {:ok, dir} = FactsDir.extract(modules, [:startup, :races], store: store)
 
       try do
         linked = Path.join(dir, "call_arg.facts")
@@ -44,16 +43,16 @@ defmodule Argus.Analysis.ExtractionTest do
   describe "the points-to stage" do
     @tag :flowlog
     test "is derived when an analysis reads it, and only then" do
-      assert {:ok, reads} = Analysis.extract_facts([:lists], [:startup])
-      assert {:ok, reads_not} = Analysis.extract_facts([:lists], [:state_machine])
+      assert {:ok, reads} = FactsDir.extract([:lists], [:startup])
+      assert {:ok, reads_not} = FactsDir.extract([:lists], [:state_machine])
 
       assert {:ok, deferred} =
-               Analysis.extract_facts([:lists], [:startup], points_to: :deferred)
+               FactsDir.extract([:lists], [:startup], points_to: :deferred)
 
       try do
         staged = &File.exists?(Path.join(&1, "#{&2}.facts"))
 
-        for relation <- Extraction.points_to_relations() do
+        for relation <- FactsDir.points_to_relations() do
           assert staged.(reads, relation)
           refute staged.(reads_not, relation)
           refute staged.(deferred, relation)
@@ -65,61 +64,59 @@ defmodule Argus.Analysis.ExtractionTest do
 
     @tag :flowlog
     test "is read by the analyses that ask about processes" do
-      assert Extraction.reads_points_to?(:startup)
-      assert Extraction.reads_points_to?(:races)
+      assert FactsDir.reads_points_to?(:startup)
+      assert FactsDir.reads_points_to?(:races)
       # The task a transaction waits on, by its handle.
-      assert Extraction.reads_points_to?(:effects)
-      refute Extraction.reads_points_to?(:state_machine)
-      refute Extraction.reads_points_to?(:structure)
+      assert FactsDir.reads_points_to?(:effects)
+      refute FactsDir.reads_points_to?(:state_machine)
+      refute FactsDir.reads_points_to?(:structure)
     end
 
     test "stage0: :provided trusts the caller for it too", %{tmp_dir: dir} do
-      assert :ok = Extraction.ensure_points_to(dir, [:startup], stage0: :provided)
+      assert :ok = FactsDir.ensure_points_to(dir, [:startup], stage0: :provided)
       assert File.ls!(dir) == []
     end
 
     @tag :flowlog
     test "is not derived for analyses that do not read it", %{tmp_dir: dir} do
-      assert :ok = Extraction.ensure_points_to(dir, [:state_machine, :structure], [])
+      assert :ok = FactsDir.ensure_points_to(dir, [:state_machine, :structure], [])
       assert File.ls!(dir) == []
     end
 
     test "a staged directory is left as it is", %{tmp_dir: dir} do
-      for relation <- Extraction.points_to_relations() do
+      for relation <- FactsDir.points_to_relations() do
         File.write!(Path.join(dir, "#{relation}.facts"), "")
       end
 
-      assert :ok = Extraction.ensure_points_to(dir, [:startup], [])
-      assert length(File.ls!(dir)) == length(Extraction.points_to_relations())
+      assert :ok = FactsDir.ensure_points_to(dir, [:startup], [])
+      assert length(File.ls!(dir)) == length(FactsDir.points_to_relations())
     end
 
     test "the program ships in the rules' tree" do
-      assert File.exists?(Extraction.points_to_rules_path())
-      assert Extraction.points_to_rules_path() == Argus.Analysis.points_to_rules_path()
-      assert Extraction.points_to_relations() == Argus.Analysis.points_to_relations()
+      assert File.exists?(FactsDir.points_to_rules_path())
     end
   end
 
   describe "ensure_stage0/2" do
     test "stage0: :provided trusts the caller, even with nothing there", %{tmp_dir: dir} do
-      assert :ok = Extraction.ensure_stage0(dir, stage0: :provided)
+      assert :ok = FactsDir.ensure_stage0(dir, stage0: :provided)
       assert File.ls!(dir) == []
     end
 
     test "a staged directory is left as it is", %{tmp_dir: dir} do
-      relations = Extraction.stage0_relations()
+      relations = FactsDir.stage0_relations()
 
       for relation <- relations do
         File.write!(Path.join(dir, "#{relation}.facts"), "")
       end
 
-      assert :ok = Extraction.ensure_stage0(dir, [])
+      assert :ok = FactsDir.ensure_stage0(dir, [])
       assert length(File.ls!(dir)) == length(relations)
     end
   end
 
   test "the stage-0 program ships in the rules' tree" do
-    assert File.exists?(Extraction.stage0_rules_path())
-    assert Extraction.stage0_rules_path() == Argus.Analysis.stage0_rules_path()
+    assert File.exists?(FactsDir.stage0_rules_path())
+    assert FactsDir.stage0_rules_path() == FactsDir.stage0_rules_path()
   end
 end

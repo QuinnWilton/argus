@@ -338,12 +338,12 @@ would give.
 
 ## A facts directory
 
-`Argus.Analysis.extract_facts/3` writes the given relations of the schema's
+`Argus.FactsDir.extract/3` writes the given relations of the schema's
 types beside the schema's relations, after the facts' check. A stage's solve
 into a directory hands the rows of the values it publishes on with them: each
 constructor's rows it wrote are put with the given rows the directory holds
 (`Argus.FlowLog.Values.hand_on/3`), from the graph (`Argus.Run`) and where a
-stage is derived over the directory itself (`Argus.Analysis.derive_points_to/2`
+stage is derived over the directory itself (`Argus.FactsDir.derive_points_to/2`
 and its siblings). So a program or a reader over the directory finds a row for
 every id a relation of it holds: the points-to stage builds sources no fact
 gives, and `var_process` may hold one.
@@ -362,7 +362,7 @@ session can be extended
   and what the stages before it publish (its outputs written to a `.facts` file).
 
 The producers are also an option of `Argus.analyze/3` and
-`Argus.Analysis.extract_facts/3` (`extractors:`, with the rule module that reads
+`Argus.FactsDir.extract/3` (`extractors:`, with the rule module that reads
 their relations: `Argus.Analysis`, "With an extractor and options of its own"). The
 stages are the graph's interface alone: the tests of this machinery set them, and a
 frontend with staged programs of its own could.
@@ -422,7 +422,7 @@ builds a value, decide its text. So:
   a shipped one is and routed by the graph through its sidecar;
 - `.dl` text declares no union type. Text that reads a valued relation would
   read ids with no rows to read them by, and is refused by name
-  (`{:valued_relation, relation, path}`, `Argus.Analysis.valued?/1`).
+  (`{:valued_relation, relation, path}`, `Argus.FactsDir.valued?/1`).
 
 ## Showing and reading rows
 

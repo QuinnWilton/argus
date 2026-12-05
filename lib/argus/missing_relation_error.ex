@@ -58,7 +58,7 @@ defmodule Argus.MissingRelationError do
       "rows and say nothing. To place findings, hand them to Argus.locate/3, or run the " <>
       "analysis with Argus.run_analyses/2, which places them; to read lines in rules, solve " <>
       "over a facts directory, which holds the relation's file " <>
-      "(Argus.Analysis.extract_facts/3, then Argus.Analysis.run_rules/3)"
+      "(Argus.FactsDir.extract/3, then Argus.FactsDir.run_rules/3)"
   end
 
   def message(%__MODULE__{relation: relation, path: path, reason: reason}) do

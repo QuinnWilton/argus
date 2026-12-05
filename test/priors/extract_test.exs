@@ -1,13 +1,12 @@
 defmodule Argus.Priors.ExtractTest do
   @moduledoc """
-  `Argus.Analysis.extract_facts/3` derives the priors into the facts
+  `Argus.FactsDir.extract/3` derives the priors into the facts
   directory it stages, after stage 0, or leaves the relation empty.
   """
 
   use ExUnit.Case, async: true
   @moduletag :flowlog
 
-  alias Argus.Analysis
   alias Argus.Test.Fixtures.Secret, as: S
 
   @moduletag :tmp_dir
@@ -49,13 +48,13 @@ defmodule Argus.Priors.ExtractTest do
   end
 
   test "priors off: the relation's file exists and is empty" do
-    {:ok, dir} = Analysis.extract_facts([S.Heuristic], [:exposure])
+    {:ok, dir} = Argus.FactsDir.extract([S.Heuristic], [:exposure])
     assert rows(dir) == []
   end
 
   test "priors on: the relation holds the question's rows", %{tmp_dir: cache} do
     {:ok, dir} =
-      Analysis.extract_facts([S.Heuristic], [:exposure],
+      Argus.FactsDir.extract([S.Heuristic], [:exposure],
         priors: :live,
         priors_opts: [oracle: Oracle, cache_dir: cache, model: "jev-test"]
       )
@@ -85,7 +84,7 @@ defmodule Argus.Priors.ExtractTest do
 
   test "an oracle that fails leaves the relation empty and extraction succeeds", %{tmp_dir: cache} do
     {:ok, dir} =
-      Analysis.extract_facts([S.Heuristic], [:exposure],
+      Argus.FactsDir.extract([S.Heuristic], [:exposure],
         priors: :live,
         priors_opts: [oracle: Broken, cache_dir: cache, model: "jev-test"]
       )

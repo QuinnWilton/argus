@@ -165,21 +165,21 @@ defmodule Argus.Test.Graph do
 
   @doc """
   Each analysis's output rows from a fresh run: one extraction of every
-  beam into a facts directory (`Argus.Analysis.extract_facts/3`, a
+  beam into a facts directory (`Argus.FactsDir.extract/3`, a
   session of its own), then each analysis's rules over it
-  (`Argus.Analysis.run_rules/3`) — the path encore's bench takes, and
+  (`Argus.FactsDir.run_rules/3`) — the path encore's bench takes, and
   the incremental database's oracle.
   """
   @spec fresh(%{optional(module()) => String.t()}, [atom()]) :: %{optional(atom()) => term()}
   def fresh(paths, analyses) do
-    {:ok, dir} = Argus.Analysis.extract_facts(Map.values(paths), analyses)
+    {:ok, dir} = Argus.FactsDir.extract(Map.values(paths), analyses)
 
     try do
       analyses
       |> Task.async_stream(
         fn analysis ->
           result =
-            case Argus.Analysis.run_rules(dir, analysis) do
+            case Argus.FactsDir.run_rules(dir, analysis) do
               {:ok, rows} ->
                 {:ok, rows |> Argus.Analysis.filter_to_outputs(analysis) |> sorted()}
 

@@ -1,7 +1,7 @@
 defmodule Argus.Run do
   @moduledoc false
 
-  # `Argus.run_analyses/2`, `Argus.analyze/3` and `Argus.Analysis.extract_facts/3`
+  # `Argus.run_analyses/2`, `Argus.analyze/3` and `Argus.FactsDir.extract/3`
   # over the query graph (`Argus.Graph`).
   #
   # Each call opens a session of its own over the blob store
@@ -91,7 +91,7 @@ defmodule Argus.Run do
   # either sets `ARGUS_FLOWLOG_DIR`, and builds (or fetches) the
   # toolchain once for that directory.
   #
-  # `Argus.Analysis.run_rules/3` solves over a facts directory and opens
+  # `Argus.FactsDir.run_rules/3` solves over a facts directory and opens
   # no store, but a rule module's program is still written under one: its
   # `store:`, else the default, and under `ARGUS_NO_CACHE` a temporary
   # one that goes with the call.
@@ -358,7 +358,7 @@ defmodule Argus.Run do
   end
 
   @doc """
-  `Argus.Analysis.extract_facts/3` over the graph: a directory holding a
+  `Argus.FactsDir.extract/3` over the graph: a directory holding a
   file for every relation of the schema, each with the rows of the
   producers `analyses` run, as `Argus.Pipeline.run/3` writes them (the
   same rows, in an order of the graph's own; `line_info` included, the
@@ -727,13 +727,13 @@ defmodule Argus.Run do
 
   defp points_to(db, analyses, dir, opts) do
     if Keyword.get(opts, :points_to, :derive) == :derive and
-         Enum.any?(analyses, &Analysis.Extraction.reads_points_to?/1),
+         Enum.any?(analyses, &Argus.FactsDir.reads_points_to?/1),
        do: stage(db, :points_to, dir),
        else: :ok
   end
 
   defp values(db, analyses, dir) do
-    if Enum.any?(analyses, &Analysis.Extraction.reads_values?/1),
+    if Enum.any?(analyses, &Argus.FactsDir.reads_values?/1),
       do: stage(db, :values, dir),
       else: :ok
   end

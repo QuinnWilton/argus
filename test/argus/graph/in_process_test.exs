@@ -22,14 +22,13 @@ defmodule Argus.Graph.InProcessTest do
   (`Argus.Schema.in_process_only/0`) are no built-in program's input, and
   `module_facts` leaves them out. A program of the caller's own that reads
   one gets the base's rows, extracted for it (`module_in_process`), whether
-  it is solved on the graph or over the directory `extract_facts/3` writes
+  it is solved on the graph or over the directory `Argus.FactsDir.extract/3` writes
   for it; a directory written for other analyses has no file for them, so
   the program fails there rather than solving over an empty relation.
   """
 
   use ExUnit.Case, async: true
 
-  alias Argus.Analysis
   alias Argus.Test.Files
 
   @moduletag :flowlog
@@ -62,14 +61,14 @@ defmodule Argus.Graph.InProcessTest do
     assert results["op"] != []
   end
 
-  test "extract_facts writes them for a program that reads them, and no other",
+  test "an extraction writes them for a program that reads them, and no other",
        %{program: path, store: store} do
-    {:ok, dir} = Analysis.extract_facts(@modules, [{:dl, path}], store: store)
+    {:ok, dir} = Argus.FactsDir.extract(@modules, [{:dl, path}], store: store)
 
     try do
       assert file_rows(dir, :instruction) == pipeline_rows(:instruction)
       assert file_rows(dir, :next) == pipeline_rows(:next)
-      assert {:ok, results} = Analysis.run_rules(dir, {:dl, path})
+      assert {:ok, results} = Argus.FactsDir.run_rules(dir, {:dl, path})
       assert length(results["op"]) == length(pipeline_rows(:instruction))
 
       # The in-process relations the program does not read have no file.
@@ -81,13 +80,13 @@ defmodule Argus.Graph.InProcessTest do
 
   test "a directory made for other analyses has no file for them, and the program fails over it",
        %{program: path, store: store} do
-    {:ok, dir} = Analysis.extract_facts(@modules, [:mailbox], store: store)
+    {:ok, dir} = Argus.FactsDir.extract(@modules, [:mailbox], store: store)
 
     try do
       for relation <- Argus.Schema.in_process_only(),
           do: refute(File.exists?(Path.join(dir, "#{relation}.facts")), "#{relation}.facts")
 
-      assert {:error, _reason} = Analysis.run_rules(dir, {:dl, path})
+      assert {:error, _reason} = Argus.FactsDir.run_rules(dir, {:dl, path})
     after
       Files.rm_rf!(Path.dirname(dir))
     end

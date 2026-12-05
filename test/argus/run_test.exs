@@ -6,7 +6,7 @@ end
 
 defmodule Argus.RunFactsTest do
   @moduledoc """
-  `Argus.Analysis.extract_facts/3` writes, in every file of a relation
+  `Argus.FactsDir.extract/3` writes, in every file of a relation
   the producers extract, the rows `Argus.Pipeline.extract/2` gives for
   the producers the analyses run (the base, the call-argument extractor
   and each analysis's own): `line_info` among them, the imprecision
@@ -59,7 +59,7 @@ defmodule Argus.RunFactsTest do
       analyses = unquote(analyses)
       inline? = unquote(inline?)
 
-      {:ok, dir} = Analysis.extract_facts(@modules, analyses, inline_helpers: inline?)
+      {:ok, dir} = Argus.FactsDir.extract(@modules, analyses, inline_helpers: inline?)
 
       {:ok, facts} =
         Argus.Pipeline.extract(@modules,
@@ -74,9 +74,9 @@ defmodule Argus.RunFactsTest do
 
       try do
         derived =
-          Analysis.stage0_relations() ++
-            Analysis.arguments_relations() ++
-            Analysis.points_to_relations() ++ Analysis.values_relations()
+          Argus.FactsDir.stage0_relations() ++
+            Argus.FactsDir.arguments_relations() ++
+            Argus.FactsDir.points_to_relations() ++ Argus.FactsDir.values_relations()
 
         differing =
           for relation <- Argus.Schema.names() -- Argus.Schema.in_process_only(),

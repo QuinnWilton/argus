@@ -21,7 +21,7 @@ defmodule Argus.Rules.PointsTo do
   This is the stage as it runs by default, the full one: every object
   resolved field-sensitively, within the budget the shared program states. A program whose
   full fixpoint outgrows it runs `Argus.Rules.PointsToSelective` instead
-  (Argus.Analysis.Extraction.derive_points_to/2): the same program
+  (Argus.FactsDir.derive_points_to/2): the same program
   (`Argus.Rules.Clientlib.PointsToStage`) in selective mode, which resolves the hub objects a
   field-insensitive pass finds with that pass (`Argus.Rules.Clientlib.HubObjects`)
   and every other one as here; and one that outgrows even that runs

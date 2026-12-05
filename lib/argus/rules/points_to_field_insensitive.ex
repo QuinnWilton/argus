@@ -1,6 +1,6 @@
 defmodule Argus.Rules.PointsToFieldInsensitive do
   @moduledoc """
-  The points-to stage, field-insensitive: what Argus.Analysis.Extraction
+  The points-to stage, field-insensitive: what Argus.FactsDir
   runs when even the selective stage (`Argus.Rules.PointsToSelective`) outgrows
   its budget. The same program, held to the same budget, with every
   object resolved by the field-insensitive pass (`Argus.Rules.Clientlib.HubObjects`),

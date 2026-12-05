@@ -1,6 +1,6 @@
 defmodule Argus.Rules.PointsToSelective do
   @moduledoc """
-  The points-to stage, selective: what Argus.Analysis.Extraction runs
+  The points-to stage, selective: what Argus.FactsDir runs
   when the full stage (`Argus.Rules.PointsTo`) outgrows its budget. The same
   program, held to the same budget, with the hub objects (those a
   field-insensitive pass finds held by a large share of the program's

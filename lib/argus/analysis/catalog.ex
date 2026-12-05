@@ -262,7 +262,7 @@ defmodule Argus.Analysis.Catalog do
   # own, one for every such call, removed when the VM's script ends
   # (`System.at_exit/1`: a Mix task, an escript). A call that can remove
   # what it wrote names a store of its own (`Argus.Run`,
-  # `Argus.Analysis.run_rules/3`).
+  # `Argus.FactsDir.run_rules/3`).
   defp unkept_store do
     key = {__MODULE__, :unkept_store}
 

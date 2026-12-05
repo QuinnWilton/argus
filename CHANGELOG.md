@@ -80,7 +80,7 @@ Argus.analyze(modules, {:rules, MyApp.Rules.Wide})
 ```
 
 - `{:rules, module}` stands wherever `{:custom, path}` did:
-  `Argus.analyze/3`, `Argus.Analysis.run_rules/3`, `extract_facts/3`,
+  `Argus.analyze/3`, `Argus.FactsDir.run_rules/3`, `extract/3`,
   `input_relations/2`, `Argus.Debug.capture!/4` and `mix argus.debug
   capture MyApp.Rules.Wide DIR`.
 - `{:custom, path}` is `{:dl, path}`: a program that is FlowLog text in
@@ -135,7 +135,7 @@ that is no finding is one the rules do not write to an output relation.
 
 A row was a list of strings. A column is now spelled by its type, one
 way wherever argus hands a row out or takes one in (`Argus.analyze/3`,
-`Argus.Analysis.run_rules/3`, the row `finding/2`, `evidence/2` and
+`Argus.FactsDir.run_rules/3`, the row `finding/2`, `evidence/2` and
 `kind/2` are handed, `Argus.facts/3`, and the rows `inputs:` gives a
 program): a number is an integer, at the top of a row as inside a
 value, and a column of a union type holds the value, a tuple that
@@ -320,14 +320,14 @@ stage 0.
 
   ```elixir
   # before
-  :ok = Argus.Analysis.derive_stage0(dir)
+  :ok = Argus.FactsDir.derive_stage0(dir)
 
   # after
-  :ok = Argus.Analysis.derive_stage0(dir)
-  :ok = Argus.Analysis.derive_arguments(dir)
+  :ok = Argus.FactsDir.derive_stage0(dir)
+  :ok = Argus.FactsDir.derive_arguments(dir)
   ```
 
-  `Argus.Analysis.extract_facts/3` and `run_rules/3` derive it
+  `Argus.FactsDir.extract/3` and `run_rules/3` derive it
   themselves.
 - An `extractors:` list that named `Argus.Extractors.ApiCalls`,
   `Sockets`, `CallArgs` or `Purity` names `Argus.Extractors.Arguments`
@@ -634,7 +634,7 @@ and a module has two:
 - The query graph extracts the analyses' reading: `Argus.facts/3`,
   `Argus.Graph.Relations.rows/3`, a debug bundle. `inline_helpers:
   false` on `Argus.run_analyses/2`, `analyze/3`, `locate/3`, `facts/3`
-  and `Argus.Analysis.extract_facts/3` runs a call over the modules as
+  and `Argus.FactsDir.extract/3` runs a call over the modules as
   compiled: for a program held row for row to one written for that
   reading. In the analyses' reading such a helper
   has no `function_def`, and its callers hold its instructions. The new
@@ -686,9 +686,12 @@ analysis module with its inputs and options), `t:Argus.FlowLog.value/0`
 | `Mix.Tasks.Argus.Gen.Rules.targets/0` | `Argus.Rules.generated/0` |
 | `Argus.FlowLog.Toolchain.stale/1`, `Argus.FlowLog.Prebuilt.stale/0` | `stale/2` and `stale/1`, each given the toolchain root it reads |
 | `Argus.Graph.located/4`, `located_timed/4`, `stage_notices/3` | `Argus.Run.Core.run/4`: a session's analyses run, built and placed, with the rows a builder raised on, what each cost and what the stages ran as, in one answer |
+| `Argus.Analysis.extract_facts/3`, `run_rules/3`, `input_relations/2`, `valued?/1` | `Argus.FactsDir.extract/3`, `run_rules/3`, `input_relations/2`, `valued?/1`: the facts-directory route is a module of its own |
+| `Argus.Analysis.derive_stage0/2`, `derive_arguments/2`, `derive_points_to/2`, `derive_values/2` and each stage's `*_relations/0` and `*_rules_path/0` | the same names on `Argus.FactsDir`; `arguments_rules_path/0`, `points_to_field_insensitive_rules_path/0` and `values_unknown_rules_path/0`, which nothing read, are gone |
+| `Argus.Analysis.Extraction` | `Argus.FactsDir` |
 
 An option a call does not take (`Argus.run_analyses/2`, `analyze/3`,
-`locate/3`, `facts/3`, `Argus.Analysis.extract_facts/3`) raises
+`locate/3`, `facts/3`, `Argus.FactsDir.extract/3`) raises
 `ArgumentError`, naming the ones it takes. The options the batch
 pipeline and Soufflé took are no longer answered with what replaced
 each, and neither is a name argus retired in 0.17 in `analyses:`, a
@@ -698,7 +701,7 @@ key, as any other. Configuration under scry's name (`scry:`, the
 
 #### A solve the program's limits refuse
 
-`Argus.analyze/3`, `Argus.Analysis.run_rules/3` and
+`Argus.analyze/3`, `Argus.FactsDir.run_rules/3` and
 `Argus.FlowLog.run/3` answer `{:refused, refusal}` where they answered
 `{:error, reason}` with the same term: a relation past its `limit`
 (`{:limitsize, relation, rows, limit}`), more values of a type than its
@@ -835,7 +838,7 @@ there was no entry.
   ("An analysis of a package's own") the reference.
 - **`Argus.analyze/3` and its kin take a rule module, its extractors and
   its inputs**: `Argus.analyze(modules, {:rules, M}, extractors: [E],
-  inputs: %{threshold: [[200]]})`. `Argus.Analysis.run_rules/3` and
+  inputs: %{threshold: [[200]]})`. `Argus.FactsDir.run_rules/3` and
   `extract_facts/3` take the same. A row given is spelled as a row
   answered is ("Rows" above): an integer for a number, a function's ID
   for a function, a tuple for any other union's value, so a row one
@@ -874,7 +877,7 @@ there was no entry.
   them.
 - **`store:` in a project's `argus:` configuration** names the blob
   store its runs keep their facts, solves and written programs in.
-  `Argus.Analysis.run_rules/3` takes `store:` too. A run that names its
+  `Argus.FactsDir.run_rules/3` takes `store:` too. A run that names its
   store reads and writes no other: "What a run writes, and where" in
   `Argus.Run` lists each place and the variable that moves it.
 - **Herbrand**, the typed Datalog the rules are written in, ships in
@@ -1046,7 +1049,7 @@ there was no entry.
   (options after an MFA) are process starts: the task's body is read and
   its handle followed.
 - **`ARGUS_NO_CACHE`** holds for a program written with no store named
-  (`Argus.Analysis.run_rules/3`, `input_relations/2`): it is written in
+  (`Argus.FactsDir.run_rules/3`, `input_relations/2`): it is written in
   a temporary store that goes with the call.
 - **Why an analysis did not run is said in words.** Every reason a
   solve's path answers has a description
@@ -1214,7 +1217,7 @@ and by relations between the fixtures, and each has a fixture pair.
   columns and nothing said why; `Argus.run_analyses/2` already answered
   it in `degraded`. Both now make one run (`Argus.Run.Core`), and
   `Argus.Driver.Result` carries the rows as `failures`.
-- `Argus.Analysis.extract_facts/3` leaves no half-written directory
+- `Argus.FactsDir.extract/3` leaves no half-written directory
   behind when a stage fails.
 - `mix argus.flowlog facts` refuses a directory that holds more than
   facts, `mix argus.priors` refuses an option it does not have, and

@@ -1,7 +1,7 @@
 defmodule Argus.Analysis.PointsToBudgetTest do
   @moduledoc """
   Which points-to stage runs is a function of the facts
-  (`Argus.Analysis.Extraction.derive_points_to/2`): the full stage
+  (`Argus.FactsDir.derive_points_to/2`): the full stage
   within its row budget (`Argus.Rules.Clientlib.PointsToStage`'s limits, which the
   engine enforces by refusing the solve), the selective one past it, the
   field-insensitive one past even that, and a failure, never a switch of stage,
@@ -26,7 +26,6 @@ defmodule Argus.Analysis.PointsToBudgetTest do
 
   import ExUnit.CaptureLog
 
-  alias Argus.Analysis
   alias Argus.Test.Facts
   alias Argus.Test.Files
   alias Argus.Test.Fixtures.HubBehaviour
@@ -50,7 +49,7 @@ defmodule Argus.Analysis.PointsToBudgetTest do
   # for the merged heap's summaries.
   defp merged_heap!(dir, {callers, helpers}) do
     File.mkdir_p!(dir)
-    {:ok, inputs} = Argus.FlowLog.input_files(Analysis.points_to_rules_path())
+    {:ok, inputs} = Argus.FlowLog.input_files(Argus.FactsDir.points_to_rules_path())
     for file <- inputs, do: File.write!(Path.join(dir, file), "")
 
     merge = "M:merge/1"
@@ -156,14 +155,17 @@ defmodule Argus.Analysis.PointsToBudgetTest do
   defp few_holders(text), do: String.replace(text, "n > 1000,", "n > 1,")
 
   defp staged(dir) do
-    Map.new(Analysis.points_to_relations(), fn relation ->
+    Map.new(Argus.FactsDir.points_to_relations(), fn relation ->
       {relation, File.read!(Path.join(dir, relation <> ".facts"))}
     end)
   end
 
   defp staged_nothing?(dir),
     do:
-      not Enum.any?(Analysis.points_to_relations(), &File.exists?(Path.join(dir, &1 <> ".facts")))
+      not Enum.any?(
+        Argus.FactsDir.points_to_relations(),
+        &File.exists?(Path.join(dir, &1 <> ".facts"))
+      )
 
   # Sorted: a relation is a set, and the backends write its rows in
   # orders of their own.
@@ -203,7 +205,7 @@ defmodule Argus.Analysis.PointsToBudgetTest do
   test "a program within the budget runs the full stage", %{tmp_dir: tmp} do
     dir = merged_heap!(Path.join(tmp, "within"), @within)
 
-    assert :ok = Analysis.derive_points_to(dir, budgeted!(tmp))
+    assert :ok = Argus.FactsDir.derive_points_to(dir, budgeted!(tmp))
     assert rows(dir, "points_to_mode") == [["full"]]
     {callers, _} = @within
     assert length(rows(dir, "process_call")) == callers
@@ -214,7 +216,7 @@ defmodule Argus.Analysis.PointsToBudgetTest do
     dir = merged_heap!(Path.join(tmp, "over"), @over)
     budgeted = budgeted!(tmp)
 
-    log = capture_log(fn -> assert :ok = Analysis.derive_points_to(dir, budgeted) end)
+    log = capture_log(fn -> assert :ok = Argus.FactsDir.derive_points_to(dir, budgeted) end)
 
     assert log =~ "outgrew its budget (var_points_to reached"
     assert log =~ "resolving 1 hub objects field-insensitively (#{@proc})"
@@ -240,8 +242,8 @@ defmodule Argus.Analysis.PointsToBudgetTest do
       fast = merged_heap!(Path.join(tmp, "#{name}-fast"), size)
       slowed = merged_heap!(Path.join(tmp, "#{name}-slow"), size)
 
-      assert :ok = Analysis.derive_points_to(fast, [workers: 4] ++ budgeted)
-      assert :ok = Analysis.derive_points_to(slowed, [workers: 1] ++ budgeted)
+      assert :ok = Argus.FactsDir.derive_points_to(fast, [workers: 4] ++ budgeted)
+      assert :ok = Argus.FactsDir.derive_points_to(slowed, [workers: 1] ++ budgeted)
       assert staged(slowed) == staged(fast), "#{name}: a slower engine staged other rows"
     end
   end
@@ -253,7 +255,7 @@ defmodule Argus.Analysis.PointsToBudgetTest do
   defp fails_as_found!(tmp, name, size \\ @within, fail) do
     fresh = merged_heap!(Path.join(tmp, name), size)
     staged_dir = merged_heap!(Path.join(tmp, name <> "-staged"), size)
-    assert :ok = Analysis.derive_points_to(staged_dir)
+    assert :ok = Argus.FactsDir.derive_points_to(staged_dir)
     before = staged(staged_dir)
 
     log = capture_log(fn -> Enum.each([fresh, staged_dir], fail) end)
@@ -272,7 +274,7 @@ defmodule Argus.Analysis.PointsToBudgetTest do
     log =
       fails_as_found!(tmp, "late", @slow, fn dir ->
         assert {:error, {:points_to, :flowlog_timeout}} =
-                 Analysis.derive_points_to(dir, timeout: 50)
+                 Argus.FactsDir.derive_points_to(dir, timeout: 50)
       end)
 
     assert log =~ "did not finish within the solve's timeout"
@@ -283,7 +285,7 @@ defmodule Argus.Analysis.PointsToBudgetTest do
     dir = merged_heap!(Path.join(tmp, "over-selective"), @within)
     copies = paths(rules_copy!(tmp, every_stage_program(&tiny_budget/1)))
 
-    log = capture_log(fn -> assert :ok = Analysis.derive_points_to(dir, copies) end)
+    log = capture_log(fn -> assert :ok = Argus.FactsDir.derive_points_to(dir, copies) end)
 
     assert log =~ "and so did the selective one (var_points_to reached"
     assert log =~ "ran it field-insensitive, resolving every object that way (1)"
@@ -313,7 +315,7 @@ defmodule Argus.Analysis.PointsToBudgetTest do
     log =
       fails_as_found!(tmp, "over-field-insensitive", fn dir ->
         assert {:error, {:points_to, {:over_budget, [{"field_insensitive_points_to", rows, 10}]}}} =
-                 Analysis.derive_points_to(dir, copies)
+                 Argus.FactsDir.derive_points_to(dir, copies)
 
         assert rows > 10
       end)
@@ -346,7 +348,7 @@ defmodule Argus.Analysis.PointsToBudgetTest do
         log =
           capture_log(fn ->
             {:ok, dir} =
-              Analysis.extract_facts(HubBehaviour.modules(), [:startup],
+              Argus.FactsDir.extract(HubBehaviour.modules(), [:startup],
                 store: Path.join(tmp, "store")
               )
 
@@ -388,7 +390,7 @@ defmodule Argus.Analysis.PointsToBudgetTest do
         for name <- ~w(SafeCall UserA UserB TargetA TargetB), do: Module.concat(PidFlow, name)
 
       extract = fn ->
-        {:ok, dir} = Analysis.extract_facts(modules, [:startup], store: store)
+        {:ok, dir} = Argus.FactsDir.extract(modules, [:startup], store: store)
 
         try do
           {rows(dir, "points_to_mode"), rows(dir, "process_call")}
@@ -397,7 +399,7 @@ defmodule Argus.Analysis.PointsToBudgetTest do
         end
       end
 
-      {:ok, full_dir} = Analysis.extract_facts(modules, [:startup])
+      {:ok, full_dir} = Argus.FactsDir.extract(modules, [:startup])
       full = rows(full_dir, "process_call")
       Files.rm_rf!(Path.dirname(full_dir))
 

@@ -1,44 +1,198 @@
-defmodule Argus.Analysis.Extraction do
-  @moduledoc false
+defmodule Argus.FactsDir do
+  @moduledoc """
+  The facts-directory route: an analysis's rules solved over facts that
+  are files in a directory, for a caller that keeps the directory.
 
-  # The stages derived over a facts directory, for a caller that solves
-  # the rules over one (`Argus.Analysis.run_rules/3`, over a directory
-  # `Argus.Analysis.extract_facts/3` wrote or one written by hand); the
-  # query graph derives them itself (`Argus.Graph.Solve`):
-  #
-  # - **Stage 0** (`Argus.Rules.Stage0`) derives the shared call graph
-  #   (`stage0_relations/0`: `call_edge` and the relations beside it) once,
-  #   so no analysis
-  #   re-derives it and the volatile instruction-level relations stay out of
-  #   every analysis's input set.
-  # - **Arguments** (`Argus.Rules.Arguments`) derives what the argument
-  #   facts say of each call (`arguments_relations/0`: the calls argus
-  #   knows by name, what a call hands its callee, what it does) once,
-  #   beside stage 0 and over the facts alone (`derive_arguments/2`).
-  # - **Points-to** (`Argus.Rules.PointsTo`), when an analysis reads it,
-  #   derives which objects a variable can hold (`points_to_relations/0`)
-  #   once: the fixpoint is most of a solve over a large program, and it
-  #   is the same for every analysis that asks. A program whose full
-  #   fixpoint outgrows the stage's budget runs it selective instead
-  #   (`Argus.Rules.PointsToSelective`, see `derive_points_to/2`).
-  #
-  # - **Values** (`Argus.Rules.Values`), when an analysis reads it, derives
-  #   which literals each parameter may hold (`values_relations/0`) once
-  #   (`derive_values/2`).
-  #
-  # `Argus.Analysis` delegates `derive_stage0/2`, `derive_arguments/2`,
-  # `derive_points_to/2`, `derive_values/2`, their rules paths and
-  # relation lists here.
-  #
-  # What each stage writes is not listed here: it is read off the stage's
-  # program (`Argus.Staged`), so a relation a stage newly outputs to a
-  # `.facts` file is published, required and routed with no list to add
-  # it to.
+  `Argus.run_analyses/2` and `Argus.analyze/3` extract and solve through
+  the query graph and hand back rows; nothing of theirs is a directory.
+  This is the same run in steps a caller holds apart:
+
+    * `extract/3` writes a directory for some analyses: a
+      `<relation>.facts` file for every relation their producers write
+      (`Argus.Tsv`, `Argus.Facts.Format`), and the stages the analyses
+      read;
+    * `run_rules/3` solves one analysis over a directory, `extract/3`'s
+      or one written by hand (`Argus.Pipeline.run/3`, `mix argus.flowlog
+      facts`), deriving any stage the directory lacks first;
+    * `input_relations/2` says which relations an analysis reads, for a
+      caller that projects a directory down to them.
+
+  ## The stages
+
+  The analyses read relations a program of argus's derives once for all
+  of them, each into the directory, beside the facts:
+
+    * **Stage 0** (`Argus.Rules.Stage0`) derives the shared call graph
+      (`stage0_relations/0`: `call_edge` and the relations beside it), so
+      no analysis re-derives it and the volatile instruction-level
+      relations stay out of every analysis's input set
+      (`derive_stage0/2`).
+    * **Arguments** (`Argus.Rules.Arguments`) derives what the argument
+      facts say of each call (`arguments_relations/0`: the calls argus
+      knows by name, what a call hands its callee, what it does), beside
+      stage 0 and over the facts alone (`derive_arguments/2`).
+    * **Points-to** (`Argus.Rules.PointsTo`), when an analysis reads it,
+      derives which objects a variable can hold
+      (`points_to_relations/0`): the fixpoint is most of a solve over a
+      large program, and it is the same for every analysis that asks. A
+      program whose full fixpoint outgrows the stage's budget runs it
+      selective instead (`Argus.Rules.PointsToSelective`, see
+      `derive_points_to/2`).
+    * **Values** (`Argus.Rules.Values`), when an analysis reads it,
+      derives which literals each parameter may hold
+      (`values_relations/0`, `derive_values/2`).
+
+  What each stage writes is not listed here: it is read off the stage's
+  program, so a relation a stage newly outputs is published, required
+  and routed with no list to add it to. The query graph derives the
+  stages itself, over its store, and calls nothing here.
+  """
 
   alias Argus.Analysis
+  alias Argus.Analysis.Catalog
   alias Argus.FlowLog.Values
   alias Argus.Staged
   alias Argus.StageFallback
+
+  @doc """
+  Extracts facts from the given modules once, for one or more analyses,
+  into a directory of their own: every relation the analyses' producers
+  write, stage 0's call graph, the arguments stage's relations, and the
+  points-to stage when one of them reads it. The directory feeds
+  `run_rules/3` for each of the analyses without re-extraction; the
+  caller removes it (and its parent) when done.
+
+  The modules are read through the query graph's store (`:store`, as
+  `Argus.analyze/3` takes it), so a module that has not changed since a
+  call before is not extracted again.
+  """
+  @spec extract(modules :: [atom() | String.t()], [Analysis.analysis()], keyword()) ::
+          {:ok, Path.t()} | {:error, term()}
+  def extract(modules, analyses, opts \\ []),
+    do: Argus.Run.extract_facts(modules, analyses, opts)
+
+  @doc """
+  The relations an analysis actually reads, as FlowLog resolves them.
+
+  Read from the program's manifest (`Argus.FlowLog.manifest/2`), which
+  FlowLog's front end and planner produce after pruning every relation
+  no output reaches: the source over-approximates (declared inputs that
+  are never read survive in it), and following `.include` by hand
+  under-approximates. The manifest's inputs are the relations the
+  engine genuinely loads.
+
+  Incremental consumers use this to project a per-analysis fact directory,
+  so an analysis only re-solves when a relation it truly reads has moved.
+
+  Returns `{:ok, [relation_name]}` or `{:error, reason}`.
+  """
+  @spec input_relations(Analysis.analysis(), keyword()) :: {:ok, [String.t()]} | {:error, term()}
+  def input_relations(analysis, opts \\ []) do
+    with_program_store(analysis, Keyword.get(opts, :store), fn store ->
+      with {:ok, rules_path} <- Catalog.rules_path(analysis, store: store) do
+        Argus.FlowLog.input_relations(rules_path, Keyword.take(opts, [:progress]))
+      end
+    end)
+  end
+
+  # The store a rule module's program is written under by a call that
+  # opens no session: the one it names, else the default, and under
+  # `ARGUS_NO_CACHE` a temporary one that goes with the call, as a
+  # run's does. Nothing else is written, so only a rule module needs
+  # one.
+  defp with_program_store({:rules, _module}, nil, fun) do
+    if Argus.Store.keep?() do
+      fun.(nil)
+    else
+      store = Roux.Blob.temporary()
+
+      try do
+        fun.(store)
+      after
+        Roux.Blob.destroy(store)
+      end
+    end
+  end
+
+  defp with_program_store(_analysis, store, fun), do: fun.(store)
+
+  @doc """
+  Runs a single analysis's Datalog rules against an existing facts directory.
+
+  The facts directory must contain `.facts` files for every relation the
+  compiled program reads as input — `extract/3` guarantees this when the
+  analysis was included in its analyses list.
+
+  `:inputs` gives a rule module the rows of inputs of its own
+  (`t:Argus.Analysis.inputs/0`), which then need no file. `:store` is the blob store a
+  rule module's program is written under (a `Roux.Blob`, or the root of
+  one; the default store without it): the one thing a solve over a
+  facts directory keeps. Under `ARGUS_NO_CACHE` a call that names no
+  store keeps nothing: the program is written in a temporary store that
+  goes with the call.
+
+  Returns `{:ok, results}`, `{:refused, refusal}` where the program's
+  own limits say there is no answer (`Argus.FlowLog.Refusal`), or
+  `{:error, reason}`.
+  """
+  @spec run_rules(Path.t(), Analysis.analysis(), keyword()) ::
+          Argus.FlowLog.Refusal.outcome(Analysis.result())
+  def run_rules(facts_dir, analysis, opts \\ []) do
+    {inputs, opts} = Keyword.pop(opts, :inputs)
+    {store, opts} = Keyword.pop(opts, :store)
+
+    with_program_store(analysis, store, fn store ->
+      with {:ok, analysis} <- Catalog.written(analysis, inputs, store: store),
+           {:ok, rules_path} <- Catalog.rules_path(analysis),
+           :ok <- reads_text(rules_path),
+           :ok <- ensure_stage0(facts_dir, opts),
+           :ok <- ensure_arguments(facts_dir, opts),
+           :ok <- ensure_points_to(facts_dir, [analysis], opts),
+           :ok <- ensure_values(facts_dir, [analysis], opts) do
+        Argus.FlowLog.run(facts_dir, rules_path, opts)
+      end
+    end)
+  end
+
+  # A program with no sidecar is `.dl` text (or a rule module that
+  # declares a valued column as text): it cannot read a relation that
+  # holds union values, which are ids it has no rows for.
+  defp reads_text(rules_path) do
+    with :none <- Values.read(rules_path),
+         {:ok, inputs} <- Argus.FlowLog.input_relations(rules_path),
+         relation when relation != nil <- Enum.find(inputs, &valued?/1) do
+      {:error, {:valued_relation, relation, rules_path}}
+    else
+      _plan_or_no_valued_input -> :ok
+    end
+  end
+
+  @doc """
+  Whether a relation holds union values: a fact relation of the schema,
+  or one a stage publishes, with a column of a union type, or the
+  given relation of a type's constructor. A program reads one only
+  with the type declared (a rule module that includes argus's own,
+  `Argus.Analysis.Catalog.written/1`); `.dl` text is refused it by name
+  (`{:valued_relation, relation, path}`).
+  """
+  @spec valued?(String.t()) :: boolean()
+  def valued?(relation) when is_binary(relation) do
+    valued = fn columns ->
+      Enum.any?(columns, fn {_name, kind} -> Argus.Values.type_of(kind) != nil end)
+    end
+
+    case Argus.Staged.columns(relation) do
+      {:ok, columns} ->
+        valued.(columns)
+
+      :error ->
+        Enum.any?(Map.keys(Argus.Schema.valued()), &(Atom.to_string(&1) == relation)) or
+          Enum.any?(
+            Argus.Values.given(Argus.Schema.types()),
+            &(Atom.to_string(&1.name) == relation)
+          )
+    end
+  end
 
   @doc """
   Derives the stage-0 relations into an existing facts directory.
@@ -50,7 +204,7 @@ defmodule Argus.Analysis.Extraction do
   consumers — keeps `instruction`, `remote_call` and friends out of the
   input set of analyses that only reason about supervision structure.
 
-  `Argus.Analysis.run_rules/3` derives it when a directory lacks it
+  `run_rules/3` derives it when a directory lacks it
   (`ensure_stage0/2`). Its output is markedly more stable than its
   inputs: it moves only when the *call* structure changes, not when a
   function body does.
@@ -103,7 +257,7 @@ defmodule Argus.Analysis.Extraction do
   (`arguments_relations/0`).
 
   The stage reads the facts alone, none of stage 0's outputs, so it is
-  derived before or after stage 0. `Argus.Analysis.run_rules/3` derives
+  derived before or after stage 0. `run_rules/3` derives
   it when a directory lacks it (`ensure_arguments/2`). It writes its
   files as `derive_stage0/2` does: aside, each renamed into place whole,
   none when it fails.
@@ -244,9 +398,7 @@ defmodule Argus.Analysis.Extraction do
   @spec stage0_relations() :: [String.t()]
   def stage0_relations, do: Staged.relations(:stage0)
 
-  @doc "The path to the arguments stage's rules file."
-  @spec arguments_rules_path() :: Path.t()
-  def arguments_rules_path, do: Argus.RuleTree.path("arguments.dl")
+  defp arguments_rules_path, do: Argus.RuleTree.path("arguments.dl")
 
   @doc """
   The relations the arguments stage writes
@@ -292,7 +444,7 @@ defmodule Argus.Analysis.Extraction do
   within the solve's timeout.
 
   A selective stage that outgrows the budget too runs field-insensitive
-  (`points_to_field_insensitive_rules_path/0`): every object resolved by
+  (`Argus.Rules.PointsToFieldInsensitive`): every object resolved by
   the field-insensitive pass, whose rows grow with the program's
   variables and objects rather than with its terms. Where the terms merge
   into each other, each holding every other's fields, the selective
@@ -372,14 +524,9 @@ defmodule Argus.Analysis.Extraction do
   @spec points_to_selective_rules_path() :: Path.t()
   def points_to_selective_rules_path, do: Argus.RuleTree.path("points_to_selective.dl")
 
-  @doc """
-  The path to the field-insensitive points-to stage's rules file: what
-  `derive_points_to/2` runs when even the selective stage outgrows its
-  budget. A consumer that keys the stage on its programs keys it on this
-  one too.
-  """
-  @spec points_to_field_insensitive_rules_path() :: Path.t()
-  def points_to_field_insensitive_rules_path,
+  # What `derive_points_to/2` runs when even the selective stage
+  # outgrows its budget.
+  defp points_to_field_insensitive_rules_path,
     do: Argus.RuleTree.path("points_to_field_insensitive.dl")
 
   @doc """
@@ -402,7 +549,7 @@ defmodule Argus.Analysis.Extraction do
   literals through the calls it cares about.
 
   Held to a budget as the points-to stage is (`Argus.StageFallback.values/4`):
-  a program whose closure outgrows it runs `values_unknown_rules_path/0`,
+  a program whose closure outgrows it runs `Argus.Rules.ValuesUnknown`,
   which publishes no value and no complete set, and a warning says so.
   A stage that fails returns `{:error, {:values, reason}}`, and the
   analyses that read it degrade.
@@ -443,12 +590,9 @@ defmodule Argus.Analysis.Extraction do
   @spec values_rules_path() :: Path.t()
   def values_rules_path, do: Argus.RuleTree.path("values.dl")
 
-  @doc """
-  The path to the program `derive_values/2` runs when the values stage
-  outgrows its budget: one that knows no value.
-  """
-  @spec values_unknown_rules_path() :: Path.t()
-  def values_unknown_rules_path, do: Argus.RuleTree.path("values_unknown.dl")
+  # What `derive_values/2` runs when the values stage outgrows its
+  # budget: a program that knows no value.
+  defp values_unknown_rules_path, do: Argus.RuleTree.path("values_unknown.dl")
 
   @doc "The relations the values stage writes (`Argus.Staged.relations/1`)."
   @spec values_relations() :: [String.t()]
@@ -460,7 +604,7 @@ defmodule Argus.Analysis.Extraction do
   """
   @spec reads_values?(Analysis.analysis(), keyword()) :: boolean()
   def reads_values?(analysis, opts \\ []) do
-    case Analysis.input_relations(analysis, opts) do
+    case input_relations(analysis, opts) do
       {:ok, relations} -> Staged.reads?(:values, relations)
       {:error, _} -> true
     end
@@ -489,13 +633,13 @@ defmodule Argus.Analysis.Extraction do
 
   @doc """
   Whether an analysis reads what the points-to stage writes, as FlowLog
-  resolves its inputs (`Argus.Analysis.input_relations/2`). An analysis
+  resolves its inputs (`input_relations/2`). An analysis
   whose inputs cannot be resolved is taken to read it: deriving the
   stage then reports the real trouble.
   """
   @spec reads_points_to?(Analysis.analysis(), keyword()) :: boolean()
   def reads_points_to?(analysis, opts \\ []) do
-    case Analysis.input_relations(analysis, opts) do
+    case input_relations(analysis, opts) do
       {:ok, relations} -> Staged.reads?(:points_to, relations)
       {:error, _} -> true
     end
@@ -530,7 +674,7 @@ defmodule Argus.Analysis.Extraction do
   Derives stage 0 into `facts_dir` unless it is already there.
 
   Analyses read the staged call graph, so it has to be there. Deriving it
-  only when absent keeps this a no-op on the hot path: `extract_facts/3`
+  only when absent keeps this a no-op on the hot path: `extract/3`
   already staged it, and incremental callers supply a directory that
   carries their own memoized copy. Hand-built fact directories — tests,
   ad-hoc probes — get it derived on demand rather than having to know

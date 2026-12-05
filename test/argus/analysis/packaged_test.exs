@@ -1210,13 +1210,13 @@ defmodule Argus.Analysis.PackageTest do
   end
 
   test "a facts directory holds the extractor's relations, and is solved with the options" do
-    assert {:ok, facts} = Analysis.extract_facts(@modules, [@rules], extractors: @extractors)
+    assert {:ok, facts} = Argus.FactsDir.extract(@modules, [@rules], extractors: @extractors)
     on_exit(fn -> Argus.Test.Files.rm_rf!(Path.dirname(facts)) end)
 
     assert File.read!(Path.join(facts, "width_of.facts")) != ""
 
     assert {:ok, rows} =
-             Analysis.run_rules(facts, @rules, inputs: %{at_least: [[2]], skipped: []})
+             Argus.FactsDir.run_rules(facts, @rules, inputs: %{at_least: [[2]], skipped: []})
 
     assert sorted(rows) == %{"wide_function" => wide(2, [])}
   end

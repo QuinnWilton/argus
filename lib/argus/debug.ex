@@ -119,14 +119,14 @@ defmodule Argus.Debug do
         stage0 = Path.join(run, "rules/stage0.dl")
 
         unwrap!(
-          Analysis.Extraction.derive_stage0(facts, [rules_path: stage0] ++ solver_opts),
+          Argus.FactsDir.derive_stage0(facts, [rules_path: stage0] ++ solver_opts),
           "derive stage 0"
         )
 
         arguments = Path.join(run, "rules/arguments.dl")
 
         unwrap!(
-          Analysis.Extraction.derive_arguments(facts, [rules_path: arguments] ++ solver_opts),
+          Argus.FactsDir.derive_arguments(facts, [rules_path: arguments] ++ solver_opts),
           "derive the arguments stage"
         )
 
@@ -137,7 +137,7 @@ defmodule Argus.Debug do
           )
 
         stages =
-          if Analysis.Extraction.reads_points_to?({:dl, path}, solver_opts) do
+          if Argus.FactsDir.reads_points_to?({:dl, path}, solver_opts) do
             restage_points_to!(run, facts, solver_opts)
             points_to = Path.join(run, "rules/points_to.dl")
             Map.merge(stages, Program.columns!(points_to, run, "points_to.relations.json"))
@@ -145,11 +145,11 @@ defmodule Argus.Debug do
             stages
           end
 
-        if Analysis.Extraction.reads_values?({:dl, path}, solver_opts) do
+        if Argus.FactsDir.reads_values?({:dl, path}, solver_opts) do
           values = Path.join(run, "rules/values.dl")
 
           unwrap!(
-            Analysis.Extraction.derive_values(
+            Argus.FactsDir.derive_values(
               facts,
               [
                 rules_path: values,
@@ -197,7 +197,7 @@ defmodule Argus.Debug do
     # Reuse the existing selective fallback with explicit paths instead of mutating
     # the application's dl_root (which would affect concurrent graph sessions).
     unwrap!(
-      Analysis.Extraction.derive_points_to(
+      Argus.FactsDir.derive_points_to(
         facts,
         [
           rules_path: Path.join(root, "rules/points_to.dl"),

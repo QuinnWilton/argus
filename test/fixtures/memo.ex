@@ -51,7 +51,7 @@ defmodule Argus.Test.Memo do
     try do
       # A hand-written row names a function by its ID; a file holds its id.
       :ok = facts |> Argus.Test.Facts.encode() |> Argus.Pipeline.write_facts(dir)
-      Argus.Analysis.run_rules(dir, analysis)
+      Argus.FactsDir.run_rules(dir, analysis)
     after
       Files.rm_rf!(dir)
     end

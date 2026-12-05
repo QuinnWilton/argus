@@ -773,7 +773,7 @@ defmodule Argus.FlowLog do
 
   This is the boundary between the two layers, and it answers as
   Herbrand does on purpose. argus's own routes (`run/3`,
-  `Argus.analyze/3`, `Argus.Analysis.run_rules/3`) answer `{:refused,
+  `Argus.analyze/3`, `Argus.FactsDir.run_rules/3`) answer `{:refused,
   refusal}` and rows as the host spells them, a function its ID
   (`Argus.Analysis`, "What a row holds"); `solve/3` answers Herbrand's
   `{:limit, _}` and `{:bound, _}` and Herbrand's values, a function

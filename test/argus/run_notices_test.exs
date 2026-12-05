@@ -12,7 +12,7 @@ defmodule Argus.RunNoticesTest do
   use ExUnit.Case, async: true
   use Argus.Test.Peer
 
-  alias Argus.Analysis.Extraction
+  alias Argus.FactsDir
   alias Argus.Test.Fixtures.PidFlow
   alias Argus.Test.Peer
 
@@ -29,8 +29,8 @@ defmodule Argus.RunNoticesTest do
 
   test "a stage that ran selective is in the result of the analyses that read it" do
     names = [:mailbox, :failure, :startup, :structure]
-    reader = Enum.find(names, &Extraction.reads_points_to?/1)
-    other = Enum.find(names, &(not Extraction.reads_points_to?(&1)))
+    reader = Enum.find(names, &FactsDir.reads_points_to?/1)
+    other = Enum.find(names, &(not FactsDir.reads_points_to?(&1)))
     assert reader != nil and other != nil
 
     peer = Peer.start!(store: :own)

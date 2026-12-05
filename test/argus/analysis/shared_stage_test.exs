@@ -5,7 +5,7 @@ defmodule Argus.Analysis.SharedStageTest do
   directories by their content, so every solve over the same facts
   (async tests over one fixture, an LSP session beside a compile)
   derives stage 0 and the points-to stage into the same directory at
-  once. `Argus.Analysis.Extraction.derive_stage0/2` and
+  once. `Argus.FactsDir.derive_stage0/2` and
   `derive_points_to/2` solve into a directory of their own and rename
   each output into place.
 
@@ -18,7 +18,6 @@ defmodule Argus.Analysis.SharedStageTest do
   use ExUnit.Case, async: false
   @moduletag :flowlog
 
-  alias Argus.Analysis
   alias Argus.Test.FailingEngine
   alias Argus.Test.Files
   alias Argus.Test.Fixtures.PidFlow
@@ -31,7 +30,7 @@ defmodule Argus.Analysis.SharedStageTest do
     modules =
       for name <- ~w(SafeCall UserA UserB TargetA TargetB), do: Module.concat(PidFlow, name)
 
-    {:ok, dir} = Analysis.extract_facts(modules, [:startup])
+    {:ok, dir} = Argus.FactsDir.extract(modules, [:startup])
     on_exit(fn -> Files.rm_rf!(Path.dirname(dir)) end)
     assert File.read!(Path.join(dir, "process_call.facts")) != ""
     dir
@@ -91,10 +90,10 @@ defmodule Argus.Analysis.SharedStageTest do
     """
 
     proxied(["points_to.dl", "points_to_selective.dl"], "", hold, fn ->
-      first = Task.async(fn -> Analysis.derive_points_to(dir) end)
+      first = Task.async(fn -> Argus.FactsDir.derive_points_to(dir) end)
       await_mark!(marks, "holding")
 
-      assert :ok = Analysis.derive_points_to(dir)
+      assert :ok = Argus.FactsDir.derive_points_to(dir)
       File.write!(Path.join(marks, "go"), "")
       assert :ok = Task.await(first, 60_000)
     end)
@@ -114,8 +113,8 @@ defmodule Argus.Analysis.SharedStageTest do
          %{tmp_dir: tmp} do
       dir = facts!()
       marks = marks!(tmp)
-      relations = apply(Analysis, unquote(relations), [])
-      derive = fn opts -> apply(Analysis, unquote(derive), [dir, opts]) end
+      relations = apply(Argus.FactsDir, unquote(relations), [])
+      derive = fn opts -> apply(Argus.FactsDir, unquote(derive), [dir, opts]) end
       before = staged(dir, relations)
 
       # An engine opens each of its outputs truncated before it writes

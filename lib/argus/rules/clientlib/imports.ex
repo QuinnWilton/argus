@@ -4,7 +4,7 @@ defmodule Argus.Rules.Clientlib.Imports do
   graph. Start with `include Argus.Rules.Clientlib.Imports`.
   `call_edge` is produced once by stage 0 and reused across analyses
   (`Argus.Rules.Staged.Stage0` declares it for both);
-  Argus.Analysis.run_rules/3 runs that stage. `call_reachable` is derived on demand
+  Argus.FactsDir.run_rules/3 runs that stage. `call_reachable` is derived on demand
   because its full closure can be large.
   Intra-function control flow is computed in Elixir (`Argus.Cfg`) and exposed through
   facts such as conditional_call and def_use. For site ordering, use

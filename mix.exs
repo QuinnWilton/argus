@@ -238,6 +238,7 @@ defmodule Argus.MixProject do
         ~r/^Argus\.Facts\./,
         Argus.Values,
         Argus.Pipeline,
+        Argus.FactsDir,
         Argus.Tsv,
         Argus.Transcript.Function
       ],

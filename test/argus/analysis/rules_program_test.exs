@@ -144,10 +144,10 @@ defmodule Argus.Analysis.RulesProgramTest do
     assert Argus.analyze(@modules, {:dl, path}) == {:ok, %{"exported_caller" => rows}}
 
     # Over a facts directory made for it, and the relations it reads.
-    assert {:ok, facts} = Analysis.extract_facts(@modules, [@rules])
+    assert {:ok, facts} = Argus.FactsDir.extract(@modules, [@rules])
     on_exit(fn -> Files.rm_rf!(Path.dirname(facts)) end)
-    assert Analysis.run_rules(facts, @rules) == {:ok, %{"exported_caller" => rows}}
-    assert {:ok, inputs} = Analysis.input_relations(@rules)
+    assert Argus.FactsDir.run_rules(facts, @rules) == {:ok, %{"exported_caller" => rows}}
+    assert {:ok, inputs} = Argus.FactsDir.input_relations(@rules)
     assert "function_def" in inputs and "call_edge" in inputs
 
     assert Analysis.filter_to_outputs(%{"exported_caller" => rows}, @rules) ==
@@ -296,11 +296,11 @@ defmodule Argus.Analysis.RulesProgramTest do
       assert Argus.FlowLog.Values.read(path) == :none
 
       # Over a facts directory too.
-      assert {:ok, facts} = Analysis.extract_facts(@modules, [counted])
+      assert {:ok, facts} = Argus.FactsDir.extract(@modules, [counted])
       on_exit(fn -> Files.rm_rf!(Path.dirname(facts)) end)
 
       assert {:ok, %{"counted" => rows}} =
-               Analysis.run_rules(facts, counted, inputs: %{of_arity: [[2], [10]]})
+               Argus.FactsDir.run_rules(facts, counted, inputs: %{of_arity: [[2], [10]]})
 
       assert Enum.sort(rows) == [[2, 3, "arity"], [10, 11, "arity"]]
     end
@@ -311,14 +311,14 @@ defmodule Argus.Analysis.RulesProgramTest do
     end
 
     test "a facts directory is solved with them, and needs no file for them" do
-      assert {:ok, facts} = Analysis.extract_facts(@modules, [@named])
+      assert {:ok, facts} = Argus.FactsDir.extract(@modules, [@named])
       on_exit(fn -> Files.rm_rf!(Path.dirname(facts)) end)
 
-      assert Analysis.run_rules(facts, @named, inputs: %{of_arity: [[2]], skipped: []}) ==
+      assert Argus.FactsDir.run_rules(facts, @named, inputs: %{of_arity: [[2]], skipped: []}) ==
                {:ok, %{"named" => named([2], [])}}
 
       assert {:error, %Argus.MissingRelationError{relation: "of_arity", reason: :enoent}} =
-               Analysis.run_rules(facts, @named, inputs: %{skipped: []})
+               Argus.FactsDir.run_rules(facts, @named, inputs: %{skipped: []})
     end
 
     test "rows that cannot be the program's own inputs' are refused, saying why" do
@@ -347,7 +347,7 @@ defmodule Argus.Analysis.RulesProgramTest do
              Argus.analyze(@modules, {:rules, String})
 
     assert Argus.FlowLog.describe_error(reason) =~ "String is no rule module"
-    assert {:error, ^reason} = Analysis.extract_facts(@modules, [{:rules, String}])
-    assert {:error, ^reason} = Analysis.input_relations({:rules, String})
+    assert {:error, ^reason} = Argus.FactsDir.extract(@modules, [{:rules, String}])
+    assert {:error, ^reason} = Argus.FactsDir.input_relations({:rules, String})
   end
 end

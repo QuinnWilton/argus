@@ -11,7 +11,7 @@ defmodule Argus.Staged do
   # kept by hand. The stage programs are linked when this module compiles,
   # and every caller that asks which stage a relation comes from, which
   # files a stage writes or whether an analysis reads a stage asks this
-  # module: a facts directory's derivation (`Argus.Analysis.Extraction`),
+  # module: a facts directory's derivation (`Argus.FactsDir`),
   # the query graph's routing of a solve's inputs (`Argus.Graph.Solve`),
   # the debug tooling, the tests.
   #

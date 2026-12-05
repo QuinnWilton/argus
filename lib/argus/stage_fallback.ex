@@ -4,7 +4,7 @@ defmodule Argus.StageFallback do
   # How the points-to stage is solved, whoever solves it: the full
   # program, the selective one in its place when the full fixpoint
   # outgrows its budget, and the field-insensitive one when even the
-  # selective one does (`Argus.Analysis.Extraction.derive_points_to/2`
+  # selective one does (`Argus.FactsDir.derive_points_to/2`
   # says why). Which one runs is a function of the facts, never of time:
   # the budget is the programs' `limit` statements (`Argus.Rules.Clientlib.PointsToStage`)
   # and nothing else, and the engine refuses a solve in which a relation
@@ -19,7 +19,7 @@ defmodule Argus.StageFallback do
   # value, so no consumer takes a truncated set for a complete one
   # (`values/4`).
   #
-  # A facts directory's derivation (`Argus.Analysis.Extraction`) and the
+  # A facts directory's derivation (`Argus.FactsDir`) and the
   # query graph (`Argus.Graph.Solve`, over the blob store) each solve the
   # programs their own way and hand that to `points_to/5` or `values/4`,
   # so the policy is written once.
@@ -90,7 +90,7 @@ defmodule Argus.StageFallback do
 
   # The field-insensitive stage, when even the selective one outgrew
   # the budget: it resolves every object field-insensitively. Its own
-  # pass has no row budget (Argus.Analysis.Extraction), so a program it
+  # pass has no row budget (Argus.FactsDir), so a program it
   # outgrows fails at the solve's timeout rather than over budget.
   defp field_insensitive(solve, acc, path, full_over, selective_over) do
     case attempt(solve, path, acc) do

@@ -57,7 +57,7 @@ defmodule Argus.Stage0Test do
       File.write!(path, beam)
       facts_dir = Path.join(tmp_dir, "facts")
       {:ok, _} = Pipeline.run([path], facts_dir)
-      assert :ok = Analysis.derive_stage0(facts_dir)
+      assert :ok = Argus.FactsDir.derive_stage0(facts_dir)
 
       edges = MapSet.new(decoded(facts_dir, :call_edge), &{&1.caller, &1.callee})
 
@@ -86,7 +86,7 @@ defmodule Argus.Stage0Test do
             [["Dispatch:run/1#7", "Dispatch:run/1", "Handler:handle/1"]]
       })
 
-      assert :ok = Analysis.derive_stage0(facts_dir)
+      assert :ok = Argus.FactsDir.derive_stage0(facts_dir)
 
       edges = decoded(facts_dir, :call_edge)
       assert %{caller: "Dispatch:run/1", callee: "Handler:handle/1"} in edges
@@ -97,7 +97,7 @@ defmodule Argus.Stage0Test do
       {:ok, _} = Pipeline.run([Argus.Test.Fixtures.MyGenServer], facts_dir)
 
       refute File.exists?(Path.join(facts_dir, "call_edge.facts"))
-      assert :ok = Analysis.derive_stage0(facts_dir)
+      assert :ok = Argus.FactsDir.derive_stage0(facts_dir)
 
       staged = Path.join(facts_dir, "call_edge.facts")
       assert File.exists?(staged)
@@ -108,16 +108,16 @@ defmodule Argus.Stage0Test do
       facts_dir = Path.join(tmp_dir, "facts")
       {:ok, _} = Pipeline.run([Argus.Test.Fixtures.MyGenServer], facts_dir)
 
-      assert :ok = Analysis.derive_stage0(facts_dir)
+      assert :ok = Argus.FactsDir.derive_stage0(facts_dir)
       first = File.read!(Path.join(facts_dir, "call_edge.facts"))
 
-      assert :ok = Analysis.derive_stage0(facts_dir)
+      assert :ok = Argus.FactsDir.derive_stage0(facts_dir)
       assert File.read!(Path.join(facts_dir, "call_edge.facts")) == first
     end
 
-    test "extract_facts/3 stages it, so run_rules never has to", %{tmp_dir: _tmp_dir} do
+    test "extract/3 stages it, so run_rules never has to", %{tmp_dir: _tmp_dir} do
       assert {:ok, facts_dir} =
-               Analysis.extract_facts([Argus.Test.Fixtures.MyGenServer], [:startup], [])
+               Argus.FactsDir.extract([Argus.Test.Fixtures.MyGenServer], [:startup], [])
 
       on_exit(fn -> File.rm_rf(Path.dirname(facts_dir)) end)
 
@@ -130,14 +130,14 @@ defmodule Argus.Stage0Test do
       {:ok, _} = Pipeline.run([Argus.Test.Fixtures.MyGenServer], facts_dir)
       refute File.exists?(Path.join(facts_dir, "call_edge.facts"))
 
-      assert {:ok, _results} = Analysis.run_rules(facts_dir, :startup)
+      assert {:ok, _results} = Argus.FactsDir.run_rules(facts_dir, :startup)
       assert File.exists?(Path.join(facts_dir, "call_edge.facts"))
     end
   end
 
   describe "input_relations/1" do
     test "reports the staged call graph, not its layer-1 ingredients" do
-      assert {:ok, relations} = Analysis.input_relations(:coupling)
+      assert {:ok, relations} = Argus.FactsDir.input_relations(:coupling)
 
       assert "call_edge" in relations,
              "analyses must read the staged call graph"
@@ -152,7 +152,7 @@ defmodule Argus.Stage0Test do
       # stratification their input sets say so — which is exactly what
       # lets an incremental driver skip them on an ordinary edit.
       for analysis <- [:coupling, :startup] do
-        assert {:ok, relations} = Analysis.input_relations(analysis)
+        assert {:ok, relations} = Argus.FactsDir.input_relations(analysis)
 
         leaked = Enum.filter(@volatile_cfg_relations, &(&1 in relations))
 
@@ -173,7 +173,7 @@ defmodule Argus.Stage0Test do
       # analyses rather than returning something uniformly small.
       sets =
         for mod <- Analysis.builtin_analysis_modules() do
-          {:ok, relations} = Analysis.input_relations(mod.name())
+          {:ok, relations} = Argus.FactsDir.input_relations(mod.name())
           {mod.name(), relations}
         end
 
@@ -198,7 +198,7 @@ defmodule Argus.Stage0Test do
 
     @tag flowlog: false
     test "unknown analyses error rather than returning an empty set" do
-      assert {:error, {:unknown_analysis, :nope}} = Analysis.input_relations(:nope)
+      assert {:error, {:unknown_analysis, :nope}} = Argus.FactsDir.input_relations(:nope)
     end
   end
 end
