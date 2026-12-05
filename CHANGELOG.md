@@ -1126,6 +1126,8 @@ and by relations between the fixtures, and each has a fixture pair.
     `Port.close/1` is a release, not code that can raise.
   - `unhandled_failure` is no longer reported for taking the pair of
     `:rpc.multicall` apart: it never answers `{:badrpc, _}`.
+  - `unhandled_failure` (`erpc_transport`) is reported for a rescue
+    around `:erpc.call/2,3`, the arities that take a fun.
 - `mailbox`:
   - `unhandled_info` is reported where a `:DOWN` is flushed on one of
     two paths only, and where the one receive in the server's own code

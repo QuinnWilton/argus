@@ -197,8 +197,6 @@
       "option_merge_api: Map.merge/3",
       "inspect_renderer_api: Inspect.Any.inspect/2",
       "inspect_renderer_api: Inspect.Map.inspect/2",
-      "erpc_call_api: :erpc.call/2",
-      "erpc_call_api: :erpc.call/3",
       "raises_nothing: :inet.getaddr/3",
       "raises_nothing: :inet.getaddrs/3",
       "raises_nothing: :inet.gethostbyaddr/2",

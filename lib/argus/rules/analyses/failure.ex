@@ -554,9 +554,18 @@ defmodule Argus.Rules.Analyses.Failure do
     erpc_call_api(callee)
   end
 
+  @doc """
+  `:erpc.call` at each arity: a fun or a module, function and arguments,
+  with a timeout or without. Each raises the same errors.
+  """
   relation erpc_call_api(callee: func_id)
 
-  facts erpc_call_api: [{{:mfa, ":erpc", "call", 4}}, {{:mfa, ":erpc", "call", 5}}]
+  facts erpc_call_api: [
+          {{:mfa, ":erpc", "call", 2}},
+          {{:mfa, ":erpc", "call", 3}},
+          {{:mfa, ":erpc", "call", 4}},
+          {{:mfa, ":erpc", "call", 5}}
+        ]
 
   @doc """
   A clause of the handler takes an error tagged :exception: the remote
