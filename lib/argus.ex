@@ -220,8 +220,11 @@ defmodule Argus do
   or of an extractor named: any other name raises `ArgumentError`, and
   so does a relation a stage derives, which is no fact. Several
   relations at once, as a map by name, are `Argus.Pipeline.extract/2`'s
-  to answer; a database a frontend already holds is read with
-  `Argus.Graph.Relations.rows/3`.
+  to answer. A frontend that keeps a session open between calls (an
+  editor, a watcher) names its `:store` and its `:manifest` in each
+  call: the call then reads what the session holds, and extracts only
+  the modules that changed since the one before. The graph's own
+  database is not API.
   """
   @spec facts([atom() | String.t()], atom(), keyword()) ::
           {:ok, [[String.t() | Argus.Values.value()]]} | {:error, term()}

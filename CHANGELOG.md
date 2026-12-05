@@ -682,6 +682,15 @@ analysis module with its inputs and options), `t:Argus.FlowLog.value/0`
 (what a column of a row holds), and a finding's `anchor`, `where`,
 `span_end`, `message` and `failure` in `Argus.Findings`.
 `Argus.Findings.build/2` takes no table of sites.
+`Argus.FlowLog` documents what a caller of a solve uses (`run/3`,
+`solve/3`, `available?/0`, `availability/0`, `not_found_message/0`,
+`describe_error/1`, `decode_output/1`, the defaults of a run's
+`:workers` and `:timeout`); `program_digest/2`,
+`input_relations/2`, `input_files/2`, `builtin_programs/0` and
+`prebuild/2` are the engine host's own and are documented no more. The
+rows of a session a frontend keeps open are read with `Argus.facts/3`
+given the session's `:store` and `:manifest`; the graph's database is
+not API.
 
 #### Removed and renamed functions
 

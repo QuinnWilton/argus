@@ -425,12 +425,11 @@ defmodule Argus.FlowLog do
   defp program_name(path) when is_binary(path), do: path
   defp program_name(program), do: inspect(program)
 
-  @doc """
-  The digest naming a program as a solve of it reads it, and the engine
-  built from it: its files as `Argus.FlowLog.Text.declared_digest/2` counts
-  them for the relations it loads, and the toolchain's sources (which pin
-  FlowLog's revision, and with it what every rule means).
-  """
+  @doc false
+  # The digest naming a program as a solve of it reads it, and the engine
+  # built from it: its files as `Argus.FlowLog.Text.declared_digest/2` counts
+  # them for the relations it loads, and the toolchain's sources (which pin
+  # FlowLog's revision, and with it what every rule means).
   @spec program_digest(Path.t(), [String.t()] | :all) :: String.t()
   def program_digest(rules_path, relations) do
     declared = Text.declared_digest(rules_path, relations)
@@ -463,7 +462,8 @@ defmodule Argus.FlowLog do
     end
   end
 
-  @doc "The relations a program reads, by name, sorted."
+  @doc false
+  # The relations a program reads, by name, sorted.
   @spec input_relations(Path.t(), keyword()) :: {:ok, [String.t()]} | {:error, term()}
   def input_relations(rules_path, opts \\ []) do
     with {:ok, manifest} <- manifest(rules_path, opts) do
@@ -471,7 +471,8 @@ defmodule Argus.FlowLog do
     end
   end
 
-  @doc "The files a program reads its inputs from in a facts directory, sorted."
+  @doc false
+  # The files a program reads its inputs from in a facts directory, sorted.
   @spec input_files(Path.t(), keyword()) :: {:ok, [String.t()]} | {:error, term()}
   def input_files(rules_path, opts \\ []) do
     with {:ok, manifest} <- manifest(rules_path, opts) do
@@ -616,11 +617,10 @@ defmodule Argus.FlowLog do
     {:ok, :generic, Toolchain.tool(toolchain), args}
   end
 
-  @doc """
-  argus's own programs: the shared stages' (`Argus.Staged.programs/0`:
-  each stage's program and the ones that run in its place past its
-  budget) and every built-in analysis's.
-  """
+  @doc false
+  # argus's own programs: the shared stages' (`Argus.Staged.programs/0`:
+  # each stage's program and the ones that run in its place past its
+  # budget) and every built-in analysis's.
   @spec builtin_programs() :: [Path.t()]
   def builtin_programs do
     stages = for {_name, file} <- Argus.Staged.programs(), do: Argus.RuleTree.path(file)
@@ -633,16 +633,15 @@ defmodule Argus.FlowLog do
     Enum.uniq(stages ++ analyses)
   end
 
-  @doc """
-  Builds the toolchain and the engine of every program in `programs`
-  (default: `builtin_programs/0`) that is not built yet, in one build
-  that compiles them side by side (`Argus.FlowLog.Program.engines/3`):
-  what a first run on a machine would otherwise build one at a time as
-  its analyses ask. A program that fails to build leaves the others
-  built, and is the error returned.
-
-  `opts` take `:progress` (`Argus.FlowLog.Program.engines/3`).
-  """
+  @doc false
+  # Builds the toolchain and the engine of every program in `programs`
+  # (default: `builtin_programs/0`) that is not built yet, in one build
+  # that compiles them side by side (`Argus.FlowLog.Program.engines/3`):
+  # what a first run on a machine would otherwise build one at a time as
+  # its analyses ask. A program that fails to build leaves the others
+  # built, and is the error returned.
+  #
+  # `opts` take `:progress` (`Argus.FlowLog.Program.engines/3`).
   @spec prebuild([Path.t()], keyword()) :: :ok | {:error, term()}
   def prebuild(programs \\ builtin_programs(), opts \\ []) do
     with {:ok, toolchain} <- toolchain(opts),
