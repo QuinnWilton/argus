@@ -189,8 +189,9 @@ defmodule Argus.Rules.Clientlib.EffectModel do
   Library calls that do not raise for arguments of the types their specs
   name. The resolver reports every failure in its result, {:error, posix}
   for a name it cannot resolve, a family it does not support or an
-  address that is no address; Exception.normalize/3, which every `rescue`
-  calls on the error it takes, builds an exception for any reason.
+  address that is no address, and {:error, :timeout} past the timeout an
+  arity takes last; Exception.normalize/2,3, which every `rescue` calls
+  on the error it takes, builds an exception for any reason.
   Callees as raise_source spells them (Mod:fun/arity).
   """
   relation raises_nothing(callee: func_id)
@@ -198,9 +199,14 @@ defmodule Argus.Rules.Clientlib.EffectModel do
   facts raises_nothing: [
           {{:mfa, ":inet", "gethostbyname", 1}},
           {{:mfa, ":inet", "gethostbyname", 2}},
+          {{:mfa, ":inet", "gethostbyname", 3}},
           {{:mfa, ":inet", "getaddr", 2}},
+          {{:mfa, ":inet", "getaddr", 3}},
           {{:mfa, ":inet", "getaddrs", 2}},
+          {{:mfa, ":inet", "getaddrs", 3}},
           {{:mfa, ":inet", "gethostbyaddr", 1}},
+          {{:mfa, ":inet", "gethostbyaddr", 2}},
+          {{:mfa, "Exception", "normalize", 2}},
           {{:mfa, "Exception", "normalize", 3}}
         ]
 end

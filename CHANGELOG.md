@@ -1150,6 +1150,11 @@ and by relations between the fixtures, and each has a fixture pair.
   - `reply_defect` (`dropped_from`) is reported where one branch after
     the clause's first call returns `{:noreply, state}` without `from`
     and a sibling keeps it.
+  - A linked task whose body calls the resolver with a timeout
+    (`:inet.getaddr/3`, `getaddrs/3`, `gethostbyname/3`,
+    `gethostbyaddr/2`) or `Exception.normalize/2` is not read as one
+    that can exit abnormally for that call, as the shorter arities are
+    not.
   - `monitor_leak` follows a monitor taken in a one-line helper into the
     caller's wait for its `:DOWN` (kind `wait`), and no longer reports
     a clause that drops a monitor's record where a closure it hands to a
