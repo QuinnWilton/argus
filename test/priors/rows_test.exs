@@ -1,7 +1,7 @@
 defmodule Argus.Priors.RowsTest do
   @moduledoc """
   `Argus.Priors.rows/2`: every question's rows from facts already in hand,
-  the entry point a consumer with its own fact store (scry) uses.
+  the entry point a consumer with its own fact store uses.
   """
 
   use ExUnit.Case, async: true

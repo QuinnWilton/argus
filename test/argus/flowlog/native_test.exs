@@ -2,8 +2,7 @@ defmodule Argus.FlowLog.NativeTest do
   @moduledoc """
   The toolchain's Rust sources (`native/flowlog`) pass their own checks:
   the tool crate's unit tests (the tool includes the engine's host, so
-  its tests are the host's too), `cargo fmt` and `cargo clippy`, the
-  checks CI's native job runs.
+  its tests are the host's too), `cargo fmt` and `cargo clippy`.
 
   Each check runs once per version of the sources and Rust: a pass is
   stamped under the crate's `target/`, by `Argus.FlowLog.Native.digest/0`

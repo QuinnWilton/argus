@@ -1,7 +1,7 @@
 defmodule Argus.Analysis.SharedStageTest do
   @moduledoc """
   A stage derived into a facts directory that another derivation of the
-  same stage shares answers as it would alone. scry names its fact
+  same stage shares answers as it would alone. The graph names its fact
   directories by their content, so every solve over the same facts
   (async tests over one fixture, an LSP session beside a compile)
   derives stage 0 and the points-to stage into the same directory at
