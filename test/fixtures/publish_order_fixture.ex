@@ -4,8 +4,9 @@ defmodule Argus.Test.Fixtures.PublishOrder do
   table before the row another table keys by it, read by a process that
   raises on the missing row. The positives are plain modules — an API
   every caller's process runs; the quiet neighbours write in the safe
-  order, read with a default, rescue the raise, or keep the tables where
-  no other process sees them.
+  order, or keep the tables where no other process sees them. The
+  repairs that read with a default or rescue the raise are the
+  `published_early` scenarios' (`Argus.Test.Scenarios.Races`).
   """
 
   defmodule MapFields do
@@ -112,44 +113,6 @@ defmodule Argus.Test.Fixtures.PublishOrder do
     def session(token), do: :ets.lookup(:sessions, token)
 
     def hit(id), do: :ets.update_counter(:session_hits, id, 1)
-  end
-
-  defmodule DefaultedReader do
-    @moduledoc "The same order, but the reader takes a default: a miss is an answer."
-    def setup do
-      :ets.new(:paths_by_name, [:named_table, :public, :set])
-      :ets.new(:paths_by_id, [:named_table, :public, :set])
-    end
-
-    def register(name, id) do
-      :ets.insert(:paths_by_name, {name, id})
-      :ets.insert(:paths_by_id, {id, name})
-    end
-
-    def id_of(name), do: :ets.lookup(:paths_by_name, name)
-
-    def name_of(id), do: :ets.lookup_element(:paths_by_id, id, 2, nil)
-  end
-
-  defmodule RescuedReader do
-    @moduledoc "The same order, and the raising reader rescues the miss."
-    def setup do
-      :ets.new(:hosts_by_name, [:named_table, :public, :set])
-      :ets.new(:hosts_by_id, [:named_table, :public, :set])
-    end
-
-    def register(name, id) do
-      :ets.insert(:hosts_by_name, {name, id})
-      :ets.insert(:hosts_by_id, {id, name})
-    end
-
-    def id_of(name), do: :ets.lookup(:hosts_by_name, name)
-
-    def name_of(id) do
-      :ets.lookup_element(:hosts_by_id, id, 2)
-    rescue
-      ArgumentError -> nil
-    end
   end
 
   defmodule UnrelatedRescueReader do

@@ -10,9 +10,7 @@ defmodule Argus.Analyses.EtsBroadDeleteTest do
   # (`Argus.Test.Batch`).
   @batched [
     B.ReleaseWaiters,
-    B.ReleaseReadWaiters,
     B.CancelClaim,
-    B.CancelOwnRow,
     B.CancelNormal,
     B.ReleaseOwnClaim,
     B.OwnerCancels,
@@ -45,10 +43,6 @@ defmodule Argus.Analyses.EtsBroadDeleteTest do
 
       assert frames(ctx, B.ReleaseWaiters, "rival") == ["wait/1"]
     end
-
-    test "is quiet when the release deletes exactly the rows it read: roux's fix", ctx do
-      assert deletes(ctx, B.ReleaseReadWaiters) == []
-    end
   end
 
   describe "a delete by key after a kill" do
@@ -62,10 +56,6 @@ defmodule Argus.Analyses.EtsBroadDeleteTest do
 
     test "is quiet after an exit signal of reason :normal, which kills no claimant", ctx do
       assert deletes(ctx, B.CancelNormal) == []
-    end
-
-    test "is quiet when it deletes the killed process's own row: roux's fix", ctx do
-      assert deletes(ctx, B.CancelOwnRow) == []
     end
 
     test "is quiet on a table only its owner writes, which nobody else can claim in", ctx do

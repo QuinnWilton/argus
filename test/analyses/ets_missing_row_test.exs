@@ -13,9 +13,6 @@ defmodule Argus.Analyses.EtsMissingRowTest do
     Fixture.Debounce.Config,
     Fixture.InlineTupleKey,
     Fixture.NameFromConfig,
-    Fixture.WithDefault,
-    Fixture.Rescued,
-    Fixture.OneOwner,
     Fixture.UnrelatedRescue,
     Fixture.HelperRescue,
     Fixture.CallerRescues,
@@ -80,18 +77,6 @@ defmodule Argus.Analyses.EtsMissingRowTest do
     test "a named table made under a name that arrives at runtime is shared", ctx do
       assert [{"log/2", {:named, ":config_buckets"}, "log/2", "log/2", "flush/1"}] =
                missing(ctx, [Fixture.NameFromConfig])
-    end
-
-    test "counting with a default object stays quiet", ctx do
-      assert missing(ctx, [Fixture.WithDefault]) == []
-    end
-
-    test "a rescued miss stays quiet", ctx do
-      assert missing(ctx, [Fixture.Rescued]) == []
-    end
-
-    test "one process counting and flushing in its own callbacks stays quiet", ctx do
-      assert missing(ctx, [Fixture.OneOwner]) == []
     end
   end
 

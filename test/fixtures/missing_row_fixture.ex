@@ -3,8 +3,10 @@ defmodule Argus.Test.Fixtures.MissingRow do
   Fixtures for `races.ets_missing_row`: a read decides a row is there, an
   operation that raises when it is not acts on it, and another process
   can take the row between the two. The positive is sequin's
-  DebouncedLogger in miniature; the quiet neighbours act with a default,
-  rescue the miss, or keep every touch of the table in one process.
+  DebouncedLogger in miniature; the quiet neighbour keeps every touch of
+  the table in one process. The repairs that act with a default or
+  rescue the miss are the `row_missing` scenarios'
+  (`Argus.Test.Scenarios.Races`).
   """
 
   defmodule Debounce do
@@ -41,52 +43,6 @@ defmodule Argus.Test.Fixtures.MissingRow do
         _ -> :ok
       end
     end
-  end
-
-  defmodule WithDefault do
-    @moduledoc "The same shape, counting with a default object: a missing row is created, not raised on."
-    @table :debounce_defaulted
-
-    def setup, do: :ets.new(@table, [:set, :named_table, :public])
-
-    def log(key) do
-      case :ets.lookup(@table, key) do
-        [] ->
-          :ets.insert(@table, {key, 0})
-          _ = :timer.apply_after(10, __MODULE__, :flush, [key])
-          :ok
-
-        [_existing] ->
-          :ets.update_counter(@table, key, {2, 1}, {key, 0})
-          :ok
-      end
-    end
-
-    def flush(key), do: :ets.take(@table, key)
-  end
-
-  defmodule Rescued do
-    @moduledoc "The same shape, with the miss rescued."
-    @table :debounce_rescued
-
-    def setup, do: :ets.new(@table, [:set, :named_table, :public])
-
-    def log(key) do
-      case :ets.lookup(@table, key) do
-        [] ->
-          :ets.insert(@table, {key, 0})
-          _ = :timer.apply_after(10, __MODULE__, :flush, [key])
-          :ok
-
-        [_existing] ->
-          :ets.update_counter(@table, key, {2, 1})
-          :ok
-      end
-    rescue
-      ArgumentError -> :ok
-    end
-
-    def flush(key), do: :ets.take(@table, key)
   end
 
   defmodule OneOwner do

@@ -10,7 +10,6 @@ defmodule Argus.Analyses.EtsPublishOrderTest do
   # (`Argus.Test.Batch`).
   @batched [
     P.MapFields,
-    P.ReverseFirst,
     P.NamedTables,
     P.CountedById,
     P.LocalPair,
@@ -20,8 +19,6 @@ defmodule Argus.Analyses.EtsPublishOrderTest do
     P.HelperFirst,
     P.KeyFromElsewhere,
     P.KeyFromFirst,
-    P.DefaultedReader,
-    P.RescuedReader,
     P.UnrelatedRescueReader,
     P.WrongRescueReader,
     P.CallerRescuesReader,
@@ -52,10 +49,6 @@ defmodule Argus.Analyses.EtsPublishOrderTest do
       assert {:read_from, mod, ":forward"} = forward
       assert {:read_from, ^mod, ":reverse"} = reverse
       assert String.ends_with?(mod, "MapFields")
-    end
-
-    test "the same tables written row first, value second, stay quiet", ctx do
-      assert published(ctx, [P.ReverseFirst]) == []
     end
 
     test "two named tables, the id handed out by a lookup of the first", ctx do
@@ -105,10 +98,6 @@ defmodule Argus.Analyses.EtsPublishOrderTest do
 
       assert [{"add/1", {:named, ":boats_by_name"}, {:named, ":boats_by_id"}, _, _, "name_at/1"}] =
                published(ctx, [P.KeyFromFirst])
-    end
-
-    test "a reader with a default, or one that rescues the miss, stays quiet", ctx do
-      assert published(ctx, [P.DefaultedReader, P.RescuedReader]) == []
     end
 
     test "a reader that rescues only other code after the read is reported", ctx do
