@@ -180,22 +180,11 @@ defmodule Argus.Rules.Analyses.Races.Names do
     returns_depends(h, {:call, g})
   end
 
-  relation result_used(func: func_id), private: true
+  relation result_used(func: func_id), inline: true, private: true
 
-  rule result_used(g) do
-    act_returned_by(func: g)
-    site_depends(origin: {:call, g})
-  end
-
-  rule result_used(g) do
-    act_returned_by(func: g)
-    call_decided(origin: {:call, g})
-  end
-
-  rule result_used(g) do
-    act_returned_by(func: g)
-    call_arg_depends(origin: {:call, g})
-  end
+  rule result_used(g), do: site_depends(origin: {:call, g})
+  rule result_used(g), do: call_decided(origin: {:call, g})
+  rule result_used(g), do: call_arg_depends(origin: {:call, g})
 
   @doc """
   A named start's loser answer is dropped on its way back to the

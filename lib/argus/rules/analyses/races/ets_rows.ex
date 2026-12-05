@@ -237,7 +237,6 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   # function.
   rule keys_apart(key, {:keyed, {:tuple, k2}}) do
     key = {:tuple, k}
-    rival_write(key: {:keyed, {:tuple, k2}})
     tuple_elements_apart(k, k2)
   end
 
@@ -381,8 +380,8 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
     # Another process runs h toward g after startup while m runs f.
     (runs.up_reaches(m2, h) and m2 != m and not runs.handed_off(m2, m, f) and
        not runs.handed_off(m, m2, g)) or
-      (runs.seed(g) and request_entry(func: e) and runs.walk.reaches(e, h)) or
-      (runs.seed(g) and runs.outside_reaches(h))
+      (request_entry(func: e) and runs.walk.reaches(e, h)) or
+      runs.outside_reaches(h)
   end
 
   rule runs.seed(g), do: table_write(func: g)
@@ -402,7 +401,6 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
            private: true
 
   rule rival(func: f, read: r, write: w, rival_write: w, rival_func: f) do
-    reads_then_writes(func: f, read: r, write: w)
     not runs.single_process(f)
     pair_key_of(func: f, read: r, write: w, key: k)
     k != {:self}
@@ -635,10 +633,6 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
            ),
            private: true
 
-  rule decides_too(func: f, read: r, write: w, rival_write: w, rival_func: f) do
-    rival(func: f, read: r, write: w, rival_write: w, rival_func: f)
-  end
-
   rule decides_too(func: f, read: r, write: w, rival_write: w2, rival_func: h) do
     rival(func: f, read: r, write: w, rival_write: w2, rival_func: h)
     rows.meets(act: w2)
@@ -658,32 +652,13 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
     result_leaves(h)
   end
 
-  relation result_leaves(func: func_id), private: true
+  relation result_leaves(func: func_id), inline: true, private: true
 
-  rule result_leaves(h) do
-    rows.act(func: h)
-    api_export(h)
-  end
-
-  rule result_leaves(h) do
-    rows.act(func: h)
-    site_depends(origin: {:call, h})
-  end
-
-  rule result_leaves(h) do
-    rows.act(func: h)
-    call_decided(origin: {:call, h})
-  end
-
-  rule result_leaves(h) do
-    rows.act(func: h)
-    call_arg_depends(origin: {:call, h})
-  end
-
-  rule result_leaves(h) do
-    rows.act(func: h)
-    returns_depends(origin: {:call, h})
-  end
+  rule result_leaves(h), do: api_export(h)
+  rule result_leaves(h), do: site_depends(origin: {:call, h})
+  rule result_leaves(h), do: call_decided(origin: {:call, h})
+  rule result_leaves(h), do: call_arg_depends(origin: {:call, h})
+  rule result_leaves(h), do: returns_depends(origin: {:call, h})
 
   @doc """
   The pair's decision escapes through a returned result to a branching caller or an
@@ -933,17 +908,11 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   with a caller-supplied key.
   """
   relation other_site(func: func_id, write: instr_id, rival_write: instr_id, rival_func: func_id),
+    inline: true,
     private: true
 
-  rule other_site(func: f, write: w, rival_write: w2, rival_func: h) do
-    rival(func: f, write: w, rival_write: w2, rival_func: h)
-    w2 != w
-  end
-
-  rule other_site(func: f, write: w, rival_write: w, rival_func: h) do
-    rival(func: f, write: w, rival_write: w, rival_func: h)
-    h != f
-  end
+  rule other_site(func: f, write: w, rival_write: w2, rival_func: h), do: w2 != w
+  rule other_site(func: f, write: w, rival_write: w, rival_func: h), do: h != f
 
   @doc """
   A refill from a mutable store or a call not known to depend only on its arguments.
@@ -1439,7 +1408,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
 
   rule ets_check_then_act(mod: mod, func: f, name: t, key: key, read: r, write: w, kind: k) do
     ets_writes.reported(func: f, read: r, write: w)
-    race_rank(func: f, read: r, write: w, rank: n)
+    same_race_rank(func: f, read: r, write: w, rank: n)
     ets_harm_rank(k, n)
     ets_race(mod: mod, func: f, name: t, key: key, read: r, write: w2, kind: k)
     same_race(f, w, w2)
@@ -1454,19 +1423,12 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   rule same_race(f, w, w), do: ets_writes.reported(func: f, write: w)
   rule same_race(f, w, w2), do: ets_writes.also_writes(w, w2, f)
 
-  relation race_rank(func: func_id, read: instr_id, write: instr_id, rank: number), private: true
-
   relation same_race_rank(func: func_id, read: instr_id, write: instr_id, rank: min(number)),
     private: true
 
   rule same_race_rank(func: f, read: r, write: w, rank: m) do
     same_race(f, w, w2)
     ets_best_rank(func: f, read: r, write: w2, rank: m)
-  end
-
-  rule race_rank(func: f, read: r, write: w, rank: n) do
-    ets_writes.reported(func: f, read: r, write: w)
-    same_race_rank(func: f, read: r, write: w, rank: n)
   end
 
   @doc """

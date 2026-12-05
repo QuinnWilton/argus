@@ -179,7 +179,6 @@ defmodule Argus.Rules.Clientlib.Concurrency do
 
     rule beside_single_process(f, g) do
       single_process(f)
-      entry_reaches(func: f)
       seed(g)
       request_entry(func: e)
       walk.reaches(e, g)
@@ -187,8 +186,6 @@ defmodule Argus.Rules.Clientlib.Concurrency do
 
     rule beside_single_process(f, g) do
       single_process(f)
-      entry_reaches(func: f)
-      seed(g)
       outside_reaches(g)
     end
 

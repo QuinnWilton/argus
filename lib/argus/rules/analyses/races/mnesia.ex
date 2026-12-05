@@ -326,8 +326,8 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
     # Another process runs g after startup while m runs f.
     (runs.up_reaches(m2, g) and m2 != m and not runs.handed_off(m2, m, f) and
        not runs.handed_off(m, m2, g)) or
-      (runs.seed(g) and request_entry(func: e) and runs.walk.reaches(e, g)) or
-      (runs.seed(g) and runs.outside_reaches(g))
+      (request_entry(func: e) and runs.walk.reaches(e, g)) or
+      runs.outside_reaches(g)
 
     not records_apart(w, w2)
   end
@@ -513,19 +513,10 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
   end
 
   @doc """
-  Mutually exclusive dirty writes are alternative branches, not additional effects.
-  Another write on the same path, such as a charge after a marker, does count.
-  """
-  relation other_branch(site: instr_id, write: instr_id), private: true
-
-  rule other_branch(s, w) do
-    reads_then_writes_record(write: w)
-    exclusive_writes(s, w)
-  end
-
-  @doc """
   Two dirty writes of one function that no trip through the function
-  makes both of (mnesia_write_order orders neither).
+  makes both of (mnesia_write_order orders neither). Mutually exclusive
+  dirty writes are alternative branches, not additional effects. Another
+  write on the same path, such as a charge after a marker, does count.
   """
   relation exclusive_writes(first: instr_id, second: instr_id), private: true
 
@@ -555,7 +546,7 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
     site_depends(site: s, func: f, origin: src)
     s != w
     shared_write(s)
-    not other_branch(s, w)
+    not exclusive_writes(s, w)
   end
 
   relation record_race_kind(func: func_id, read: instr_id, write: instr_id, kind: symbol),
@@ -651,7 +642,6 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
   relation tests_record_fields(meet: func_id, read: instr_id), private: true
 
   rule tests_record_fields(f, r) do
-    racing_record_pair(func: f, read: r)
     record_path(f, r, g)
     records.carries(func: g, origin: src, check: r)
     field_decides(func: g, origin: src, pos: pos)
@@ -659,7 +649,6 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
   end
 
   rule tests_record_fields(f, r) do
-    racing_record_pair(func: f, read: r)
     record_path(f, r, g)
     records.carries(func: g, origin: src, check: r)
     call_arg_depends(caller: g, callee: h, arg_pos: n, origin: src)
