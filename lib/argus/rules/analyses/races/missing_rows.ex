@@ -46,15 +46,7 @@ defmodule Argus.Rules.Analyses.Races.MissingRows do
   """
   relation fails_if_row_missing(act: instr_id, func: func_id)
 
-  rule fails_if_row_missing(act, func) do
-    missing.meets(func: func, act: act)
-    row_miss.escapes(act, func, "badarg")
-  end
-
-  rule fails_if_row_missing(reader, reader_func) do
-    reads_completed_row(reader, reader_func)
-    row_miss.escapes(reader, reader_func, "badarg")
-  end
+  rule fails_if_row_missing(act, func), do: row_miss.escapes(act, func, "badarg")
 
   # Check handlers at the act and intervening call sites. An unrelated rescue elsewhere
   # in a function does not cover the act.
@@ -146,11 +138,6 @@ defmodule Argus.Rules.Analyses.Races.MissingRows do
     ets_key(d, {:self})
   end
 
-  rule keyed_apart(d, {:self}) do
-    remover_in(remover: d)
-    ets_key(id: d, key: {:literal, _})
-  end
-
   rule keyed_apart(d, {:literal, k}) do
     remover_in(remover: d)
     ets_key(d, {:self})
@@ -169,7 +156,6 @@ defmodule Argus.Rules.Analyses.Races.MissingRows do
     ets_key(id: d, key: {:literal, _})
     found_key(key)
     key != {:literal, _}
-    key != {:self}
     key != {:any}
   end
 
@@ -189,10 +175,7 @@ defmodule Argus.Rules.Analyses.Races.MissingRows do
   @doc "The use's table is one other processes can reach."
   relation on_shared_table(use: instr_id), private: true
 
-  rule on_shared_table(use) do
-    ets_table(use, t)
-    shared_table(use, t)
-  end
+  rule on_shared_table(use), do: shared_table(act: use)
 
   @doc "A removal on the row's table whose key can be the row's key."
   relation removes_row(remove: instr_id, row: EtsRow), private: true
