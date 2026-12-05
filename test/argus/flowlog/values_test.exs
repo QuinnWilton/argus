@@ -111,14 +111,12 @@ defmodule Argus.FlowLog.ValuesTest do
 
       assert {:ok, by_plan} = Values.decode(plan, text(typed))
 
-      # A column outside a value is the text the engine wrote.
-      expected =
-        for [key, shape, count] <- by_herbrand["kept"], do: [key, shape, Integer.to_string(count)]
+      # A column outside a value is read as one inside is: a number is
+      # an integer at the top of a row too.
+      expected = by_herbrand["kept"]
 
       assert Enum.sort(by_plan["kept"]) == Enum.sort(expected)
-
-      assert Enum.sort(expected) ==
-               Enum.sort(for [k, s, n] <- held, uniq: true, do: [k, s, "#{n}"])
+      assert Enum.sort(expected) == Enum.sort(Enum.uniq(held))
 
       # An output whose relation was not read is not answered as empty.
       refute Map.has_key?(by_plan, "tags")
@@ -203,7 +201,7 @@ defmodule Argus.FlowLog.ValuesTest do
     typed = solved([["k1", {:nothing}, 1]], boundary)
     %{"kept" => [[key, id, count]]} = rows = text(typed)
 
-    assert {:ok, %{"kept" => [["k1", {:nothing}, "1"]]}} = Values.decode(plan, rows)
+    assert {:ok, %{"kept" => [["k1", {:nothing}, 1]]}} = Values.decode(plan, rows)
 
     for row <- [[key, id], [key, id, count, "more"]] do
       assert_raise ArgumentError, fn -> Values.decode(plan, %{rows | "kept" => [row]}) end

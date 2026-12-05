@@ -278,7 +278,7 @@ defmodule Argus.Findings.Anchor do
       iex> Argus.Findings.Anchor.from_row(["dynamic", "error"])
       %{module: nil, mfa: nil, instr: nil}
   """
-  @spec from_row([String.t()]) :: t()
+  @spec from_row(Argus.Analysis.row()) :: t()
   def from_row(row) when is_list(row) do
     Enum.find_value(row, empty(), fn value ->
       case from_value(value) do

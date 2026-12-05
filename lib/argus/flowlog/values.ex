@@ -35,9 +35,20 @@ defmodule Argus.FlowLog.Values do
     * `decode/2` reads a solve's outputs back as the program's as
       written: each id as the value it stands for (a tuple of the
       constructor's name, as an atom, and its fields; a list for a list;
-      a tuple of its fields for a record; an integer for a number inside
-      a value; a function's ID for a function), every other column the
-      text the engine wrote.
+      a tuple of its fields for a record; a function's ID for a
+      function), a number as an integer, and text as the text the
+      engine wrote.
+
+  ## How a column is spelled
+
+  A row argus hands out holds, for each column, what `decode/2` reads
+  there, and nothing else in argus says so: text for text, an integer
+  for a number (`scalar/1`), a value for a union or a list, and for the
+  types host code holds as text (a function, a module, a `runs`, an
+  object) that text (`Argus.Values.spelling/2`). A column at the top of
+  a row is read as one inside a value is. A program with no sidecar
+  holds no value, and its rows are read by the types its text declares
+  (`plain/1`), by the same reader.
   """
 
   @typedoc "A solve's rows of text by relation name."
@@ -46,7 +57,11 @@ defmodule Argus.FlowLog.Values do
   @typedoc "A value read back (see the moduledoc)."
   @type value :: String.t() | integer() | boolean() | tuple() | [value()]
 
-  @typedoc "What a column of a relation holds: text as it is, or a value of a type by its id."
+  @typedoc """
+  What a column of a relation holds, and so what a row holds for it:
+  text as it is, a number as an integer, a boolean, or a value of a
+  type by its id.
+  """
   @type column :: :text | :number | :bool | {:value, String.t()}
 
   @typedoc """
@@ -124,11 +139,88 @@ defmodule Argus.FlowLog.Values do
   # 2: ids are 128 bits, and a plan holds no salt, width, collision
   # output or checked types. A sidecar written before holds ids computed
   # another way, and is not one.
-  @format 2
+  # 3: a column of an output says whether it holds a number, as a column
+  # inside a value does. A sidecar written before calls every such column
+  # text, and its rows would be read as text.
+  @format 3
+
+  # The engine's integer types, by the names its manifest gives them,
+  # which are Herbrand's too.
+  @integers ~w(int8 int16 int32 int64 uint8 uint16 uint32 uint64)
 
   @doc "The format of a plan this code writes and reads."
   @spec format() :: pos_integer()
   def format, do: @format
+
+  @doc """
+  What a column that holds no value is read as, by its type's name: a
+  primitive type of Herbrand's (`:int32`) or the name an engine's
+  manifest gives a column's type (`"int32"`). An integer type is a
+  number, `bool` a boolean, and everything else the text the engine
+  wrote: text itself, a float, and an id that nothing here reads back.
+
+  This is the one place that says how a scalar column is spelled. A
+  plan's columns are made by it (`Argus.FlowLog.Hosted.plan/1`,
+  `plain/1`), at the top of a row and inside a value alike.
+
+      iex> Argus.FlowLog.Values.scalar(:int32)
+      :number
+
+      iex> Argus.FlowLog.Values.scalar("string")
+      :text
+
+      iex> Argus.FlowLog.Values.scalar(:f64)
+      :text
+  """
+  @spec scalar(atom() | String.t()) :: :text | :number | :bool
+  def scalar(type) when is_atom(type), do: scalar(Atom.to_string(type))
+  def scalar(type) when type in @integers, do: :number
+  def scalar("bool"), do: :bool
+  def scalar(type) when is_binary(type), do: :text
+
+  @doc """
+  The plan of a program that has no sidecar, from its manifest
+  (`Argus.FlowLog.manifest/2`): it holds no value, and each column of
+  each of its outputs is read by the type the program's text declares
+  it with (`scalar/1`). So a number is an integer in the rows of a rule
+  module that declares no union and of text written by hand, as it is
+  in every other program's (`decode/2`).
+
+  Raises `ArgumentError` for a manifest that does not say an output's
+  columns: one that was not asked of the toolchain's tool.
+  """
+  @spec plain(Argus.FlowLog.Program.manifest()) :: plan()
+  def plain(%{outputs: outputs} = manifest) do
+    types =
+      for %{name: name, columns: columns} <- Map.get(manifest, :relations, []),
+          into: %{},
+          do: {name, Enum.map(columns, &scalar(Map.fetch!(&1, "type")))}
+
+    %{
+      format: @format,
+      bound: nil,
+      limited: %{},
+      uncounted: %{},
+      # A solve's rows are read by the name of each output's file
+      # (`Argus.FlowLog.run/3`, `Argus.Graph.Solve.read_outputs/3`).
+      outputs:
+        Map.new(outputs, fn %{name: name, file: file} ->
+          case types do
+            %{^name => columns} ->
+              {Path.rootname(file), {Path.rootname(file), columns}}
+
+            _unsaid ->
+              raise ArgumentError,
+                    "the manifest does not say the columns of the output #{name}: its " <>
+                      "rows cannot be read by their types"
+          end
+        end),
+      types: %{},
+      given: %{},
+      reads: [],
+      held: %{}
+    }
+  end
 
   @doc """
   The sidecar of the program at `rules_path`.
@@ -150,8 +242,8 @@ defmodule Argus.FlowLog.Values do
   `:none` for a program without one, `{:error, {:unreadable_values,
   path, reason}}` for a sidecar that is not one: `{:format, found}` for
   a plan written by another version (its format, or `:none` for one
-  from before a plan said its format), whose ids are computed another
-  way.
+  from before a plan said its format), which reads a solve back
+  another way.
   """
   @spec read(Path.t()) :: {:ok, plan()} | :none | {:error, term()}
   def read(rules_path) do
@@ -443,10 +535,11 @@ defmodule Argus.FlowLog.Values do
 
   @doc """
   A solve's outputs as the written program's: each output the program
-  declares, by its name, with every id read back as its value and every
-  other column left the text it is. The relations that hold the
-  constructors' rows and the refusals are the lowering's, and are not
-  in the answer.
+  declares, by its name, with every id read back as its value, every
+  number as an integer and every column of text left the text it is
+  (the moduledoc, "How a column is spelled"). The relations that hold
+  the constructors' rows and the refusals are the lowering's, and are
+  not in the answer.
 
   `rows` holds the outputs read, by relation name, the constructors'
   among them; an output of the program that is not among them is not
@@ -515,7 +608,7 @@ defmodule Argus.FlowLog.Values do
   end
 
   defp column(text, :text, _plan, _tables), do: text
-  defp column(text, :number, _plan, _tables), do: String.to_integer(text)
+  defp column(text, :number, _plan, _tables), do: number!(text)
   defp column("true", :bool, _plan, _tables), do: true
   defp column("false", :bool, _plan, _tables), do: false
 
@@ -553,6 +646,14 @@ defmodule Argus.FlowLog.Values do
         raise ArgumentError,
               "the id #{id} of type `#{type}` has no constructor row: the solve's outputs " <>
                 "do not hold the value it stands for"
+    end
+  end
+
+  # A number the engine wrote: its digits, and nothing else.
+  defp number!(text) do
+    case Integer.parse(text) do
+      {integer, ""} -> integer
+      _other -> raise ArgumentError, "expected a number in a column of one, got #{inspect(text)}"
     end
   end
 

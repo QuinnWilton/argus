@@ -174,7 +174,9 @@ defmodule Argus.Graph.Programs do
 
   # A program's sidecar is written with its text, by the same lowering,
   # and is no file of the tree's digests: its content is in the key, and
-  # so is that a program has none.
+  # so is that a program has none. A program with none is read by a
+  # plan made here (`Argus.FlowLog.Values.plain/1`), so the format of a
+  # plan is in the key too.
   defp io_key(files, version, path) do
     sidecar =
       case File.read(Values.sidecar(path)) do
@@ -182,7 +184,7 @@ defmodule Argus.Graph.Programs do
         {:error, _} -> nil
       end
 
-    {__MODULE__, :io, files, version, sidecar}
+    {__MODULE__, :io, files, version, sidecar, Values.format()}
   end
 
   # The manifest in the shape a solve reads it: each relation by its name
@@ -190,7 +192,10 @@ defmodule Argus.Graph.Programs do
   #
   # `values` is the plan of a program that holds union values
   # (`Argus.FlowLog.Values`), by which a solve of it is refused or read
-  # back, and `nil` for a program without a sidecar.
+  # back, and `nil` for a program without a sidecar. `read` is the plan
+  # its output rows are read by: that one, or, for a program that holds
+  # no value, the one its manifest gives (`Argus.FlowLog.Values.plain/1`),
+  # so that a number is an integer in either's rows.
   defp io(path) do
     with {:ok, manifest} <- Argus.FlowLog.manifest(path),
          {:ok, values} <- values(path) do
@@ -198,7 +203,8 @@ defmodule Argus.Graph.Programs do
        %{
          inputs: Enum.map(manifest.inputs, &{&1.name, &1.file}),
          outputs: Enum.map(manifest.outputs, &{&1.name, &1.file}),
-         values: values
+         values: values,
+         read: values || Values.plain(manifest)
        }}
     end
   end

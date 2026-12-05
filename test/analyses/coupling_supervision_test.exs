@@ -28,9 +28,9 @@ defmodule Argus.Analyses.CouplingSupervisionTest do
 
       assert rows == [
                {"Argus.Test.Fixtures.NamedQueueSupervisor",
-                "Argus.Test.Fixtures.NamedJobProducer", "Task.Supervisor", "1", "0", "resolved"},
+                "Argus.Test.Fixtures.NamedJobProducer", "Task.Supervisor", 1, 0, "resolved"},
                {"Argus.Test.Fixtures.QueueSupervisor", "Argus.Test.Fixtures.JobProducer",
-                "Task.Supervisor", "1", "0", "inferred"}
+                "Task.Supervisor", 1, 0, "inferred"}
              ]
     end
 
@@ -51,8 +51,8 @@ defmodule Argus.Analyses.CouplingSupervisionTest do
                  "Argus.Test.Fixtures.StartupDuplicateTree",
                  "Argus.Test.Fixtures.StartupDuplicateRuntime",
                  "DynamicSupervisor",
-                 "1",
-                 "0",
+                 1,
+                 0,
                  _site,
                  "resolved"
                ]

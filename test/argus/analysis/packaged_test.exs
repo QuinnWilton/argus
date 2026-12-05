@@ -232,7 +232,7 @@ defmodule Argus.Analysis.PackageTest do
 
   defp wide(least, skipped) do
     for({func, name, arity} <- functions(), arity >= max(least, 2), name not in skipped) do
-      [func, Integer.to_string(arity)]
+      [func, arity]
     end
     |> Enum.sort()
   end
@@ -294,7 +294,7 @@ defmodule Argus.Analysis.PackageTest do
     store = Path.join(dir, "store")
     assert {:ok, rows} = analyze(%{at_least: [[2]], skipped: []}, store: store)
 
-    outside = %{"wide_function" => [["Elsewhere.Module:run/3", "3"]]}
+    outside = %{"wide_function" => [["Elsewhere.Module:run/3", 3]]}
 
     findings =
       Argus.Findings.build(__MODULE__.Analysis, rows) ++
@@ -693,7 +693,7 @@ defmodule Argus.Analysis.PackageTest do
 
     test "a finding is built under the name its builder answers" do
       rows = %{
-        "shape" => [["Mod:run/3", "wide", "3"], ["Mod:stop/0", "nullary", "0"]]
+        "shape" => [["Mod:run/3", "wide", 3], ["Mod:stop/0", "nullary", 0]]
       }
 
       assert [
@@ -717,7 +717,7 @@ defmodule Argus.Analysis.PackageTest do
 
     test "a finding for a name the module does not declare is a fault of its row" do
       rows = %{
-        "shape" => [["Mod:run/3", "wide", "3"], ["Mod:stop/0", "nullary", "0"]]
+        "shape" => [["Mod:run/3", "wide", 3], ["Mod:stop/0", "nullary", 0]]
       }
 
       assert {findings, [failure]} = Build.build(Stray, rows)
@@ -727,7 +727,7 @@ defmodule Argus.Analysis.PackageTest do
       assert [declared, raw] = Enum.sort_by(findings, & &1.analysis, :desc)
       assert %{analysis: :stray_wide, mfa: {Mod, :run, 3}} = declared
       assert %{analysis: :stray, mfa: {Mod, :stop, 0}} = raw
-      assert %{relation: :shape, row: ["Mod:stop/0", "nullary", "0"]} = failure
+      assert %{relation: :shape, row: ["Mod:stop/0", "nullary", 0]} = failure
       assert Exception.message(failure.exception) =~ ":stray_nullary"
 
       # The names a run declares are the ones a build holds to.

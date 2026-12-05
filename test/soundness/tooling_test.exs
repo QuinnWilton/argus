@@ -37,7 +37,7 @@ defmodule Argus.Soundness.ToolingTest do
   end
 
   test "a floor bounds the step and never lifts" do
-    index = Findings.Tooling.index([["Mix.Tasks.Seed", "mix", "1000"]])
+    index = Findings.Tooling.index([["Mix.Tasks.Seed", "mix", 1000]])
     at = [at: Findings.at_module("Mix.Tasks.Seed")]
 
     step =

@@ -756,7 +756,7 @@ defmodule Argus.Analyses.UnsafeInput do
 
   defp retier(attrs, func, proximity, source, p)
        when proximity in ["adjacent", "transitive"] and source in @downgrading do
-    Findings.heuristic(attrs, String.to_integer(p), "#{func} reads #{source}, not the request")
+    Findings.heuristic(attrs, p, "#{func} reads #{source}, not the request")
   end
 
   defp retier(attrs, _func, _proximity, _source, _p), do: attrs
@@ -777,7 +777,7 @@ defmodule Argus.Analyses.UnsafeInput do
   defp trusted_value(attrs, what, source, p) when is_map_key(@value_kinds, source) do
     Findings.heuristic(
       attrs,
-      String.to_integer(p),
+      p,
       "#{what} is #{@value_kinds[source]}, not outside data"
     )
   end

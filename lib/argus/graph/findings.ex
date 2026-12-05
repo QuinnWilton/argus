@@ -71,8 +71,10 @@ defmodule Argus.Graph.Findings do
   @doc """
   An analysis's solved output rows, restricted to the relations it
   declares (`Argus.Analysis.filter_to_outputs/2`), by relation name:
-  what `Argus.analyze/3` returns. A column of a union type holds the
-  value (`t:Herbrand.Values.value/0`), not the id an engine held it as.
+  what `Argus.analyze/3` returns. A row holds each column as its type
+  is spelled (`Argus.FlowLog.Values`, "How a column is spelled"): a
+  number an integer, and a column of a union type the value, not the
+  id an engine held it as.
   A solve the program's limits refused is `{:refused, refusal}`
   (`Argus.FlowLog.Refusal`). Depends on the analysis's solve when called
   in a query.
@@ -87,14 +89,13 @@ defmodule Argus.Graph.Findings do
     end
   end
 
-  # The rows as the program as written answers them: for a program that
-  # holds union values as ids, each id read back as its value
-  # (`Argus.FlowLog.Values.decode/2`), and the relations the lowering
-  # added left out.
+  # The rows as the program as written answers them
+  # (`Argus.FlowLog.Values.decode/2`): each column as its type is
+  # spelled, an id read back as its value among them, and the relations
+  # the lowering added left out.
   defp written(db, analysis, rows) do
     case Runtime.query(db, :program_io, analysis) do
-      {:ok, %{values: nil}} -> {:ok, rows}
-      {:ok, %{values: plan}} -> Argus.FlowLog.Values.decode(plan, rows)
+      {:ok, %{read: plan}} -> Argus.FlowLog.Values.decode(plan, rows)
       {:error, _} = error -> error
     end
   end

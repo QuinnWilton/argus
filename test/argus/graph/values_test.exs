@@ -215,7 +215,7 @@ defmodule Argus.Graph.ValuesTest do
 
         valued =
           for {name, {_relation, columns}} <- plan.outputs,
-              Enum.any?(columns, &(&1 not in [:text, function])),
+              Enum.any?(columns, &(&1 not in [:text, :number, function])),
               do: {name, columns}
 
         if program in @publishing do
@@ -227,11 +227,12 @@ defmodule Argus.Graph.ValuesTest do
                 kinds =
                   Enum.map(columns, fn {_name, kind} ->
                     case Argus.Values.type_of(kind) do
+                      nil when kind in [:number, :int64, :label] -> :number
                       nil -> :text
                       type -> {:value, Atom.to_string(type)}
                     end
                   end),
-                Enum.any?(kinds, &(&1 not in [:text, function])),
+                Enum.any?(kinds, &(&1 not in [:text, :number, function])),
                 do: {relation, kinds}
 
           assert Enum.sort(valued) == Enum.sort([{"hub_object", [{:value, "object"}]} | staged])
@@ -259,7 +260,9 @@ defmodule Argus.Graph.ValuesTest do
                    &String.starts_with?(&1, "runs__")
                  )
         else
-          for {_name, columns} <- valued, column <- columns, column not in [:text, function] do
+          for {_name, columns} <- valued,
+              column <- columns,
+              column not in [:text, :number, function] do
             assert {:value, type} = column
             assert type in types and type not in ["source", "object"]
           end

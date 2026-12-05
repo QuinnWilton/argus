@@ -27,14 +27,14 @@ defmodule Argus.Findings.Evidence do
   The rendered frames, keyed by the finding relation they join and the
   values of the join columns.
   """
-  @type frames :: %{{atom(), [String.t()]} => [Findings.related()]}
+  @type frames :: %{{atom(), Analysis.row()} => [Findings.related()]}
 
   @typedoc """
   How a row is rendered so that its crash costs that row only: given the
   relation, the row, the failures so far and the builder, the rendered
   value and the failures after it (`Argus.Findings.Build`'s guard).
   """
-  @type guard :: (Analysis.output_relation(), [String.t()], [map()], (-> term()) ->
+  @type guard :: (Analysis.output_relation(), Analysis.row(), [map()], (-> term()) ->
                     {term(), [map()]})
 
   @doc """
@@ -118,7 +118,8 @@ defmodule Argus.Findings.Evidence do
   and the values of the join columns, or nil for a relation with no
   evidence.
   """
-  @spec key(joins(), Analysis.output_relation(), [String.t()]) :: {atom(), [String.t()]} | nil
+  @spec key(joins(), Analysis.output_relation(), Analysis.row()) ::
+          {atom(), Analysis.row()} | nil
   def key(joins, relation, row) do
     case Map.fetch(joins, relation.name) do
       {:ok, {_evidence_name, positions}} ->
@@ -130,7 +131,7 @@ defmodule Argus.Findings.Evidence do
   end
 
   @doc "The frames a finding row of `relation` joins, in row order."
-  @spec for_row(frames(), joins(), Analysis.output_relation(), [String.t()]) ::
+  @spec for_row(frames(), joins(), Analysis.output_relation(), Analysis.row()) ::
           [Findings.related()]
   def for_row(frames, joins, relation, row) do
     case key(joins, relation, row) do

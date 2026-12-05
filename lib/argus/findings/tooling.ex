@@ -72,7 +72,7 @@ defmodule Argus.Findings.Tooling do
   finding is returned as it is.
 
       iex> f = Argus.Findings.new(:error, "t", "d", at: Argus.Findings.at_module("Mix.Tasks.Seed"))
-      iex> f = Argus.Findings.Tooling.retier(f, Argus.Findings.Tooling.index([["Mix.Tasks.Seed", "mix", "1000"]]))
+      iex> f = Argus.Findings.Tooling.retier(f, Argus.Findings.Tooling.index([["Mix.Tasks.Seed", "mix", 1000]]))
       iex> {f.severity, f.provenance}
       {:warning, :structural}
   """
@@ -88,15 +88,15 @@ defmodule Argus.Findings.Tooling do
   def retier(finding, _index), do: finding
 
   @doc "The `tooling` rows by module, as `retier/2` reads them."
-  @spec index([[String.t()]]) :: %{String.t() => {String.t(), 0..1000}}
+  @spec index([Argus.Analysis.row()]) :: %{String.t() => {String.t(), 0..1000}}
   def index(rows) do
     # A module both structure and the prior name is the structure's:
     # Argus.Rules.Clientlib.Tooling asks the prior only where the structure is silent, and a
     # structural basis sorts first here in any case.
     rows
     |> Enum.sort_by(fn [_mod, basis, _p] -> basis == "prior" end)
-    |> Enum.reduce(%{}, fn [mod, basis, p], acc ->
-      Map.put_new(acc, mod, {basis, String.to_integer(p)})
+    |> Enum.reduce(%{}, fn [mod, basis, p], acc when is_integer(p) ->
+      Map.put_new(acc, mod, {basis, p})
     end)
   end
 

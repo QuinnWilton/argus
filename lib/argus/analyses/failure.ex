@@ -308,7 +308,6 @@ defmodule Argus.Analyses.Failure do
 
   @impl true
   def finding(:inconsistent_handling, [func, site, callee, belief, agree, deviate, _target | how]) do
-    {agree, deviate} = {String.to_integer(agree), String.to_integer(deviate)}
     total = agree + deviate
     name = Findings.call_name(callee)
 

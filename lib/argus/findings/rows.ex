@@ -103,11 +103,15 @@ defmodule Argus.Findings.Rows do
   @doc """
   Rows in the order findings are built in: by their columns as text. A
   column that holds a value orders as the text it stood for before it
-  was one (`{:nowhere}` as `""`), so a row's place does not move with
-  the type of its columns.
+  was one (`{:nowhere}` as `""`), and a number as its digits, so a
+  row's place does not move with the type of its columns: the row kept
+  of the rows one key folds together is the one it always was.
 
       iex> Argus.Findings.Rows.sort([["M", {:at, "M:f/1#2"}], ["M", {:nowhere}], ["A", "x"]])
       [["A", "x"], ["M", {:nowhere}], ["M", {:at, "M:f/1#2"}]]
+
+      iex> Argus.Findings.Rows.sort([["M", 9], ["M", 10]])
+      [["M", 10], ["M", 9]]
   """
   @spec sort([[term()]]) :: [[term()]]
   def sort(rows) when is_list(rows), do: Enum.sort_by(rows, &spelled/1)
@@ -141,10 +145,10 @@ defmodule Argus.Findings.Rows do
   builder rendered.
 
       iex> relation = %{name: :r, doc: "", fields: [{:mod, :symbol, ""}, {:count, :number, ""}]}
-      iex> Argus.Findings.Rows.raw_columns(relation, ["M", "3"])
+      iex> Argus.Findings.Rows.raw_columns(relation, ["M", 3])
       "mod=M, count=3"
   """
-  @spec raw_columns(Analysis.output_relation(), [String.t()]) :: String.t()
+  @spec raw_columns(Analysis.output_relation(), Analysis.row()) :: String.t()
   def raw_columns(relation, row) do
     relation.fields
     |> Enum.zip(row)
@@ -152,11 +156,13 @@ defmodule Argus.Findings.Rows do
   end
 
   # A column as text, for the generic rendering and for order: text as it
-  # is, a `where` as the instruction's ID or the word the column held
+  # is, a number as its digits (which is how rows were ordered while a
+  # number was text: the order must not move), a `where` as the instruction's ID or the word the column held
   # before it was a value, a message as a finding shows it (the
   # constructors only `message` has: a row is handed no type), any other
   # value as its constructor's term.
   defp text(value) when is_binary(value), do: value
+  defp text(value) when is_integer(value), do: Integer.to_string(value)
   defp text({:at, id}) when is_binary(id), do: id
   defp text({:nowhere}), do: ""
   defp text({:somewhere}), do: "dynamic"

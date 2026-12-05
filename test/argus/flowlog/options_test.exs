@@ -11,7 +11,7 @@ defmodule Argus.FlowLog.OptionsTest do
   alias Argus.FlowLog
 
   @solve [:engine, :profile, :progress, :timeout, :workers]
-  @write [:given]
+  @write [:inputs]
   @identity [:store]
 
   # A rule module is never reached: the options are read first.

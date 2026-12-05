@@ -301,7 +301,8 @@ defmodule Argus.FlowLogTest do
   describe "run/3" do
     @describetag :tmp_dir
 
-    test "solves a facts directory, every .csv output sorted", %{program: program, tmp_dir: tmp} do
+    test "solves a facts directory, every .csv output's rows typed and in the order of their text",
+         %{program: program, tmp_dir: tmp} do
       facts =
         facts!(Path.join(tmp, "facts"),
           edge: [["b", "c"], ["a", "b"]],
@@ -317,10 +318,10 @@ defmodule Argus.FlowLogTest do
       assert results == %{
                "reach" => [["a", "b"], ["a", "c"], ["b", "c"]],
                "open" => [["a", "b"]],
-               "heaviest" => [["a", "7"], ["b", "1"]],
-               "hops" => [["a", "b", "1"], ["a", "c", "2"], ["b", "c", "1"]],
-               "fanout" => [["c", "0"]],
-               "edge_count" => [["2"]]
+               "heaviest" => [["a", 7], ["b", 1]],
+               "hops" => [["a", "b", 1], ["a", "c", 2], ["b", "c", 1]],
+               "fanout" => [["c", 0]],
+               "edge_count" => [[2]]
              }
 
       # A `.facts` output is a file for another program to read, not a result.
@@ -589,7 +590,7 @@ defmodule Argus.FlowLogTest do
                      [odd <> "|\t|" <> odd],
                      ["plain|\t|plain"]
                    ]),
-                 "measured" => [["8", "\t"]]
+                 "measured" => [[8, "\t"]]
                },
                "#{engine}"
 
@@ -637,9 +638,9 @@ defmodule Argus.FlowLogTest do
         assert {:ok, results} = FlowLog.run(facts, guarded, engine: engine), "#{engine}"
 
         assert results == %{
-                 "share" => [["a", "100"], ["b", "100"], ["div", "2"]],
-                 "heavy" => [["50"]],
-                 "first" => [["0", "zero"], ["1", "a"], ["50", "div"]]
+                 "share" => [["a", 100], ["b", 100], ["div", 2]],
+                 "heavy" => [[50]],
+                 "first" => [[0, "zero"], [1, "a"], [50, "div"]]
                },
                "#{engine}"
       end
@@ -712,31 +713,21 @@ defmodule Argus.FlowLogTest do
         assert {:ok, results} = FlowLog.run(facts, partial, engine: engine), "#{engine}"
 
         assert results == %{
-                 "quotient" => [
-                   ["-7", "2", "-3"],
-                   ["0", "3", "0"],
-                   ["6", "2", "3"],
-                   ["8", "4", "2"]
-                 ],
-                 "remainder" => [
-                   ["-7", "2", "-1"],
-                   ["0", "3", "0"],
-                   ["6", "2", "0"],
-                   ["8", "4", "0"]
-                 ],
-                 "above" => [["6", "2"], ["8", "4"]],
-                 "uneven" => [["-7", "2"]],
-                 "total" => [["2"]],
-                 "number" => [["-5", "-5"], ["42", "42"]],
+                 "quotient" => [[-7, 2, -3], [0, 3, 0], [6, 2, 3], [8, 4, 2]],
+                 "remainder" => [[-7, 2, -1], [0, 3, 0], [6, 2, 0], [8, 4, 0]],
+                 "above" => [[6, 2], [8, 4]],
+                 "uneven" => [[-7, 2]],
+                 "total" => [[2]],
+                 "number" => [["-5", -5], ["42", 42]],
                  "slice" => [
-                   [" 42", "0", "1", " "],
-                   ["-5", "0", "1", "-"],
-                   ["2147483648", "0", "1", "2"],
-                   ["42", "0", "1", "4"],
-                   ["hello", "1", "3", "ell"],
-                   ["hello", "2", "10", "llo"],
-                   ["hello", "5", "0", ""],
-                   ["x", "0", "1", "x"]
+                   [" 42", 0, 1, " "],
+                   ["-5", 0, 1, "-"],
+                   ["2147483648", 0, 1, "2"],
+                   ["42", 0, 1, "4"],
+                   ["hello", 1, 3, "ell"],
+                   ["hello", 2, 10, "llo"],
+                   ["hello", 5, 0, ""],
+                   ["x", 0, 1, "x"]
                  ]
                },
                "#{engine}"
@@ -1013,27 +1004,32 @@ defmodule Argus.FlowLogTest do
           ]
         )
 
-      min64 = "-9223372036854775808"
+      min64 = -9_223_372_036_854_775_808
+      max_u64 = 18_446_744_073_709_551_615
+      half_u64 = 9_223_372_036_854_775_808
+      quarter_64 = 4_611_686_018_427_387_904
 
       for engine <- [:generic, :compiled] do
         assert {:ok, results} = FlowLog.run(facts, program, engine: engine), "#{engine}"
 
+        # An integer of any width is an integer, a float the text the
+        # engine wrote, and the rows in the order of that text.
         assert results == %{
                  # A float's `-0` is written `0`; a NaN as `NaN`.
                  "same" => [
-                   ~w(-1 2 -3 4611686018427387904 0 1 2 9223372036854775808 0 -2.5),
-                   ~w(0 0 0 10 1 1 1 5 NaN 0),
-                   ~w(127 -32768 2147483647 #{min64} 255 65535 4294967295
-                      18446744073709551615 1.5 0.25)
+                   [-1, 2, -3, quarter_64, 0, 1, 2, half_u64, "0", "-2.5"],
+                   [0, 0, 0, 10, 1, 1, 1, 5, "NaN", "0"],
+                   [127, -32_768, 2_147_483_647, min64, 255, 65_535, 4_294_967_295, max_u64] ++
+                     ["1.5", "0.25"]
                  ],
                  # Each has no value past its own width: 127 + 1 at `int8`,
                  # 255 + 1 at `uint8`, twice 2^62 or the least `int64`, and
                  # the greatest `uint64` plus one.
-                 "up8" => [~w(-1 0), ~w(0 1)],
-                 "upu8" => [~w(0 1), ~w(1 2)],
-                 "twice64" => [~w(10 20)],
-                 "upu64" => [~w(5 6), ~w(9223372036854775808 9223372036854775809)],
-                 "above" => [~w(18446744073709551615), ~w(9223372036854775808)],
+                 "up8" => [[-1, 0], [0, 1]],
+                 "upu8" => [[0, 1], [1, 2]],
+                 "twice64" => [[10, 20]],
+                 "upu64" => [[5, 6], [half_u64, half_u64 + 1]],
+                 "above" => [[max_u64], [half_u64]],
                  "below" => [[min64]],
                  # `-0` is `0`, as a compiled engine's `OrderedFloat` holds it.
                  "zero" => [["0"]],
@@ -1043,23 +1039,25 @@ defmodule Argus.FlowLogTest do
                    ~w(0 0 inf 0),
                    ~w(0.25 0.125 4 0.25)
                  ],
-                 "count64" => [["3"]],
-                 "sum64" => [["-4611686018427387894"]],
-                 "extremes" => [~w(5 18446744073709551615)],
+                 "count64" => [[3]],
+                 "sum64" => [[-4_611_686_018_427_387_894]],
+                 "extremes" => [[5, max_u64]],
                  "average" => [["-0.75"]],
                  "lowest" => [["all", min64]],
                  "highest" => [~w(all 0.25)],
                  "unpacked" => [
-                   ~w(#{min64} 18446744073709551615 0.25),
-                   ~w(10 5 0),
-                   ~w(4611686018427387904 9223372036854775808 -2.5)
+                   [min64, max_u64, "0.25"],
+                   [10, 5, "0"],
+                   [quarter_64, half_u64, "-2.5"]
                  ],
                  "ids" =>
-                   Enum.sort([
-                     [min64, hash_id(["k", -9_223_372_036_854_775_808, 0.25])],
-                     ["4611686018427387904", hash_id(["k", 4_611_686_018_427_387_904, -2.5])],
+                   [
+                     ["#{min64}", hash_id(["k", min64, 0.25])],
+                     ["#{quarter_64}", hash_id(["k", quarter_64, -2.5])],
                      ["10", hash_id(["k", 10, 0.0])]
-                   ])
+                   ]
+                   |> Enum.sort()
+                   |> Enum.map(fn row -> Enum.map(row, &String.to_integer/1) end)
                },
                "#{engine}"
       end
@@ -1106,7 +1104,7 @@ defmodule Argus.FlowLogTest do
       facts = facts!(Path.join(tmp, "facts"), n: [["70000"]])
 
       for engine <- [:generic, :compiled] do
-        assert {:ok, %{"total" => [["70001"]]}} = FlowLog.run(facts, chain, engine: engine),
+        assert {:ok, %{"total" => [[70_001]]}} = FlowLog.run(facts, chain, engine: engine),
                "#{engine}"
       end
     end

@@ -169,7 +169,7 @@ defmodule Argus.Analyses.AtomPrecisionTest do
         "plug",
         "transitive",
         "",
-        "0",
+        0,
         ""
       ])
 

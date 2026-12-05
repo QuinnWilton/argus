@@ -42,7 +42,7 @@ defmodule Argus.Findings.Build do
   alias Argus.Sites
 
   @typedoc "A row whose builder raised: its relation, the row, and the exception."
-  @type failure :: %{relation: atom(), row: [String.t()], exception: Exception.t()}
+  @type failure :: %{relation: atom(), row: Analysis.row(), exception: Exception.t()}
 
   @doc """
   The findings of `mod` from `results` (relation name strings to rows),
@@ -178,7 +178,7 @@ defmodule Argus.Findings.Build do
   # One row's builder, run so that its crash costs that row only: the
   # row falls back to the generic rendering (a finding, or for an
   # evidence row a frame), which names the crash.
-  @spec guarded(Analysis.output_relation(), [String.t()], [failure()], (-> term())) ::
+  @spec guarded(Analysis.output_relation(), Analysis.row(), [failure()], (-> term())) ::
           {term(), [failure()]}
   defp guarded(relation, row, failures, build) do
     {build.(), failures}

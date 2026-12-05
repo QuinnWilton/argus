@@ -71,7 +71,7 @@ defmodule Argus.Analyses.BlockingRpcTest do
           "",
           "",
           "",
-          "0"
+          0
         ])
 
       assert attrs.detail =~ "stays connected but never answers"
@@ -94,7 +94,7 @@ defmodule Argus.Analyses.BlockingRpcTest do
           "",
           "",
           "",
-          "0"
+          0
         ]).help
 
       help
@@ -137,7 +137,7 @@ defmodule Argus.Analyses.BlockingRpcTest do
             "",
             "",
             "",
-            "0"
+            0
           ])
 
         assert attrs.detail =~ "calls #{api} with", variant

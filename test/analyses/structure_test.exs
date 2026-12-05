@@ -28,7 +28,7 @@ defmodule Argus.Analyses.StructureTest do
       # whose start function is the parent's own, starts what that
       # function starts, and the shorthand beside it states nothing.
       assert Map.get(r, "supervisor_registered_as_worker", []) ==
-               [[inspect(Specs.TypelessSup), inspect(Specs.PoolSup), "0"]]
+               [[inspect(Specs.TypelessSup), inspect(Specs.PoolSup), 0]]
     end
 
     test "a supervisor whose own child_spec/1 says no type, wherever a shorthand names it", %{

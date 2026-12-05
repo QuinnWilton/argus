@@ -296,7 +296,7 @@ defmodule Argus.FindingsTest do
   describe "build/2" do
     test "evidence relations become related frames of the finding they join" do
       relation_rows = %{
-        "sync_call_fan_in" => [["Target", "5", "bounded"]],
+        "sync_call_fan_in" => [["Target", 5, "bounded"]],
         "bottleneck_caller" => [
           ["B", "Target", "B:call/0"],
           ["A", "Target", "A:call/0"],
@@ -453,8 +453,8 @@ defmodule Argus.FindingsTest do
           "dynamic",
           ":gen_server:call/2",
           "result_checked",
-          "5",
-          "1",
+          5,
+          1,
           "",
           "",
           "",

@@ -217,7 +217,7 @@ defmodule Argus.Analyses.Startup do
   defp answering(attrs, recv, "local", p) do
     Findings.heuristic(
       attrs,
-      String.to_integer(p),
+      p,
       "what #{Findings.call_name(recv)} waits on answers from inside the node"
     )
   end

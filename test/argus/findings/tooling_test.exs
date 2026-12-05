@@ -10,9 +10,9 @@ defmodule Argus.Findings.ToolingTest do
     do: Findings.new(severity, "t", "d", [at: Findings.at_module(module)] ++ opts)
 
   @index Tooling.index([
-           ["Mix.Tasks.Seed", "mix", "1000"],
-           ["App.Support", "test_support", "1000"],
-           ["App.DevSetup", "prior", "940"]
+           ["Mix.Tasks.Seed", "mix", 1000],
+           ["App.Support", "test_support", 1000],
+           ["App.DevSetup", "prior", 940]
          ])
 
   test "a structural basis steps down and says what the module is, keeping the provenance" do
@@ -44,7 +44,7 @@ defmodule Argus.Findings.ToolingTest do
   end
 
   test "a module the structure names is the structure's, whatever the prior says" do
-    index = Tooling.index([["M", "prior", "990"], ["M", "mix", "1000"]])
+    index = Tooling.index([["M", "prior", 990], ["M", "mix", 1000]])
     assert index == %{"M" => {"mix", 1000}}
   end
 
@@ -57,7 +57,7 @@ defmodule Argus.Findings.ToolingTest do
   end
 
   test "an Erlang module is matched as its rows spell it" do
-    index = Tooling.index([[":erts_debug", "prior", "960"]])
+    index = Tooling.index([[":erts_debug", "prior", 960]])
     assert %{severity: :warning} = Tooling.retier(finding(:error, ":erts_debug"), index)
   end
 end

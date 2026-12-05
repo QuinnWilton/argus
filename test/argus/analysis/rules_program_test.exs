@@ -62,6 +62,61 @@ defmodule Argus.Analysis.RulesProgramTest.Named do
   end
 end
 
+defmodule Argus.Analysis.RulesProgramTest.Handed do
+  @moduledoc "A program that answers its own input: a column of each kind a row spells."
+  use Herbrand.Rules
+
+  include Argus.Rules.Clientlib.Imports
+
+  type mark :: seen(by: func_id, times: number) | unseen()
+
+  input handed(
+          func: func_id,
+          mod: module,
+          runs: runs,
+          at: where,
+          mark: mark,
+          times: number,
+          word: symbol
+        )
+
+  relation back(
+             func: func_id,
+             mod: module,
+             runs: runs,
+             at: where,
+             mark: mark,
+             times: number,
+             word: symbol
+           )
+
+  output back
+
+  # A program reads a relation of the facts: one with no input is no
+  # program an engine keeps.
+  rule back(func: f, mod: m, runs: r, at: a, mark: k, times: n, word: w) do
+    handed(func: f, mod: m, runs: r, at: a, mark: k, times: n, word: w)
+    branch(_, _)
+  end
+end
+
+defmodule Argus.Analysis.RulesProgramTest.Counted do
+  @moduledoc "A program that holds no union value: its rows are read by its text's types."
+  use Herbrand.Rules
+
+  include Argus.Rules.Clientlib.Imports
+
+  input of_arity(arity: number)
+
+  relation counted(arity: number, next: number, word: symbol)
+  output counted
+
+  rule counted(n, n + 1, "arity") do
+    of_arity(n)
+    branch(_, _)
+  end
+end
+
 defmodule Argus.Analysis.RulesProgramTest do
   @moduledoc """
   A rule module as a custom program (`{:rules, module}`): written once
@@ -173,6 +228,81 @@ defmodule Argus.Analysis.RulesProgramTest do
 
       assert Argus.analyze(@modules, @named, inputs: %{"of_arity" => [[1], [3]], "skipped" => []}) ==
                {:ok, %{"named" => named([1, 3], [])}}
+    end
+
+    test "takes for a column what a row holds for it, so a row read out can be given" do
+      rows = [
+        [
+          "Demo:run/1",
+          "Demo.Server",
+          "Demo:loop/0",
+          {:at, "Demo:run/1#3"},
+          {:seen, "Demo:run/1", 2},
+          3,
+          "word"
+        ],
+        ["Demo:stop/0", "dynamic", "dynamic", {:nowhere}, {:unseen}, -1, ""]
+      ]
+
+      handed = {:rules, __MODULE__.Handed}
+      assert {:ok, %{"back" => back}} = Argus.analyze(@modules, handed, inputs: %{handed: rows})
+      assert Enum.sort(back) == Enum.sort(rows)
+
+      # And given again, they are the same rows.
+      assert {:ok, %{"back" => again}} = Argus.analyze(@modules, handed, inputs: %{handed: back})
+      assert Enum.sort(again) == Enum.sort(rows)
+    end
+
+    test "a function, a module and a `runs` have the text alone" do
+      handed = {:rules, __MODULE__.Handed}
+      row = ["Demo:run/1", "Demo.Server", "dynamic", {:nowhere}, {:unseen}, 0, ""]
+
+      for {at, tuple, type} <- [
+            {0, {:mfa, "Demo", "run", 1}, "func_id"},
+            {1, {:mod, "Demo.Server"}, "module"},
+            {2, {:dynamic}, "runs"}
+          ] do
+        message =
+          assert_raise ArgumentError, fn ->
+            Argus.analyze(@modules, handed, inputs: %{handed: [List.replace_at(row, at, tuple)]})
+          end
+
+        assert message.message =~ "`#{type}`"
+        assert message.message =~ "`handed."
+      end
+
+      # Inside a value too.
+      assert_raise ArgumentError, ~r/`handed.mark`'s `by`.*`func_id`/s, fn ->
+        inside = List.replace_at(row, 4, {:seen, {:mfa, "Demo", "run", 1}, 1})
+        Argus.analyze(@modules, handed, inputs: %{handed: [inside]})
+      end
+
+      # A number is an integer, and its digits are no number.
+      assert_raise ArgumentError, ~r/"0" is no value of the type `int32`.*`handed.times`/, fn ->
+        Argus.analyze(@modules, handed, inputs: %{handed: [List.replace_at(row, 5, "0")]})
+      end
+    end
+
+    test "a program that holds no union value answers its numbers as integers" do
+      counted = {:rules, __MODULE__.Counted}
+
+      assert {:ok, %{"counted" => rows}} =
+               Argus.analyze(@modules, counted, inputs: %{of_arity: [[2], [10]]})
+
+      assert Enum.sort(rows) == [[2, 3, "arity"], [10, 11, "arity"]]
+
+      # It has no sidecar: the types are its text's.
+      assert {:ok, {:dl, path}} = Catalog.written(counted, %{of_arity: [[2], [10]]})
+      assert Argus.FlowLog.Values.read(path) == :none
+
+      # Over a facts directory too.
+      assert {:ok, facts} = Analysis.extract_facts(@modules, [counted])
+      on_exit(fn -> Files.rm_rf!(Path.dirname(facts)) end)
+
+      assert {:ok, %{"counted" => rows}} =
+               Analysis.run_rules(facts, counted, inputs: %{of_arity: [[2], [10]]})
+
+      assert Enum.sort(rows) == [[2, 3, "arity"], [10, 11, "arity"]]
     end
 
     test "an input given no rows is missing by name, never empty" do

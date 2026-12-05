@@ -41,9 +41,6 @@ defmodule Argus.Analyses.BlockingPidCallTest do
                kind: "chain",
                drop: [:kind, :peer, :permille, :site]
              )
-             |> Enum.map(fn [a, b, d, i, c, w] ->
-               [a, b, String.to_integer(d), i, String.to_integer(c), String.to_integer(w)]
-             end)
   end
 
   test "a budget through pids: one second for a callee that waits five" do
@@ -53,9 +50,6 @@ defmodule Argus.Analyses.BlockingPidCallTest do
                kind: "budget",
                drop: [:kind, :peer, :permille, :site]
              )
-             |> Enum.map(fn [a, b, d, i, c, w] ->
-               [a, b, String.to_integer(d), i, String.to_integer(c), String.to_integer(w)]
-             end)
 
     assert impatient == inspect(PidCalls.Impatient)
     assert middle == inspect(PidCalls.Middle)

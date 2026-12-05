@@ -174,7 +174,7 @@ defmodule Argus.Analyses.ToolingTest do
     }
 
     test "a structural row is the structure's at 1000; without a prior nothing else" do
-      assert tooling_rows(@base) == [["Mix.Tasks.Seed", "mix", "1000"]]
+      assert tooling_rows(@base) == [["Mix.Tasks.Seed", "mix", 1000]]
     end
 
     test "the prior names a module at 0.9 or more, never one the structure named" do
@@ -186,8 +186,8 @@ defmodule Argus.Analyses.ToolingTest do
         ])
 
       assert tooling_rows(facts) == [
-               ["App.DevSetup", "prior", "940"],
-               ["Mix.Tasks.Seed", "mix", "1000"]
+               ["App.DevSetup", "prior", 940],
+               ["Mix.Tasks.Seed", "mix", 1000]
              ]
     end
 
@@ -223,12 +223,12 @@ defmodule Argus.Analyses.ToolingTest do
       # from test support. App.Api has an export nothing calls, so it and
       # App.Inner, which it calls, are the product's.
       assert tooling_rows(facts) == [
-               ["App.ConnCase", "test_support", "1000"],
-               ["App.Deep", "mix", "1000"],
-               ["App.Fixtures", "test_support", "1000"],
-               ["App.Helper", "mix", "1000"],
-               ["App.Prior", "mix", "1000"],
-               ["Mix.Tasks.Seed", "mix", "1000"]
+               ["App.ConnCase", "test_support", 1000],
+               ["App.Deep", "mix", 1000],
+               ["App.Fixtures", "test_support", 1000],
+               ["App.Helper", "mix", 1000],
+               ["App.Prior", "mix", 1000],
+               ["Mix.Tasks.Seed", "mix", 1000]
              ]
     end
   end

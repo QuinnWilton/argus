@@ -57,7 +57,7 @@ defmodule Argus.Analyses.BlockingChainTest do
             from =~ "ShortA" and to =~ "ShortD",
             do: depth
 
-      assert depths == ["2"]
+      assert depths == [2]
     end
 
     test "a chain is anchored at the call that starts its shortest path" do
@@ -112,7 +112,7 @@ defmodule Argus.Analyses.BlockingChainTest do
       # And :answer calls FugRouter.route(:local, _), whose :remote clause
       # is the one that calls FugRelay: no chain goes there.
       assert chains(results, "chain") == [
-               [inspect(S.FugCounter), inspect(S.FugSubject), "2", "static"]
+               [inspect(S.FugCounter), inspect(S.FugSubject), 2, "static"]
              ]
     end
   end
@@ -135,7 +135,7 @@ defmodule Argus.Analyses.BlockingChainTest do
       assert Enum.any?(risks, fn [from, to, depth, _inferred] ->
                from == "Argus.Test.Fixtures.TimeoutChain.ServerA" and
                  to == "Argus.Test.Fixtures.TimeoutChain.ServerC" and
-                 depth == "2"
+                 depth == 2
              end)
     end
 
@@ -255,7 +255,7 @@ defmodule Argus.Analyses.BlockingChainTest do
                [
                  "Argus.Test.Fixtures.SidePaths.CallsLogsAndAsks",
                  "Argus.Test.Fixtures.SidePaths.Peer",
-                 "2",
+                 2,
                  "static"
                ]
              ]
@@ -351,7 +351,7 @@ defmodule Argus.Analyses.BlockingChainTest do
       assert Enum.any?(chains(results, "budget"), fn [caller, callee, t_ab, t_bc] ->
                String.contains?(caller, "TightBudgetServer") and
                  String.contains?(callee, "DeepServer") and
-                 t_ab == "1000" and t_bc == "5000"
+                 t_ab == 1000 and t_bc == 5000
              end)
     end
 
@@ -366,13 +366,15 @@ defmodule Argus.Analyses.BlockingChainTest do
       # reading it, so the analysis gave no result at all.
       assert {:ok, results} = Memo.analyze(modules, :blocking)
 
-      assert [[caller, callee, "3000000000", "4000000000"]] = chains(results, "budget")
+      assert [[caller, callee, 3_000_000_000, 4_000_000_000]] = chains(results, "budget")
       assert caller =~ "LongBudgetServer"
       assert callee =~ "LongDeepServer"
 
       # `beyond`'s 2^70 is no timeout: its call is held as unknown, never
       # as a wait of that length.
-      refute Enum.any?(chains(results, "budget"), fn row -> "1180591620717411303424" in row end)
+      refute Enum.any?(chains(results, "budget"), fn row ->
+               1_180_591_620_717_411_303_424 in row
+             end)
     end
 
     test "does not flag equal timeouts (the default-vs-default chain)" do

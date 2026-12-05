@@ -360,7 +360,7 @@ defmodule Argus.Analyses.Coupling do
   defp doubt(attrs, callee, "doubted", p) do
     Findings.heuristic(
       attrs,
-      1000 - String.to_integer(p),
+      1000 - p,
       "#{callee}'s API does not talk to a process; the dependency was inferred " <>
         "from reaching it, not from a call"
     )

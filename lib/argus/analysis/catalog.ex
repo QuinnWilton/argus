@@ -215,7 +215,7 @@ defmodule Argus.Analysis.Catalog do
 
     try do
       with {:ok, path} <-
-             Argus.FlowLog.write(module, Path.join(aside, name), given: inputs) do
+             Argus.FlowLog.write(module, Path.join(aside, name), inputs: inputs) do
         sidecar = Argus.FlowLog.Values.sidecar(path)
 
         parts =

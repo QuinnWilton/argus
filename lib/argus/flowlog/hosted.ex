@@ -98,7 +98,7 @@ defmodule Argus.FlowLog.Hosted do
           keyword()
         ) :: {:ok, Path.t()} | {:error, term()}
   def write(program, path, opts \\ []) do
-    with {:ok, prepared} <- prepared(with_given(program, opts[:given])) do
+    with {:ok, prepared} <- prepared(with_inputs(program, opts[:inputs])) do
       File.mkdir_p!(Path.dirname(path))
       File.write!(path, prepared.text)
       sidecar = FlowLog.Values.sidecar(path)
@@ -223,7 +223,7 @@ defmodule Argus.FlowLog.Hosted do
       uncounted: boundary.uncounted,
       outputs:
         Map.new(boundary.outputs, fn {name, {relation, types}} ->
-          {name, {relation, Enum.map(types, &top_column(schema, &1))}}
+          {name, {relation, Enum.map(types, &column(schema, &1))}}
         end),
       types:
         Map.new(boundary.constructors, fn {type, constructors} ->
@@ -297,15 +297,6 @@ defmodule Argus.FlowLog.Hosted do
     end
   end
 
-  # A column of an output: a value by its id, or the text the engine
-  # wrote, which is what a reader of rows has always been given.
-  defp top_column(schema, type) do
-    case Schema.value(schema, type) do
-      nil -> :text
-      name -> {:value, name}
-    end
-  end
-
   # Each field of a constructor from the columns of its relation
   # (`Herbrand.Values.Schema.columns/2`, a record laid flat).
   defp shapes(schema, constructor) do
@@ -330,39 +321,180 @@ defmodule Argus.FlowLog.Hosted do
 
       _leaf ->
         {index, type} = Map.fetch!(at, path)
-        {:leaf, index, inner_column(schema, type)}
+        {:leaf, index, column(schema, type)}
     end
   end
 
-  # A column inside a value: typed, as a value's field is.
-  defp inner_column(schema, type) do
+  # What a column holds, at the top of an output's row and inside a
+  # value alike: a value by its id, or a scalar as
+  # `Argus.FlowLog.Values.scalar/1` reads its type.
+  defp column(schema, type) do
     case Schema.kind(schema, type) do
       {kind, name, _} when kind in [:union, :list] -> {:value, name}
-      {:scalar, :symbol} -> :text
-      {:scalar, :bool} -> :bool
-      {:scalar, float} when float in [:f32, :f64] -> :text
-      {:scalar, _integer} -> :number
+      {:scalar, primitive} -> FlowLog.Values.scalar(primitive)
       _other -> :text
     end
   end
 
   # The program with the rows given to its inputs written into it
-  # (`Herbrand.Program.given/2`).
-  defp with_given(program, nil), do: program
+  # (`Herbrand.Program.given/2`), the rows read as the host spells them
+  # (`given/2`).
+  defp with_inputs(program, nil), do: program
 
-  defp with_given(%Prepared{}, _rows) do
+  defp with_inputs(%Prepared{}, _rows) do
     raise ArgumentError,
-          "`given:` writes rows into a program before it is lowered: name the rule module " <>
+          "`inputs:` writes rows into a program before it is lowered: name the rule module " <>
             "or the linked program, not a prepared one"
   end
 
-  defp with_given(entry, rows) when is_atom(entry),
-    do: with_given(Herbrand.Link.link!(entry), rows)
+  defp with_inputs(entry, rows) when is_atom(entry),
+    do: with_inputs(Herbrand.Link.link!(entry), rows)
 
-  defp with_given(%Herbrand.Link.Linked{program: program}, rows), do: with_given(program, rows)
+  defp with_inputs(%Herbrand.Link.Linked{program: program}, rows), do: with_inputs(program, rows)
 
-  defp with_given(%Herbrand.IR.Program{} = program, rows),
-    do: Herbrand.Program.given(program, rows)
+  defp with_inputs(%Herbrand.IR.Program{} = program, rows),
+    do: Herbrand.Program.given(program, given(program, rows))
+
+  @doc """
+  Rows as the host spells them (`t:Argus.Analysis.inputs/0`: what a row
+  argus hands out holds for the column, `Argus.FlowLog.Values`, "How a
+  column is spelled") as the rows Herbrand takes
+  (`Herbrand.Program.given/2`), by the types of the program's
+  relations. Only the types host code holds as text differ: a function,
+  a module and a `runs` are read from their text
+  (`Argus.Values.spelled/2`), at the top of a row and inside a value,
+  and an object from the name an extractor gives one, or handed as its
+  value where a rule built it, whose name is not read back.
+
+  Everything else is left for Herbrand to hold to its type, so a value
+  that is none of its column's is refused there, by the column's name.
+  Raises `ArgumentError` for a function, a module or a `runs` handed as
+  a tuple: each has one spelling, the text.
+  """
+  @spec given(Herbrand.IR.Program.t(), %{optional(atom() | String.t()) => [[term()]]}) ::
+          %{optional(atom() | String.t()) => [[term()]]}
+  def given(%Herbrand.IR.Program{statements: statements} = program, rows) when is_map(rows) do
+    schema = Schema.new(program)
+
+    fields =
+      for %Herbrand.IR.Relation{name: name, fields: fields} <- statements,
+          into: %{},
+          do: {Herbrand.Name.key(name), fields}
+
+    Map.new(rows, fn {name, rows} ->
+      with true <- is_list(rows) and not List.improper?(rows),
+           {:ok, fields} <- Map.fetch(fields, Herbrand.Name.key(to_string(name))) do
+        {name, Enum.map(rows, &given_row(&1, fields, schema, name))}
+      else
+        # Rows that are no list, and a relation the program does not
+        # declare, are Herbrand's to refuse.
+        _not_rows_of_a_relation -> {name, rows}
+      end
+    end)
+  end
+
+  # A row of another shape is Herbrand's to refuse.
+  defp given_row(row, fields, schema, relation) do
+    if is_list(row) and length(row) == length(fields) do
+      Enum.zip_with(row, fields, fn value, %Herbrand.IR.Field{name: field, type: type} ->
+        given_value(value, type, schema, "`#{relation}.#{field}`")
+      end)
+    else
+      row
+    end
+  end
+
+  defp given_value(value, type, schema, place) do
+    case Schema.kind(schema, type) do
+      {:union, name, constructors} ->
+        union(value, spelled_type(schema, name, constructors), constructors, schema, place)
+
+      {:list, _name, element} when is_list(value) ->
+        if List.improper?(value),
+          do: value,
+          else: Enum.map(value, &given_value(&1, element, schema, place))
+
+      {:tuple, fields} when is_tuple(value) and tuple_size(value) == length(fields) ->
+        fields
+        |> Enum.zip_with(Tuple.to_list(value), fn {_field, type}, value ->
+          given_value(value, type, schema, place)
+        end)
+        |> List.to_tuple()
+
+      _scalar_or_no_value_of_the_type ->
+        value
+    end
+  end
+
+  # A value of a type host code holds as text is read from the text. An
+  # object a rule built is handed as its value, as an extractor hands
+  # one (`Argus.Values`, "An object"); the other three have the text
+  # alone.
+  defp union(text, spelled, constructors, schema, place)
+       when spelled != nil and is_binary(text) do
+    fields(Argus.Values.spelled(spelled, text), constructors, schema, place)
+  rescue
+    error in ArgumentError ->
+      reraise ArgumentError,
+              [message: "#{place} holds a value of the type `#{spelled}`: " <> error.message],
+              __STACKTRACE__
+  end
+
+  defp union(value, spelled, _constructors, _schema, place)
+       when spelled in [:func_id, :module, :runs] and is_tuple(value) do
+    raise ArgumentError,
+          "#{inspect(value)} is given to #{place}, which holds a value of the type " <>
+            "`#{spelled}`: one is given as the text a row holds for it (" <>
+            spelled_as(spelled) <> "), as `Argus.Values.spelling/2` writes it"
+  end
+
+  defp union(value, _spelled, constructors, schema, place),
+    do: fields(value, constructors, schema, place)
+
+  defp spelled_as(:func_id), do: "a function's ID, `\"Mod:name/arity\"`"
+  defp spelled_as(:module), do: "a module's name, `\"via:Registry\"` or `\"dynamic\"`"
+  defp spelled_as(:runs), do: "a function's ID, a module's name or `\"dynamic\"`"
+
+  # The fields of a value handed as a tuple, each read by its type. A
+  # tuple that is no value of the type is Herbrand's to refuse.
+  defp fields(value, constructors, schema, place)
+       when is_tuple(value) and tuple_size(value) > 0 do
+    [tag | values] = Tuple.to_list(value)
+
+    case Enum.find(constructors, &(is_atom(tag) and &1.name == Atom.to_string(tag))) do
+      %{fields: fields} when length(fields) == length(values) ->
+        read =
+          Enum.zip_with(fields, values, fn {field, type}, value ->
+            given_value(value, type, schema, place <> "'s `#{field}`")
+          end)
+
+        List.to_tuple([tag | read])
+
+      _no_constructor_of_the_type ->
+        value
+    end
+  end
+
+  defp fields(value, _constructors, _schema, _place), do: value
+
+  # The type host code holds as text that a program's union is, or
+  # `nil`: asked as a solve's reader asks it of a plan
+  # (`Argus.FlowLog.Values.decode/2`), so that a row read out is a row
+  # that can be given.
+  defp spelled_type(schema, name, constructors) do
+    outline =
+      for %{name: constructor, fields: fields} <- constructors do
+        {constructor,
+         for {_field, type} <- fields do
+           case Schema.kind(schema, type) do
+             {:tuple, _fields} -> :record
+             _leaf -> column(schema, type)
+           end
+         end}
+      end
+
+    Argus.Values.spelled_type(name, outline)
+  end
 
   defp prepared(%Prepared{} = prepared), do: {:ok, prepared}
 

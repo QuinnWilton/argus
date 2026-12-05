@@ -143,7 +143,7 @@ defmodule Argus.Analyses.Exposure do
   def finding(:unredacted_secret_inferred, [mod, field, kind, aware, via, permille, anchor]) do
     Findings.heuristic(
       finding(:unredacted_secret, [mod, field, kind, aware, via, anchor]),
-      String.to_integer(permille),
+      permille,
       "a classifier names #{field} a secret, most likely a #{kind}"
     )
   end

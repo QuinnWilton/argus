@@ -11,7 +11,7 @@ defmodule Argus.Analyses.FailureConsistencyTest do
 
     for [func, _site, callee, belief, agree, deviate, _target | _] <-
           results["inconsistent_handling"],
-        do: {func, callee, belief, String.to_integer(agree), String.to_integer(deviate)}
+        do: {func, callee, belief, agree, deviate}
   end
 
   describe "result_checked" do
@@ -244,7 +244,7 @@ defmodule Argus.Analyses.FailureConsistencyTest do
 
       assert Enum.count(facts[:call_result], &(List.last(&1) == ":gvar")) == 4
 
-      assert [{func, "4", "1", ":gvar"}] = targets([C.SameTargetBare])
+      assert [{func, 4, 1, ":gvar"}] = targets([C.SameTargetBare])
       assert func =~ "SameTargetBare:e/1"
     end
 
@@ -253,7 +253,7 @@ defmodule Argus.Analyses.FailureConsistencyTest do
     end
 
     test "is the module's processes for a client call on the pid it is handed" do
-      assert [{func, "4", "1", "processes of Argus.Test.Fixtures.Consistency.DeviantBare"}] =
+      assert [{func, 4, 1, "processes of Argus.Test.Fixtures.Consistency.DeviantBare"}] =
                targets([C.DeviantBare])
 
       assert func =~ "DeviantBare:e/1"
@@ -272,7 +272,7 @@ defmodule Argus.Analyses.FailureConsistencyTest do
     end
 
     test "is what a helper returns when the helper builds the target" do
-      assert [{func, "3", "1", "what Argus.Test.Fixtures.Consistency.ViaClient:via/1 returns"}] =
+      assert [{func, 3, 1, "what Argus.Test.Fixtures.Consistency.ViaClient:via/1 returns"}] =
                targets([C.ViaClient])
 
       assert func =~ "ViaClient:d/1"
@@ -321,8 +321,8 @@ defmodule Argus.Analyses.FailureConsistencyTest do
         "M:f/1#3",
         "DynamicSupervisor:start_child/2",
         "result_checked",
-        to_string(agree),
-        to_string(deviate),
+        agree,
+        deviate,
         "",
         "",
         "",
@@ -348,8 +348,8 @@ defmodule Argus.Analyses.FailureConsistencyTest do
           "M:f/1#3",
           "GenServer:call/2",
           "exception_guarded",
-          "9",
-          "3",
+          9,
+          3,
           "",
           "exit",
           "none",

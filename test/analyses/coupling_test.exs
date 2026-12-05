@@ -305,18 +305,18 @@ defmodule Argus.Analyses.CouplingTest do
         sync_call: [["B:ask/0", "C"]]
       }
 
-      assert [[_, "A", "B", "restart_policy", "temporary", _, _, _, "inferred", "0"]] =
+      assert [[_, "A", "B", "restart_policy", "temporary", _, _, _, "inferred", 0]] =
                coupling_rows(base)
 
       doubted = Map.put(base, :prior_talks_to_process, [["B", "120"]])
 
-      assert [[_, "A", "B", "restart_policy", _, _, _, _, "doubted", "120"]] =
+      assert [[_, "A", "B", "restart_policy", _, _, _, _, "doubted", 120]] =
                coupling_rows(doubted)
 
       # At 0.7 the model thinks B is a process after all: the inference stands.
       confirmed = Map.put(base, :prior_talks_to_process, [["B", "700"]])
 
-      assert [[_, "A", "B", "restart_policy", _, _, _, _, "inferred", "0"]] =
+      assert [[_, "A", "B", "restart_policy", _, _, _, _, "inferred", 0]] =
                coupling_rows(confirmed)
 
       # A resolved call is never doubted, whatever the prior says.
@@ -325,7 +325,7 @@ defmodule Argus.Analyses.CouplingTest do
         |> Map.put(:sync_call, [["A:h/0", "B"], ["B:ask/0", "C"]])
         |> Map.put(:prior_talks_to_process, [["B", "50"]])
 
-      assert [[_, "A", "B", "restart_policy", "temporary", _, _, _, "resolved", "0"]] =
+      assert [[_, "A", "B", "restart_policy", "temporary", _, _, _, "resolved", 0]] =
                coupling_rows(resolved)
     end
 
@@ -341,7 +341,7 @@ defmodule Argus.Analyses.CouplingTest do
         {:function, "A:h/0"},
         {:function, "A:h/0"},
         "doubted",
-        "120"
+        120
       ]
 
       finding = Coupling.finding(:sibling_dependency, row)
@@ -372,7 +372,7 @@ defmodule Argus.Analyses.CouplingTest do
         "B:handle_call/3#7",
         "A:init/1#2",
         "inferred",
-        "0"
+        0
       ]
 
       finding = Coupling.finding(:sibling_dependency, row)

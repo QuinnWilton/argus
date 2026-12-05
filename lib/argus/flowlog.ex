@@ -29,7 +29,8 @@ defmodule Argus.FlowLog do
   alias Argus.FlowLog.Toolchain
   alias Argus.FlowLog.Values
 
-  @type result :: %{String.t() => [[String.t()]]}
+  @typedoc "A solve's rows by relation, each column as `Argus.FlowLog.Values` spells it."
+  @type result :: %{String.t() => [[Values.value()]]}
 
   # 5 minutes: how long a commit may run by default.
   @default_timeout 300_000
@@ -299,8 +300,8 @@ defmodule Argus.FlowLog do
     says = if found == :none, do: "says no format", else: "is of format #{inspect(found)}"
 
     "the sidecar #{path} of the program #{says}, and this version of argus reads format " <>
-      "#{Values.format()}: it was written by another version, whose ids are not this " <>
-      "one's. Write the program again (`Argus.FlowLog.write/3`; argus's own programs are " <>
+      "#{Values.format()}: it was written by another version, which reads a solve back " <>
+      "another way. Write the program again (`Argus.FlowLog.write/3`; argus's own programs are " <>
       "written when argus is compiled)"
   end
 
@@ -652,17 +653,20 @@ defmodule Argus.FlowLog do
   @doc """
   Solves the program at `rules_path` over the facts in `facts_dir`, in an
   engine of its own, and returns every `.csv` output's rows by its file's
-  name without the extension, each relation's rows sorted
-  (`decode_output/1`). An output the program names `.facts` (a stage's,
+  name without the extension, each relation's rows in the order of the
+  text the engine wrote (`decode_output/1`: a number orders by its
+  digits there, whatever it is read back as). An output the program names `.facts` (a stage's,
   read by other programs as an input) is written to `:output_dir` only.
 
   Every input the program reads must have its file in `facts_dir`: a
   missing one is an `Argus.MissingRelationError`, never an empty
   relation.
 
-  A program that holds union values (one with a sidecar,
-  `Argus.FlowLog.Values`) answers as it was written: each id read back
-  as its value, the relations its lowering added left out. A program
+  A row holds, for each column, what `Argus.FlowLog.Values` says
+  ("How a column is spelled"): text, an integer for a number, a value.
+  A program that holds union values (one with a sidecar) answers as it
+  was written: each id read back as its value, the relations its
+  lowering added left out. A program
   that holds values of a type with a `bound:` and builds none leaves
   the given ones to whoever gives them to count: the directory's are
   counted here before each solve (`Argus.FlowLog.Values.check_dir/2`).
@@ -706,7 +710,7 @@ defmodule Argus.FlowLog do
 
             with {:ok, _report} <- Engine.commit(engine, out, inputs, %{}, timeout),
                  {:ok, result} <- read_outputs(out, built.manifest),
-                 {:ok, result} <- written(plan, result) do
+                 {:ok, result} <- written(plan, built.manifest, result) do
               copy_outputs(out, built.manifest, Keyword.get(opts, :output_dir))
               {:ok, result}
             else
@@ -748,9 +752,10 @@ defmodule Argus.FlowLog do
   # A program with a sidecar holds union values as ids
   # (`Argus.FlowLog.Values`): its rows are the written program's, each
   # id read back as its value, or the solve has no answer (a list past
-  # its type's `max:`).
-  defp written(nil, result), do: {:ok, result}
-  defp written(plan, result), do: Values.decode(plan, result)
+  # its type's `max:`). One without holds no value, and its rows are
+  # read by the types its text declares, by the same reader.
+  defp written(nil, manifest, result), do: Values.decode(Values.plain(manifest), result)
+  defp written(plan, _manifest, result), do: Values.decode(plan, result)
 
   @doc """
   Solves a Herbrand program once on FlowLog and answers as the program
@@ -760,6 +765,14 @@ defmodule Argus.FlowLog do
   `Herbrand.Reference.solve/3` gives, from the engine. A solve a limit
   stops answers the limit, and nothing the engine wrote as it stopped
   is read (`Herbrand.FlowLog.answer/2`).
+
+  This is the boundary between the two layers, and it answers as
+  Herbrand does on purpose. argus's own routes (`run/3`,
+  `Argus.analyze/3`, `Argus.Analysis.run_rules/3`) answer `{:refused,
+  refusal}` and rows as the host spells them, a function its ID
+  (`Argus.Analysis`, "What a row holds"); `solve/3` answers Herbrand's
+  `{:limit, _}` and `{:bound, _}` and Herbrand's values, a function
+  `{:mfa, "Mod", "name", 1}`, and takes its inputs spelled so.
 
   `program` is a rule module (`Herbrand.Rules`), which is the program
   linked from it, a whole program (what `Herbrand.Link.link!/1` or
@@ -826,11 +839,13 @@ defmodule Argus.FlowLog do
   (its errors), and one the lowering refuses is
   `{:error, {:unlowered, message}}`.
 
-  `:given` is rows for inputs of the program's own, by relation
-  (`Herbrand.Program.given/2`): they are written into the program as
-  facts, and it reads no file for those relations. A program not yet
-  prepared takes it, and it raises `ArgumentError` as that function
-  does. Any other option raises `ArgumentError`, naming it.
+  `:inputs` is rows for inputs of the program's own, by relation, each
+  column spelled as a row argus answers holds it
+  (`t:Argus.Analysis.inputs/0`): they are written into the program as
+  facts (`Herbrand.Program.given/2`), and it reads no file for those
+  relations. A program not yet prepared takes it, and it raises
+  `ArgumentError` for a row that is none of its relation's. Any other
+  option raises `ArgumentError`, naming it.
   """
   @spec write(
           module()
@@ -842,7 +857,7 @@ defmodule Argus.FlowLog do
           keyword()
         ) :: {:ok, Path.t()} | {:error, term()}
   def write(program, path, opts \\ []) do
-    known!(opts, [:given], "write/3")
+    known!(opts, [:inputs], "write/3")
 
     # Named at run time, as in `solve/3`.
     hosted = Module.concat(__MODULE__, "Hosted")

@@ -85,7 +85,7 @@ defmodule Argus.Analyses.BlockingCycleTest do
 
       # Side → Front → Back is the one real chain.
       for [_from, _to, "chain", depth | _] <- results["call_chain"] do
-        assert depth == "2", "call chain depth #{depth}"
+        assert depth == 2, "call chain depth #{depth}"
       end
     end
 

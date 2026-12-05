@@ -64,7 +64,7 @@ defmodule Argus.Analyses.BlockingFanInTest do
 
       assert {:ok, results} = Memo.analyze(modules, :blocking)
 
-      assert [["Argus.Test.Fixtures.BottleneckTarget", "5", "bounded"]] =
+      assert [["Argus.Test.Fixtures.BottleneckTarget", 5, "bounded"]] =
                results["sync_call_fan_in"]
 
       # Raw rows carry one entry per witnessing function; finding
@@ -80,15 +80,15 @@ defmodule Argus.Analyses.BlockingFanInTest do
 
   describe "a bottleneck: one shared process five modules wait on directly" do
     test "a named server's client API, called from five modules", %{fan_in: fan_in} do
-      assert fan_in["Hot"] == {"5", "bounded"}
+      assert fan_in["Hot"] == {5, "bounded"}
     end
 
     test "GenServer.call by the registered name, from five modules", %{fan_in: fan_in} do
-      assert fan_in["CalledByName"] == {"5", "bounded"}
+      assert fan_in["CalledByName"] == {5, "bounded"}
     end
 
     test "a name the caller chooses may be the one every caller shares", %{fan_in: fan_in} do
-      assert fan_in["MaybeNamed"] == {"5", "bounded"}
+      assert fan_in["MaybeNamed"] == {5, "bounded"}
     end
 
     test "the callers are the modules making the calls", %{results: results} do
@@ -123,28 +123,28 @@ defmodule Argus.Analyses.BlockingFanInTest do
     end
 
     test "deferring to its own continuation still serializes", %{fan_in: fan_in} do
-      assert fan_in["DefersToItself"] == {"5", "bounded"}
+      assert fan_in["DefersToItself"] == {5, "bounded"}
     end
 
     test "one request answered in the handler still serializes", %{fan_in: fan_in} do
-      assert fan_in["HandsOffOneRequest"] == {"5", "bounded"}
+      assert fan_in["HandsOffOneRequest"] == {5, "bounded"}
     end
   end
 
   describe "(d) callers waiting with :infinity" do
     test "the fan-in says they wait rather than time out", %{fan_in: fan_in} do
-      assert fan_in["Patient"] == {"5", "infinity"}
+      assert fan_in["Patient"] == {5, "infinity"}
     end
 
     test "the finding drops the timeout consequence" do
       [patient] =
         Argus.Findings.build(Argus.Analyses.Blocking, %{
-          "sync_call_fan_in" => [["Patient", "5", "infinity"]]
+          "sync_call_fan_in" => [["Patient", 5, "infinity"]]
         })
 
       [hot] =
         Argus.Findings.build(Argus.Analyses.Blocking, %{
-          "sync_call_fan_in" => [["Hot", "5", "bounded"]]
+          "sync_call_fan_in" => [["Hot", 5, "bounded"]]
         })
 
       refute patient.detail =~ "timing out"

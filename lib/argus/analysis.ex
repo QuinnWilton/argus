@@ -128,34 +128,48 @@ defmodule Argus.Analysis do
 
   ### What a row holds
 
-  `run/3` (and `run_rules/3`) answer each output relation's rows, a
-  list for each row with one element for each column, by the column's
-  type:
+  A row is a list with one element for each column, and a column is
+  spelled one way wherever argus hands a row out or takes one in: in
+  what `run/3` and `run_rules/3` answer, in the row `c:finding/2`,
+  `c:evidence/2` and `c:kind/2` are handed, and in the rows `inputs:`
+  and `c:inputs/0` give a program. By the column's type:
 
   | Column | In a row |
   |---|---|
   | `symbol`, an `instr_id`, a `module_name`, any subtype of text | the text |
-  | `number`, any integer type | its decimal digits, as text (`"3"`) |
+  | `number`, any integer type | an integer (`3`) |
+  | `f32`, `f64` | the digits the engine writes, as text (`"0.5"`, `"NaN"`); `inputs:` takes a float, the one column not given as it is read |
   | `func_id` | the function's ID, `"Mod:name/arity"` (`Argus.InstrId`) |
   | `module`, `runs`, `object` | the text host code holds one as (`Argus.Values.spelling/2`: a module's name or `"dynamic"`) |
   | any other union: argus's (`where`, `source`, `ident`, ...) or the program's own | the value: a tuple that starts with the constructor's name, then a value for each field (`{:at, "Mod:f/1#3"}`, `{:nowhere}`, `{:wide, 3}`) |
   | a list | a list of its elements' values |
 
-  Inside a value a field is typed: a number is an integer and a nested
-  union a tuple; a function, a module, a `runs` or an object is still
-  the text it is spelled as. A finding builder matches a value's
-  constructor (`Argus.Findings.at_where/1` takes a `where`), and a
-  program's own union needs no declaration outside its rule module to
-  be read back. An output column may be text, a number, a union or a
-  list; a `bool` or a record is no column of an output, and the engine
-  refuses a program that has one, naming the column.
+  A field inside a value is spelled as a column of its type is: a
+  number is an integer, a nested union a tuple, and a function, a
+  module, a `runs` or an object the text it is spelled as. So a row
+  read out is a row that can be given: `inputs:` takes for a column
+  what a row holds for it, a function's ID for a function among them,
+  and refuses a function, a module or a `runs` written as a tuple. An
+  object a rule built from other objects, whose name is not read back
+  (`Argus.Values`, "An object"), is given as its value (`{:built,
+  call, object}`), as an extractor hands one.
 
-  `Argus.FlowLog.solve/3`, which solves a rule module over rows or a
-  facts directory without the graph, answers every column typed: a
-  number an integer, a function `{:mfa, "Mod", "name", 1}`, a module
-  `{:mod, "Mod"}`. `Argus.Values.spelled/2` reads the types the table
-  says are held as text back from it, and `String.to_integer/1` a number; there is no
-  converter of a whole row.
+  A finding builder matches a value's constructor
+  (`Argus.Findings.at_where/1` takes a `where`), and a program's own
+  union needs no declaration outside its rule module to be read back.
+  An output column may be text, a number, a union or a list; a `bool`
+  or a record is no column of an output, and the engine refuses a
+  program that has one, naming the column. A program that declares no
+  union, and `{:dl, path}` text written by hand, are read the same way,
+  by the types their relations declare. `Argus.FlowLog.Values` is the
+  one place in the code that says all this ("How a column is spelled").
+
+  `Argus.FlowLog.solve/3` is not one of argus's routes: it is
+  Herbrand's solve, on argus's engine, and answers and takes
+  Herbrand's values, where the types this table says are held as text
+  are tuples (a function `{:mfa, "Mod", "name", 1}`, a module `{:mod,
+  "Mod"}`). `Argus.Values.spelled/2` and `Argus.Values.spelling/2`
+  cross between the two, a value at a time.
 
   ### With an extractor and options of its own
 
@@ -452,8 +466,9 @@ defmodule Argus.Analysis do
   Converts one output-relation row into finding attributes.
 
   Receives the relation name (as declared in `output_relations/0`) and the
-  row (`t:row/0`: an element for each declared field, text for most and
-  the value for a column of a union or a list type). Implementations
+  row (`t:row/0`: an element for each declared field, text for text, an
+  integer for a number and the value for a column of a union or a list
+  type). Implementations
   assign a severity, write title/detail prose, and attach the most precise
   anchor the row allows — see `Argus.Findings` for the construction
   helpers. Optional: analyses without it fall back to a generic
@@ -493,7 +508,7 @@ defmodule Argus.Analysis do
   title by), or nil for a relation that reports one kind. Never prose: a
   kind stays as it is when a title is reworded.
   """
-  @callback kind(relation :: atom(), row :: [term()]) :: String.t() | nil
+  @callback kind(relation :: atom(), row :: row()) :: String.t() | nil
 
   @optional_callbacks analyses: 1, inputs: 0, finding: 2, evidence: 2, kind: 2
 
@@ -503,25 +518,26 @@ defmodule Argus.Analysis do
 
   @typedoc """
   Rows for the inputs of a rule module's own, by relation: each row a
-  list with a value for each column, text for a `symbol`, an integer
-  for a number, and a tuple that starts with the constructor's name for
-  a union's value, a function among them (`{:mfa, "Mod", "name", 1}`):
-  what `Herbrand.Program.given/2` takes.
+  list with an element for each column, spelled as a row argus answers
+  spells it (`t:row/0`, "What a row holds" in the module's
+  documentation): text for a `symbol`, an integer for a number, a
+  function's ID for a function, and a tuple that starts with the
+  constructor's name for any other union's value.
   """
-  @type inputs :: %{optional(atom() | String.t()) => [[term()]]}
+  @type inputs :: %{optional(atom() | String.t()) => [row()]}
+
   @typedoc """
-  An analysis's output rows by relation: each row a list with an
-  element for each column, text for every column but one of a union or
-  a list type, which holds the value (see "What a row holds" in the
+  An analysis's output rows by relation (see "What a row holds" in the
   module's documentation).
   """
   @type result :: %{String.t() => [row()]}
 
   @typedoc """
-  One row of an output relation: an element for each column, text for
-  every column but one of a union or a list type, which holds the value.
+  One row of a relation: an element for each column, text for text, an
+  integer for a number, and the value for a column of a union or a
+  list type ("What a row holds" in the module's documentation).
   """
-  @type row :: [String.t() | Herbrand.Values.value()]
+  @type row :: [Argus.FlowLog.Values.value()]
 
   # ── Concerns and sets (Argus.Analysis.Sets) ─────────────────────────
 
@@ -672,8 +688,11 @@ defmodule Argus.Analysis do
   (`Argus.Run.analyze/3`).
 
   Returns `{:ok, results}` where results is a map of relation name to
-  list of rows, sorted. Each row is a list with an element for each
-  column (`t:row/0`, "What a row holds" above). A solve the program's
+  list of rows. Each row is a list with an element for each column
+  (`t:row/0`, "What a row holds" above). The rows are in an order that
+  is the same from run to run and is no order of the rows as read: the
+  order of the text an engine wrote, where a value is an id and a
+  number its digits. A caller that wants an order sorts. A solve the program's
   own limits refuse is `{:refused, refusal}` (`Argus.FlowLog.Refusal`):
   an answer about the facts, where `{:error, reason}` is a solve that
   failed.

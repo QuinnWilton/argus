@@ -268,7 +268,7 @@ defmodule Argus.Analyses.Blocking do
   defp answering(attrs, target, "local", p) do
     Findings.heuristic(
       attrs,
-      String.to_integer(p),
+      p,
       "#{target} answers every call from inside the node"
     )
   end

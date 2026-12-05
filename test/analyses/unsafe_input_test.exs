@@ -313,7 +313,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
           "channel",
           "flow",
           "",
-          "0",
+          0,
           safety
         ]
       end
@@ -334,7 +334,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
           ":erlang:binary_to_term/1",
           "deserialization",
           "",
-          "0",
+          0,
           "dynamic"
         ])
 
@@ -639,7 +639,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
           "controller",
           "rendered",
           "",
-          "0",
+          0,
           ""
         ])
 
@@ -847,7 +847,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
 
     test "tracks proximity rather than sink type" do
       row = fn prox ->
-        ["i", "M:f/1", "String:to_atom/1", "atom", "E:call/2", "plug", prox, "", "0", ""]
+        ["i", "M:f/1", "String:to_atom/1", "atom", "E:call/2", "plug", prox, "", 0, ""]
       end
 
       assert %{severity: :error} = UnsafeInput.finding(:sink_reachable, row.("flow"))
@@ -872,22 +872,22 @@ defmodule Argus.Analyses.UnsafeInputTest do
         ]
       end
 
-      assert %{severity: :error} = UnsafeInput.finding(:sink_reachable, row.("flow", "", "0"))
+      assert %{severity: :error} = UnsafeInput.finding(:sink_reachable, row.("flow", "", 0))
 
       assert %{severity: :warning} =
-               UnsafeInput.finding(:sink_reachable, row.("adjacent", "", "0"))
+               UnsafeInput.finding(:sink_reachable, row.("adjacent", "", 0))
 
       # The tier that is :info for the other sinks.
       assert %{severity: :warning} =
-               UnsafeInput.finding(:sink_reachable, row.("transitive", "", "0"))
+               UnsafeInput.finding(:sink_reachable, row.("transitive", "", 0))
 
       # A prior that says the function reads configuration still marks the
       # row heuristic, and leaves it at :warning.
-      stepped = UnsafeInput.finding(:sink_reachable, row.("adjacent", "config", "900"))
+      stepped = UnsafeInput.finding(:sink_reachable, row.("adjacent", "config", 900))
       assert stepped.severity == :warning and stepped.provenance == :heuristic
 
       # The atom sink beside it keeps its tiers.
-      atom = row.("adjacent", "config", "900") |> List.replace_at(3, "atom")
+      atom = row.("adjacent", "config", 900) |> List.replace_at(3, "atom")
       assert %{severity: :info} = UnsafeInput.finding(:sink_reachable, atom)
 
       # Nor does the tooling step take it lower: the floor rides with the
@@ -896,8 +896,8 @@ defmodule Argus.Analyses.UnsafeInputTest do
 
       findings =
         Argus.Findings.build(UnsafeInput, %{
-          "sink_reachable" => [row.("transitive", "", "0") |> List.replace_at(0, "M:f/1#3")],
-          "tooling" => [["M", "prior", "990"]]
+          "sink_reachable" => [row.("transitive", "", 0) |> List.replace_at(0, "M:f/1#3")],
+          "tooling" => [["M", "prior", 990]]
         })
 
       assert [%{severity: :warning, provenance: :heuristic} = built] = findings
@@ -914,7 +914,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
         "live_view",
         "flow",
         "",
-        "0",
+        0,
         ""
       ]
 
@@ -942,7 +942,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
             "channel",
             "direct",
             "",
-            "0",
+            0,
             "unsafe"
           ]
         )
@@ -961,7 +961,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
                  "A:a/1",
                  "atom",
                  "",
-                 "0",
+                 0,
                  ""
                ])
 
@@ -972,7 +972,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
                  "A:a/1",
                  "deserialization",
                  "",
-                 "0",
+                 0,
                  "unsafe"
                ])
 
@@ -983,7 +983,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
                  "A:a/1",
                  "code",
                  "",
-                 "0",
+                 0,
                  ""
                ])
     end
@@ -996,7 +996,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
           "A:a/1",
           "atom",
           "configured",
-          "930",
+          930,
           ""
         ])
 
@@ -1013,7 +1013,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
           "A:a/1",
           "deserialization",
           "stored",
-          "960",
+          960,
           "unsafe"
         ])
 
@@ -1027,7 +1027,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
           "A:a/1",
           "code",
           "operator",
-          "910",
+          910,
           ""
         ])
 

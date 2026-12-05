@@ -172,12 +172,16 @@ defmodule Argus.Clientlib.ProcessesTest do
   defp short(s) when is_binary(s), do: String.replace(s, "Argus.Test.Fixtures.PidFlow.", "")
   # A column that holds a value of a union names no fixture module.
   defp short(value) when is_tuple(value), do: value
+  # Nor does a number.
+  defp short(value) when is_integer(value), do: value
 
   # A process id with its site dropped: "server Worker:start_link/1#6" is
   # "server Worker:start_link/1".
   # A column that holds a value (send_target's message) has no site to cut.
   defp unsite(id) when is_binary(id), do: String.replace(id, ~r/#\d+$/, "")
   defp unsite(value) when is_tuple(value), do: value
+  # Nor has a number.
+  defp unsite(value) when is_integer(value), do: value
 
   defp unsited(rows), do: Enum.map(rows, fn row -> Enum.map(row, &unsite/1) end)
 
@@ -185,8 +189,8 @@ defmodule Argus.Clientlib.ProcessesTest do
     r = solve(ctx, ~w(return_points_to param_points_to call_target))
 
     # Worker.start_link is a factory: the process Owner.run keeps is its own.
-    assert ["Worker:ping/1", "0", "start Owner:run/0"] in unsited(r["param_points_to"])
-    assert ["Owner:relay/1", "0", "start Owner:run/0"] in unsited(r["param_points_to"])
+    assert ["Worker:ping/1", 0, "start Owner:run/0"] in unsited(r["param_points_to"])
+    assert ["Owner:relay/1", 0, "start Owner:run/0"] in unsited(r["param_points_to"])
     # Owner.run hands the pid down two helpers to Worker.notify's cast: the
     # cast is Owner.run's, not the helpers'.
     assert ["Owner:run/0", "cast", "start Owner:run/0"] in unsited(r["call_target"])
@@ -342,10 +346,10 @@ defmodule Argus.Clientlib.ProcessesTest do
     params = unsited(r["param_points_to"])
 
     # A starts B with self(): B's init/1, and so B's state, holds A.
-    assert ["CycleB:init/1", "0", "server CycleA:start_link/1"] in params
-    assert ["CycleB:handle_call/3", "2", "server CycleA:start_link/1"] in params
+    assert ["CycleB:init/1", 0, "server CycleA:start_link/1"] in params
+    assert ["CycleB:handle_call/3", 2, "server CycleA:start_link/1"] in params
     # A keeps B's pid, returned from init/1 in {:ok, pid}, as its state.
-    assert ["CycleA:handle_call/3", "2", "server CycleB:start_link/1"] in params
+    assert ["CycleA:handle_call/3", 2, "server CycleB:start_link/1"] in params
     assert ["CycleA:handle_call/3", "CycleB"] in r["sync_dependency"]
     assert ["CycleB:handle_call/3", "CycleA"] in r["sync_dependency"]
   end
@@ -414,8 +418,8 @@ defmodule Argus.Clientlib.ProcessesTest do
     r = solve(ctx, ~w(param_points_to call_target))
     params = unsited(r["param_points_to"])
 
-    assert ["Hub:subscribe/1", "0", "server Listener:start_link/1"] in params
-    assert Enum.any?(params, &match?(["Hub:handle_cast/2", "0", "Hub:subscribe/1"], &1))
+    assert ["Hub:subscribe/1", 0, "server Listener:start_link/1"] in params
+    assert Enum.any?(params, &match?(["Hub:handle_cast/2", 0, "Hub:subscribe/1"], &1))
 
     assert ["Hub:handle_call/3", "call", "server Listener:start_link/1"] in unsited(
              r["call_target"]
@@ -440,7 +444,7 @@ defmodule Argus.Clientlib.ProcessesTest do
 
   test "a pid in a function's sixth parameter", ctx do
     r = solve(ctx, ~w(param_points_to))
-    assert ["Starts:seven/7", "5", "spawn Starts:wide/0"] in unsited(r["param_points_to"])
+    assert ["Starts:seven/7", 5, "spawn Starts:wide/0"] in unsited(r["param_points_to"])
   end
 
   test "names live in three registries and a child spec", ctx do
@@ -653,7 +657,7 @@ defmodule Argus.Clientlib.ProcessesTest do
     targets = for ["ConnUser:handle_call/3", _, _, "call", p] <- r["process_call"], do: p
     assert targets == ["start ConnUser:init/1#8"]
 
-    assert ["child ConnSup#0", "ConnSup", "0"] in r["supervised_process"]
+    assert ["child ConnSup#0", "ConnSup", 0] in r["supervised_process"]
 
     assert ["start ConnUser:init/1#8", "ConnUser:init/1", "ConnUser:init/1#8"] in r[
              "private_process"

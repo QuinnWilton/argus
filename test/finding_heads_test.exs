@@ -20,9 +20,10 @@ defmodule Argus.FindingHeadsTest do
 
   alias Argus.Analysis
 
-  # Placeholder values a free column takes, all at once per attempt: a
-  # builder that needs a number, an instruction ID or an empty site
-  # renders under at least one of them.
+  # Placeholder values a free column of text takes, all at once per
+  # attempt: a builder that needs digits, an instruction ID or an empty
+  # site renders under at least one of them. A column of a number takes
+  # an integer (`text_column/2`).
   @fillers ["M:f/1#3", "M:f/1", "M", "", "dynamic", "3"]
 
   # A free column of a union type takes a value of each of the type's
@@ -176,8 +177,10 @@ defmodule Argus.FindingHeadsTest do
     end
   end
 
+  # A number is an integer in a row, a literal one as the head wrote it.
+  defp text_column({_name, :number, _doc}, {:lit, value}), do: [String.to_integer(value)]
   defp text_column(_field, {:lit, value}), do: [value]
-  defp text_column({_name, :number, _doc}, :free), do: ["3"]
+  defp text_column({_name, :number, _doc}, :free), do: [3]
   defp text_column({_name, _kind, doc}, :free), do: alternatives(doc) || [:free]
 
   # The value of the type a head wrote as a constant: the constructor
