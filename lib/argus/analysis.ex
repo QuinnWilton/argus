@@ -157,8 +157,7 @@ defmodule Argus.Analysis do
   An output column may be text, a number, a union or a list; a `bool`
   or a record is no column of an output, and the engine refuses a
   program that has one, naming the column. A program that declares no
-  union, and `{:dl, path}` text written by hand, are read the same way,
-  by the types their relations declare. `Argus.FlowLog.Values` is the
+  union is read the same way, by the types its relations declare. `Argus.FlowLog.Values` is the
   one place in the code that says all this ("How a column is spelled").
 
   `Argus.FlowLog.solve/3` is not one of argus's routes: it is
@@ -319,26 +318,6 @@ defmodule Argus.Analysis do
 
   A caller that wants the steps apart solves with `run/3`, builds with
   `Argus.Findings.build/2` and places with `Argus.locate/3`.
-
-  ### A program already written
-
-  `{:dl, path}` names a program that is FlowLog text in a file. It
-  is how the query graph names a program argus does not ship: the file
-  a rule module is written as (`Argus.Analysis.Catalog.written/3`),
-  and a stage of a session's own (`Argus.Graph.extend/2`). It is no
-  second way to give an analysis its rules: an analysis names a rule
-  module (`c:rules/0`), and a caller's own program is `{:rules,
-  module}`.
-
-  Text written by hand is solved under the same name, within what text
-  can say. It includes nothing (argus ships no file to include), so it
-  declares each relation it reads, with the columns
-  `Argus.Schema.columns/1` lists. And it reads no relation that holds a
-  union value, which only a rule module's declared types read back: a
-  function's column is one, so `function_def`, `call_edge` and most of
-  the facts are refused it by name (`{:error, {:valued_relation,
-  relation, path}}`). Text that reads relations of its own extractor,
-  with columns of text and numbers, is what is left.
   """
 
   alias Argus.Analysis.Catalog
@@ -509,7 +488,13 @@ defmodule Argus.Analysis do
 
   # Public API types.
 
-  @type analysis :: atom() | {:dl, Path.t()} | {:rules, module()}
+  @typedoc """
+  An analysis as a caller names it: one of argus's by its name
+  (`builtin_analyses/0`), or a program of the caller's own by its rule
+  module. A rule module is the one way to give argus rules; the text an
+  engine reads is written from it and is no name of a program here.
+  """
+  @type analysis :: atom() | {:rules, module()}
 
   @typedoc """
   An analysis module of a package's own as a run takes it: alone, or
@@ -616,28 +601,8 @@ defmodule Argus.Analysis do
   """
   @spec run(modules :: [atom() | String.t()], analysis() | packaged(), keyword()) ::
           Argus.FlowLog.Refusal.outcome(result())
-  def run(modules, analysis, opts \\ []), do: Argus.Run.analyze(modules, analysis, opts)
-
-  @doc """
-  Restricts raw engine results to the relations a built-in analysis
-  declares as its outputs.
-
-  Intermediate clientlib relations (`call_reachable`, `sync_dependency`, ...) are
-  dropped. Custom analyses and unknown names pass through unchanged — there
-  is no declaration to filter against.
-  """
-  @spec filter_to_outputs(result(), analysis()) :: result()
-  def filter_to_outputs(results, {:dl, _path}), do: results
-  def filter_to_outputs(results, {:rules, _module}), do: results
-
-  def filter_to_outputs(results, name) when is_atom(name) do
-    case output_relations(name) do
-      {:ok, relations} ->
-        allowed = Enum.map(relations, &Atom.to_string(&1.name))
-        Map.take(results, allowed)
-
-      :error ->
-        results
-    end
+  def run(modules, analysis, opts \\ []) do
+    Catalog.named!(analysis, "Argus.analyze/3")
+    Argus.Run.analyze(modules, analysis, opts)
   end
 end

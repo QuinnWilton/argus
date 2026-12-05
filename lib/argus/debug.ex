@@ -30,6 +30,12 @@ defmodule Argus.Debug do
   @doc """
   Capture `modules` (BEAM paths, module atoms, or BEAM binaries) for `analysis`.
 
+  The analysis is one of argus's by name, a rule module (`{:rules,
+  module}`), or `{:dl, path}`, the file of a program's FlowLog text: a
+  bundle holds its programs as text to be edited, and takes one back.
+  Text declares no union type, so it reads no relation that holds union
+  values; a program of your own is a rule module.
+
   The destination must not exist. `:extractors` adds custom producers to the
   built-ins; their empty outputs are retained too. `:probes` names intermediate
   relations. `:timeout`, `:workers` and `:concurrency` are forwarded to the
@@ -42,8 +48,12 @@ defmodule Argus.Debug do
   for inspection, never removes a caller's existing directory, and does not
   publish a successful run.
   """
-  @spec capture!([Argus.Pipeline.module_input()], Analysis.analysis(), Path.t(), keyword()) ::
-          Path.t()
+  @spec capture!(
+          [Argus.Pipeline.module_input()],
+          Analysis.analysis() | {:dl, Path.t()},
+          Path.t(),
+          keyword()
+        ) :: Path.t()
   def capture!(modules, analysis, destination, opts \\ []) do
     _ = toolchain!()
     entry = entry_module(analysis)

@@ -85,7 +85,7 @@ defmodule Argus.Graph.UnknownInputTest do
 
   test "on the query graph, an input nobody writes is a missing relation", ctx do
     assert {:error, %Argus.MissingRelationError{} = error} =
-             Argus.analyze(@modules, {:dl, ctx.unknown}, store: ctx.store)
+             Argus.Run.analyze(@modules, {:dl, ctx.unknown}, store: ctx.store)
 
     assert error.relation == "call_edg"
     assert error.path == "call_edg.facts"
@@ -100,7 +100,7 @@ defmodule Argus.Graph.UnknownInputTest do
 
     try do
       assert {:error, %Argus.MissingRelationError{} = error} =
-               Argus.FactsDir.run_rules(dir, {:dl, ctx.unknown})
+               Argus.FactsDir.run_program(dir, {:dl, ctx.unknown})
 
       assert error.relation == "call_edg"
       assert Path.basename(error.path) == "call_edg.facts"
@@ -160,13 +160,13 @@ defmodule Argus.Graph.UnknownInputTest do
 
   test "a relation of the schema with no rows is still an empty relation, on both", ctx do
     assert {:ok, %{"out" => [], "seen" => [_ | _] = seen}} =
-             Argus.analyze(@modules, {:dl, ctx.empty}, store: ctx.store)
+             Argus.Run.analyze(@modules, {:dl, ctx.empty}, store: ctx.store)
 
-    {:ok, dir} = Argus.FactsDir.extract(@modules, [{:dl, ctx.empty}], store: ctx.store)
+    {:ok, dir} = Argus.Run.extract_facts(@modules, [{:dl, ctx.empty}], store: ctx.store)
 
     try do
       assert {:ok, %{"out" => [], "seen" => ^seen}} =
-               Argus.FactsDir.run_rules(dir, {:dl, ctx.empty})
+               Argus.FactsDir.run_program(dir, {:dl, ctx.empty})
     after
       Files.rm_rf!(Path.dirname(dir))
     end

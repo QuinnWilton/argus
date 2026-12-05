@@ -59,7 +59,7 @@ defmodule Argus.Graph.ValuesTest do
     path = write!(dir, "callees")
     assert File.regular?(Values.sidecar(path))
 
-    assert {:ok, results} = Argus.analyze(@modules, {:dl, path}, store: store)
+    assert {:ok, results} = Argus.Run.analyze(@modules, {:dl, path}, store: store)
 
     expected =
       for [_id, caller, mod, func, arity] <- remote_calls(), uniq: true do
@@ -80,11 +80,11 @@ defmodule Argus.Graph.ValuesTest do
   test "a facts directory's solve answers the same values",
        %{dir: dir, store: store} do
     path = write!(dir, "callees")
-    {:ok, on_graph} = Argus.analyze(@modules, {:dl, path}, store: store)
-    {:ok, facts} = Argus.FactsDir.extract(@modules, [{:dl, path}], store: store)
+    {:ok, on_graph} = Argus.Run.analyze(@modules, {:dl, path}, store: store)
+    {:ok, facts} = Argus.Run.extract_facts(@modules, [{:dl, path}], store: store)
 
     try do
-      assert {:ok, over_facts} = Argus.FactsDir.run_rules(facts, {:dl, path})
+      assert {:ok, over_facts} = Argus.FactsDir.run_program(facts, {:dl, path})
 
       assert Map.new(over_facts, fn {name, rows} -> {name, Enum.sort(rows)} end) ==
                Map.new(on_graph, fn {name, rows} -> {name, Enum.sort(rows)} end)

@@ -22,7 +22,9 @@ defmodule Mix.Tasks.Argus.Debug do
   built-in's name, a rule module of the project's own (`use Herbrand.Rules`) by
   its name, or the path of a `.dl` file of FlowLog text. A program of your own
   is a rule module: text declares no union type, so it reads no relation that
-  holds union values (`Argus.Analysis`, "A program of your own").
+  holds union values (`Argus.Analysis`, "A program of your own"). Text is the
+  debug bundle's alone: `Argus.analyze/3` and a project's `analyses:` name a rule
+  module.
 
   Edit the bundle's `rules/` copy, then use `solve`. Repeated `--probe` names
   intermediate relations, including qualified component relations. Omitting

@@ -247,7 +247,7 @@ defmodule Argus.Graph.Solve do
   solved for the notice nor reported from a run before; one that
   failed says nothing here, since its readers degraded with its reason.
   """
-  @spec stage_notices(Roux.Database.t(), term(), [Argus.Analysis.analysis()]) ::
+  @spec stage_notices(Roux.Database.t(), term(), [Argus.Analysis.Catalog.program()]) ::
           [Argus.Findings.notice()]
   def stage_notices(db, program, analyses) when is_list(analyses) do
     read = stages_read(db, analyses, MapSet.new())

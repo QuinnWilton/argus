@@ -168,9 +168,13 @@ defmodule Argus.Run do
   end
 
   @doc "`Argus.analyze/3` over the graph: the analysis's output rows."
-  @spec analyze([atom() | String.t()], Analysis.analysis() | Argus.Analysis.packaged(), keyword()) ::
+  @spec analyze(
+          [atom() | String.t()],
+          Analysis.Catalog.program() | Argus.Analysis.packaged(),
+          keyword()
+        ) ::
           Argus.FlowLog.Refusal.outcome(Analysis.result())
-  def analyze(modules, analysis, opts) do
+  def analyze(modules, analysis, opts \\ []) do
     if Packaged.package?(analysis),
       do: analyze_package(modules, analysis, opts),
       else: analyze_program(modules, analysis, opts)
@@ -373,7 +377,7 @@ defmodule Argus.Run do
   on the missing file, never solving over an empty relation. The
   caller removes the directory (and its parent) as any other.
   """
-  @spec extract_facts([atom() | String.t()], [Analysis.analysis()], keyword()) ::
+  @spec extract_facts([atom() | String.t()], [Analysis.Catalog.program()], keyword()) ::
           {:ok, Path.t()} | {:error, term()}
   def extract_facts(modules, analyses, opts) do
     {extractors, opts} = own_extractors(opts)

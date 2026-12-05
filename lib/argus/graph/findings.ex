@@ -70,7 +70,7 @@ defmodule Argus.Graph.Findings do
 
   @doc """
   An analysis's solved output rows, restricted to the relations it
-  declares (`Argus.Analysis.filter_to_outputs/2`), by relation name:
+  declares (`Argus.Analysis.Catalog.filter_to_outputs/2`), by relation name:
   what `Argus.analyze/3` returns. A row holds each column as its type
   is spelled (`Argus.FlowLog.Values`, "How a column is spelled"): a
   number an integer, and a column of a union type the value, not the
@@ -79,13 +79,13 @@ defmodule Argus.Graph.Findings do
   (`Argus.FlowLog.Refusal`). Depends on the analysis's solve when called
   in a query.
   """
-  @spec results(Roux.Database.t(), term(), Argus.Analysis.analysis()) ::
+  @spec results(Roux.Database.t(), term(), Argus.Analysis.Catalog.program()) ::
           Argus.FlowLog.Refusal.outcome(Argus.Analysis.result())
   def results(db, program, analysis) do
     with {:ok, outputs} <- Runtime.query(db, :solve, {program, analysis}),
          {:ok, rows} <- Solve.read_outputs(db, outputs, :csv),
          {:ok, rows} <- written(db, analysis, rows) do
-      {:ok, Argus.Analysis.filter_to_outputs(rows, analysis)}
+      {:ok, Argus.Analysis.Catalog.filter_to_outputs(rows, analysis)}
     end
   end
 

@@ -126,7 +126,6 @@ defmodule Argus.Analysis.RulesProgramTest do
 
   use ExUnit.Case, async: true
 
-  alias Argus.Analysis
   alias Argus.Analysis.Catalog
   alias Argus.Test.Files
   alias Argus.Test.Fixtures.PidFlow
@@ -141,7 +140,7 @@ defmodule Argus.Analysis.RulesProgramTest do
     path = Argus.Test.Rules.write!(__MODULE__.Exported, Path.join(dir, "exported.dl"))
 
     assert {:ok, %{"exported_caller" => [_ | _] = rows}} = Argus.analyze(@modules, @rules)
-    assert Argus.analyze(@modules, {:dl, path}) == {:ok, %{"exported_caller" => rows}}
+    assert Argus.Run.analyze(@modules, {:dl, path}) == {:ok, %{"exported_caller" => rows}}
 
     # Over a facts directory made for it, and the relations it reads.
     assert {:ok, facts} = Argus.FactsDir.extract(@modules, [@rules])
@@ -150,7 +149,7 @@ defmodule Argus.Analysis.RulesProgramTest do
     assert {:ok, inputs} = Argus.FactsDir.input_relations(@rules)
     assert "function_def" in inputs and "call_edge" in inputs
 
-    assert Analysis.filter_to_outputs(%{"exported_caller" => rows}, @rules) ==
+    assert Argus.Analysis.Catalog.filter_to_outputs(%{"exported_caller" => rows}, @rules) ==
              %{"exported_caller" => rows}
   end
 

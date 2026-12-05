@@ -187,7 +187,7 @@ defmodule Argus.FlowLog do
         "is no program argus can give the values' rows to: `.dl` text declares no union " <>
         "type. Write the program as a rule module that includes argus's own (`use " <>
         "Herbrand.Rules`, `include Argus.Rules.Clientlib.Imports`) and run it as `{:rules, " <>
-        "Module}`, or write it with `Argus.FlowLog.write/3`"
+        "Module}`"
 
   def describe_error({:rules_not_written, module, :not_a_rule_module}),
     do: "#{inspect(module)} is no rule module (`use Herbrand.Rules`)"
@@ -830,28 +830,28 @@ defmodule Argus.FlowLog do
     hosted.solve(program, inputs, opts)
   end
 
-  @doc """
-  Writes a Herbrand program where the query graph reads a program of a
-  caller's own: its FlowLog text at `path`, and, when it holds union
-  values or lists, its sidecar beside it (`Argus.FlowLog.Values`), by
-  which the graph reads a solve's ids back as values. `{:dl, path}` then names
-  the program to `Argus.analyze/3` and to `Argus.run_analyses/2`.
-
-  The program is a rule module (`Herbrand.Rules`: the program linked
-  from it), a whole one (`Herbrand.Link.link!/1`, or `trace!/1`), or one
-  already prepared (`Herbrand.FlowLog.prepare/1`). A
-  program the checker refuses is `{:error, {:unchecked, diagnostics}}`
-  (its errors), and one the lowering refuses is
-  `{:error, {:unlowered, message}}`.
-
-  `:inputs` is rows for inputs of the program's own, by relation, each
-  column spelled as a row argus answers holds it
-  (`t:Argus.Analysis.inputs/0`): they are written into the program as
-  facts (`Herbrand.Program.given/2`), and it reads no file for those
-  relations. A program not yet prepared takes it, and it raises
-  `ArgumentError` for a row that is none of its relation's. Any other
-  option raises `ArgumentError`, naming it.
-  """
+  # Writes a Herbrand program where the query graph reads a program of a
+  # caller's own: its FlowLog text at `path`, and, when it holds union
+  # values or lists, its sidecar beside it (`Argus.FlowLog.Values`), by
+  # which the graph reads a solve's ids back as values. `{:dl, path}` then names
+  # the program to the graph (`t:Argus.Analysis.Catalog.program/0`); a caller
+  # names its rule module, and `Argus.Analysis.Catalog.written/3` writes it.
+  #
+  # The program is a rule module (`Herbrand.Rules`: the program linked
+  # from it), a whole one (`Herbrand.Link.link!/1`, or `trace!/1`), or one
+  # already prepared (`Herbrand.FlowLog.prepare/1`). A
+  # program the checker refuses is `{:error, {:unchecked, diagnostics}}`
+  # (its errors), and one the lowering refuses is
+  # `{:error, {:unlowered, message}}`.
+  #
+  # `:inputs` is rows for inputs of the program's own, by relation, each
+  # column spelled as a row argus answers holds it
+  # (`t:Argus.Analysis.inputs/0`): they are written into the program as
+  # facts (`Herbrand.Program.given/2`), and it reads no file for those
+  # relations. A program not yet prepared takes it, and it raises
+  # `ArgumentError` for a row that is none of its relation's. Any other
+  # option raises `ArgumentError`, naming it.
+  @doc false
   @spec write(
           module()
           | Herbrand.IR.Program.t()
@@ -869,20 +869,19 @@ defmodule Argus.FlowLog do
     hosted.write(program, path, opts)
   end
 
-  @doc """
-  What the program `write/3` writes from a rule module depends on,
-  besides the rows given it: the digest of every rule module it reaches
-  through its includes (`Herbrand.Link.digests/1`), and of the code
-  that links and lowers it (Herbrand's, and `Argus.FlowLog.Hosted`'s),
-  kept with `:store` (a `Roux.Blob`) as a query's code version is. Two
-  calls that answer the same would write the same text for the same
-  rows, so a caller that kept the first need not lower again.
-
-  `:error` when it cannot be told without linking: a module that
-  reaches one that is no rule module, or code with no object file to
-  read (a rule module compiled in memory still has its digest). Any
-  option but `:store` raises `ArgumentError`, naming it.
-  """
+  # What the program `write/3` writes from a rule module depends on,
+  # besides the rows given it: the digest of every rule module it reaches
+  # through its includes (`Herbrand.Link.digests/1`), and of the code
+  # that links and lowers it (Herbrand's, and `Argus.FlowLog.Hosted`'s),
+  # kept with `:store` (a `Roux.Blob`) as a query's code version is. Two
+  # calls that answer the same would write the same text for the same
+  # rows, so a caller that kept the first need not lower again.
+  #
+  # `:error` when it cannot be told without linking: a module that
+  # reaches one that is no rule module, or code with no object file to
+  # read (a rule module compiled in memory still has its digest). Any
+  # option but `:store` raises `ArgumentError`, naming it.
+  @doc false
   @spec identity(module(), keyword()) :: {:ok, term()} | :error
   def identity(module, opts \\ []) when is_atom(module) do
     known!(opts, [:store], "identity/2")

@@ -165,7 +165,9 @@ defmodule Argus.SourceValuesTest do
       assert {:ok, over_dir} = Argus.FactsDir.run_rules(dir, :shutdown)
       assert {:ok, on_graph} = Argus.analyze(modules(), :shutdown)
       sorted = &Map.new(&1, fn {name, rows} -> {name, Enum.sort(rows)} end)
-      assert sorted.(Analysis.filter_to_outputs(over_dir, :shutdown)) == sorted.(on_graph)
+
+      assert sorted.(Argus.Analysis.Catalog.filter_to_outputs(over_dir, :shutdown)) ==
+               sorted.(on_graph)
     end
   end
 
@@ -229,9 +231,9 @@ defmodule Argus.SourceValuesTest do
 
       for {path, relation} <- [{staged, "var_process"}, {fact, "return_var"}] do
         assert {:error, {:valued_relation, ^relation, ^path} = reason} =
-                 Argus.analyze(modules(), {:dl, path})
+                 Argus.Run.analyze(modules(), {:dl, path})
 
-        assert {:error, ^reason} = Argus.FactsDir.run_rules(dir, {:dl, path})
+        assert {:error, ^reason} = Argus.FactsDir.run_program(dir, {:dl, path})
         message = Argus.FlowLog.describe_error(reason)
         assert message =~ "reads `#{relation}`"
         assert message =~ "{:rules, Module}"
@@ -248,8 +250,8 @@ defmodule Argus.SourceValuesTest do
         followed(i) :- block_flow(i, _).
         """)
 
-      assert {:ok, %{"followed" => [_ | _] = rows}} = Argus.analyze(modules(), {:dl, plain})
-      assert Argus.FactsDir.run_rules(dir, {:dl, plain}) == {:ok, %{"followed" => rows}}
+      assert {:ok, %{"followed" => [_ | _] = rows}} = Argus.Run.analyze(modules(), {:dl, plain})
+      assert Argus.FactsDir.run_program(dir, {:dl, plain}) == {:ok, %{"followed" => rows}}
     end
   end
 

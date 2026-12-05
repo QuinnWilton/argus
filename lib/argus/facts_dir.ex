@@ -68,8 +68,10 @@ defmodule Argus.FactsDir do
   """
   @spec extract(modules :: [atom() | String.t()], [Analysis.analysis()], keyword()) ::
           {:ok, Path.t()} | {:error, term()}
-  def extract(modules, analyses, opts \\ []),
-    do: Argus.Run.extract_facts(modules, analyses, opts)
+  def extract(modules, analyses, opts \\ []) when is_list(analyses) do
+    Enum.each(analyses, &Catalog.named!(&1, "Argus.FactsDir.extract/3"))
+    Argus.Run.extract_facts(modules, analyses, opts)
+  end
 
   @doc """
   The relations an analysis actually reads, as FlowLog resolves them.
@@ -88,6 +90,16 @@ defmodule Argus.FactsDir do
   """
   @spec input_relations(Analysis.analysis(), keyword()) :: {:ok, [String.t()]} | {:error, term()}
   def input_relations(analysis, opts \\ []) do
+    Catalog.named!(analysis, "Argus.FactsDir.input_relations/2")
+    program_inputs(analysis, opts)
+  end
+
+  # `input_relations/2` for a program as argus's own code names it
+  # (`t:Argus.Analysis.Catalog.program/0`): a debug bundle's text and a
+  # program the graph keys by its file are asked here.
+  @doc false
+  @spec program_inputs(Catalog.program(), keyword()) :: {:ok, [String.t()]} | {:error, term()}
+  def program_inputs(analysis, opts \\ []) do
     with_program_store(analysis, Keyword.get(opts, :store), fn store ->
       with {:ok, rules_path} <- Catalog.rules_path(analysis, store: store) do
         Argus.FlowLog.input_relations(rules_path, Keyword.take(opts, [:progress]))
@@ -138,6 +150,20 @@ defmodule Argus.FactsDir do
   @spec run_rules(Path.t(), Analysis.analysis(), keyword()) ::
           Argus.FlowLog.Refusal.outcome(Analysis.result())
   def run_rules(facts_dir, analysis, opts \\ []) do
+    Catalog.named!(analysis, "Argus.FactsDir.run_rules/3")
+    run_program(facts_dir, analysis, opts)
+  end
+
+  # `run_rules/3` for a program as argus's own code names it
+  # (`t:Argus.Analysis.Catalog.program/0`): text in a file is solved
+  # within what text can say. It includes nothing, so it declares each
+  # relation it reads, and it reads no relation that holds a union
+  # value, which only a rule module's declared types read back
+  # (`{:error, {:valued_relation, relation, path}}`).
+  @doc false
+  @spec run_program(Path.t(), Catalog.program(), keyword()) ::
+          Argus.FlowLog.Refusal.outcome(Analysis.result())
+  def run_program(facts_dir, analysis, opts \\ []) do
     {inputs, opts} = Keyword.pop(opts, :inputs)
     {store, opts} = Keyword.pop(opts, :store)
 
@@ -204,8 +230,7 @@ defmodule Argus.FactsDir do
   consumers — keeps `instruction`, `remote_call` and friends out of the
   input set of analyses that only reason about supervision structure.
 
-  `run_rules/3` derives it when a directory lacks it
-  (`ensure_stage0/2`). Its output is markedly more stable than its
+  `run_rules/3` derives it when a directory lacks it. Its output is markedly more stable than its
   inputs: it moves only when the *call* structure changes, not when a
   function body does.
 
@@ -258,7 +283,7 @@ defmodule Argus.FactsDir do
 
   The stage reads the facts alone, none of stage 0's outputs, so it is
   derived before or after stage 0. `run_rules/3` derives
-  it when a directory lacks it (`ensure_arguments/2`). It writes its
+  it when a directory lacks it. It writes its
   files as `derive_stage0/2` does: aside, each renamed into place whole,
   none when it fails.
 
@@ -598,23 +623,21 @@ defmodule Argus.FactsDir do
   @spec values_relations() :: [String.t()]
   def values_relations, do: Staged.relations(:values)
 
-  @doc """
-  Whether an analysis reads what the values stage writes, as
-  `reads_points_to?/2` says of points-to.
-  """
-  @spec reads_values?(Analysis.analysis(), keyword()) :: boolean()
+  # Whether an analysis reads what the values stage writes, as
+  # `reads_points_to?/2` says of points-to.
+  @doc false
+  @spec reads_values?(Catalog.program(), keyword()) :: boolean()
   def reads_values?(analysis, opts \\ []) do
-    case input_relations(analysis, opts) do
+    case program_inputs(analysis, opts) do
       {:ok, relations} -> Staged.reads?(:values, relations)
       {:error, _} -> true
     end
   end
 
-  @doc """
-  Derives the values stage into `facts_dir` when one of `analyses` reads
-  it and it is not already there, as `ensure_points_to/3` does.
-  """
-  @spec ensure_values(Path.t(), [Analysis.analysis()], keyword()) :: :ok | {:error, term()}
+  # Derives the values stage into `facts_dir` when one of `analyses` reads
+  # it and it is not already there, as `ensure_points_to/3` does.
+  @doc false
+  @spec ensure_values(Path.t(), [Catalog.program()], keyword()) :: :ok | {:error, term()}
   def ensure_values(facts_dir, analyses, opts) do
     cond do
       Keyword.get(opts, :stage0, :auto) == :provided ->
@@ -631,29 +654,27 @@ defmodule Argus.FactsDir do
     end
   end
 
-  @doc """
-  Whether an analysis reads what the points-to stage writes, as FlowLog
-  resolves its inputs (`input_relations/2`). An analysis
-  whose inputs cannot be resolved is taken to read it: deriving the
-  stage then reports the real trouble.
-  """
-  @spec reads_points_to?(Analysis.analysis(), keyword()) :: boolean()
+  # Whether an analysis reads what the points-to stage writes, as FlowLog
+  # resolves its inputs (`input_relations/2`). An analysis
+  # whose inputs cannot be resolved is taken to read it: deriving the
+  # stage then reports the real trouble.
+  @doc false
+  @spec reads_points_to?(Catalog.program(), keyword()) :: boolean()
   def reads_points_to?(analysis, opts \\ []) do
-    case input_relations(analysis, opts) do
+    case program_inputs(analysis, opts) do
       {:ok, relations} -> Staged.reads?(:points_to, relations)
       {:error, _} -> true
     end
   end
 
-  @doc """
-  Derives the points-to stage into `facts_dir` when one of `analyses`
-  reads it and it is not already there.
-
-  `stage0: :provided` in `opts` opts out, as it does for stage 0: a
-  caller that projects a directory per analysis supplies the staged
-  relations the analysis reads itself.
-  """
-  @spec ensure_points_to(Path.t(), [Analysis.analysis()], keyword()) :: :ok | {:error, term()}
+  # Derives the points-to stage into `facts_dir` when one of `analyses`
+  # reads it and it is not already there.
+  #
+  # `stage0: :provided` in `opts` opts out, as it does for stage 0: a
+  # caller that projects a directory per analysis supplies the staged
+  # relations the analysis reads itself.
+  @doc false
+  @spec ensure_points_to(Path.t(), [Catalog.program()], keyword()) :: :ok | {:error, term()}
   def ensure_points_to(facts_dir, analyses, opts) do
     cond do
       Keyword.get(opts, :stage0, :auto) == :provided ->
@@ -670,23 +691,22 @@ defmodule Argus.FactsDir do
     end
   end
 
-  @doc """
-  Derives stage 0 into `facts_dir` unless it is already there.
-
-  Analyses read the staged call graph, so it has to be there. Deriving it
-  only when absent keeps this a no-op on the hot path: `extract/3`
-  already staged it, and incremental callers supply a directory that
-  carries their own memoized copy. Hand-built fact directories — tests,
-  ad-hoc probes — get it derived on demand rather than having to know
-  about staging at all.
-
-  `stage0: :provided` in `opts` opts out entirely, of this stage and of
-  the points-to one (`ensure_points_to/3`). A caller that projects a
-  fact directory down to exactly the relations one analysis reads knows
-  whether call_edge is among them; for an analysis that does not read it
-  the file is legitimately absent, and auto-deriving would fail on the
-  layer-1 facts such a directory deliberately omits.
-  """
+  # Derives stage 0 into `facts_dir` unless it is already there.
+  #
+  # Analyses read the staged call graph, so it has to be there. Deriving it
+  # only when absent keeps this a no-op on the hot path: `extract/3`
+  # already staged it, and incremental callers supply a directory that
+  # carries their own memoized copy. Hand-built fact directories — tests,
+  # ad-hoc probes — get it derived on demand rather than having to know
+  # about staging at all.
+  #
+  # `stage0: :provided` in `opts` opts out entirely, of this stage and of
+  # the points-to one (`ensure_points_to/3`). A caller that projects a
+  # fact directory down to exactly the relations one analysis reads knows
+  # whether call_edge is among them; for an analysis that does not read it
+  # the file is legitimately absent, and auto-deriving would fail on the
+  # layer-1 facts such a directory deliberately omits.
+  @doc false
   @spec ensure_stage0(Path.t(), keyword()) :: :ok | {:error, term()}
   def ensure_stage0(facts_dir, opts) do
     cond do
@@ -702,12 +722,11 @@ defmodule Argus.FactsDir do
     end
   end
 
-  @doc """
-  Derives the arguments stage into `facts_dir` unless it is already
-  there, as `ensure_stage0/2` does stage 0, and with the same opt-out
-  (`stage0: :provided`). A relation of the stage the directory states
-  itself is kept.
-  """
+  # Derives the arguments stage into `facts_dir` unless it is already
+  # there, as `ensure_stage0/2` does stage 0, and with the same opt-out
+  # (`stage0: :provided`). A relation of the stage the directory states
+  # itself is kept.
+  @doc false
   @spec ensure_arguments(Path.t(), keyword()) :: :ok | {:error, term()}
   def ensure_arguments(facts_dir, opts) do
     cond do

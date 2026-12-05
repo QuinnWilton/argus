@@ -181,7 +181,7 @@ defmodule Argus.Test.Graph do
           result =
             case Argus.FactsDir.run_rules(dir, analysis) do
               {:ok, rows} ->
-                {:ok, rows |> Argus.Analysis.filter_to_outputs(analysis) |> sorted()}
+                {:ok, rows |> Argus.Analysis.Catalog.filter_to_outputs(analysis) |> sorted()}
 
               # A refusal or a failure, each compared as it is.
               unsolved ->

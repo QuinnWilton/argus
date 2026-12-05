@@ -15,6 +15,31 @@ defmodule Argus.Analysis.Catalog do
 
   alias Argus.Analysis
 
+  @typedoc """
+  A program as argus's own code names it: an analysis as a caller names
+  it (`t:Argus.Analysis.analysis/0`), or the file a program's text is
+  in, `{:dl, path}`. The file is how the query graph keys a program
+  argus does not ship (the text a rule module is written as,
+  `written/3`, and a stage of a session's own, `Argus.Graph.extend/2`),
+  and what a debug bundle holds to be edited (`Argus.Debug`). No caller
+  names an analysis by one (`named!/2`).
+  """
+  @type program :: Analysis.analysis() | {:dl, Path.t()}
+
+  @doc """
+  Raises `ArgumentError` for a program's file where a caller names an
+  analysis: `function` is the call that was given it.
+  """
+  @spec named!(term(), String.t()) :: :ok
+  def named!({:dl, path}, function) do
+    raise ArgumentError,
+          "#{function} takes an analysis by its name or a rule module (`{:rules, module}`), " <>
+            "not a program's text (`{:dl, #{inspect(path)}}`): write the program as a rule " <>
+            "module (`Herbrand.Rules`)"
+  end
+
+  def named!(_analysis, _function), do: :ok
+
   @doc "The names of the built-in analyses, sorted."
   @spec names() :: [atom()]
   def names, do: Enum.map(modules(), & &1.name())
@@ -55,6 +80,29 @@ defmodule Argus.Analysis.Catalog do
     case Enum.find(modules(), &(&1.name() == name)) do
       nil -> :error
       mod -> {:ok, mod}
+    end
+  end
+
+  @doc """
+  Restricts raw engine results to the relations a built-in analysis
+  declares as its outputs.
+
+  Intermediate clientlib relations (`call_reachable`, `sync_dependency`, ...) are
+  dropped. A program of a caller's own and an unknown name pass through
+  unchanged: there is no declaration to filter against.
+  """
+  @spec filter_to_outputs(Analysis.result(), program()) :: Analysis.result()
+  def filter_to_outputs(results, {:dl, _path}), do: results
+  def filter_to_outputs(results, {:rules, _module}), do: results
+
+  def filter_to_outputs(results, name) when is_atom(name) do
+    case output_relations(name) do
+      {:ok, relations} ->
+        allowed = Enum.map(relations, &Atom.to_string(&1.name))
+        Map.take(results, allowed)
+
+      :error ->
+        results
     end
   end
 
@@ -119,7 +167,7 @@ defmodule Argus.Analysis.Catalog do
   under `ARGUS_NO_CACHE`, which keeps nothing there, a temporary store
   that lasts as long as the VM's script.
   """
-  @spec written(Analysis.analysis(), Analysis.inputs() | nil, store: Roux.Blob.t() | Path.t()) ::
+  @spec written(program(), Analysis.inputs() | nil, store: Roux.Blob.t() | Path.t()) ::
           {:ok, atom() | {:dl, Path.t()}} | {:error, term()}
   def written(analysis, inputs \\ nil, opts \\ [])
 
@@ -140,7 +188,7 @@ defmodule Argus.Analysis.Catalog do
   end
 
   @doc "`written/3` for each of `analyses` (with no inputs), or the first one's error."
-  @spec written_each([Analysis.analysis()], store: Roux.Blob.t() | Path.t()) ::
+  @spec written_each([program()], store: Roux.Blob.t() | Path.t()) ::
           {:ok, [atom() | {:dl, Path.t()}]} | {:error, term()}
   def written_each(analyses, opts \\ []) when is_list(analyses) do
     Enum.reduce_while(analyses, {:ok, []}, fn analysis, {:ok, acc} ->
@@ -304,7 +352,7 @@ defmodule Argus.Analysis.Catalog do
   own path, or the file a rule module is written as (`written/3`, under
   `store:`). Either file must exist.
   """
-  @spec rules_path(Analysis.analysis(), store: Roux.Blob.t() | Path.t()) ::
+  @spec rules_path(program(), store: Roux.Blob.t() | Path.t()) ::
           {:ok, Path.t()} | {:error, term()}
   def rules_path(analysis, opts \\ [])
 

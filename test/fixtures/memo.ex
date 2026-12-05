@@ -95,11 +95,18 @@ defmodule Argus.Test.Memo do
   `Argus.analyze(modules, analysis)`, once per run, through the suite's
   blob store (`Argus.Store.default/0`, `Argus.Test.Store`).
   """
-  @spec analyze([module() | String.t()], Argus.Analysis.analysis(), keyword()) ::
+  @spec analyze([module() | String.t()], Argus.Analysis.Catalog.program(), keyword()) ::
           {:ok, map()} | {:error, term()}
   def analyze(modules, analysis, opts \\ []) do
-    once({:analyze, modules, analysis}, opts, fn -> Argus.analyze(modules, analysis, opts) end)
+    once({:analyze, modules, analysis}, opts, fn -> analyze_now(modules, analysis, opts) end)
   end
+
+  # A program's file is how argus's own code names a program, and its
+  # own entry point takes one; a caller's name goes where a caller's does.
+  defp analyze_now(modules, {:dl, _path} = program, opts),
+    do: Argus.Run.analyze(modules, program, opts)
+
+  defp analyze_now(modules, analysis, opts), do: Argus.analyze(modules, analysis, opts)
 
   @doc """
   `Argus.run_analyses(modules, opts)`, once per run for `analyses:`

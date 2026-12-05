@@ -61,7 +61,21 @@ defmodule Argus.Analysis.CatalogTest do
              Argus.analyze([:fake_module_xyz], :startup)
 
     assert {:error, {:rules_not_found, "/nonexistent/rules.dl"}} =
-             Argus.analyze([:lists], {:dl, "/nonexistent/rules.dl"})
+             Argus.Run.analyze([:lists], {:dl, "/nonexistent/rules.dl"})
+  end
+
+  test "a program's file names no analysis to a caller: a rule module does" do
+    program = {:dl, "/nonexistent/rules.dl"}
+
+    for call <- [
+          fn -> Argus.analyze([:lists], program) end,
+          fn -> Argus.FactsDir.extract([:lists], [:startup, program]) end,
+          fn -> Argus.FactsDir.run_rules("/nonexistent/facts", program) end,
+          fn -> Argus.FactsDir.input_relations(program) end
+        ] do
+      error = assert_raise ArgumentError, call
+      assert error.message =~ "{:rules, module}"
+    end
   end
 
   describe "rules_path/1" do

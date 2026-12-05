@@ -83,13 +83,17 @@ Argus.analyze(modules, {:rules, MyApp.Rules.Wide})
   `Argus.analyze/3`, `Argus.FactsDir.run_rules/3`, `extract/3`,
   `input_relations/2`, `Argus.Debug.capture!/4` and `mix argus.debug
   capture MyApp.Rules.Wide DIR`.
-- `{:custom, path}` is `{:dl, path}`: a program that is FlowLog text in
-  a file, which is what it always named. It still runs such text, but
-  only text that includes nothing and declares every relation it reads,
-  and it is refused any
-  relation with a function's column or another union value's
+- `{:custom, path}` is gone, and nothing takes its place: a rule module
+  is the one way to give argus rules, and FlowLog text is the engine's
+  format, written from one. `Argus.analyze/3`, `Argus.run_analyses/2`
+  and `Argus.FactsDir` raise `ArgumentError` for a program's file. A
+  debug bundle alone still takes text (`mix argus.debug capture
+  path/to/program.dl DIR`, `Argus.Debug.capture!/4` with `{:dl, path}`),
+  because a bundle holds its programs as text to be edited: such text
+  includes nothing, declares every relation it reads, and is refused
+  any relation with a function's column or another union value's
   (`{:error, {:valued_relation, relation, path}}`), which is most of the
-  facts. Treat it as gone for a program that reads argus's facts.
+  facts.
 - A relation the program reads that nothing gives it is
   `Argus.MissingRelationError`, where the query graph used to hand it an
   empty relation. `line_info` is one: no solve on the graph is handed
@@ -689,6 +693,7 @@ analysis module with its inputs and options), `t:Argus.FlowLog.value/0`
 | `Argus.Analysis.extract_facts/3`, `run_rules/3`, `input_relations/2`, `valued?/1` | `Argus.FactsDir.extract/3`, `run_rules/3`, `input_relations/2`, `valued?/1`: the facts-directory route is a module of its own |
 | `Argus.Analysis.derive_stage0/2`, `derive_arguments/2`, `derive_points_to/2`, `derive_values/2` and each stage's `*_relations/0` and `*_rules_path/0` | the same names on `Argus.FactsDir`; `arguments_rules_path/0`, `points_to_field_insensitive_rules_path/0` and `values_unknown_rules_path/0`, which nothing read, are gone |
 | `Argus.Analysis.Extraction` | `Argus.FactsDir` |
+| `Argus.Analysis.filter_to_outputs/2` | gone from the API: take the relations `Argus.Analysis.output_relations/1` names (`Map.take/2`) |
 
 An option a call does not take (`Argus.run_analyses/2`, `analyze/3`,
 `locate/3`, `facts/3`, `Argus.FactsDir.extract/3`) raises
@@ -913,9 +918,7 @@ there was no entry.
     `private_relation/2`, which read a program's name back as its
     module wrote it;
   - `Argus.FlowLog.solve/3`, which runs a Herbrand program on FlowLog
-    in one call over rows or a facts directory, and
-    `Argus.FlowLog.write/3`, which writes its text where you name it.
-    `solve/3` answers and takes Herbrand's values, as
+    in one call over rows or a facts directory. `solve/3` answers and takes Herbrand's values, as
     `Herbrand.Reference.solve/3` does; rows as argus spells them are
     what `Argus.analyze/3` answers.
 
