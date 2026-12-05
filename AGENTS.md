@@ -130,6 +130,15 @@ it documents names only types of documented modules.
 and the planted and repaired module in `body/3`. The properties (planted, repaired, noise, once, quiet)
 then hold of it with no expected value written anywhere.
 
+**Retire a hand-written test.** When a scenario class or a property holds
+what a fixture test held, the test goes, in a commit of its own that names
+the fault and what fails on it now: plant the fault, or read the mutation
+report (`ARGUS_MUTATE=<analysis> mix test --only mutation`: a rule "killed
+by a scenario" is held by the generated layer, one "seen only in the
+fixtures" by the modules listed). A fixture of a shape no generator writes
+(which rescue covers a read, a row only its maker can take) stays, or
+becomes a knob.
+
 **Add a named exception.** Where argus is known to get a generated case
 wrong, list it with its reason: `test/kinds/scenario_exceptions.exs`,
 `test/kinds/metamorphic_exceptions.exs`, `test/kinds/duplicates_exceptions.exs`
@@ -160,7 +169,9 @@ a count.
   diagnostics) or stands in for a service (priors cassettes);
   `ARGUS_RECORD_GOLDENS=1` records one, and its diff is reviewed.
 - Do not write a test that pins how rules are spelled, a count of facts, or
-  a finding's prose. Name the kind and the place.
+  a finding's prose. Name the kind and the place, and the severity where
+  the test is about it: a kind names one title
+  (`test/kinds/kind_title_test.exs`), and does not decide a severity.
 - Do not hold a test to a number of seconds, and do not decide a result by
   elapsed time: budgets are of rows (`limit`, `bound:`).
 - Do not join a function with text, cast into a sealed or closed type, or
