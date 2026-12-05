@@ -1,36 +1,36 @@
 defmodule Argus.Lints do
-  @moduledoc """
-  argus's own rules about its Datalog rules, checked on every build over
-  the linked programs (`Herbrand.Lint`): each a diagnostic at the rule
-  at fault, as the checker's own.
+  @moduledoc false
 
-    * `A003` — a rule written in an analysis recurses over the call
-      graph itself: its body reads `call_edge` or `closure_def` and its
-      own head. Reachability over the call graph is written once, as the
-      components of `Argus.Rules.Clientlib.Reach`, which bound it; an
-      analysis seeds an instance and does not write a closure of its own
-      (closure ownership is `Argus.Rules.Clientlib.Closures`).
-    * `A004` — a rule calls `to_number` or `substr`: it reads structure
-      back out of text. Both are partial, and a rule derives no row
-      from text its function has no value for, on every engine
-      (`docs/herbrand/semantics.md`, "Expressions with no value"): the
-      solve goes on, and a fact spelled another way than the rule
-      expects is dropped without a word, so the analysis reports less
-      and says nothing. The structure belongs in a column or a union
-      value, which the extractor that knew it writes.
-    * `A005` — a program reads a relation only the in-process passes
-      read (`Argus.Schema.in_process_only/0`, `instruction` among them).
-      A facts directory leaves those out, and `instruction` moves with
-      every edit to any function's body: an analysis that read it would
-      solve again on each.
-    * `A006` — a module declares a relation of `Argus.Schema` by hand. A
-      fact's columns are positional, so a declaration out of step with
-      the schema joins the wrong values without a word. The generated
-      modules declare them (`mix argus.gen.rules`).
-
-  `Argus.Lints.Closure` checks how the programs fit together. Every
-  program argus ships names both (`Argus.Programs`).
-  """
+  # argus's own rules about its Datalog rules, checked on every build over
+  # the linked programs (`Herbrand.Lint`): each a diagnostic at the rule
+  # at fault, as the checker's own.
+  #
+  #   * `A003` — a rule written in an analysis recurses over the call
+  #     graph itself: its body reads `call_edge` or `closure_def` and its
+  #     own head. Reachability over the call graph is written once, as the
+  #     components of `Argus.Rules.Clientlib.Reach`, which bound it; an
+  #     analysis seeds an instance and does not write a closure of its own
+  #     (closure ownership is `Argus.Rules.Clientlib.Closures`).
+  #   * `A004` — a rule calls `to_number` or `substr`: it reads structure
+  #     back out of text. Both are partial, and a rule derives no row
+  #     from text its function has no value for, on every engine
+  #     (`docs/herbrand/semantics.md`, "Expressions with no value"): the
+  #     solve goes on, and a fact spelled another way than the rule
+  #     expects is dropped without a word, so the analysis reports less
+  #     and says nothing. The structure belongs in a column or a union
+  #     value, which the extractor that knew it writes.
+  #   * `A005` — a program reads a relation only the in-process passes
+  #     read (`Argus.Schema.in_process_only/0`, `instruction` among them).
+  #     A facts directory leaves those out, and `instruction` moves with
+  #     every edit to any function's body: an analysis that read it would
+  #     solve again on each.
+  #   * `A006` — a module declares a relation of `Argus.Schema` by hand. A
+  #     fact's columns are positional, so a declaration out of step with
+  #     the schema joins the wrong values without a word. The generated
+  #     modules declare them (`mix argus.gen.rules`).
+  #
+  # `Argus.Lints.Closure` checks how the programs fit together. Every
+  # program argus ships names both (`Argus.Programs`).
 
   @behaviour Herbrand.Lint
 

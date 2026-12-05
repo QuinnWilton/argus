@@ -1,20 +1,20 @@
 defmodule Argus.Kernel do
-  @moduledoc """
-  A closed analysis over one function or one module that rules cannot or
-  should not express.
+  @moduledoc false
 
-  A kernel is a pure function of its inputs: the transcript, the outputs
-  of the kernels it requires for the same function or module, and the
-  rows of the model tables it names. It reads no process dictionary it
-  did not write, no code path, no application environment and no clock.
-  Its outputs are rows of the relations its `relations/0` module
-  declares.
-
-  Dominance and reaching definitions are the first two: as rules they
-  give the same rows as the host code and cost many times its time and
-  memory, so the host computes them and the rules are kept as their
-  specification, in the test suite.
-  """
+  # A closed analysis over one function or one module that rules cannot or
+  # should not express.
+  #
+  # A kernel is a pure function of its inputs: the transcript, the outputs
+  # of the kernels it requires for the same function or module, and the
+  # rows of the model tables it names. It reads no process dictionary it
+  # did not write, no code path, no application environment and no clock.
+  # Its outputs are rows of the relations its `relations/0` module
+  # declares.
+  #
+  # Dominance and reaching definitions are the first two: as rules they
+  # give the same rows as the host code and cost many times its time and
+  # memory, so the host computes them and the rules are kept as their
+  # specification, in the test suite.
 
   @typedoc "What one run covers."
   @type grain :: :function | :module

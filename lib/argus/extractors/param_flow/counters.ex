@@ -1,27 +1,27 @@
 defmodule Argus.Extractors.ParamFlow.Counters do
-  @moduledoc """
-  Where a closure reads the position counter of the element it is handed.
+  @moduledoc false
 
-  `for {t, i} <- Enum.with_index(ts, 1), do: ...` compiles to an
-  `Enum.reduce/3` over the pairs `Enum.with_index/2` returns, with a
-  closure that takes each pair as its first parameter. Its `i` counts
-  from the literal `1` whatever `ts` holds, so it is made of none of the
-  caller's data: sql names its decoder strides `:"decode_\#{i}"`, and the
-  atoms are the same `decode_1`, `decode_2`, ... on every call. A
-  projection of the counter out of the pair is therefore derived from no
-  parameter (`Argus.Extractors.ParamFlow`) and, by data, made of nothing
-  (`Argus.Extractors.Dependence`). The element beside it stays the
-  caller's.
-
-  A closure counts only where nothing else can hand it a first
-  parameter: every `make_fun3` of it builds a fun that no instruction
-  reads before the higher-order call that takes it
-  (`Propagators.element_call/1`), over pairs a counted enumeration
-  returned (`Propagators.counted_call/1`) with literal offsets, and no
-  local call runs it directly. The counter is still as large as the
-  enumerable is long; it is the content, not the length, that it does not
-  carry.
-  """
+  # Where a closure reads the position counter of the element it is handed.
+  #
+  # `for {t, i} <- Enum.with_index(ts, 1), do: ...` compiles to an
+  # `Enum.reduce/3` over the pairs `Enum.with_index/2` returns, with a
+  # closure that takes each pair as its first parameter. Its `i` counts
+  # from the literal `1` whatever `ts` holds, so it is made of none of the
+  # caller's data: sql names its decoder strides `:"decode_#{i}"`, and the
+  # atoms are the same `decode_1`, `decode_2`, ... on every call. A
+  # projection of the counter out of the pair is therefore derived from no
+  # parameter (`Argus.Extractors.ParamFlow`) and, by data, made of nothing
+  # (`Argus.Extractors.Dependence`). The element beside it stays the
+  # caller's.
+  #
+  # A closure counts only where nothing else can hand it a first
+  # parameter: every `make_fun3` of it builds a fun that no instruction
+  # reads before the higher-order call that takes it
+  # (`Propagators.element_call/1`), over pairs a counted enumeration
+  # returned (`Propagators.counted_call/1`) with literal offsets, and no
+  # local call runs it directly. The counter is still as large as the
+  # enumerable is long; it is the content, not the length, that it does not
+  # carry.
 
   alias Argus.Extractor.Helpers
   alias Argus.Extractor.Resolve

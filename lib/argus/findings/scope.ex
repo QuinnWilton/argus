@@ -1,22 +1,22 @@
 defmodule Argus.Findings.Scope do
-  @moduledoc """
-  The table a build's finding builders look instructions up in.
+  @moduledoc false
 
-  A builder is handed a row and answers a finding
-  (`c:Argus.Analysis.finding/2`); the anchors it makes name
-  instructions by ID, and an ID says where it is only through a table
-  (`Argus.Sites`). `Argus.Findings.Build` runs the builders of one build
-  inside `with_sites/2`, and `Argus.Findings.Anchor`,
-  `Argus.Findings.Names` and `Argus.Findings.Rows` ask `fetch/1` and
-  `func_of/1`, so no builder carries the table and none reads an ID's
-  text.
-
-  The table is the calling process's, for the length of the call, and
-  each ID asked about is looked up once. Outside any `with_sites/2` the
-  lookup is by the ID's spelling (`Argus.Sites.spelled/0`): a builder
-  called on a row written by hand answers as it does in a build of rows
-  with no program behind them.
-  """
+  # The table a build's finding builders look instructions up in.
+  #
+  # A builder is handed a row and answers a finding
+  # (`c:Argus.Analysis.finding/2`); the anchors it makes name
+  # instructions by ID, and an ID says where it is only through a table
+  # (`Argus.Sites`). `Argus.Findings.Build` runs the builders of one build
+  # inside `with_sites/2`, and `Argus.Findings.Anchor`,
+  # `Argus.Findings.Names` and `Argus.Findings.Rows` ask `fetch/1` and
+  # `func_of/1`, so no builder carries the table and none reads an ID's
+  # text.
+  #
+  # The table is the calling process's, for the length of the call, and
+  # each ID asked about is looked up once. Outside any `with_sites/2` the
+  # lookup is by the ID's spelling (`Argus.Sites.spelled/0`): a builder
+  # called on a row written by hand answers as it does in a build of rows
+  # with no program behind them.
 
   alias Argus.InstrId
   alias Argus.Sites

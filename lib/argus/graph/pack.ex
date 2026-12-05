@@ -1,54 +1,54 @@
 defmodule Argus.Graph.Pack do
-  @moduledoc """
-  A module's facts as the query graph keeps them: text, one segment per
-  producer, in the blob store (`Roux.Blob`). `Argus.Graph.FunctionPack`
-  extracts them, function by function, and `Argus.Graph.ModuleTrace`
-  finds a module's pack again.
+  @moduledoc false
 
-  ## Segments and packs
-
-  A module's rows from one producer (`Argus.Pipeline`'s `:base` and each
-  extractor) are that producer's *segment*: for each relation it has
-  rows for, the bytes of its lines as a `.facts` file holds them
-  (`Argus.Pipeline.Writer.encode/2`). A producer with no rows for the
-  module has none. The module's *pack* is their index, a blob: each
-  producer that has a segment, in producer order, with the segment and
-  the relations it holds. A relation's chunk of the module is its
-  producers' bytes joined in that order (`chunks/4`), and a relation's
-  file is its modules' chunks joined (`Argus.Graph.Relations`).
-
-  A segment is held in the pack itself when it is small: when its
-  stored form (`Roux.Blob.encode_term/1`) is at most `inline_limit/0`
-  bytes, one block of the file systems a store lives on. Most are (a
-  producer has rows for a few relations of a module, often a few
-  lines), and a blob of their own cost each a file, written, linked into
-  place and its staging name removed, for bytes the pack holds in less
-  room than a block. A larger segment is a blob of its own, named in the
-  pack by its digest: it is written once however many packs name it,
-  so an edit that leaves a producer's rows alone does not write them
-  again. A pack written before small segments were held in it names
-  every segment by digest, and reads the same.
-
-  Each relation of the module is named by a digest of its chunk: the
-  SHA-256 of its bytes when one producer has rows for it, as all but a
-  few relations have, else of its producers' digests, in producer
-  order: what a relation is named by does not depend on where its
-  segment is held. So a producer that runs again writes its own segment
-  and the pack (the pack alone, for a segment held in it), and the
-  module's digests are made without reading any other.
-
-  ## A blob the store lost
-
-  A kept entry trusts the blobs its value names without a look: a warm
-  run reads no segment it does not assemble a relation from. One may
-  still be gone (collected while a run used it, or removed by hand).
-  Reading a module's chunks through the graph (`read_chunks/6`) then
-  extracts the module again, as a cold run does, and puts the blobs back
-  under the digests the pack names — the same beam under the same code
-  makes the same bytes — so the run goes on and every later one finds
-  them (`restore/2`). A segment held in the pack is lost only with it,
-  and comes back with it.
-  """
+  # A module's facts as the query graph keeps them: text, one segment per
+  # producer, in the blob store (`Roux.Blob`). `Argus.Graph.FunctionPack`
+  # extracts them, function by function, and `Argus.Graph.ModuleTrace`
+  # finds a module's pack again.
+  #
+  # ## Segments and packs
+  #
+  # A module's rows from one producer (`Argus.Pipeline`'s `:base` and each
+  # extractor) are that producer's *segment*: for each relation it has
+  # rows for, the bytes of its lines as a `.facts` file holds them
+  # (`Argus.Pipeline.Writer.encode/2`). A producer with no rows for the
+  # module has none. The module's *pack* is their index, a blob: each
+  # producer that has a segment, in producer order, with the segment and
+  # the relations it holds. A relation's chunk of the module is its
+  # producers' bytes joined in that order (`chunks/4`), and a relation's
+  # file is its modules' chunks joined (`Argus.Graph.Relations`).
+  #
+  # A segment is held in the pack itself when it is small: when its
+  # stored form (`Roux.Blob.encode_term/1`) is at most `inline_limit/0`
+  # bytes, one block of the file systems a store lives on. Most are (a
+  # producer has rows for a few relations of a module, often a few
+  # lines), and a blob of their own cost each a file, written, linked into
+  # place and its staging name removed, for bytes the pack holds in less
+  # room than a block. A larger segment is a blob of its own, named in the
+  # pack by its digest: it is written once however many packs name it,
+  # so an edit that leaves a producer's rows alone does not write them
+  # again. A pack written before small segments were held in it names
+  # every segment by digest, and reads the same.
+  #
+  # Each relation of the module is named by a digest of its chunk: the
+  # SHA-256 of its bytes when one producer has rows for it, as all but a
+  # few relations have, else of its producers' digests, in producer
+  # order: what a relation is named by does not depend on where its
+  # segment is held. So a producer that runs again writes its own segment
+  # and the pack (the pack alone, for a segment held in it), and the
+  # module's digests are made without reading any other.
+  #
+  # ## A blob the store lost
+  #
+  # A kept entry trusts the blobs its value names without a look: a warm
+  # run reads no segment it does not assemble a relation from. One may
+  # still be gone (collected while a run used it, or removed by hand).
+  # Reading a module's chunks through the graph (`read_chunks/6`) then
+  # extracts the module again, as a cold run does, and puts the blobs back
+  # under the digests the pack names — the same beam under the same code
+  # makes the same bytes — so the run goes on and every later one finds
+  # them (`restore/2`). A segment held in the pack is lost only with it,
+  # and comes back with it.
 
   alias Argus.Pipeline
   alias Roux.Blob

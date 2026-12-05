@@ -1,28 +1,28 @@
 defmodule Argus.Graph.Locate do
-  @moduledoc """
-  Findings placed in the source: the late step, taken from the bytecode
-  alone (`Argus.Located`).
+  @moduledoc false
 
-    * `line_table(beam_key)` — a module's lines: each instruction's, and
-      each function's first, from its `line_info` rows (kept as they
-      are written, an instruction's line found in them when asked) and
-      its site table, which says which function an instruction is in
-      (`Argus.Graph.Sites`).
-    * `declaration_line(beam_key)` — the line a module is declared on,
-      for an anchor that names the module alone (line 1 is another
-      module's in a file that defines several), read from the beam's
-      debug info only for the modules a finding names.
-    * `located({program, analysis})` — the analysis's findings, each
-      placed: the file of its anchor's module, its instruction's line
-      (else its function's first, else its module's declaration), the
-      line a span closes on, and the same for each related frame.
-
-  Findings are line-free, so this is the only query that runs again when
-  an edit only moves lines: its module's `line_table` does, and every
-  `located` that placed a finding there. What only the source says — a
-  finding's `at_source` token, a span its `to_block` closes, the keyword
-  for `{guard}` — is the renderer's (`Argus.Driver.Result`).
-  """
+  # Findings placed in the source: the late step, taken from the bytecode
+  # alone (`Argus.Located`).
+  #
+  #   * `line_table(beam_key)` — a module's lines: each instruction's, and
+  #     each function's first, from its `line_info` rows (kept as they
+  #     are written, an instruction's line found in them when asked) and
+  #     its site table, which says which function an instruction is in
+  #     (`Argus.Graph.Sites`).
+  #   * `declaration_line(beam_key)` — the line a module is declared on,
+  #     for an anchor that names the module alone (line 1 is another
+  #     module's in a file that defines several), read from the beam's
+  #     debug info only for the modules a finding names.
+  #   * `located({program, analysis})` — the analysis's findings, each
+  #     placed: the file of its anchor's module, its instruction's line
+  #     (else its function's first, else its module's declaration), the
+  #     line a span closes on, and the same for each related frame.
+  #
+  # Findings are line-free, so this is the only query that runs again when
+  # an edit only moves lines: its module's `line_table` does, and every
+  # `located` that placed a finding there. What only the source says — a
+  # finding's `at_source` token, a span its `to_block` closes, the keyword
+  # for `{guard}` — is the renderer's (`Argus.Driver.Result`).
 
   use Roux.Query,
     code: [exclude: &Argus.Graph.Reads.schema_module?/1],

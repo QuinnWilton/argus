@@ -1,13 +1,13 @@
 defmodule Argus.Extractors.SharedStore do
-  @moduledoc """
-  Shared cache operations and identities used by the replay-claim analysis.
+  @moduledoc false
 
-  ConCache's individual reads and writes do not reserve a key. Its `isolated/3`
-  callback does, but only for the cache and key passed to that call. Unary leaf
-  helpers containing only known pure calls retain an expression identity, and so
-  does a known pure call of one value and constants, so independently computing
-  the same normalized key still names the same row.
-  """
+  # Shared cache operations and identities used by the replay-claim analysis.
+  #
+  # ConCache's individual reads and writes do not reserve a key. Its `isolated/3`
+  # callback does, but only for the cache and key passed to that call. Unary leaf
+  # helpers containing only known pure calls retain an expression identity, and so
+  # does a known pure call of one value and constants, so independently computing
+  # the same normalized key still names the same row.
 
   @behaviour Argus.Extractor
 

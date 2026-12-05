@@ -1,12 +1,12 @@
 defmodule Argus.Project.Beams do
-  @moduledoc """
-  Beams with no build tool argus knows: the program is the directories
-  named with `ebins:` (`--ebin DIR`), its dependencies those named with
-  `dep_ebins:` (`--dep-ebin DIR`), each named by its `.app` file or else
-  by the directory above it; explicit `apps:`/`deps:` pairs name their
-  own. The state is `.argus` under the root. argus knows no command that
-  builds them, and no sources to compare them with.
-  """
+  @moduledoc false
+
+  # Beams with no build tool argus knows: the program is the directories
+  # named with `ebins:` (`--ebin DIR`), its dependencies those named with
+  # `dep_ebins:` (`--dep-ebin DIR`), each named by its `.app` file or else
+  # by the directory above it; explicit `apps:`/`deps:` pairs name their
+  # own. The state is `.argus` under the root. argus knows no command that
+  # builds them, and no sources to compare them with.
 
   @behaviour Argus.Project
 

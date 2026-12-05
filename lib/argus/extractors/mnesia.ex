@@ -1,51 +1,51 @@
 defmodule Argus.Extractors.Mnesia do
-  @moduledoc """
-  Mnesia's dirty operations: the reads and writes outside a transaction.
+  @moduledoc false
 
-  `:mnesia.transaction/1` serializes what runs inside it. The `dirty_*`
-  operations do not, and a `dirty_read` whose result decides or feeds a
-  `dirty_write` of the same record is a read–modify–write another process
-  can interleave — the race Christakis and Sagonas (2010) found in the
-  snmp agent's time-stamp table.
-
-  ## Emitted facts
-
-  - `mnesia_operation(id, func, op, kind, table, key)`
-    — a dirty read (`dirty_read`, `dirty_match_object`, `dirty_select`,
-    `dirty_index_read`, `dirty_index_match_object`) or write (`dirty_write`, `dirty_delete`,
-    `dirty_delete_object`), or a write that is not dirty but changes the
-    table under one (a transaction's `write`, `delete` or
-    `delete_object`, and `dirty_update_counter`), with the table and the key it touches, each
-    the `ident` that names it (`Identity.key_identity/4`). The one-argument forms carry
-    both in a tuple: `dirty_read({table, key})`, `dirty_delete({table,
-    key})`, and a record whose first element is its table and whose
-    second is its key. A read that finds records by something other than
-    their key — a match spec, a secondary index, a pattern whose key is
-    `:_` — reads every key of its table: `any()`.
-  - `mnesia_write_order(func, first, then)` — two of the function's writes
-    (`kind` "write" above), `then` reachable from `first` within one trip
-    through the function (`CfgFunction.precedes?/3`). Two writes
-    ordered neither way are on paths that exclude each other: the two
-    branches of an upsert, `[] -> write(new); [r] -> write(update(r))`.
-  - `mnesia_written_when_found(read, write)` — a read and a write of one
-    function, where every path from the read to the write passes the
-    side of a test of the read's answer that found records: the write
-    follows the read only where it found the record, never where it
-    found none (`Argus.Extractor.AnswerSides`)
-
-  A closure handed to a dirty activity — `async_dirty/1`, `sync_dirty/1`,
-  `ets/1`, or `activity/2` with one of those contexts — runs its plain
-  `read`, `write`, `delete`, `delete_object`, `match_object`, `select`
-  and `index_read` without locks: each is extracted as its dirty twin
-  (`op` `dirty_read`, `dirty_write`, ...). Only the closure's own calls:
-  a helper it calls is not known to run in the activity.
-
-  `dirty_update_counter` is atomic — the fix, not the bug — and a
-  transaction's operations are isolated from each other; neither is a
-  dirty act, but both write the table, and a dirty read-modify-write that
-  one lands between loses it. The rules tell them apart by `op`. A
-  transactional `read` is not extracted.
-  """
+  # Mnesia's dirty operations: the reads and writes outside a transaction.
+  #
+  # `:mnesia.transaction/1` serializes what runs inside it. The `dirty_*`
+  # operations do not, and a `dirty_read` whose result decides or feeds a
+  # `dirty_write` of the same record is a read–modify–write another process
+  # can interleave — the race Christakis and Sagonas (2010) found in the
+  # snmp agent's time-stamp table.
+  #
+  # ## Emitted facts
+  #
+  # - `mnesia_operation(id, func, op, kind, table, key)`
+  #   — a dirty read (`dirty_read`, `dirty_match_object`, `dirty_select`,
+  #   `dirty_index_read`, `dirty_index_match_object`) or write (`dirty_write`, `dirty_delete`,
+  #   `dirty_delete_object`), or a write that is not dirty but changes the
+  #   table under one (a transaction's `write`, `delete` or
+  #   `delete_object`, and `dirty_update_counter`), with the table and the key it touches, each
+  #   the `ident` that names it (`Identity.key_identity/4`). The one-argument forms carry
+  #   both in a tuple: `dirty_read({table, key})`, `dirty_delete({table,
+  #   key})`, and a record whose first element is its table and whose
+  #   second is its key. A read that finds records by something other than
+  #   their key — a match spec, a secondary index, a pattern whose key is
+  #   `:_` — reads every key of its table: `any()`.
+  # - `mnesia_write_order(func, first, then)` — two of the function's writes
+  #   (`kind` "write" above), `then` reachable from `first` within one trip
+  #   through the function (`CfgFunction.precedes?/3`). Two writes
+  #   ordered neither way are on paths that exclude each other: the two
+  #   branches of an upsert, `[] -> write(new); [r] -> write(update(r))`.
+  # - `mnesia_written_when_found(read, write)` — a read and a write of one
+  #   function, where every path from the read to the write passes the
+  #   side of a test of the read's answer that found records: the write
+  #   follows the read only where it found the record, never where it
+  #   found none (`Argus.Extractor.AnswerSides`)
+  #
+  # A closure handed to a dirty activity — `async_dirty/1`, `sync_dirty/1`,
+  # `ets/1`, or `activity/2` with one of those contexts — runs its plain
+  # `read`, `write`, `delete`, `delete_object`, `match_object`, `select`
+  # and `index_read` without locks: each is extracted as its dirty twin
+  # (`op` `dirty_read`, `dirty_write`, ...). Only the closure's own calls:
+  # a helper it calls is not known to run in the activity.
+  #
+  # `dirty_update_counter` is atomic — the fix, not the bug — and a
+  # transaction's operations are isolated from each other; neither is a
+  # dirty act, but both write the table, and a dirty read-modify-write that
+  # one lands between loses it. The rules tell them apart by `op`. A
+  # transactional `read` is not extracted.
 
   @behaviour Argus.Extractor
 
@@ -128,7 +128,7 @@ defmodule Argus.Extractors.Mnesia do
   def site?(_mfa), do: false
 
   @impl true
-  @spec extract(Argus.Extractor.module_data()) :: Argus.Pipeline.Emit.facts()
+  @spec extract(Argus.Extractor.module_data()) :: Argus.Facts.raw()
   def extract(module_data) do
     index = Identity.origins_index(module_data)
     returns = Identity.returned_elements(module_data, index)

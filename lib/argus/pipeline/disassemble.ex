@@ -1,23 +1,12 @@
 defmodule Argus.Pipeline.Disassemble do
-  @moduledoc """
-  Resolves module identifiers to `.beam` paths and disassembles them.
+  @moduledoc false
 
-  This is the first stage of `Argus.Pipeline`: a thin wrapper around
-  `BeamSpy.BeamFile` that handles module-atom, string-path, and raw
-  beam-data inputs and bundles imports into the disassembled data so the
-  emitter has everything it needs in one place.
-  """
-
-  @type module_input :: atom() | String.t() | binary()
-  @type module_data :: %{
-          required(:module) => atom(),
-          required(:exports) => list(),
-          required(:attributes) => keyword(),
-          required(:functions) => list(),
-          required(:imports) => list(),
-          required(:line_table) => %{pos_integer() => pos_integer()},
-          optional(any()) => any()
-        }
+  # Resolves module identifiers to `.beam` paths and disassembles them.
+  #
+  # This is the first stage of `Argus.Pipeline`: a thin wrapper around
+  # `BeamSpy.BeamFile` that handles module-atom, string-path, and raw
+  # beam-data inputs and bundles imports into the disassembled data so the
+  # emitter has everything it needs in one place.
 
   @doc """
   Resolves a list of module atoms, `.beam` file paths, or raw beam data
@@ -32,7 +21,8 @@ defmodule Argus.Pipeline.Disassemble do
   Returns `{:ok, inputs}` or `{:error, {:not_found, ref}}` on the first
   unresolved entry.
   """
-  @spec resolve_paths([module_input()]) :: {:ok, [String.t() | binary()]} | {:error, term()}
+  @spec resolve_paths([Argus.Pipeline.module_input()]) ::
+          {:ok, [String.t() | binary()]} | {:error, term()}
   def resolve_paths(modules) do
     results =
       Enum.map(modules, fn
@@ -75,7 +65,8 @@ defmodule Argus.Pipeline.Disassemble do
   The module is as the file holds it. The analyses read it with its
   straight-line helpers in place (`Argus.Pipeline.Forwarders.present/1`).
   """
-  @spec disassemble_path(String.t() | binary()) :: {:ok, module_data()} | {:error, term()}
+  @spec disassemble_path(String.t() | binary()) ::
+          {:ok, Argus.Pipeline.module_data()} | {:error, term()}
   def disassemble_path(path) do
     # Read once, past the file server, for all three readers: each reads
     # a path again, through it.

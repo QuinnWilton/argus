@@ -1,10 +1,10 @@
 defmodule Argus.Pipeline.Writer do
-  @moduledoc """
-  Appends one module's facts at a time to per-relation `.facts` files,
-  opening each file on first use. Rows land in the order extraction
-  yields them, which `Argus.Pipeline` keeps deterministic. `encode/2`
-  is also how the query graph keeps a module's rows (`Argus.Graph.Pack`).
-  """
+  @moduledoc false
+
+  # Appends one module's facts at a time to per-relation `.facts` files,
+  # opening each file on first use. Rows land in the order extraction
+  # yields them, which `Argus.Pipeline` keeps deterministic. `encode/2`
+  # is also how the query graph keeps a module's rows (`Argus.Graph.Pack`).
 
   @enforce_keys [:dir, :written, :files]
   defstruct [:dir, :written, :files]
@@ -40,7 +40,7 @@ defmodule Argus.Pipeline.Writer do
   have rows.
   What a worker does so that the caller only writes.
   """
-  @spec encode(Argus.Pipeline.Emit.facts(), written()) :: %{atom() => binary()}
+  @spec encode(Argus.Facts.raw(), written()) :: %{atom() => binary()}
   def encode(module_facts, written) do
     for {relation, rows} <- module_facts,
         rows != [],

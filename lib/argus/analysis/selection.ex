@@ -1,37 +1,27 @@
 defmodule Argus.Analysis.Selection do
-  @moduledoc """
-  What a run's `analyses:` names, expanded once for every entry that
-  takes one: a project's configuration (`Argus.Config`), the command
-  line, and `Argus.run_analyses/2`.
+  @moduledoc false
 
-  A selection is a set's name, or a list in which each entry is
-
-    * the name of one of argus's analyses (`:mailbox`);
-    * a set's name, which stands for its members (`:default`);
-    * an analysis module of a package's own, alone or with rows for its
-      inputs and its user's options (`Argus.Analysis.Packaged`), which
-      stands for the names it reports under that are default;
-    * a package, alone or with its user's options (`Argus.Package`),
-      which stands for its analysis modules;
-    * a name such a module in the list reports under, whether or not
-      it is default, or the module's own name, which stands for its
-      default names as the module does.
-
-  `resolve/2` answers the names to run, each once, in the order first
-  asked for, and every analysis module of a package's own the selection
-  knows, with the names it reports under: those it runs and those it
-  offers besides.
-
-      iex> {:ok, selection} = Argus.Analysis.Selection.resolve([:security, :mailbox, :exposure])
-      iex> selection.analyses
-      [:unsafe_input, :exposure, :mailbox]
-
-      iex> Argus.Analysis.Selection.resolve([:mailbox, :supervision, :nope])
-      {:error, {:unknown, [:supervision, :nope], Argus.Analysis.builtin_analyses()}}
-
-      iex> Argus.Analysis.Selection.resolve("mailbox")
-      {:error, {:invalid, "mailbox"}}
-  """
+  # What a run's `analyses:` names, expanded once for every entry that
+  # takes one: a project's configuration (`Argus.Config`), the command
+  # line, and `Argus.run_analyses/2`.
+  #
+  # A selection is a set's name, or a list in which each entry is
+  #
+  #   * the name of one of argus's analyses (`:mailbox`);
+  #   * a set's name, which stands for its members (`:default`);
+  #   * an analysis module of a package's own, alone or with rows for its
+  #     inputs and its user's options (`Argus.Analysis.Packaged`), which
+  #     stands for the names it reports under that are default;
+  #   * a package, alone or with its user's options (`Argus.Package`),
+  #     which stands for its analysis modules;
+  #   * a name such a module in the list reports under, whether or not
+  #     it is default, or the module's own name, which stands for its
+  #     default names as the module does.
+  #
+  # `resolve/2` answers the names to run, each once, in the order first
+  # asked for, and every analysis module of a package's own the selection
+  # knows, with the names it reports under: those it runs and those it
+  # offers besides.
 
   alias Argus.Analysis
   alias Argus.Analysis.Packaged
@@ -43,7 +33,7 @@ defmodule Argus.Analysis.Selection do
   An analysis module of a package's own, as a selection knows it: how a
   run takes it, and the names it reports under.
   """
-  @type program :: %{spec: Packaged.spec(), names: [Packaged.declared()]}
+  @type program :: %{spec: Argus.Analysis.packaged(), names: [Packaged.declared()]}
 
   @typedoc """
   The analysis modules of packages' own a selection knows, each by its
@@ -73,6 +63,16 @@ defmodule Argus.Analysis.Selection do
   The selection, expanded. `packaged` is the modules of packages' own
   known already (a configuration's, for a selection made apart from it:
   the command line's), each selectable by its names.
+
+      iex> {:ok, selection} = Argus.Analysis.Selection.resolve([:security, :mailbox, :exposure])
+      iex> selection.analyses
+      [:unsafe_input, :exposure, :mailbox]
+
+      iex> Argus.Analysis.Selection.resolve([:mailbox, :supervision, :nope])
+      {:error, {:unknown, [:supervision, :nope], Argus.Analysis.builtin_analyses()}}
+
+      iex> Argus.Analysis.Selection.resolve("mailbox")
+      {:error, {:invalid, "mailbox"}}
   """
   @spec resolve(term(), packaged()) :: {:ok, t()} | {:error, fault()}
   def resolve(selection, packaged \\ %{})

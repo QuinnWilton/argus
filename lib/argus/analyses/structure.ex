@@ -1,27 +1,27 @@
 defmodule Argus.Analyses.Structure do
-  @moduledoc """
-  A child spec, registration or tree shape that is wrong on its own.
+  @moduledoc false
 
-  - `supervisor_registered_as_worker(supervisor, child, position)` — a child
-    spec that says `type: :worker`, or a map spec that says no type (a
-    worker by default), for a module that is a supervisor, so it gets a
-    finite shutdown and its grandchildren are orphaned rather than
-    terminated.
-  - `own_spec_registered_as_worker(child, supervisor, via)` — the same defect
-    written in the child's own child_spec/1: a map with no type, which a
-    shorthand or a `DynamicSupervisor.start_child/2` of one takes.
-  - `consumer_supervisor_permanent_child(supervisor, child, supervisor_site)` — a
-    ConsumerSupervisor template with `restart: :permanent` restarts every
-    finished child.
-  - `duplicate_process_name(name, mod1, mod2, site1, site2)` — one name
-    registered by two modules; at most one can run.
-  - `global_register_risk(func, name, site)` — `:global.register_name/2`
-    with no conflict resolver: after a netsplit heals, one of the two
-    holders is killed at random.
-
-  The lookup-then-start race on a process name is `races.registry_race`
-  (`Argus.Analyses.Races`).
-  """
+  # A child spec, registration or tree shape that is wrong on its own.
+  #
+  # - `supervisor_registered_as_worker(supervisor, child, position)` — a child
+  #   spec that says `type: :worker`, or a map spec that says no type (a
+  #   worker by default), for a module that is a supervisor, so it gets a
+  #   finite shutdown and its grandchildren are orphaned rather than
+  #   terminated.
+  # - `own_spec_registered_as_worker(child, supervisor, via)` — the same defect
+  #   written in the child's own child_spec/1: a map with no type, which a
+  #   shorthand or a `DynamicSupervisor.start_child/2` of one takes.
+  # - `consumer_supervisor_permanent_child(supervisor, child, supervisor_site)` — a
+  #   ConsumerSupervisor template with `restart: :permanent` restarts every
+  #   finished child.
+  # - `duplicate_process_name(name, mod1, mod2, site1, site2)` — one name
+  #   registered by two modules; at most one can run.
+  # - `global_register_risk(func, name, site)` — `:global.register_name/2`
+  #   with no conflict resolver: after a netsplit heals, one of the two
+  #   holders is killed at random.
+  #
+  # The lookup-then-start race on a process name is `races.registry_race`
+  # (`Argus.Analyses.Races`).
 
   @behaviour Argus.Analysis
 

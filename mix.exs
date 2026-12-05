@@ -175,11 +175,7 @@ defmodule Argus.MixProject do
       nest_modules_by_prefix: [
         Argus.Rules,
         Argus.Schema,
-        Argus.Extractors,
         Argus.Extractor,
-        Argus.Graph,
-        Argus.Pipeline,
-        Argus.FlowLog,
         Herbrand.IR
       ],
       assets: %{"images" => "images"},
@@ -194,9 +190,10 @@ defmodule Argus.MixProject do
   end
 
   # The modules by who is meant to call them (`Argus`, "What is the
-  # API"): a module is in the first group that names it, and every
-  # module of argus's that none of the first groups names is how argus
-  # works.
+  # API"): a module is in the first group that names it. Only what a
+  # caller is meant to rest on is documented; every other module says
+  # `@moduledoc false`, has no page, and keeps its documentation as a
+  # comment for a reader of the source (`Argus.TiersTest`).
   defp groups_for_modules do
     [
       "Running argus": [
@@ -233,9 +230,17 @@ defmodule Argus.MixProject do
         Argus.InstrId,
         Argus.Cfg,
         ~r/^Argus\.Cfg\./,
-        Argus.FlowLog
+        Argus.FlowLog,
+        Argus.Debug
       ],
-      "Reading facts": [Argus.Facts, ~r/^Argus\.Facts\./, Argus.Values, Argus.Pipeline],
+      "Reading facts": [
+        Argus.Facts,
+        ~r/^Argus\.Facts\./,
+        Argus.Values,
+        Argus.Pipeline,
+        Argus.Tsv,
+        Argus.Transcript.Function
+      ],
       "The rule language": [
         Herbrand,
         ~r/^Herbrand\./,
@@ -245,14 +250,10 @@ defmodule Argus.MixProject do
       "Argus's rules": [Argus.Rules, ~r/^Argus\.Rules\./],
       "The fact schema": [Argus.Schema, ~r/^Argus\.Schema\./],
       "Working on argus": [
-        Argus.Corpus,
-        ~r/^Argus\.Corpus\./,
-        Argus.Changes,
         Mix.Tasks.Argus.Corpus,
         Mix.Tasks.Argus.Changes,
         Mix.Tasks.Argus.Gen.Rules
-      ],
-      "How argus works": [~r/^Argus\./]
+      ]
     ]
   end
 

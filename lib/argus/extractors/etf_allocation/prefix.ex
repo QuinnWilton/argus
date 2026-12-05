@@ -1,14 +1,14 @@
 defmodule Argus.Extractors.EtfAllocation.Prefix do
-  @moduledoc """
-  Small must-value interpreter for binary-prefix proofs.
+  @moduledoc false
 
-  Ordinary identities come from SecurityValues. Binary match contexts additionally
-  retain their original binary and a known bit position; restoring a saved zero
-  position makes bs_get_tail the original binary again. Unsupported mutations lose
-  the position. A second solve may assume one exact identity begins with the
-  compressed ETF prefix, pruning only matches decided by those two known bytes.
-  Unknown instructions, lengths and branches retain uncertainty.
-  """
+  # Small must-value interpreter for binary-prefix proofs.
+  #
+  # Ordinary identities come from SecurityValues. Binary match contexts additionally
+  # retain their original binary and a known bit position; restoring a saved zero
+  # position makes bs_get_tail the original binary again. Unsupported mutations lose
+  # the position. A second solve may assume one exact identity begins with the
+  # compressed ETF prefix, pruning only matches decided by those two known bytes.
+  # Unknown instructions, lengths and branches retain uncertainty.
 
   alias Argus.Extractors.SecurityValues
   alias Argus.Instr

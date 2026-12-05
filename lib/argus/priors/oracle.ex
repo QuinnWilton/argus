@@ -1,16 +1,16 @@
 defmodule Argus.Priors.Oracle do
-  @moduledoc """
-  What answers a prior's questions.
+  @moduledoc false
 
-  A request is `%{model, state, questions}` in the shape of typesafe.ai's
-  System-One API (`Argus.Priors.Jev` speaks it): `state` is text or JSON
-  the questions are about, and each question is a `choice`, `score` or
-  `noul` evaluated independently against that state. The answers come
-  back under the question ids.
-
-  The behaviour exists so that a test, or a run without network, can
-  answer from a table: `Argus.Priors.Driver` asks whatever it is given.
-  """
+  # What answers a prior's questions.
+  #
+  # A request is `%{model, state, questions}` in the shape of typesafe.ai's
+  # System-One API (`Argus.Priors.Jev` speaks it): `state` is text or JSON
+  # the questions are about, and each question is a `choice`, `score` or
+  # `noul` evaluated independently against that state. The answers come
+  # back under the question ids.
+  #
+  # The behaviour exists so that a test, or a run without network, can
+  # answer from a table: `Argus.Priors.Driver` asks whatever it is given.
 
   @type request :: %{model: String.t(), state: map(), questions: map()}
 

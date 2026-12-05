@@ -112,7 +112,7 @@ defmodule Argus.Package do
 
   @doc """
   The analysis modules one package stands for, each as a run takes it
-  (`t:Argus.Analysis.Packaged.spec/0`): with the rows its options mean
+  (`t:Argus.Analysis.packaged/0`): with the rows its options mean
   (`c:inputs/1`) and the options themselves.
 
   Raises `ArgumentError` for options that are no keyword list, and for
@@ -122,7 +122,7 @@ defmodule Argus.Package do
       iex> Argus.Package.analyses({Argus.Test.Package, wide_from: 2})
       [{Argus.Test.Package.Kinds, inputs: %{at_least: [[2]]}, options: [wide_from: 2]}]
   """
-  @spec analyses(spec()) :: [Packaged.spec()]
+  @spec analyses(spec()) :: [Argus.Analysis.packaged()]
   def analyses(module) when is_atom(module), do: analyses({module, []})
 
   def analyses({module, options}) when is_atom(module) do

@@ -1,46 +1,46 @@
 defmodule Argus.Extractors.Tooling do
-  @moduledoc """
-  Modules only developers' tools or tests run, as the module's name and
-  the path it was compiled from say.
+  @moduledoc false
 
-  A dev or test build compiles more than the product: Mix tasks and the
-  helpers they share, a project's test support (`elixirc_paths(:dev)`
-  often lists `test/support`), and the test helpers a library ships
-  inside its own `lib/` (`Phoenix.ConnTest`, `Phoenix.LiveViewTest`,
-  `Plug.Adapters.Test.Conn`). A defect there costs a developer's command
-  or a test run, and every analysis steps it down
-  (`Argus.Findings.Tooling`); the modules no structure decides are the
-  tooling prior's (`Argus.Priors.Questions.Tooling`).
-
-  ## Emitted facts
-
-  - `tooling_module(mod, "mix")` — an Elixir module under `Mix.`: a
-    task, a generator's helper, a compiler. Mix loads it; a release does
-    not ship Mix.
-  - `tooling_module(mod, "test_support")` — compiled from a file under a
-    `test` directory that is either followed by `support`
-    (`test/support/conn_case.ex`) or sits within three directories of a
-    `lib` (`lib/phoenix_live_view/test/client_proxy.ex`), with no
-    `lib`, `src`, `apps`, `deps` or `_build` directory below it. A
-    checkout under a directory named `test` (`/ci/test/app/lib/x.ex`)
-    has `lib` below it and is not; nor is a project's `test/fixtures`,
-    whose modules stand for the product in its own tests. Or, wherever it
-    was compiled from, a test helper: a module that calls
-    `ExUnit.Callbacks`, `ExUnit.Assertions` or `ExUnit.Case` (not every
-    ExUnit caller: Livebook's Doctests runs ExUnit's runner inside the
-    product).
-
-  - `tooling_module(mod, "build")` — code the build runs, outside the
-    `Mix.` namespace: a module implementing `Mix.SCM` (Hex's `Hex.SCM`),
-    `Mix.Task` or `Mix.Task.Compiler`, or one whose every export is a
-    compiler hook (`on_definition/6`, `__after_compile__/2`,
-    `__after_verify__/1`), which the compiler calls on the module being
-    compiled (phoenix_storybook's `IndexValidator`). A module with any other
-    export may run in the product too, and is not.
-
-  The path is the one `compile_info` records; a beam built without it
-  (`+deterministic`) says nothing about its path.
-  """
+  # Modules only developers' tools or tests run, as the module's name and
+  # the path it was compiled from say.
+  #
+  # A dev or test build compiles more than the product: Mix tasks and the
+  # helpers they share, a project's test support (`elixirc_paths(:dev)`
+  # often lists `test/support`), and the test helpers a library ships
+  # inside its own `lib/` (`Phoenix.ConnTest`, `Phoenix.LiveViewTest`,
+  # `Plug.Adapters.Test.Conn`). A defect there costs a developer's command
+  # or a test run, and every analysis steps it down
+  # (`Argus.Findings.Tooling`); the modules no structure decides are the
+  # tooling prior's (`Argus.Priors.Questions.Tooling`).
+  #
+  # ## Emitted facts
+  #
+  # - `tooling_module(mod, "mix")` — an Elixir module under `Mix.`: a
+  #   task, a generator's helper, a compiler. Mix loads it; a release does
+  #   not ship Mix.
+  # - `tooling_module(mod, "test_support")` — compiled from a file under a
+  #   `test` directory that is either followed by `support`
+  #   (`test/support/conn_case.ex`) or sits within three directories of a
+  #   `lib` (`lib/phoenix_live_view/test/client_proxy.ex`), with no
+  #   `lib`, `src`, `apps`, `deps` or `_build` directory below it. A
+  #   checkout under a directory named `test` (`/ci/test/app/lib/x.ex`)
+  #   has `lib` below it and is not; nor is a project's `test/fixtures`,
+  #   whose modules stand for the product in its own tests. Or, wherever it
+  #   was compiled from, a test helper: a module that calls
+  #   `ExUnit.Callbacks`, `ExUnit.Assertions` or `ExUnit.Case` (not every
+  #   ExUnit caller: Livebook's Doctests runs ExUnit's runner inside the
+  #   product).
+  #
+  # - `tooling_module(mod, "build")` — code the build runs, outside the
+  #   `Mix.` namespace: a module implementing `Mix.SCM` (Hex's `Hex.SCM`),
+  #   `Mix.Task` or `Mix.Task.Compiler`, or one whose every export is a
+  #   compiler hook (`on_definition/6`, `__after_compile__/2`,
+  #   `__after_verify__/1`), which the compiler calls on the module being
+  #   compiled (phoenix_storybook's `IndexValidator`). A module with any other
+  #   export may run in the product too, and is not.
+  #
+  # The path is the one `compile_info` records; a beam built without it
+  # (`+deterministic`) says nothing about its path.
 
   @behaviour Argus.Extractor
 
@@ -67,7 +67,7 @@ defmodule Argus.Extractors.Tooling do
   def relations, do: [:tooling_module]
 
   @impl true
-  @spec extract(Argus.Extractor.module_data()) :: Argus.Pipeline.Emit.facts()
+  @spec extract(Argus.Extractor.module_data()) :: Argus.Facts.raw()
   def extract(module_data) do
     mod = inspect(module_data.module)
 

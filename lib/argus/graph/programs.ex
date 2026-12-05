@@ -1,36 +1,36 @@
 defmodule Argus.Graph.Programs do
-  @moduledoc """
-  The Datalog programs the graph solves, as a solve reads them.
+  @moduledoc false
 
-  A program is the call graph's (`:stage0`), the arguments stage's
-  (`:arguments`), the points-to stage's
-  (`:points_to`; `:points_to_selective`, which it runs in place of the
-  full one when that outgrows its budget; and
-  `:points_to_field_insensitive`, in place of the selective one), the
-  values stage's (`:values`, and `:values_unknown` in its place past
-  its budget), a built-in analysis's (its name), or a program of a
-  caller's own (`{:dl, path}`).
-
-    * `program_files(program)` — the program's files, each by the name
-      it is included by, its path under its tree and its content's
-      digest (`Argus.FlowLog.Text.program_files/1`): reads the tree's
-      `dl_tree` input (`tree/1`), so any edit under it walks every
-      program's includes again, and only a program that includes the
-      edited file comes out different.
-    * `program_io(program)` — what the program reads and writes, as
-      FlowLog resolves them (`Argus.FlowLog.manifest/2`), kept in the
-      blob store's action cache by the program's files and the
-      toolchain's sources: a warm run asks no tool, and needs no Rust.
-    * `program_digest(program)` — the program as a solve of it loads it
-      (`Argus.FlowLog.program_digest/2`: of a generated file of
-      declarations, only the relations it loads, and the toolchain's
-      sources, which pin FlowLog): what every solve of it is keyed on,
-      and what its engine is built for.
-
-  Each is `{:ok, value}` or `{:error, reason}`: a program whose file is
-  missing, or that the solver rejects, fails every solve that reads it
-  with the reason.
-  """
+  # The Datalog programs the graph solves, as a solve reads them.
+  #
+  # A program is the call graph's (`:stage0`), the arguments stage's
+  # (`:arguments`), the points-to stage's
+  # (`:points_to`; `:points_to_selective`, which it runs in place of the
+  # full one when that outgrows its budget; and
+  # `:points_to_field_insensitive`, in place of the selective one), the
+  # values stage's (`:values`, and `:values_unknown` in its place past
+  # its budget), a built-in analysis's (its name), or a program of a
+  # caller's own (`{:dl, path}`).
+  #
+  #   * `program_files(program)` — the program's files, each by the name
+  #     it is included by, its path under its tree and its content's
+  #     digest (`Argus.FlowLog.Text.program_files/1`): reads the tree's
+  #     `dl_tree` input (`tree/1`), so any edit under it walks every
+  #     program's includes again, and only a program that includes the
+  #     edited file comes out different.
+  #   * `program_io(program)` — what the program reads and writes, as
+  #     FlowLog resolves them (`Argus.FlowLog.manifest/2`), kept in the
+  #     blob store's action cache by the program's files and the
+  #     toolchain's sources: a warm run asks no tool, and needs no Rust.
+  #   * `program_digest(program)` — the program as a solve of it loads it
+  #     (`Argus.FlowLog.program_digest/2`: of a generated file of
+  #     declarations, only the relations it loads, and the toolchain's
+  #     sources, which pin FlowLog): what every solve of it is keyed on,
+  #     and what its engine is built for.
+  #
+  # Each is `{:ok, value}` or `{:error, reason}`: a program whose file is
+  # missing, or that the solver rejects, fails every solve that reads it
+  # with the reason.
 
   use Roux.Query,
     code: [exclude: &Argus.Graph.Reads.schema_module?/1],

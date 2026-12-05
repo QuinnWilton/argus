@@ -1,62 +1,62 @@
 defmodule Argus.Facts.Diff do
-  @moduledoc """
-  Two facts directories compared relation by relation, each relation as a
-  set of rows.
+  @moduledoc false
 
-  A facts directory holds one `<relation>.facts` file per relation, one
-  row a line (`Argus.Tsv`). Row order and repeated rows are not part of a
-  relation's meaning (an engine reads a set), so neither is compared. A
-  relation one directory has no file for is the empty relation there: a
-  directory written without the relations nothing reads still equals one
-  that holds them empty.
-
-  This is the gate of a change that moves who writes a relation, or how,
-  and must not move a row: `mix argus.facts diff A B`.
-
-  ## Values
-
-  A directory may hold union values (`Argus.Values`): ids in the columns
-  declared of a union type, and each constructor's rows in its given
-  relation. An id says nothing to a reader, so a relation with such a
-  column is compared as the values it holds, each spelled as text by a *renaming*
-  (`Argus.Values.Renaming`): the columns that stand where the value
-  stood. A directory holds a type's values when it has a file for one
-  of the type's given relations; a directory written before the column
-  was a value's has none, and its rows are compared as they are. So the
-  gate of a change that makes a column a value's is the same command
-  with the renaming that says how the old rows spelled the value: the
-  rows are to be equal after it.
-
-  ## A relation written in another shape
-
-  A change that makes two columns one value's leaves the relation a
-  column narrower, and a directory says nothing of the shape it was
-  written in. So a row that is not as wide as its relation is declared
-  is read by the renaming: a column whose type the renaming names stood
-  as the text columns the renaming spells it in (as many as it spells
-  the other directory's values in), and every other column is one
-  column, a value where the directory holds values of its type. A
-  function in a relation that lost a column to an `origin` is then its
-  ID on both sides. Where the widths do not add up so, the rows are
-  compared as they were written, and differ. Either way the relation is
-  listed as reshaped, with each side's columns (`reshaped`).
-
-  A cell that is no id (an id is digits alone) in a column of a type
-  the directory holds values of is the text it is: the column was text
-  when the directory was written, whatever else it holds of the type.
-
-  A value may hold a value of another type in a field. Where the
-  directory holds no value of the field's type, the field is the text
-  it was written as, as a column of that type is: a directory written
-  before the field was a value's is read, and its rows are compared
-  with the field as that text.
-
-  The given relations are read for the values and are not compared.
-  Which columns hold values is what the schema declares
-  (`Argus.Schema.valued/0`), the relations a stage publishes with one
-  (`Argus.Staged.columns/1`) and what the `extractors:` named declare of
-  their own.
-  """
+  # Two facts directories compared relation by relation, each relation as a
+  # set of rows.
+  #
+  # A facts directory holds one `<relation>.facts` file per relation, one
+  # row a line (`Argus.Tsv`). Row order and repeated rows are not part of a
+  # relation's meaning (an engine reads a set), so neither is compared. A
+  # relation one directory has no file for is the empty relation there: a
+  # directory written without the relations nothing reads still equals one
+  # that holds them empty.
+  #
+  # This is the gate of a change that moves who writes a relation, or how,
+  # and must not move a row: `mix argus.facts diff A B`.
+  #
+  # ## Values
+  #
+  # A directory may hold union values (`Argus.Values`): ids in the columns
+  # declared of a union type, and each constructor's rows in its given
+  # relation. An id says nothing to a reader, so a relation with such a
+  # column is compared as the values it holds, each spelled as text by a *renaming*
+  # (`Argus.Values.Renaming`): the columns that stand where the value
+  # stood. A directory holds a type's values when it has a file for one
+  # of the type's given relations; a directory written before the column
+  # was a value's has none, and its rows are compared as they are. So the
+  # gate of a change that makes a column a value's is the same command
+  # with the renaming that says how the old rows spelled the value: the
+  # rows are to be equal after it.
+  #
+  # ## A relation written in another shape
+  #
+  # A change that makes two columns one value's leaves the relation a
+  # column narrower, and a directory says nothing of the shape it was
+  # written in. So a row that is not as wide as its relation is declared
+  # is read by the renaming: a column whose type the renaming names stood
+  # as the text columns the renaming spells it in (as many as it spells
+  # the other directory's values in), and every other column is one
+  # column, a value where the directory holds values of its type. A
+  # function in a relation that lost a column to an `origin` is then its
+  # ID on both sides. Where the widths do not add up so, the rows are
+  # compared as they were written, and differ. Either way the relation is
+  # listed as reshaped, with each side's columns (`reshaped`).
+  #
+  # A cell that is no id (an id is digits alone) in a column of a type
+  # the directory holds values of is the text it is: the column was text
+  # when the directory was written, whatever else it holds of the type.
+  #
+  # A value may hold a value of another type in a field. Where the
+  # directory holds no value of the field's type, the field is the text
+  # it was written as, as a column of that type is: a directory written
+  # before the field was a value's is read, and its rows are compared
+  # with the field as that text.
+  #
+  # The given relations are read for the values and are not compared.
+  # Which columns hold values is what the schema declares
+  # (`Argus.Schema.valued/0`), the relations a stage publishes with one
+  # (`Argus.Staged.columns/1`) and what the `extractors:` named declare of
+  # their own.
 
   alias Argus.Values.Renaming
 

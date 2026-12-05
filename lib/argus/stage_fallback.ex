@@ -1,28 +1,28 @@
 defmodule Argus.StageFallback do
-  @moduledoc """
-  How the points-to stage is solved, whoever solves it: the full
-  program, the selective one in its place when the full fixpoint
-  outgrows its budget, and the field-insensitive one when even the
-  selective one does (`Argus.Analysis.Extraction.derive_points_to/2`
-  says why). Which one runs is a function of the facts, never of time:
-  the budget is the programs' `limit` statements (`Argus.Rules.Clientlib.PointsToStage`)
-  and nothing else, and the engine refuses a solve in which a relation
-  holds more rows than its limit (`{:refused, {:limitsize, ...}}`,
-  `Argus.FlowLog.Refusal`). That refusal is the budget outgrown; a
-  relation at exactly its limit fits. Any other refusal (a type's
-  `bound:`, `{:value_limit, ...}`) is no budget outgrown: no smaller
-  program is tried, and the stage fails with the refusal.
+  @moduledoc false
 
-  The values stage (`Argus.Rules.Values`) is held to a budget the same
-  way, and runs `Argus.Rules.ValuesUnknown` past it: a program that knows no
-  value, so no consumer takes a truncated set for a complete one
-  (`values/4`).
-
-  A facts directory's derivation (`Argus.Analysis.Extraction`) and the
-  query graph (`Argus.Graph.Solve`, over the blob store) each solve the
-  programs their own way and hand that to `points_to/5` or `values/4`,
-  so the policy is written once.
-  """
+  # How the points-to stage is solved, whoever solves it: the full
+  # program, the selective one in its place when the full fixpoint
+  # outgrows its budget, and the field-insensitive one when even the
+  # selective one does (`Argus.Analysis.Extraction.derive_points_to/2`
+  # says why). Which one runs is a function of the facts, never of time:
+  # the budget is the programs' `limit` statements (`Argus.Rules.Clientlib.PointsToStage`)
+  # and nothing else, and the engine refuses a solve in which a relation
+  # holds more rows than its limit (`{:refused, {:limitsize, ...}}`,
+  # `Argus.FlowLog.Refusal`). That refusal is the budget outgrown; a
+  # relation at exactly its limit fits. Any other refusal (a type's
+  # `bound:`, `{:value_limit, ...}`) is no budget outgrown: no smaller
+  # program is tried, and the stage fails with the refusal.
+  #
+  # The values stage (`Argus.Rules.Values`) is held to a budget the same
+  # way, and runs `Argus.Rules.ValuesUnknown` past it: a program that knows no
+  # value, so no consumer takes a truncated set for a complete one
+  # (`values/4`).
+  #
+  # A facts directory's derivation (`Argus.Analysis.Extraction`) and the
+  # query graph (`Argus.Graph.Solve`, over the blob store) each solve the
+  # programs their own way and hand that to `points_to/5` or `values/4`,
+  # so the policy is written once.
 
   require Logger
 

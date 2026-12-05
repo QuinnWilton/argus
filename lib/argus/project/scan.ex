@@ -1,17 +1,17 @@
 defmodule Argus.Project.Scan do
-  @moduledoc """
-  Beam discovery and change detection for the driver.
+  @moduledoc false
 
-  `scan/2` globs the program's ebins (`Argus.Project`, and its
-  dependencies' when `include_deps` is set) into a `module => beam_path`
-  map, applying module-level ignores at discovery so ignored modules are
-  never even extracted. Ignored modules are still watched: a caller's
-  extraction reads their specs (`Argus.Graph` tracks those callers
-  through the `:ignored_beam` input).
-
-  The driver syncs what a scan found into the graph's inputs itself
-  (`Roux.Sources.sync/5`, `Argus.Driver`).
-  """
+  # Beam discovery and change detection for the driver.
+  #
+  # `scan/2` globs the program's ebins (`Argus.Project`, and its
+  # dependencies' when `include_deps` is set) into a `module => beam_path`
+  # map, applying module-level ignores at discovery so ignored modules are
+  # never even extracted. Ignored modules are still watched: a caller's
+  # extraction reads their specs (`Argus.Graph` tracks those callers
+  # through the `:ignored_beam` input).
+  #
+  # The driver syncs what a scan found into the graph's inputs itself
+  # (`Roux.Sources.sync/5`, `Argus.Driver`).
 
   @typedoc """
   A module found in more than one ebin: the beam analyzed, and the ones

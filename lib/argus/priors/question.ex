@@ -1,24 +1,24 @@
 defmodule Argus.Priors.Question do
-  @moduledoc """
-  One question family: which subjects to ask about, what to show the
-  model, what to ask, and how an answer becomes rows of one prior
-  relation.
+  @moduledoc false
 
-  A question is asked about the residue — the subjects the structural
-  facts cannot decide — and about nothing else; `subjects/1` is where
-  that judgement lives. The state handed to the model is names: modules,
-  functions, fields, literals, behaviours. Never instruction ids, labels,
-  hashes or line numbers, which the model reads as noise, and never more
-  than the question is about: unrelated state measurably lowers accuracy.
-
-  Subjects sharing a `batch_key` ride in one request with a shared state
-  and one set of questions each, suffixed by their index; the model
-  charges state once per request, and a schema seen whole is better
-  context for each of its fields than a field seen alone.
-
-  `prompt_version/0` is part of every cache key: a change in wording or
-  criteria is a new generation, and old answers stop being hits.
-  """
+  # One question family: which subjects to ask about, what to show the
+  # model, what to ask, and how an answer becomes rows of one prior
+  # relation.
+  #
+  # A question is asked about the residue — the subjects the structural
+  # facts cannot decide — and about nothing else; `subjects/1` is where
+  # that judgement lives. The state handed to the model is names: modules,
+  # functions, fields, literals, behaviours. Never instruction ids, labels,
+  # hashes or line numbers, which the model reads as noise, and never more
+  # than the question is about: unrelated state measurably lowers accuracy.
+  #
+  # Subjects sharing a `batch_key` ride in one request with a shared state
+  # and one set of questions each, suffixed by their index; the model
+  # charges state once per request, and a schema seen whole is better
+  # context for each of its fields than a field seen alone.
+  #
+  # `prompt_version/0` is part of every cache key: a change in wording or
+  # criteria is a new generation, and old answers stop being hits.
 
   @type subject :: %{
           required(:id) => term(),

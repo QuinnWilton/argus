@@ -1,36 +1,36 @@
 defmodule Argus.Extractors.ErrorHandling.Release do
-  @moduledoc """
-  What narrows a catch-all's risk: a `try` (or Erlang `catch`) that
-  protects nothing but releasing a resource, and a handler that hands a
-  runtime function's verdict on its input on as an error value.
+  @moduledoc false
 
-  Closing a socket, deleting a table or cancelling a timer fails when
-  the resource is already gone: the peer closed the socket, the table's
-  owner died with it. A catch-all around the release alone, `try
-  ets:delete(T) catch _:_ -> ok end`, is the usual best-effort cleanup,
-  and what it hides is narrow: a release that failed for another reason.
-  A release is a call the runtime defines as one, or a call to a function
-  of the program or a dependency named for one (`close`, `stop`,
-  `delete`, ...) whose clause heads cannot fail: one that can raises
-  FunctionClauseError for an argument nothing takes, the caller's own
-  bug. A runtime function so named, such as `Map.delete/2`, releases
-  nothing. The name is the program's own word for what its function
-  does, a heuristic, so a rule reading this steps a finding down rather
-  than dropping it. The region may also hold boundary operations and
-  instructions that cannot raise (`Argus.Extractors.ErrorHandling.Boundary`),
-  and nothing else.
-
-  A handler that returns `error` or an `{:error, _}` tuple tells its
-  caller that the guarded code failed, and loses only why. That is all
-  it loses when every call the try guards is a pure runtime function,
-  whose exceptions are its verdict on its input: `try
-  binary_to_integer(B) catch _:_ -> error end`. A call into the program,
-  or into the runtime for an effect (`Supervisor.start_child/2`, which
-  builds a child spec in its caller and raises there for a module with
-  no `child_spec/1`), can raise for a bug, which the error value then
-  passes off as an expected failure. A handler returning `ok`, a default
-  or an empty collection makes a failure look like success.
-  """
+  # What narrows a catch-all's risk: a `try` (or Erlang `catch`) that
+  # protects nothing but releasing a resource, and a handler that hands a
+  # runtime function's verdict on its input on as an error value.
+  #
+  # Closing a socket, deleting a table or cancelling a timer fails when
+  # the resource is already gone: the peer closed the socket, the table's
+  # owner died with it. A catch-all around the release alone, `try
+  # ets:delete(T) catch _:_ -> ok end`, is the usual best-effort cleanup,
+  # and what it hides is narrow: a release that failed for another reason.
+  # A release is a call the runtime defines as one, or a call to a function
+  # of the program or a dependency named for one (`close`, `stop`,
+  # `delete`, ...) whose clause heads cannot fail: one that can raises
+  # FunctionClauseError for an argument nothing takes, the caller's own
+  # bug. A runtime function so named, such as `Map.delete/2`, releases
+  # nothing. The name is the program's own word for what its function
+  # does, a heuristic, so a rule reading this steps a finding down rather
+  # than dropping it. The region may also hold boundary operations and
+  # instructions that cannot raise (`Argus.Extractors.ErrorHandling.Boundary`),
+  # and nothing else.
+  #
+  # A handler that returns `error` or an `{:error, _}` tuple tells its
+  # caller that the guarded code failed, and loses only why. That is all
+  # it loses when every call the try guards is a pure runtime function,
+  # whose exceptions are its verdict on its input: `try
+  # binary_to_integer(B) catch _:_ -> error end`. A call into the program,
+  # or into the runtime for an effect (`Supervisor.start_child/2`, which
+  # builds a child spec in its caller and raises there for a module with
+  # no `child_spec/1`), can raise for a bug, which the error value then
+  # passes off as an expected failure. A handler returning `ok`, a default
+  # or an empty collection makes a failure look like success.
 
   alias Argus.EffectModel
   alias Argus.Extractor.Helpers

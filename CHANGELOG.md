@@ -650,6 +650,24 @@ caller's line. Where several callers are reported alike for the one
 call, it is one finding, at the first caller, and each other caller is
 a related frame of it.
 
+#### What is the API
+
+The documentation holds the modules a caller is meant to rest on and no
+other (`Argus`, "What is the API"): what a project runs and configures,
+what a script reads back, what a package of analyses implements and
+calls, what a reader of raw facts uses, the rule modules and the
+schema. Every other module (the query graph, the pipeline's stages,
+argus's own extractors and analysis modules, the engine host, the
+command line's parser) says `@moduledoc false` and is changed without
+notice; none of them was promised. A documented function or type names
+only documented types, so a few types moved to the module that hands
+them out: `t:Argus.Facts.raw/0` (the raw fact map),
+`t:Argus.Pipeline.module_input/0`, `t:Argus.Analysis.packaged/0` (an
+analysis module with its inputs and options), `t:Argus.FlowLog.value/0`
+(what a column of a row holds), and a finding's `anchor`, `where`,
+`span_end`, `message` and `failure` in `Argus.Findings`.
+`Argus.Findings.build/2` takes no table of sites.
+
 #### Removed and renamed functions
 
 | 0.25.0 | Now |

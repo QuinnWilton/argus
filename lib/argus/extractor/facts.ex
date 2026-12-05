@@ -80,12 +80,12 @@ defmodule Argus.Extractor.Facts do
   No-op unless tracing is enabled for the current process.
   """
   @spec track_imprecision(
-          Argus.Pipeline.Emit.facts(),
+          Argus.Facts.raw(),
           Helpers.instr_ctx(),
           atom(),
           atom(),
           atom() | String.t()
-        ) :: Argus.Pipeline.Emit.facts()
+        ) :: Argus.Facts.raw()
   def track_imprecision(facts, ctx, category, relation, reason \\ :dynamic) do
     if tracing_enabled?() do
       add_fact(facts, :imprecision, [
@@ -109,12 +109,12 @@ defmodule Argus.Extractor.Facts do
   non-coverage case (a single `Process.get/2`).
   """
   @spec track_dynamic(
-          Argus.Pipeline.Emit.facts(),
+          Argus.Facts.raw(),
           term(),
           Helpers.instr_ctx(),
           atom(),
           atom()
-        ) :: Argus.Pipeline.Emit.facts()
+        ) :: Argus.Facts.raw()
   def track_dynamic(facts, value, ctx, category, relation) do
     if tracing_enabled?() and dynamic_value?(value) do
       add_fact(facts, :imprecision, [

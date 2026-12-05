@@ -1,22 +1,22 @@
 defmodule Argus.Graph.Environment do
-  @moduledoc """
-  The values of the graph's environment inputs (`Argus.Graph.Inputs`),
-  as a frontend computes them before a run: never inside a query.
+  @moduledoc false
 
-    * `solver/2` — the engine settings: the FlowLog toolchain's version
-      (its sources' digest), the timeout a solve has and the workers an
-      engine runs.
-    * `code_index/2` — each directory the specs are read from (the
-      specs source's, or the code path's) outside OTP and Elixir (and
-      the build's consolidated protocols), named by itself.
-    * `app_code/1` — a directory's beams by their stamps: it moves when
-      one is rebuilt, and whoever read a module's specs from there looks
-      at them again (`Argus.Graph.Reads`'s `installed_specs`), which is
-      cheap and comes out equal unless the specs changed.
-    * `stamps/1` — every directory's `app_code` of an index, read side
-      by side: a caller opening many sessions in one VM over the same
-      code (the corpus) reads them once and hands them to each.
-  """
+  # The values of the graph's environment inputs (`Argus.Graph.Inputs`),
+  # as a frontend computes them before a run: never inside a query.
+  #
+  #   * `solver/2` — the engine settings: the FlowLog toolchain's version
+  #     (its sources' digest), the timeout a solve has and the workers an
+  #     engine runs.
+  #   * `code_index/2` — each directory the specs are read from (the
+  #     specs source's, or the code path's) outside OTP and Elixir (and
+  #     the build's consolidated protocols), named by itself.
+  #   * `app_code/1` — a directory's beams by their stamps: it moves when
+  #     one is rebuilt, and whoever read a module's specs from there looks
+  #     at them again (`Argus.Graph.Reads`'s `installed_specs`), which is
+  #     cheap and comes out equal unless the specs changed.
+  #   * `stamps/1` — every directory's `app_code` of an index, read side
+  #     by side: a caller opening many sessions in one VM over the same
+  #     code (the corpus) reads them once and hands them to each.
 
   alias Roux.Blob
 

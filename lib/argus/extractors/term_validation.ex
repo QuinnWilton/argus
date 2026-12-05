@@ -1,25 +1,25 @@
 defmodule Argus.Extractors.TermValidation do
-  @moduledoc """
-  Proves recursive non-executable term validators from their bytecode.
+  @moduledoc false
 
-  Local summaries are partial-correctness contracts: an `ok` result implies
-  recursively inert input, and all other normal results are error tuples. A
-  greatest fixed point checks every contract body against the remaining local
-  contracts. This is ordinary induction on terminating call depth, not a trust
-  list of helper names. Container contracts additionally require list/map types
-  or an exact tuple prefix; a maps:fold callback must validate both key and value
-  on every normal return. Unknown control flow or exhausted budgets fail closed.
-
-  It also says what the bytes a decoder decodes are, by exact identity
-  (`Argus.Extractors.SecurityValues.identity_at/3`): `decoded_bytes_value`
-  names, at each decoding call (`Argus.Apis.deserialization_sink?/1`), the
-  function's parameter they are or the remote call whose result they are
-  projected from, with the projection's path (`tuple:1/map:"blob"`). Where they
-  are a parameter, the same is said at each local call of that function in the
-  module, for the argument at that position, so the rules can follow one hop
-  into a private decoding helper. A join of values, a value computed by an
-  instruction, or a local helper's result has no row.
-  """
+  # Proves recursive non-executable term validators from their bytecode.
+  #
+  # Local summaries are partial-correctness contracts: an `ok` result implies
+  # recursively inert input, and all other normal results are error tuples. A
+  # greatest fixed point checks every contract body against the remaining local
+  # contracts. This is ordinary induction on terminating call depth, not a trust
+  # list of helper names. Container contracts additionally require list/map types
+  # or an exact tuple prefix; a maps:fold callback must validate both key and value
+  # on every normal return. Unknown control flow or exhausted budgets fail closed.
+  #
+  # It also says what the bytes a decoder decodes are, by exact identity
+  # (`Argus.Extractors.SecurityValues.identity_at/3`): `decoded_bytes_value`
+  # names, at each decoding call (`Argus.Apis.deserialization_sink?/1`), the
+  # function's parameter they are or the remote call whose result they are
+  # projected from, with the projection's path (`tuple:1/map:"blob"`). Where they
+  # are a parameter, the same is said at each local call of that function in the
+  # module, for the argument at that position, so the rules can follow one hop
+  # into a private decoding helper. A join of values, a value computed by an
+  # instruction, or a local helper's result has no row.
 
   @behaviour Argus.Extractor
 

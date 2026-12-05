@@ -1,36 +1,36 @@
 defmodule Argus.Values.Renaming do
-  @moduledoc ~S"""
-  How union values are spelled where rows are compared: for each type,
-  a function from a value to the text that stands in its column's
-  place, one column or several.
+  @moduledoc false
 
-  A change that makes a column a value's changes every row that holds
-  it: where a relation held `("param", "3")` in two columns it holds
-  one id, and where it held `""` for "no site" it holds `nowhere()`.
-  Such a change is meant to move no row *but for the spelling*, and a
-  renaming states the spelling, so that the rows before and the rows
-  after can be held equal as sets (`Argus.Facts.Diff`,
-  `Argus.FlowLog.Bench`):
-
-      %{
-        "where" => fn
-          {:at, site} -> site
-          {:nowhere} -> ""
-        end,
-        "source" => fn
-          {:param, pos} -> ["param", Integer.to_string(pos)]
-          {:result, call} -> ["result", call]
-        end
-      }
-
-  A function is given the whole value, the values inside it too, and
-  answers the column or the columns that stand where the value stood. A
-  type without a function is spelled as one column, by
-  `Argus.Values.spell/1`.
-
-  On a command line a renaming is a file of Elixir that evaluates to
-  such a map (`read!/1`), its keys the types' names as strings or atoms.
-  """
+  # How union values are spelled where rows are compared: for each type,
+  # a function from a value to the text that stands in its column's
+  # place, one column or several.
+  #
+  # A change that makes a column a value's changes every row that holds
+  # it: where a relation held `("param", "3")` in two columns it holds
+  # one id, and where it held `""` for "no site" it holds `nowhere()`.
+  # Such a change is meant to move no row *but for the spelling*, and a
+  # renaming states the spelling, so that the rows before and the rows
+  # after can be held equal as sets (`Argus.Facts.Diff`,
+  # `Argus.FlowLog.Bench`):
+  #
+  #     %{
+  #       "where" => fn
+  #         {:at, site} -> site
+  #         {:nowhere} -> ""
+  #       end,
+  #       "source" => fn
+  #         {:param, pos} -> ["param", Integer.to_string(pos)]
+  #         {:result, call} -> ["result", call]
+  #       end
+  #     }
+  #
+  # A function is given the whole value, the values inside it too, and
+  # answers the column or the columns that stand where the value stood. A
+  # type without a function is spelled as one column, by
+  # `Argus.Values.spell/1`.
+  #
+  # On a command line a renaming is a file of Elixir that evaluates to
+  # such a map (`read!/1`), its keys the types' names as strings or atoms.
 
   @typedoc "A renaming: each type's name with how a value of it is spelled."
   @type t :: %{optional(String.t()) => (term() -> String.t() | [String.t()])}

@@ -1,21 +1,21 @@
 defmodule Argus.FlowLog.Builder do
-  @moduledoc """
-  Builds engines for the whole VM, a batch at a time.
+  @moduledoc false
 
-  One Cargo build compiles its programs side by side, and a VM runs one
-  build at a time (`Argus.FlowLog.Toolchain.locked/2`): a build of one
-  large program holds gigabytes. So the programs asked for while a build
-  runs wait for it, and are then built together, whoever asked for
-  them: forty callers each asking for one program make a few builds,
-  not forty in turn.
-
-  Each caller hears of its own programs only. A program that fails to
-  compile fails the callers that asked for it, and no other.
-
-  The builder is started on first use and runs each batch in a process
-  of its own, so a batch that crashes fails its callers and leaves the
-  builder taking the next.
-  """
+  # Builds engines for the whole VM, a batch at a time.
+  #
+  # One Cargo build compiles its programs side by side, and a VM runs one
+  # build at a time (`Argus.FlowLog.Toolchain.locked/2`): a build of one
+  # large program holds gigabytes. So the programs asked for while a build
+  # runs wait for it, and are then built together, whoever asked for
+  # them: forty callers each asking for one program make a few builds,
+  # not forty in turn.
+  #
+  # Each caller hears of its own programs only. A program that fails to
+  # compile fails the callers that asked for it, and no other.
+  #
+  # The builder is started on first use and runs each batch in a process
+  # of its own, so a batch that crashes fails its callers and leaves the
+  # builder taking the next.
 
   use GenServer
 

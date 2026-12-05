@@ -1,38 +1,38 @@
 defmodule Argus.Findings.Tooling do
-  @moduledoc """
-  Findings in code only developers' tools or tests run, a step down.
+  @moduledoc false
 
-  A dev or test build compiles more than the product — Mix tasks, a
-  project's test support, a library's test helpers, a development-only
-  seed or dashboard — and an analysis reports what it finds there as it
-  would anywhere. A deadlock in a Mix task hangs a developer's command,
-  a race in a seed script loses a row of fake data, a crash in a test
-  client fails a test: the defect is real and worth a look, and it costs
-  no running system. Every analysis includes `Argus.Rules.Clientlib.Tooling` and
-  outputs its `tooling` rows beside its findings (`relation/0` declares
-  them, `retier: :tooling`); `Argus.Findings.Build` steps each finding
-  anchored in such a module down one level (`retier/2`) and says why.
-  An `:info` finding stays `:info`; nothing is removed. A builder that
-  puts `floor: severity` in its attributes bounds the step, and Build
-  drops the key: unsafe_input's code execution is never below
-  `:warning`, whatever a prior says (the rubric's Sinks paragraph), and
-  a sink a request reaches keeps its severity — the deployed system
-  answers requests, whatever the module's name says.
-
-  How the module is known is the row's `basis`:
-
-  - `mix` and `test_support` are structural (`Argus.Extractors.Tooling`:
-    a module under `Mix.`, or compiled from a `test/support/` directory or
-    a `test/` directory within a `lib/`), or a helper only such modules
-    reach on calls, with no export the program leaves for callers it
-    does not see (`tooling_helper` in `Argus.Rules.Clientlib.Tooling`), which takes
-    the basis of the module it is reached from. The finding keeps its
-    provenance; its help says what the module is.
-  - `prior` is the tooling prior's (`Argus.Priors.Questions.Tooling`, at
-    0.9 or more): the finding is heuristic, and its confidence is the
-    prior's probability, or the lower of the two when another prior had
-    already moved it.
-  """
+  # Findings in code only developers' tools or tests run, a step down.
+  #
+  # A dev or test build compiles more than the product — Mix tasks, a
+  # project's test support, a library's test helpers, a development-only
+  # seed or dashboard — and an analysis reports what it finds there as it
+  # would anywhere. A deadlock in a Mix task hangs a developer's command,
+  # a race in a seed script loses a row of fake data, a crash in a test
+  # client fails a test: the defect is real and worth a look, and it costs
+  # no running system. Every analysis includes `Argus.Rules.Clientlib.Tooling` and
+  # outputs its `tooling` rows beside its findings (`relation/0` declares
+  # them, `retier: :tooling`); `Argus.Findings.Build` steps each finding
+  # anchored in such a module down one level (`retier/2`) and says why.
+  # An `:info` finding stays `:info`; nothing is removed. A builder that
+  # puts `floor: severity` in its attributes bounds the step, and Build
+  # drops the key: unsafe_input's code execution is never below
+  # `:warning`, whatever a prior says (the rubric's Sinks paragraph), and
+  # a sink a request reaches keeps its severity — the deployed system
+  # answers requests, whatever the module's name says.
+  #
+  # How the module is known is the row's `basis`:
+  #
+  # - `mix` and `test_support` are structural (`Argus.Extractors.Tooling`:
+  #   a module under `Mix.`, or compiled from a `test/support/` directory or
+  #   a `test/` directory within a `lib/`), or a helper only such modules
+  #   reach on calls, with no export the program leaves for callers it
+  #   does not see (`tooling_helper` in `Argus.Rules.Clientlib.Tooling`), which takes
+  #   the basis of the module it is reached from. The finding keeps its
+  #   provenance; its help says what the module is.
+  # - `prior` is the tooling prior's (`Argus.Priors.Questions.Tooling`, at
+  #   0.9 or more): the finding is heuristic, and its confidence is the
+  #   prior's probability, or the lower of the two when another prior had
+  #   already moved it.
 
   alias Argus.Findings
 

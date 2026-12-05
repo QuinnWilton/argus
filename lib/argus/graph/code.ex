@@ -1,32 +1,32 @@
 defmodule Argus.Graph.Code do
-  @moduledoc """
-  The code the graph reaches by dynamic dispatch, as values: what makes
-  an edit to one extractor re-run extraction alone, and an edit to one
-  analysis's prose re-run that analysis's findings alone.
+  @moduledoc false
 
-  A query's code version covers the code its module reaches through its
-  import table (`Roux.Code`). The extractors and the analyses are
-  reached another way — by name, through `Argus.Analysis.Catalog` and
-  each analysis's `extractors/0` — and a version covering all of them
-  would move every extraction and every solve at any edit to any of
-  them. So they are values here, each versioned by all of that code and
-  cheap to compute again:
-
-    * `producer_code(:all)` — every producer extraction runs
-      (`Argus.Graph.Extraction.producers/0`, and the producers of the
-      session's extension, `Argus.Graph.Extension`) and the digest of the code
-      it runs (`Argus.Pipeline`, and the extractor itself), the schema's
-      modules left out: `module_facts` reads it, and finds each
-      producer's rows by that digest (`Argus.Graph.Pack`). An extractor
-      edit moves its own digest; an edit to an analysis's prose moves
-      none, and comes back the same.
-    * `analysis_code(analysis)` — the module of a built-in analysis and
-      the digest of its code: its program's files and its findings read
-      it. An edit to one analysis moves only its own. An analysis of a
-      package's own is asked by its module, and answered with the
-      digest the session's extension holds for it
-      (`Argus.Graph.Extension`).
-  """
+  # The code the graph reaches by dynamic dispatch, as values: what makes
+  # an edit to one extractor re-run extraction alone, and an edit to one
+  # analysis's prose re-run that analysis's findings alone.
+  #
+  # A query's code version covers the code its module reaches through its
+  # import table (`Roux.Code`). The extractors and the analyses are
+  # reached another way — by name, through `Argus.Analysis.Catalog` and
+  # each analysis's `extractors/0` — and a version covering all of them
+  # would move every extraction and every solve at any edit to any of
+  # them. So they are values here, each versioned by all of that code and
+  # cheap to compute again:
+  #
+  #   * `producer_code(:all)` — every producer extraction runs
+  #     (`Argus.Graph.Extraction.producers/0`, and the producers of the
+  #     session's extension, `Argus.Graph.Extension`) and the digest of the code
+  #     it runs (`Argus.Pipeline`, and the extractor itself), the schema's
+  #     modules left out: `module_facts` reads it, and finds each
+  #     producer's rows by that digest (`Argus.Graph.Pack`). An extractor
+  #     edit moves its own digest; an edit to an analysis's prose moves
+  #     none, and comes back the same.
+  #   * `analysis_code(analysis)` — the module of a built-in analysis and
+  #     the digest of its code: its program's files and its findings read
+  #     it. An edit to one analysis moves only its own. An analysis of a
+  #     package's own is asked by its module, and answered with the
+  #     digest the session's extension holds for it
+  #     (`Argus.Graph.Extension`).
 
   alias Argus.Graph.Extension
   alias Argus.Graph.Extraction

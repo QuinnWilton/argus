@@ -1,22 +1,22 @@
 defmodule Argus.Tables do
-  @moduledoc """
-  A table of the rules as host code reads it: the facts a rule module
-  states, by relation.
+  @moduledoc false
 
-  What argus knows by name (which call is a sink, which starts a
-  process, what a call does to the world) is stated once, as facts of
-  relations the rules join and a package extends. Host code that walks
-  bytecode asks the same questions of one call at a time, so its
-  predicates are generated from those facts when argus is compiled
-  (`Argus.Apis`, `Argus.EffectModel`): a module reads a table here, in
-  its body, and defines a clause for each row.
-
-  A fact a package adds reaches the rules and not these clauses, which
-  are argus's own compiled code.
-
-  A join of a module's tables is a rule of the module, and `derived/1`
-  reads its rows (`Argus.Raises`).
-  """
+  # A table of the rules as host code reads it: the facts a rule module
+  # states, by relation.
+  #
+  # What argus knows by name (which call is a sink, which starts a
+  # process, what a call does to the world) is stated once, as facts of
+  # relations the rules join and a package extends. Host code that walks
+  # bytecode asks the same questions of one call at a time, so its
+  # predicates are generated from those facts when argus is compiled
+  # (`Argus.Apis`, `Argus.EffectModel`): a module reads a table here, in
+  # its body, and defines a clause for each row.
+  #
+  # A fact a package adds reaches the rules and not these clauses, which
+  # are argus's own compiled code.
+  #
+  # A join of a module's tables is a rule of the module, and `derived/1`
+  # reads its rows (`Argus.Raises`).
 
   @typedoc "A fact's columns, in the order its relation declares them."
   @type row :: [column()]

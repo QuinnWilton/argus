@@ -1,9 +1,9 @@
 defmodule Argus.Project.ErlangMk do
-  @moduledoc """
-  An erlang.mk project: the program is `ebin/`, named by the Makefile's
-  `PROJECT`, its dependencies `deps/*/ebin`, the state
-  `.erlang.mk/argus`.
-  """
+  @moduledoc false
+
+  # An erlang.mk project: the program is `ebin/`, named by the Makefile's
+  # `PROJECT`, its dependencies `deps/*/ebin`, the state
+  # `.erlang.mk/argus`.
 
   @behaviour Argus.Project
 

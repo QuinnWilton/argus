@@ -1,29 +1,29 @@
 defmodule Argus.Priors.Jev do
-  @moduledoc """
-  typesafe.ai's Jev as an `Argus.Priors.Oracle`.
+  @moduledoc false
 
-  One endpoint, `POST /v1/systemone`, bearer authentication, JSON in and
-  out. The model is pinned: thresholds in the rules were calibrated on
-  `jev-1.13.0`, and a newer model answers differently enough that the
-  cache is keyed on the name. Rate-limit and overload responses (429, 529)
-  and 5xx are retried with exponential backoff; anything else is an error
-  the driver records and moves past.
-
-  Requests go over the `:argus_priors` httpc profile rather
-  than the default one. httpc queues a keep-alive request behind a busy
-  connection rather than open another, so on the default profile a
-  driver's requests in flight share the few connections its first burst
-  opened and wait on each other; this profile hands each request an idle
-  connection or a new one (`max_keep_alive_length: 0`), keeping them
-  alive for the next request, up to 64 at once.
-
-  ## Options
-
-  - `:api_key` — default `TYPESAFE_API_KEY` from the environment
-  - `:endpoint` — default `#{inspect("https://api.typesafe.ai/v1/systemone")}`
-  - `:timeout` — per request, milliseconds (default 60_000)
-  - `:max_attempts` — including the first (default 5)
-  """
+  # typesafe.ai's Jev as an `Argus.Priors.Oracle`.
+  #
+  # One endpoint, `POST /v1/systemone`, bearer authentication, JSON in and
+  # out. The model is pinned: thresholds in the rules were calibrated on
+  # `jev-1.13.0`, and a newer model answers differently enough that the
+  # cache is keyed on the name. Rate-limit and overload responses (429, 529)
+  # and 5xx are retried with exponential backoff; anything else is an error
+  # the driver records and moves past.
+  #
+  # Requests go over the `:argus_priors` httpc profile rather
+  # than the default one. httpc queues a keep-alive request behind a busy
+  # connection rather than open another, so on the default profile a
+  # driver's requests in flight share the few connections its first burst
+  # opened and wait on each other; this profile hands each request an idle
+  # connection or a new one (`max_keep_alive_length: 0`), keeping them
+  # alive for the next request, up to 64 at once.
+  #
+  # ## Options
+  #
+  # - `:api_key` — default `TYPESAFE_API_KEY` from the environment
+  # - `:endpoint` — default `"https://api.typesafe.ai/v1/systemone"`
+  # - `:timeout` — per request, milliseconds (default 60_000)
+  # - `:max_attempts` — including the first (default 5)
 
   @behaviour Argus.Priors.Oracle
 

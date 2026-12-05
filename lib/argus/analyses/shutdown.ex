@@ -1,47 +1,47 @@
 defmodule Argus.Analyses.Shutdown do
-  @moduledoc """
-  Cleanup that cannot run, or teardown that hurts a peer.
+  @moduledoc false
 
-  OTP's rule for `terminate/2` is narrower than it reads: it runs when a
-  callback returns `{:stop, ...}` or raises, and on a supervisor shutdown
-  only if the process traps exits. Tests miss it because
-  `GenServer.stop/1` exercises the path that does run terminate.
-
-  - `cleanup_defect(mod, behaviour, kind, category, api, via)` — what
-    goes wrong with terminate/2's cleanup: `never_runs` (durable cleanup,
-    and the process does not trap exits), `unclear` (work the effect
-    model cannot classify, skipped the same way) or `truncated` (the
-    module traps, but the cleanup has no bound of its own inside the
-    shutdown timeout).
-  - `unhandled_exit_signal(mod, kind, witness)` — the process traps exits
-    and nothing takes the `{:EXIT, ...}` message that trapping turns
-    them into: `no_handler` (a gen_server with no handle_info),
-    `no_exit_clause` in the handle_info it has, or `no_receive_clause`
-    (a hand-rolled loop whose receives have no clause for it).
-  - `teardown_touches_sibling(mod, sibling, phase, kind, via, supervisor,
-    handler, site, supervisor_site)` —
-    terminate/2 waits on a sibling that may already be gone (`terminate`,
-    `call`), or a handler stops a sibling the supervisor owns (`handler`,
-    `stop`).
-  - `foreign_dynamic_children(mod, supervisor, via, site, supervisor_site)` — children started under a
-    supervisor in another tree outlive this one. One finding per start, with
-    every process that makes it (`foreign_children_starter`). A LiveView's or a
-    channel's start under the supervisors of an application of the program's
-    own, an umbrella's other children included, is a hand-off; one under a
-    fetched dependency's application (`dependency_module`) is not.
-  - `kills_monitored_child(mod, site, kill_site)` — a server terminates a
-    process it still monitors, so the `:DOWN` reads as a crash.
-  - `permanent_child_stops_normally(supervisor, child, reason, site, supervisor_site)`
-    — a permanent child returns `{:stop, :normal, ...}` and is started
-    straight back.
-  - `orphaned_os_process(owner, kill, how, start, program, api, via)` — a
-    task that runs an external program is killed (`Task.shutdown`, an exit
-    signal): its port closes and the program runs on.
-  - `drain_keeps_fetching(mod, drain, gate, key)` — a Broadway producer's
-    `prepare_for_draining/1` sets `key` to nil and no flag the fetch
-    reads, while a fetch handle_demand/2 reaches runs when `key` is nil:
-    demand during the drain fetches messages nothing processes.
-  """
+  # Cleanup that cannot run, or teardown that hurts a peer.
+  #
+  # OTP's rule for `terminate/2` is narrower than it reads: it runs when a
+  # callback returns `{:stop, ...}` or raises, and on a supervisor shutdown
+  # only if the process traps exits. Tests miss it because
+  # `GenServer.stop/1` exercises the path that does run terminate.
+  #
+  # - `cleanup_defect(mod, behaviour, kind, category, api, via)` — what
+  #   goes wrong with terminate/2's cleanup: `never_runs` (durable cleanup,
+  #   and the process does not trap exits), `unclear` (work the effect
+  #   model cannot classify, skipped the same way) or `truncated` (the
+  #   module traps, but the cleanup has no bound of its own inside the
+  #   shutdown timeout).
+  # - `unhandled_exit_signal(mod, kind, witness)` — the process traps exits
+  #   and nothing takes the `{:EXIT, ...}` message that trapping turns
+  #   them into: `no_handler` (a gen_server with no handle_info),
+  #   `no_exit_clause` in the handle_info it has, or `no_receive_clause`
+  #   (a hand-rolled loop whose receives have no clause for it).
+  # - `teardown_touches_sibling(mod, sibling, phase, kind, via, supervisor,
+  #   handler, site, supervisor_site)` —
+  #   terminate/2 waits on a sibling that may already be gone (`terminate`,
+  #   `call`), or a handler stops a sibling the supervisor owns (`handler`,
+  #   `stop`).
+  # - `foreign_dynamic_children(mod, supervisor, via, site, supervisor_site)` — children started under a
+  #   supervisor in another tree outlive this one. One finding per start, with
+  #   every process that makes it (`foreign_children_starter`). A LiveView's or a
+  #   channel's start under the supervisors of an application of the program's
+  #   own, an umbrella's other children included, is a hand-off; one under a
+  #   fetched dependency's application (`dependency_module`) is not.
+  # - `kills_monitored_child(mod, site, kill_site)` — a server terminates a
+  #   process it still monitors, so the `:DOWN` reads as a crash.
+  # - `permanent_child_stops_normally(supervisor, child, reason, site, supervisor_site)`
+  #   — a permanent child returns `{:stop, :normal, ...}` and is started
+  #   straight back.
+  # - `orphaned_os_process(owner, kill, how, start, program, api, via)` — a
+  #   task that runs an external program is killed (`Task.shutdown`, an exit
+  #   signal): its port closes and the program runs on.
+  # - `drain_keeps_fetching(mod, drain, gate, key)` — a Broadway producer's
+  #   `prepare_for_draining/1` sets `key` to nil and no flag the fetch
+  #   reads, while a fetch handle_demand/2 reaches runs when `key` is nil:
+  #   demand during the drain fetches messages nothing processes.
 
   @behaviour Argus.Analysis
 

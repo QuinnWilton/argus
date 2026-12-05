@@ -1,34 +1,34 @@
 defmodule Argus.Analyses.Coupling do
-  @moduledoc """
-  Two owners of one relationship across supervisor branches.
+  @moduledoc false
 
-  A supervisor restarts what it owns: the restarted child starts afresh,
-  without what a sibling registered with it, and a sibling that cached
-  its pid keeps a dead one. The sibling is not restarted with it. The
-  strategy decides who survives whom.
-
-  - `sibling_dependency(supervisor, caller, callee, reason, detail, supervisor_site,
-    witness, site, basis, permille)` — a child depends on a sibling that a restart leaves
-    stale. `reason` is `restart_isolation` (two branches of a
-    `one_for_one` supervisor, the caller's once code registering
-    something the sibling keeps: `detail` says how it keeps it,
-    `Argus.Rules.Clientlib.RestartState` and docs/analyses/coupling.md#restart-isolation),
-    `restart_policy` (a permanent child depends on a transient or
-    temporary sibling that may never come back; `detail` is that policy)
-    or `cached_pid` (`init/1` looks the sibling up by name under
-    `one_for_one` and the handlers call the cached pid).
-  - `rest_for_one_orphaned_children(supervisor, owner, holder, ...)` — under
-    `rest_for_one` a later child starts processes inside an earlier one;
-    the owner's restart leaves them running.
-  - `dual_restart_authority(mod, supervisor, child, via, start_site,
-    monitor_site, handler)` — a process starts a
-    child under a DynamicSupervisor, monitors it and restarts it from its
-    `:DOWN` handler while the supervisor restarts it too.
-
-  The defect is the tree's composition, so findings anchor at the tree
-  definition where they can, and the dependency's call path is labelled
-  evidence.
-  """
+  # Two owners of one relationship across supervisor branches.
+  #
+  # A supervisor restarts what it owns: the restarted child starts afresh,
+  # without what a sibling registered with it, and a sibling that cached
+  # its pid keeps a dead one. The sibling is not restarted with it. The
+  # strategy decides who survives whom.
+  #
+  # - `sibling_dependency(supervisor, caller, callee, reason, detail, supervisor_site,
+  #   witness, site, basis, permille)` — a child depends on a sibling that a restart leaves
+  #   stale. `reason` is `restart_isolation` (two branches of a
+  #   `one_for_one` supervisor, the caller's once code registering
+  #   something the sibling keeps: `detail` says how it keeps it,
+  #   `Argus.Rules.Clientlib.RestartState` and docs/analyses/coupling.md#restart-isolation),
+  #   `restart_policy` (a permanent child depends on a transient or
+  #   temporary sibling that may never come back; `detail` is that policy)
+  #   or `cached_pid` (`init/1` looks the sibling up by name under
+  #   `one_for_one` and the handlers call the cached pid).
+  # - `rest_for_one_orphaned_children(supervisor, owner, holder, ...)` — under
+  #   `rest_for_one` a later child starts processes inside an earlier one;
+  #   the owner's restart leaves them running.
+  # - `dual_restart_authority(mod, supervisor, child, via, start_site,
+  #   monitor_site, handler)` — a process starts a
+  #   child under a DynamicSupervisor, monitors it and restarts it from its
+  #   `:DOWN` handler while the supervisor restarts it too.
+  #
+  # The defect is the tree's composition, so findings anchor at the tree
+  # definition where they can, and the dependency's call path is labelled
+  # evidence.
 
   @behaviour Argus.Analysis
 

@@ -1,13 +1,13 @@
 defmodule Argus.KeyedReads do
-  @moduledoc """
-  What host code asks of the table of calls that read a container by a
-  key (`Argus.Rules.Clientlib.KeyedReads`): the reads one walk follows,
-  each with where its container and its key sit and how it answers.
+  @moduledoc false
 
-  The views are computed from the table's facts when argus is compiled,
-  so every walk reads one list, and what a walk reads differently from
-  the list is a fact beside it.
-  """
+  # What host code asks of the table of calls that read a container by a
+  # key (`Argus.Rules.Clientlib.KeyedReads`): the reads one walk follows,
+  # each with where its container and its key sit and how it answers.
+  #
+  # The views are computed from the table's facts when argus is compiled,
+  # so every walk reads one list, and what a walk reads differently from
+  # the list is a fact beside it.
 
   alias Argus.Tables
 

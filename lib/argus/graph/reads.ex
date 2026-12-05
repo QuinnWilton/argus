@@ -1,41 +1,41 @@
 defmodule Argus.Graph.Reads do
-  @moduledoc """
-  What a query read outside its code and its inputs, turned into edges
-  of the graph: the entries of argus's schema, and the specs of modules
-  on the code path.
+  @moduledoc false
 
-  ## The schema
-
-  `Argus.Schema` and its concern modules are data compiled into argus:
-  every relation's declaration, as literals. Keyed as code, an edit to
-  any relation would move every query that reads one. Each query here
-  leaves them out of its code version instead (`schema_module?/1`), and
-  each accessor of the schema records the entry it returned
-  (`Argus.Schema.Reads`): `around/2` runs every query body inside a set
-  of its own and, when the body returns, demands `schema_entry(read)`
-  for each read it recorded. `schema_entry` is the entry's digest now;
-  it is the one query versioned by the schema's code, so an argus edit
-  digests again the entries read so far, backdating the ones that came
-  out equal, and a moved entry re-runs exactly the queries that read it.
-
-  So a query reads the schema only through its accessors, and never
-  keeps what one returned anywhere another query could find it; and the
-  narrowest accessor is the one to call (`Argus.Schema.columns/1`, not
-  `names/0`, which moves with any relation added).
-
-  ## Specs on the code path
-
-  Extraction reads the specs of every remote module a module calls from
-  the code path (`Argus.Specs.installed/2`). The extraction cache
-  (`Argus.Graph.ExtractionCache`) keeps what it read, and a cached
-  extraction depends on `installed_specs(module)` for each: a digest of
-  what reading that module's specs can give
-  (`Argus.Specs.interface_digest/1`), which reads the input that moves
-  when its beam does — the program's own `beam`, or the `app_code` of
-  the directory it lives in (`code_index`). A dependency rebuilt without
-  a change to its specs or types re-extracts nothing; a spec that
-  changes re-extracts exactly the modules that read it.
-  """
+  # What a query read outside its code and its inputs, turned into edges
+  # of the graph: the entries of argus's schema, and the specs of modules
+  # on the code path.
+  #
+  # ## The schema
+  #
+  # `Argus.Schema` and its concern modules are data compiled into argus:
+  # every relation's declaration, as literals. Keyed as code, an edit to
+  # any relation would move every query that reads one. Each query here
+  # leaves them out of its code version instead (`schema_module?/1`), and
+  # each accessor of the schema records the entry it returned
+  # (`Argus.Schema.Reads`): `around/2` runs every query body inside a set
+  # of its own and, when the body returns, demands `schema_entry(read)`
+  # for each read it recorded. `schema_entry` is the entry's digest now;
+  # it is the one query versioned by the schema's code, so an argus edit
+  # digests again the entries read so far, backdating the ones that came
+  # out equal, and a moved entry re-runs exactly the queries that read it.
+  #
+  # So a query reads the schema only through its accessors, and never
+  # keeps what one returned anywhere another query could find it; and the
+  # narrowest accessor is the one to call (`Argus.Schema.columns/1`, not
+  # `names/0`, which moves with any relation added).
+  #
+  # ## Specs on the code path
+  #
+  # Extraction reads the specs of every remote module a module calls from
+  # the code path (`Argus.Specs.installed/2`). The extraction cache
+  # (`Argus.Graph.ExtractionCache`) keeps what it read, and a cached
+  # extraction depends on `installed_specs(module)` for each: a digest of
+  # what reading that module's specs can give
+  # (`Argus.Specs.interface_digest/1`), which reads the input that moves
+  # when its beam does — the program's own `beam`, or the `app_code` of
+  # the directory it lives in (`code_index`). A dependency rebuilt without
+  # a change to its specs or types re-extracts nothing; a spec that
+  # changes re-extracts exactly the modules that read it.
 
   use Roux.Query, code: true
 

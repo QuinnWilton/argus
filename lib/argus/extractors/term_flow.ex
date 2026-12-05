@@ -1,21 +1,21 @@
 defmodule Argus.Extractors.TermFlow do
-  @moduledoc """
-  Intraprocedural provenance summaries for values, containers and processes.
+  @moduledoc false
 
-  Values include parameters, project-call results, replies, ETS tables and
-  process-dictionary contents. Register reads join sources from reaching
-  definitions; containers retain field identity
-  through construction, updates and reads. `Argus.Extractors.TermFlow.Heap`
-  models local containers, and `Argus.Extractor.ValueFlow` solves the coupled
-  register/heap equations. Datalog connects these summaries across functions.
-
-  Unknown operations lose provenance. An empty source set therefore means
-  "no modeled source", not "safe" or "no possible value". Branch joins and
-  allocation-site merging can also retain infeasible sources.
-
-  See `docs/design/value-flow.md` for the model, supported operations,
-  relation families and limits.
-  """
+  # Intraprocedural provenance summaries for values, containers and processes.
+  #
+  # Values include parameters, project-call results, replies, ETS tables and
+  # process-dictionary contents. Register reads join sources from reaching
+  # definitions; containers retain field identity
+  # through construction, updates and reads. `Argus.Extractors.TermFlow.Heap`
+  # models local containers, and `Argus.Extractor.ValueFlow` solves the coupled
+  # register/heap equations. Datalog connects these summaries across functions.
+  #
+  # Unknown operations lose provenance. An empty source set therefore means
+  # "no modeled source", not "safe" or "no possible value". Branch joins and
+  # allocation-site merging can also retain infeasible sources.
+  #
+  # See `docs/design/value-flow.md` for the model, supported operations,
+  # relation families and limits.
 
   @behaviour Argus.Extractor
 
@@ -152,7 +152,7 @@ defmodule Argus.Extractors.TermFlow do
     ]
 
   @impl true
-  @spec extract(Argus.Extractor.module_data()) :: Argus.Pipeline.Emit.facts()
+  @spec extract(Argus.Extractor.module_data()) :: Argus.Facts.raw()
   def extract(module_data) do
     case Helpers.reaching(module_data) do
       nil ->

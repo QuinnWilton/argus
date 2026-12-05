@@ -1,17 +1,17 @@
 defmodule Argus.Analyses.StateMachine do
-  @moduledoc """
-  gen_statem graph defects.
+  @moduledoc false
 
-  The state machine as a graph, scoped to `state_functions` mode where
-  states are function names the extractor can read.
-
-  - `unreachable_state(mod, state, site)` — a state no transition from
-    another state (or from a helper building one) leads to, and not the
-    initial state: dead code, or a missing transition.
-  - `terminal_without_stop(mod, state, site)` — a state function entered
-    from another state with no transition to a third and no stop. A
-    state's own `keep_state` is neither a way in nor a way out.
-  """
+  # gen_statem graph defects.
+  #
+  # The state machine as a graph, scoped to `state_functions` mode where
+  # states are function names the extractor can read.
+  #
+  # - `unreachable_state(mod, state, site)` — a state no transition from
+  #   another state (or from a helper building one) leads to, and not the
+  #   initial state: dead code, or a missing transition.
+  # - `terminal_without_stop(mod, state, site)` — a state function entered
+  #   from another state with no transition to a third and no stop. A
+  #   state's own `keep_state` is neither a way in nor a way out.
 
   @behaviour Argus.Analysis
 

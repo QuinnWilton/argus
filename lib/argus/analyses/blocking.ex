@@ -1,55 +1,55 @@
 defmodule Argus.Analyses.Blocking do
-  @moduledoc """
-  A synchronous wait that can last forever or nest.
+  @moduledoc false
 
-  Every finding here is a process waiting on another. The mechanism is a
-  column or a relation; the concern is the wait.
-
-  - `call_chain(from, to, kind, depth, inferred, caller_ms,
-    downstream_ms, peer, permille, site)` — synchronous hops through
-    callbacks: a `chain` of `depth` `handle_call` hops whose per-hop
-    timeouts compose unpredictably (a slow leaf times out every caller),
-    a `cast` handler that makes a synchronous call at `site` (the mailbox
-    backs up invisibly), or a
-    `budget` where the caller's timeout is shorter than the callee's own
-    downstream budget.
-  - `call_cycle(mod_a, mod_b, witness_a, witness_b, phase, site_a,
-    site_b)` — modules whose processes synchronously call each other
-    round a cycle of any length, reported once from its least module
-    `mod_a` and the module `mod_b` it calls, `witness_b` the wait that
-    closes the cycle back into `mod_a` (`call`: each witness
-    runs on its module's own process, reached from a callback; a wait
-    made only while an unnamed process starts counts only where the
-    peer's handler calls it back) or two both from `handle_continue/2`
-    (`continue`: a startup deadlock); the edges in
-    `call_cycle_path` are its related frames, marked `tag` when the hop
-    was attributed by message tag. `self` is the cycle of one: a
-    synchronous call to the calling process itself, which gen exits with
-    `:calling_self`.
-  - `sync_call_fan_in(target, count, waits)` — a server process five or
-    more modules call directly (making the call, or calling its client
-    API), shared by them all, and answering in its own handler; `waits`
-    is `infinity` when every call waits with `:infinity`. The callers in
-    `bottleneck_caller` are its related frames.
-  - `receive_in_callback(id, func, callback, behaviour, proximity,
-    bounded, timeout)` — a `receive` on an OTP process's own stack,
-    `bounded` false when it can hang, true when it has a timeout, down
-    when it has none but takes the `:DOWN` of a monitor its function
-    took, and so ends no later than the monitored process; `timeout`
-    says why it has none: `none` (no `after`) or `caller` (its `after`
-    takes a parameter the callback passes as `:infinity`).
-  - `unbounded_wait(func, site, kind, subject, detail, nodes)` — a wait with
-    no deadline: `infinity` on a hop that itself serves synchronous
-    callers, an `rpc` with the default infinity timeout, an
-    `rpc_in_callback` (remote latency becomes local unavailability), or a
-    `global` lock with retries (one distributed lock every caller shares
-    when `nodes` is `cluster` or `unknown`; a lock on this node alone
-    when it is `local`), or a `socket` call with no timeout (a recv, a
-    connect, a TLS handshake) that a callback of `detail`, the server,
-    runs on its own stack.
-  - `partial_noproc_catch(func, site, callee, call, guard_end)` — a peer call whose catch
-    covers `:noproc` but not the peer stopping mid-call.
-  """
+  # A synchronous wait that can last forever or nest.
+  #
+  # Every finding here is a process waiting on another. The mechanism is a
+  # column or a relation; the concern is the wait.
+  #
+  # - `call_chain(from, to, kind, depth, inferred, caller_ms,
+  #   downstream_ms, peer, permille, site)` — synchronous hops through
+  #   callbacks: a `chain` of `depth` `handle_call` hops whose per-hop
+  #   timeouts compose unpredictably (a slow leaf times out every caller),
+  #   a `cast` handler that makes a synchronous call at `site` (the mailbox
+  #   backs up invisibly), or a
+  #   `budget` where the caller's timeout is shorter than the callee's own
+  #   downstream budget.
+  # - `call_cycle(mod_a, mod_b, witness_a, witness_b, phase, site_a,
+  #   site_b)` — modules whose processes synchronously call each other
+  #   round a cycle of any length, reported once from its least module
+  #   `mod_a` and the module `mod_b` it calls, `witness_b` the wait that
+  #   closes the cycle back into `mod_a` (`call`: each witness
+  #   runs on its module's own process, reached from a callback; a wait
+  #   made only while an unnamed process starts counts only where the
+  #   peer's handler calls it back) or two both from `handle_continue/2`
+  #   (`continue`: a startup deadlock); the edges in
+  #   `call_cycle_path` are its related frames, marked `tag` when the hop
+  #   was attributed by message tag. `self` is the cycle of one: a
+  #   synchronous call to the calling process itself, which gen exits with
+  #   `:calling_self`.
+  # - `sync_call_fan_in(target, count, waits)` — a server process five or
+  #   more modules call directly (making the call, or calling its client
+  #   API), shared by them all, and answering in its own handler; `waits`
+  #   is `infinity` when every call waits with `:infinity`. The callers in
+  #   `bottleneck_caller` are its related frames.
+  # - `receive_in_callback(id, func, callback, behaviour, proximity,
+  #   bounded, timeout)` — a `receive` on an OTP process's own stack,
+  #   `bounded` false when it can hang, true when it has a timeout, down
+  #   when it has none but takes the `:DOWN` of a monitor its function
+  #   took, and so ends no later than the monitored process; `timeout`
+  #   says why it has none: `none` (no `after`) or `caller` (its `after`
+  #   takes a parameter the callback passes as `:infinity`).
+  # - `unbounded_wait(func, site, kind, subject, detail, nodes)` — a wait with
+  #   no deadline: `infinity` on a hop that itself serves synchronous
+  #   callers, an `rpc` with the default infinity timeout, an
+  #   `rpc_in_callback` (remote latency becomes local unavailability), or a
+  #   `global` lock with retries (one distributed lock every caller shares
+  #   when `nodes` is `cluster` or `unknown`; a lock on this node alone
+  #   when it is `local`), or a `socket` call with no timeout (a recv, a
+  #   connect, a TLS handshake) that a callback of `detail`, the server,
+  #   runs on its own stack.
+  # - `partial_noproc_catch(func, site, callee, call, guard_end)` — a peer call whose catch
+  #   covers `:noproc` but not the peer stopping mid-call.
 
   @behaviour Argus.Analysis
 

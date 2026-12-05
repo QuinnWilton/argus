@@ -1,65 +1,65 @@
 defmodule Argus.Extractors.DecodedOrigin do
-  @moduledoc """
-  Where the bytes a deserialization decodes come from, where every way to
-  it agrees.
+  @moduledoc false
 
-  `binary_to_term` without `:safe` interns any atom its bytes name and
-  builds any fun, which is what it is for when the bytes are a BEAM
-  file's own terms: a module's literal table, its attributes, its debug
-  info and its docs legitimately hold atoms this node has not made and
-  funs of modules it has not loaded. The question for those bytes is not
-  whether an outsider wrote them but whether the analyzed code is
-  trusted, and the answer is a short-lived VM, not `:safe`.
-
-  A file the program reads at a path its own literals spell is not a
-  caller's either, but it is no more trusted for that: its bytes are
-  whoever last wrote the path, the program or anyone else who can.
-
-  ## Emitted facts
-
-  - `decoded_origin(id, func, origin, path)` — the bytes
-    `binary_to_term/1,2` decodes at `id` come, on every path, from
-    - `artifact`: a BEAM file's chunks or object code
-      (`:beam_lib.chunks/2,3`, `:beam_lib.all_chunks/1`,
-      `:code.get_object_code/1`), whichever beam the program reads;
-    - `build`: a file whose path is made of the project's own build
-      directories (`Mix.Project.manifest_path/0,1`, `build_path/0,1`,
-      `app_path/0,1`, `compile_path/0,1`) and literals alone, read
-      whole (`File.read/1`, `File.read!/1`, `:file.read_file/1`):
-      whoever writes there already runs code through the build; or
-    - `file`: a file whose path is made of literals alone, read whole:
-      `path` is it, as the code spells it, when one literal does (empty
-      otherwise, and for the other origins).
-
-    A decode some of whose bytes may come from anywhere else has no row.
-
-  ## The walk
-
-  Each function is solved on `Argus.Extractor.ValueFlow` over sets of
-  origins: a parameter, `artifact`, `build`, or `fresh`, a value the walk
-  does not see the making of. A literal is made of nothing. Structural
-  instructions carry what they read; a pure runtime call carries all its
-  arguments (`Argus.EffectModel`), and so do the runtime's
-  decompressors, but for a call whose fun only chooses or orders the
-  elements of a collection (`Enum.filter/2`, `Enum.sort_by/2`), whose
-  result is made of the collection; a read or any other call (a dependency's, an unresolved
-  fun's, an apply) is `fresh`, and so are a received message, an
-  exception and a stack trace. A local call carries what its callee
-  returns of its arguments, and a closure a supported higher-order call
-  runs (`ParamFlow.Returns`) what the closure returns of its elements and
-  captures. A fun's value is what it captured and what its body returns
-  of anything but its own parameters.
-
-  A parameter is then what the module's calls hand it: every local call
-  of a function the module neither exports nor makes a fun of by name, a
-  closure's captures where it was made, and the elements and accumulator
-  of the supported higher-order call that runs it. A parameter of any
-  other function, or of a closure no supported call runs, is `fresh`:
-  its callers are not all in view. A closure is taken to run where the
-  supported call that receives it runs it, as ParamFlow's element flow
-  takes it: the same fun also stored or returned, and run elsewhere with
-  other arguments, is a known limit.
-  """
+  # Where the bytes a deserialization decodes come from, where every way to
+  # it agrees.
+  #
+  # `binary_to_term` without `:safe` interns any atom its bytes name and
+  # builds any fun, which is what it is for when the bytes are a BEAM
+  # file's own terms: a module's literal table, its attributes, its debug
+  # info and its docs legitimately hold atoms this node has not made and
+  # funs of modules it has not loaded. The question for those bytes is not
+  # whether an outsider wrote them but whether the analyzed code is
+  # trusted, and the answer is a short-lived VM, not `:safe`.
+  #
+  # A file the program reads at a path its own literals spell is not a
+  # caller's either, but it is no more trusted for that: its bytes are
+  # whoever last wrote the path, the program or anyone else who can.
+  #
+  # ## Emitted facts
+  #
+  # - `decoded_origin(id, func, origin, path)` — the bytes
+  #   `binary_to_term/1,2` decodes at `id` come, on every path, from
+  #   - `artifact`: a BEAM file's chunks or object code
+  #     (`:beam_lib.chunks/2,3`, `:beam_lib.all_chunks/1`,
+  #     `:code.get_object_code/1`), whichever beam the program reads;
+  #   - `build`: a file whose path is made of the project's own build
+  #     directories (`Mix.Project.manifest_path/0,1`, `build_path/0,1`,
+  #     `app_path/0,1`, `compile_path/0,1`) and literals alone, read
+  #     whole (`File.read/1`, `File.read!/1`, `:file.read_file/1`):
+  #     whoever writes there already runs code through the build; or
+  #   - `file`: a file whose path is made of literals alone, read whole:
+  #     `path` is it, as the code spells it, when one literal does (empty
+  #     otherwise, and for the other origins).
+  #
+  #   A decode some of whose bytes may come from anywhere else has no row.
+  #
+  # ## The walk
+  #
+  # Each function is solved on `Argus.Extractor.ValueFlow` over sets of
+  # origins: a parameter, `artifact`, `build`, or `fresh`, a value the walk
+  # does not see the making of. A literal is made of nothing. Structural
+  # instructions carry what they read; a pure runtime call carries all its
+  # arguments (`Argus.EffectModel`), and so do the runtime's
+  # decompressors, but for a call whose fun only chooses or orders the
+  # elements of a collection (`Enum.filter/2`, `Enum.sort_by/2`), whose
+  # result is made of the collection; a read or any other call (a dependency's, an unresolved
+  # fun's, an apply) is `fresh`, and so are a received message, an
+  # exception and a stack trace. A local call carries what its callee
+  # returns of its arguments, and a closure a supported higher-order call
+  # runs (`ParamFlow.Returns`) what the closure returns of its elements and
+  # captures. A fun's value is what it captured and what its body returns
+  # of anything but its own parameters.
+  #
+  # A parameter is then what the module's calls hand it: every local call
+  # of a function the module neither exports nor makes a fun of by name, a
+  # closure's captures where it was made, and the elements and accumulator
+  # of the supported higher-order call that runs it. A parameter of any
+  # other function, or of a closure no supported call runs, is `fresh`:
+  # its callers are not all in view. A closure is taken to run where the
+  # supported call that receives it runs it, as ParamFlow's element flow
+  # takes it: the same fun also stored or returned, and run elsewhere with
+  # other arguments, is a known limit.
 
   @behaviour Argus.Extractor
 
@@ -104,7 +104,7 @@ defmodule Argus.Extractors.DecodedOrigin do
   def relations, do: [:decoded_origin]
 
   @impl true
-  @spec extract(Argus.Extractor.module_data()) :: Argus.Pipeline.Emit.facts()
+  @spec extract(Argus.Extractor.module_data()) :: Argus.Facts.raw()
   def extract(%{module: mod, functions: functions} = module_data) do
     decodes =
       for {:function, name, arity, _entry, instrs} <- functions,

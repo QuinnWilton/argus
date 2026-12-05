@@ -1,28 +1,28 @@
 defmodule Argus.Extractors.Tls.Options do
-  @moduledoc """
-  The option list a call is handed, as far as the function builds it: its
-  keys and where each literal in it came from.
+  @moduledoc false
 
-  A server's `verify: :verify_none` asks its clients for no certificate
-  (`Argus.Extractors.Tls`), but only when it is a TLS option of the
-  server's: the options themselves (`:ssl.listen/2`), or those under a
-  key that holds a server's TLS options (`transport_options:` for
-  ThousandIsland, `thousand_island_options:` for Bandit, `socket_opts:`
-  for Ranch, `options:` for Plug.Cowboy). The same mention nested under
-  `plug:` or `handler_options:` is the plug's or the handler's own —
-  a reverse proxy's options for the upstream it dials, a client — and a
-  server whose options name a CA to check clients against (`cacerts`,
-  `cacertfile`), a `verify_fun` or `fail_if_no_peer_cert` meant to
-  authenticate its clients, and turns that off with `verify_none`.
-
-  `tree/3` rebuilds the value from the writes that reach the register:
-  literals, list cells, tuples, maps, and the calls that build an option
-  list of their arguments (`Keyword.put/3`, `Keyword.merge/2`, `++`). What
-  it cannot follow (a parameter, another call's result) is opaque and
-  holds no key. `entries/1` lists what the tree holds: each key with the
-  path of keys down to it, and each literal value with its path and the
-  instruction it appears in.
-  """
+  # The option list a call is handed, as far as the function builds it: its
+  # keys and where each literal in it came from.
+  #
+  # A server's `verify: :verify_none` asks its clients for no certificate
+  # (`Argus.Extractors.Tls`), but only when it is a TLS option of the
+  # server's: the options themselves (`:ssl.listen/2`), or those under a
+  # key that holds a server's TLS options (`transport_options:` for
+  # ThousandIsland, `thousand_island_options:` for Bandit, `socket_opts:`
+  # for Ranch, `options:` for Plug.Cowboy). The same mention nested under
+  # `plug:` or `handler_options:` is the plug's or the handler's own —
+  # a reverse proxy's options for the upstream it dials, a client — and a
+  # server whose options name a CA to check clients against (`cacerts`,
+  # `cacertfile`), a `verify_fun` or `fail_if_no_peer_cert` meant to
+  # authenticate its clients, and turns that off with `verify_none`.
+  #
+  # `tree/3` rebuilds the value from the writes that reach the register:
+  # literals, list cells, tuples, maps, and the calls that build an option
+  # list of their arguments (`Keyword.put/3`, `Keyword.merge/2`, `++`). What
+  # it cannot follow (a parameter, another call's result) is opaque and
+  # holds no key. `entries/1` lists what the tree holds: each key with the
+  # path of keys down to it, and each literal value with its path and the
+  # instruction it appears in.
 
   alias Argus.Extractor.Helpers
   alias Argus.Instr

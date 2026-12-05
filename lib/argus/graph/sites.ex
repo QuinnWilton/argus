@@ -1,28 +1,28 @@
 defmodule Argus.Graph.Sites do
-  @moduledoc """
-  Where each instruction of a program is: the tables findings are
-  anchored by (`Argus.Sites`), kept beside the facts and read by no rule
-  program.
+  @moduledoc false
 
-    * `site_table(beam_key)` — one module's table: each function with
-      how many instructions it holds, from the module's disassembly,
-      where its instruction IDs are minted. It holds no line, so an
-      edit that only moves lines leaves it, and the findings anchored
-      by it, as they were. Kept in the store's action cache by the
-      beam's digest: a session that finds a module's facts again reads
-      its table back and disassembles nothing.
-    * `site_fences(program)` — each module's fence, by which an ID is
-      sent to the tables that can hold it.
-    * `site({program, id})` — the instruction one ID names, found by
-      the fences in the table that holds it. The fences are the whole
-      program's, and move with any module added or removed; this
-      answer moves only when the instruction does, so it is the seam
-      that keeps what read it from running again.
-
-  `of_program/2` is the lookup a `findings` query anchors with: it asks
-  `site` for each ID, and so depends on the instructions its rows name
-  and on nothing else of the program.
-  """
+  # Where each instruction of a program is: the tables findings are
+  # anchored by (`Argus.Sites`), kept beside the facts and read by no rule
+  # program.
+  #
+  #   * `site_table(beam_key)` — one module's table: each function with
+  #     how many instructions it holds, from the module's disassembly,
+  #     where its instruction IDs are minted. It holds no line, so an
+  #     edit that only moves lines leaves it, and the findings anchored
+  #     by it, as they were. Kept in the store's action cache by the
+  #     beam's digest: a session that finds a module's facts again reads
+  #     its table back and disassembles nothing.
+  #   * `site_fences(program)` — each module's fence, by which an ID is
+  #     sent to the tables that can hold it.
+  #   * `site({program, id})` — the instruction one ID names, found by
+  #     the fences in the table that holds it. The fences are the whole
+  #     program's, and move with any module added or removed; this
+  #     answer moves only when the instruction does, so it is the seam
+  #     that keeps what read it from running again.
+  #
+  # `of_program/2` is the lookup a `findings` query anchors with: it asks
+  # `site` for each ID, and so depends on the instructions its rows name
+  # and on nothing else of the program.
 
   use Roux.Query,
     code: [exclude: &Argus.Graph.Reads.schema_module?/1],

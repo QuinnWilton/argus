@@ -1,17 +1,17 @@
 defmodule Argus.Findings.Evidence do
-  @moduledoc """
-  Evidence relations: rows that are related frames of another
-  relation's findings rather than findings of their own.
+  @moduledoc false
 
-  An output relation that declares `evidence: %{of: finding_relation,
-  on: columns}` (`t:Argus.Analysis.evidence/0`) joins the finding
-  relation on those columns. `Argus.Findings.build/2` reads the joins
-  once per build (`joins/2`), renders each deduplicated evidence row
-  through the analysis's `evidence/2` callback (`frames/6`), and appends
-  a finding's frames to its `related` (`for_row/4`) — the cycle edges of
-  a call cycle, the callers queued on a bottleneck, the routes a sink
-  sits behind.
-  """
+  # Evidence relations: rows that are related frames of another
+  # relation's findings rather than findings of their own.
+  #
+  # An output relation that declares `evidence: %{of: finding_relation,
+  # on: columns}` (`t:Argus.Analysis.evidence/0`) joins the finding
+  # relation on those columns. `Argus.Findings.build/2` reads the joins
+  # once per build (`joins/2`), renders each deduplicated evidence row
+  # through the analysis's `evidence/2` callback (`frames/6`), and appends
+  # a finding's frames to its `related` (`for_row/4`) — the cycle edges of
+  # a call cycle, the callers queued on a bottleneck, the routes a sink
+  # sits behind.
 
   alias Argus.Analysis
   alias Argus.Findings

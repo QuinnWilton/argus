@@ -1,77 +1,77 @@
 defmodule Argus.Extractors.ETS do
-  @moduledoc """
-  ETS usage extractor.
+  @moduledoc false
 
-  Detects ETS table creation, option configuration, and read/write/delete
-  operations from BEAM bytecode. ETS operations appear as remote calls to
-  the `:ets` module via `call_ext`/`call_ext_only`/`call_ext_last`.
-
-  ## Emitted facts
-
-  - `ets_new(id, func, name)` — table creation point
-  - `ets_option(id, key, value)` — parsed option from `:ets.new/2`: `type`,
-    `access`, `named_table`, `heir`, `read_concurrency`, `write_concurrency`
-    and `keypos` (the key's element in an object, from 1)
-  - `ets_options_known(id)` — the options list was read whole, so an option
-    `ets_option` does not list (`named_table`, `heir`) is not given; no row
-    when the list is built at run time
-  - `ets_operation(id, func, table_ref, op, kind)` — ETS read/write/delete operation
-  - `ets_operation_param(id, pos)` — the table operand of that operation is the
-    function's own parameter `pos`, so a caller's literal names the table
-  - `ets_key(id, key)` — the `ident` that names the key operand of an
-    operation (`Argus.Extractor.Identity.key_identity/4`); for `insert`/`insert_new` the
-    key is the first element of the object tuple, and for `match`/`match_object`
-    the first element of the pattern, when it is not a wildcard
-  - `ets_key_element(id, pos, element)` — what names element
-    `pos` (from 0) of a key `ets_key` names a `tuple`
-    (`Argus.Extractor.Identity.key_elements/4`), every element in order;
-    not for a match pattern, whose `:_` is a wildcard
-  - `ets_tid_arg(caller, callee, arg_pos, name)` — at some call in
-    `caller`, or in the environment of a closure it builds, the argument is
-    the table `:ets.new(name, ...)` returned in `caller`: an unnamed table
-    handed to the code that uses it
-  - `ets_table_path(id, root, path)` — where the table operand of
-    an operation was read from (`Resolve.access_path/4`): a literal name,
-    a parameter or a local value, and the map keys read from it. Two
-    tables one function was handed in one map (`%{forward: f, reverse:
-    r}`) are two paths, where `ets_operation` knows both by the name they were
-    created with
-  - `ets_table_field(id, field)` — the last map key of each of those
-    paths: the struct or map field the table was kept under
-    (`db.dedup_table` and `state.db.dedup_table` both read it under
-    `:dedup_table`), which tells apart the tables one `:ets.new/2` site
-    makes, one per element, when they are kept under different fields
-  - `ets_table_default(id, name, site)` — the operand is a literal
-    name only where a test found the value the call at `site` returned
-    unset (`undefined`, `nil` or `false`), and that value otherwise:
-    `case get_tmp_config() do undefined -> :options; t -> t end`, or
-    `Process.get(:tab) || :options`
-  - `ets_value(id, pos, value)` — what names element `pos`
-    (1 and up) of the object an `insert`/`insert_new` writes, as
-    `ets_key` identifies element 0
-  - `ets_effect_order(func, first, then)` — two effects of one function,
-    each an `insert`/`insert_new` or a call into project code, `then`
-    reachable from `first` without closing a loop; at least one of the two
-    is an insert or a call to a function of this module that inserts
-  - `ets_call_arg(id, callee, pos, value)` — what names
-    argument `pos` of the call at `id` that `ets_effect_order` orders, in
-    `ets_key`'s vocabulary: how a callee's key or value reads in its
-    caller
-  - `ets_read_when_present(read, witness)` — every path to the read of a
-    named table passes the side of a test on the function's
-    `:ets.whereis/1` of it that found the table there, or an instruction
-    that makes it (its named `:ets.new/2`, a call to a function of the
-    module that makes it); the witness is the first of them
-  - `ets_made_when_absent(func, name, witness)` — every path to each make
-    of the named table in the function (its named `:ets.new/2`, a call to
-    a function of the module that makes it) passes the `:undefined` side
-    of a test on the function's `:ets.whereis/1` or `:ets.info/1,2` of it;
-    the witness is the first such lookup
-  - `ets_written_when_found(read, write)` — a read of rows (`lookup`,
-    `match`, `match_object`, `select`, `member`) and a write of one
-    function, where no path from the side of a test of the read's answer
-    that found no row reaches the write (`Argus.Extractor.AnswerSides`)
-  """
+  # ETS usage extractor.
+  #
+  # Detects ETS table creation, option configuration, and read/write/delete
+  # operations from BEAM bytecode. ETS operations appear as remote calls to
+  # the `:ets` module via `call_ext`/`call_ext_only`/`call_ext_last`.
+  #
+  # ## Emitted facts
+  #
+  # - `ets_new(id, func, name)` — table creation point
+  # - `ets_option(id, key, value)` — parsed option from `:ets.new/2`: `type`,
+  #   `access`, `named_table`, `heir`, `read_concurrency`, `write_concurrency`
+  #   and `keypos` (the key's element in an object, from 1)
+  # - `ets_options_known(id)` — the options list was read whole, so an option
+  #   `ets_option` does not list (`named_table`, `heir`) is not given; no row
+  #   when the list is built at run time
+  # - `ets_operation(id, func, table_ref, op, kind)` — ETS read/write/delete operation
+  # - `ets_operation_param(id, pos)` — the table operand of that operation is the
+  #   function's own parameter `pos`, so a caller's literal names the table
+  # - `ets_key(id, key)` — the `ident` that names the key operand of an
+  #   operation (`Argus.Extractor.Identity.key_identity/4`); for `insert`/`insert_new` the
+  #   key is the first element of the object tuple, and for `match`/`match_object`
+  #   the first element of the pattern, when it is not a wildcard
+  # - `ets_key_element(id, pos, element)` — what names element
+  #   `pos` (from 0) of a key `ets_key` names a `tuple`
+  #   (`Argus.Extractor.Identity.key_elements/4`), every element in order;
+  #   not for a match pattern, whose `:_` is a wildcard
+  # - `ets_tid_arg(caller, callee, arg_pos, name)` — at some call in
+  #   `caller`, or in the environment of a closure it builds, the argument is
+  #   the table `:ets.new(name, ...)` returned in `caller`: an unnamed table
+  #   handed to the code that uses it
+  # - `ets_table_path(id, root, path)` — where the table operand of
+  #   an operation was read from (`Resolve.access_path/4`): a literal name,
+  #   a parameter or a local value, and the map keys read from it. Two
+  #   tables one function was handed in one map (`%{forward: f, reverse:
+  #   r}`) are two paths, where `ets_operation` knows both by the name they were
+  #   created with
+  # - `ets_table_field(id, field)` — the last map key of each of those
+  #   paths: the struct or map field the table was kept under
+  #   (`db.dedup_table` and `state.db.dedup_table` both read it under
+  #   `:dedup_table`), which tells apart the tables one `:ets.new/2` site
+  #   makes, one per element, when they are kept under different fields
+  # - `ets_table_default(id, name, site)` — the operand is a literal
+  #   name only where a test found the value the call at `site` returned
+  #   unset (`undefined`, `nil` or `false`), and that value otherwise:
+  #   `case get_tmp_config() do undefined -> :options; t -> t end`, or
+  #   `Process.get(:tab) || :options`
+  # - `ets_value(id, pos, value)` — what names element `pos`
+  #   (1 and up) of the object an `insert`/`insert_new` writes, as
+  #   `ets_key` identifies element 0
+  # - `ets_effect_order(func, first, then)` — two effects of one function,
+  #   each an `insert`/`insert_new` or a call into project code, `then`
+  #   reachable from `first` without closing a loop; at least one of the two
+  #   is an insert or a call to a function of this module that inserts
+  # - `ets_call_arg(id, callee, pos, value)` — what names
+  #   argument `pos` of the call at `id` that `ets_effect_order` orders, in
+  #   `ets_key`'s vocabulary: how a callee's key or value reads in its
+  #   caller
+  # - `ets_read_when_present(read, witness)` — every path to the read of a
+  #   named table passes the side of a test on the function's
+  #   `:ets.whereis/1` of it that found the table there, or an instruction
+  #   that makes it (its named `:ets.new/2`, a call to a function of the
+  #   module that makes it); the witness is the first of them
+  # - `ets_made_when_absent(func, name, witness)` — every path to each make
+  #   of the named table in the function (its named `:ets.new/2`, a call to
+  #   a function of the module that makes it) passes the `:undefined` side
+  #   of a test on the function's `:ets.whereis/1` or `:ets.info/1,2` of it;
+  #   the witness is the first such lookup
+  # - `ets_written_when_found(read, write)` — a read of rows (`lookup`,
+  #   `match`, `match_object`, `select`, `member`) and a write of one
+  #   function, where no path from the side of a test of the read's answer
+  #   that found no row reaches the write (`Argus.Extractor.AnswerSides`)
 
   @behaviour Argus.Extractor
 
@@ -185,7 +185,7 @@ defmodule Argus.Extractors.ETS do
   def site?(_mfa), do: false
 
   @impl true
-  @spec extract(Argus.Extractor.module_data()) :: Argus.Pipeline.Emit.facts()
+  @spec extract(Argus.Extractor.module_data()) :: Argus.Facts.raw()
   def extract(module_data) do
     index = Identity.origins_index(module_data)
     returns = Identity.returned_elements(module_data, index)

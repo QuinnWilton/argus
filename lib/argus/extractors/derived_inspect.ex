@@ -1,49 +1,49 @@
 defmodule Argus.Extractors.DerivedInspect do
-  @moduledoc """
-  The fields a derived `Inspect` implementation prints.
+  @moduledoc false
 
-  `@derive {Inspect, except: [...]}` and `@derive {Inspect, only: [...]}`
-  keep fields out of `inspect/1` the way Ecto's `redact: true` does —
-  which is no coincidence: Ecto implements `redact: true` by deriving
-  `Inspect` with `except:` its redacted fields, and only when the schema
-  derives no `Inspect` of its own. So a schema that derives `Inspect`
-  itself prints what its own list says, whatever `redact:` claims.
-
-  The derive compiles into a protocol implementation module,
-  `Inspect.<Struct>`, whose `inspect/2` reads the struct's fields at run
-  time and keeps the ones a guard admits (Elixir 1.18 and 1.19 alike):
-
-      inspect/2:
-        {:move, {:atom, :struct}, {:x, 0}}
-        {:call_ext, 1, {:extfunc, Struct, :__info__, 1}}
-        {:make_fun3, {Inspect.Struct, :"-inspect/2-fun-0-", 2}, ...}
-        {:call_ext, 3, {:extfunc, Enum, :reduce, 3}}
-        ...
-        {:call_ext_last, 4, {:extfunc, Inspect.Any, :inspect, 4}, 3}
-
-      -inspect/2-fun-0-/2:
-        {:get_map_elements, _, {:x, 0}, {:list, [atom: :field, x: 2]}}
-        {:select_val, {:x, 2}, _, {:list, [atom: :id, f: 23, atom: :name, f: 23]}}
-
-  Both options compile to the same guard over the fields that remain
-  (`except:` has already been subtracted, `only:` already intersected),
-  so the atoms the field is compared against are exactly the fields
-  `inspect/1` shows: one `is_eq_exact` for a single field, a `select_val`
-  for more, and no comparison at all for `only: []`, whose filter
-  compiles away. `optional:` adds a default check after the guard and
-  compares no atoms with the field.
-
-  A module is recognised as a derived implementation only by that
-  shape — the `__info__(:struct)` call on the struct it is named for and
-  the hand-off to `Inspect.Any` or `Inspect.Map` — so a hand-written
-  `defimpl Inspect` yields nothing, and the struct keeps the reading it
-  had without one.
-
-  ## Emitted facts
-
-  - `inspect_derived(mod)` — `mod`'s `Inspect` is derived
-  - `inspect_shows(mod, field)` — and prints `field`
-  """
+  # The fields a derived `Inspect` implementation prints.
+  #
+  # `@derive {Inspect, except: [...]}` and `@derive {Inspect, only: [...]}`
+  # keep fields out of `inspect/1` the way Ecto's `redact: true` does —
+  # which is no coincidence: Ecto implements `redact: true` by deriving
+  # `Inspect` with `except:` its redacted fields, and only when the schema
+  # derives no `Inspect` of its own. So a schema that derives `Inspect`
+  # itself prints what its own list says, whatever `redact:` claims.
+  #
+  # The derive compiles into a protocol implementation module,
+  # `Inspect.<Struct>`, whose `inspect/2` reads the struct's fields at run
+  # time and keeps the ones a guard admits (Elixir 1.18 and 1.19 alike):
+  #
+  #     inspect/2:
+  #       {:move, {:atom, :struct}, {:x, 0}}
+  #       {:call_ext, 1, {:extfunc, Struct, :__info__, 1}}
+  #       {:make_fun3, {Inspect.Struct, :"-inspect/2-fun-0-", 2}, ...}
+  #       {:call_ext, 3, {:extfunc, Enum, :reduce, 3}}
+  #       ...
+  #       {:call_ext_last, 4, {:extfunc, Inspect.Any, :inspect, 4}, 3}
+  #
+  #     -inspect/2-fun-0-/2:
+  #       {:get_map_elements, _, {:x, 0}, {:list, [atom: :field, x: 2]}}
+  #       {:select_val, {:x, 2}, _, {:list, [atom: :id, f: 23, atom: :name, f: 23]}}
+  #
+  # Both options compile to the same guard over the fields that remain
+  # (`except:` has already been subtracted, `only:` already intersected),
+  # so the atoms the field is compared against are exactly the fields
+  # `inspect/1` shows: one `is_eq_exact` for a single field, a `select_val`
+  # for more, and no comparison at all for `only: []`, whose filter
+  # compiles away. `optional:` adds a default check after the guard and
+  # compares no atoms with the field.
+  #
+  # A module is recognised as a derived implementation only by that
+  # shape — the `__info__(:struct)` call on the struct it is named for and
+  # the hand-off to `Inspect.Any` or `Inspect.Map` — so a hand-written
+  # `defimpl Inspect` yields nothing, and the struct keeps the reading it
+  # had without one.
+  #
+  # ## Emitted facts
+  #
+  # - `inspect_derived(mod)` — `mod`'s `Inspect` is derived
+  # - `inspect_shows(mod, field)` — and prints `field`
 
   @behaviour Argus.Extractor
 

@@ -1,39 +1,39 @@
 defmodule Argus.Locate.Source.Erlang do
-  @moduledoc """
-  The last step of an anchor, taken in Erlang source
-  (`Argus.Locate.Source`), on the file's tokens (`:erl_scan`) rather
-  than its layout: Erlang's formatting says less than Elixir's, and its
-  blocks are closed by tokens (`end`, `;`, `.`) wherever they fall.
+  @moduledoc false
 
-  - `:guard` — the `catch` or `after` of the `try` whose body the anchor
-    is in, to the last token before the `try`'s `end`. An anchor in the
-    `of` clauses or the handlers themselves is not guarded by them: nil.
-    An old-style `catch Expr` on the anchor's line is a guard whose
-    keyword is `catch` and whose span is that line.
-  - `:receive` — the `receive` on the anchor's line, to the last token
-    before its `end` (its `after` clause included).
-  - `:clause` — the function clause the anchor heads, to the `;` or `.`
-    that ends it.
-  - `:function` — every clause of the function the anchor heads, to the
-    `.` that ends it.
-
-  Nesting counts brackets (`(`, `[`, `{`, `<<`) and the keywords an
-  `end` closes (`begin`, `case`, `if`, `receive`, `try`, `maybe`, and a
-  `fun` that opens a body, not a `fun name/1` reference). A file that
-  does not scan, or a shape not found where the anchor is, is nil: the
-  frame keeps the bytecode's place.
-
-  `refine/3` finds a fragment as `Argus.Locate.Source.Elixir` does: the
-  first line at or after the anchor that holds it as a whole token.
-
-  `line/2` undoes `-file` directives. A generated file — the Erlang a
-  Gleam build writes (`-file("src/app/worker.gleam", 10).` before each
-  function), a yecc or leex parser — renumbers what follows each
-  directive, and the bytecode's lines are those numbers: the physical
-  line is found from the one directive whose run of lines holds the
-  number, and kept as it is when none does (the lines before the first
-  directive) or more than one could.
-  """
+  # The last step of an anchor, taken in Erlang source
+  # (`Argus.Locate.Source`), on the file's tokens (`:erl_scan`) rather
+  # than its layout: Erlang's formatting says less than Elixir's, and its
+  # blocks are closed by tokens (`end`, `;`, `.`) wherever they fall.
+  #
+  # - `:guard` — the `catch` or `after` of the `try` whose body the anchor
+  #   is in, to the last token before the `try`'s `end`. An anchor in the
+  #   `of` clauses or the handlers themselves is not guarded by them: nil.
+  #   An old-style `catch Expr` on the anchor's line is a guard whose
+  #   keyword is `catch` and whose span is that line.
+  # - `:receive` — the `receive` on the anchor's line, to the last token
+  #   before its `end` (its `after` clause included).
+  # - `:clause` — the function clause the anchor heads, to the `;` or `.`
+  #   that ends it.
+  # - `:function` — every clause of the function the anchor heads, to the
+  #   `.` that ends it.
+  #
+  # Nesting counts brackets (`(`, `[`, `{`, `<<`) and the keywords an
+  # `end` closes (`begin`, `case`, `if`, `receive`, `try`, `maybe`, and a
+  # `fun` that opens a body, not a `fun name/1` reference). A file that
+  # does not scan, or a shape not found where the anchor is, is nil: the
+  # frame keeps the bytecode's place.
+  #
+  # `refine/3` finds a fragment as `Argus.Locate.Source.Elixir` does: the
+  # first line at or after the anchor that holds it as a whole token.
+  #
+  # `line/2` undoes `-file` directives. A generated file — the Erlang a
+  # Gleam build writes (`-file("src/app/worker.gleam", 10).` before each
+  # function), a yecc or leex parser — renumbers what follows each
+  # directive, and the bytecode's lines are those numbers: the physical
+  # line is found from the one directive whose run of lines holds the
+  # number, and kept as it is when none does (the lines before the first
+  # directive) or more than one could.
 
   alias Argus.Locate.Source
 

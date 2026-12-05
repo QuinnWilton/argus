@@ -1,41 +1,41 @@
 defmodule Argus.Extractors.Quoted do
-  @moduledoc """
-  Remote calls a quote names: code the program writes as data, which
-  runs wherever the quote is expanded, not where the program's beams
-  call.
+  @moduledoc false
 
-  `phoenix_replay/2` returns a quote whose first line calls
-  `PhoenixReplay.Router.__live_sessions__(path, opts)`, at the top of the
-  code the macro returns: the call runs in the user's router as it
-  compiles, on the options the router's source writes. No beam calls
-  `__live_sessions__/2`, and its parameters are not a runtime caller's.
-  A call inside a function the quote defines (`def handle_event(e, p,
-  s), do: Lib.__event__(p)`) is the opposite: it runs whenever the
-  generated function does, on what its caller hands it.
-
-  A quote's constant parts are literals in the bytecode; the parts it
-  unquotes are built around them at runtime. Every literal is read for
-  calls inside a `def`, `defp`, `defmacro`, `defmacrop`, `fn` or nested
-  `quote` it holds. A macro's return value is rebuilt as far as its
-  instructions say (`Argus.Extractor.Resolve.resolve_register/3`) and
-  read whole, so a call at its top is told from one inside a function
-  it defines even when that function's head is unquoted.
-
-  ## Emitted facts
-
-  - `quoted_call(func, mod, name, arity, context)`: `func`'s quote names
-    `mod.name/arity` (`-1` when the arguments are unquoted as a list
-    this cannot count). `context` is `function` for a call inside a
-    function or nested quote the quote defines, or `expansion` for one
-    at the top of the code a macro returns, which runs wherever the
-    macro expands. A call at the top of a quote a function builds for
-    some other use is neither and is not emitted: where it runs depends
-    on where that quote ends up. An `expansion` row needs a known arity.
-
-  The module is the call's literal: an atom, or an alias as the quote
-  expanded it. A call on `__MODULE__` or on an unquoted module names the
-  expansion site's module and is not emitted.
-  """
+  # Remote calls a quote names: code the program writes as data, which
+  # runs wherever the quote is expanded, not where the program's beams
+  # call.
+  #
+  # `phoenix_replay/2` returns a quote whose first line calls
+  # `PhoenixReplay.Router.__live_sessions__(path, opts)`, at the top of the
+  # code the macro returns: the call runs in the user's router as it
+  # compiles, on the options the router's source writes. No beam calls
+  # `__live_sessions__/2`, and its parameters are not a runtime caller's.
+  # A call inside a function the quote defines (`def handle_event(e, p,
+  # s), do: Lib.__event__(p)`) is the opposite: it runs whenever the
+  # generated function does, on what its caller hands it.
+  #
+  # A quote's constant parts are literals in the bytecode; the parts it
+  # unquotes are built around them at runtime. Every literal is read for
+  # calls inside a `def`, `defp`, `defmacro`, `defmacrop`, `fn` or nested
+  # `quote` it holds. A macro's return value is rebuilt as far as its
+  # instructions say (`Argus.Extractor.Resolve.resolve_register/3`) and
+  # read whole, so a call at its top is told from one inside a function
+  # it defines even when that function's head is unquoted.
+  #
+  # ## Emitted facts
+  #
+  # - `quoted_call(func, mod, name, arity, context)`: `func`'s quote names
+  #   `mod.name/arity` (`-1` when the arguments are unquoted as a list
+  #   this cannot count). `context` is `function` for a call inside a
+  #   function or nested quote the quote defines, or `expansion` for one
+  #   at the top of the code a macro returns, which runs wherever the
+  #   macro expands. A call at the top of a quote a function builds for
+  #   some other use is neither and is not emitted: where it runs depends
+  #   on where that quote ends up. An `expansion` row needs a known arity.
+  #
+  # The module is the call's literal: an atom, or an alias as the quote
+  # expanded it. A call on `__MODULE__` or on an unquoted module names the
+  # expansion site's module and is not emitted.
 
   @behaviour Argus.Extractor
 
@@ -56,7 +56,7 @@ defmodule Argus.Extractors.Quoted do
     do: Enum.any?(instructions, fn instr -> instr |> literals() |> Enum.any?(&names_call?/1) end)
 
   @impl true
-  @spec extract(Argus.Extractor.module_data()) :: Argus.Pipeline.Emit.facts()
+  @spec extract(Argus.Extractor.module_data()) :: Argus.Facts.raw()
   def extract(%{module: mod, functions: functions}) do
     rows =
       for {:function, name, arity, _entry, instrs} <- functions,

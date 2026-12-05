@@ -1,81 +1,81 @@
 defmodule Argus.Pipeline.Forwarders do
-  @moduledoc """
-  A helper that only forwards, or only answers, read where it is called:
-  the module as the analyses read it.
+  @moduledoc false
 
-  A private function that places its arguments and makes one tail call
-  of another module's function does nothing of its own, and neither
-  does one whose body is one straight line that ends by returning (no
-  branch, no frame, no call):
-
-      defp ask(server, request), do: GenServer.call(server, request, 5_000)
-      defp row(key), do: :ets.lookup(:rows, key)
-      defp options, do: [verify: :verify_none]
-      defp timer(state), do: Map.fetch!(state, :timer)
-
-  What it is handed goes to that code, in the caller's process, at the
-  caller's place under a `try`, before or after the caller's other
-  calls, and what it answers is what the caller gets. Every reader of a
-  call site (an extractor following a start's answer to its monitor, a
-  rule ordering a read against the acknowledgement, a guard covering the
-  calls written under it, a reader of the options a connect is handed)
-  reads code where it is spelled. Rather than teach each of them a
-  helper, `present/1` gives the module to all of them as the compiler
-  would have left it with the helper inlined: each local call of such a
-  helper becomes the helper's body, and the helper is left out, since
-  nothing calls it any longer.
-
-  ## Two readings of a module, kept apart
-
-  The module as compiled is what `Argus.Pipeline.Disassemble` answers
-  and what `Argus.Pipeline.extract/2` extracts by default: its functions
-  are the BEAM file's, and an instruction's index is its place in the
-  file's own function. A reader that shows bytecode, or joins facts to a
-  disassembly of its own, reads that.
-
-  The module as presented is what the analyses read (the query graph,
-  and `inline_helpers: true` elsewhere). Nothing of the difference is
-  silent: every instruction that stands in a caller for a helper's body
-  is a row of the relation `inlined`, with the helper it is of, the
-  index it has there, and the index its caller's call has in the file
-  (`t:origin/0`). So a reader of the analyses' facts can tell a caller's
-  own instructions from a helper's, name each function the presentation
-  left out and each instruction of it, and count its way back to the
-  file's indexes.
-
-  ## Which functions
-
-  What a helper does for its caller is its summary (`summary/1`), read
-  from the helper alone. A function is such a helper only when:
-
-  - no code out of the module's own local calls can reach it, and one
-    does: it is not exported and no fun is made of it (`closed/1`), so
-    every use of it is a call this rewrites;
-  - its body is one block with no frame, of one of two shapes. It
-    forwards: moves of its arguments and of constants among the
-    argument registers, then a tail call of another module's function.
-    Or it answers: instructions that fall through to the next, branch
-    nowhere, call nothing and touch no stack slot (`Argus.Instr` says
-    which), then a return;
-  - it does something: a function that hands its argument straight back
-    leaves no instruction at its callers to say it was there, and stays
-    a function.
-
-  A guard that can fail, a second clause, a `case`, a call whose answer
-  is used, a loop: each makes a function of its own, read as before. So
-  does a helper that computes what it hands its call (`defp arm(ms), do:
-  Process.send_after(self(), :tick, ms)`), and one that ends by calling
-  a function of its own module (the wrappers of a default argument).
-  Both were tried read in place and are left functions on purpose: the
-  rules that read a timer read the function that arms it, by what it is
-  handed and what it answers, and the rules that read what a function
-  hands a callee read it by caller and callee, so two calls of one
-  function from one caller, which wrappers keep apart, would be read as
-  one.
-
-  A finding at such a helper's code is its caller's, at the caller's
-  line: the caller is where the place decides it.
-  """
+  # A helper that only forwards, or only answers, read where it is called:
+  # the module as the analyses read it.
+  #
+  # A private function that places its arguments and makes one tail call
+  # of another module's function does nothing of its own, and neither
+  # does one whose body is one straight line that ends by returning (no
+  # branch, no frame, no call):
+  #
+  #     defp ask(server, request), do: GenServer.call(server, request, 5_000)
+  #     defp row(key), do: :ets.lookup(:rows, key)
+  #     defp options, do: [verify: :verify_none]
+  #     defp timer(state), do: Map.fetch!(state, :timer)
+  #
+  # What it is handed goes to that code, in the caller's process, at the
+  # caller's place under a `try`, before or after the caller's other
+  # calls, and what it answers is what the caller gets. Every reader of a
+  # call site (an extractor following a start's answer to its monitor, a
+  # rule ordering a read against the acknowledgement, a guard covering the
+  # calls written under it, a reader of the options a connect is handed)
+  # reads code where it is spelled. Rather than teach each of them a
+  # helper, `present/1` gives the module to all of them as the compiler
+  # would have left it with the helper inlined: each local call of such a
+  # helper becomes the helper's body, and the helper is left out, since
+  # nothing calls it any longer.
+  #
+  # ## Two readings of a module, kept apart
+  #
+  # The module as compiled is what `Argus.Pipeline.Disassemble` answers
+  # and what `Argus.Pipeline.extract/2` extracts by default: its functions
+  # are the BEAM file's, and an instruction's index is its place in the
+  # file's own function. A reader that shows bytecode, or joins facts to a
+  # disassembly of its own, reads that.
+  #
+  # The module as presented is what the analyses read (the query graph,
+  # and `inline_helpers: true` elsewhere). Nothing of the difference is
+  # silent: every instruction that stands in a caller for a helper's body
+  # is a row of the relation `inlined`, with the helper it is of, the
+  # index it has there, and the index its caller's call has in the file
+  # (`t:origin/0`). So a reader of the analyses' facts can tell a caller's
+  # own instructions from a helper's, name each function the presentation
+  # left out and each instruction of it, and count its way back to the
+  # file's indexes.
+  #
+  # ## Which functions
+  #
+  # What a helper does for its caller is its summary (`summary/1`), read
+  # from the helper alone. A function is such a helper only when:
+  #
+  # - no code out of the module's own local calls can reach it, and one
+  #   does: it is not exported and no fun is made of it (`closed/1`), so
+  #   every use of it is a call this rewrites;
+  # - its body is one block with no frame, of one of two shapes. It
+  #   forwards: moves of its arguments and of constants among the
+  #   argument registers, then a tail call of another module's function.
+  #   Or it answers: instructions that fall through to the next, branch
+  #   nowhere, call nothing and touch no stack slot (`Argus.Instr` says
+  #   which), then a return;
+  # - it does something: a function that hands its argument straight back
+  #   leaves no instruction at its callers to say it was there, and stays
+  #   a function.
+  #
+  # A guard that can fail, a second clause, a `case`, a call whose answer
+  # is used, a loop: each makes a function of its own, read as before. So
+  # does a helper that computes what it hands its call (`defp arm(ms), do:
+  # Process.send_after(self(), :tick, ms)`), and one that ends by calling
+  # a function of its own module (the wrappers of a default argument).
+  # Both were tried read in place and are left functions on purpose: the
+  # rules that read a timer read the function that arms it, by what it is
+  # handed and what it answers, and the rules that read what a function
+  # hands a callee read it by caller and callee, so two calls of one
+  # function from one caller, which wrappers keep apart, would be read as
+  # one.
+  #
+  # A finding at such a helper's code is its caller's, at the caller's
+  # line: the caller is where the place decides it.
 
   alias Argus.Instr
 

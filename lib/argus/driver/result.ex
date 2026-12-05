@@ -8,7 +8,7 @@ defmodule Argus.Driver.Result do
       and argus's code are out of step). An analysis the run did not
       solve (no engines here, `engine: :warn`) is not there.
     * `failures` — by analysis, the rows its finding builder raised on
-      (`t:Argus.Findings.Build.failure/0`): the analysis reported, each
+      (`t:Argus.Findings.failure/0`): the analysis reported, each
       such row among its findings with its raw columns, and a notice
       says so. Only the analyses that have any.
     * `notices` — what a reader of the findings should know about the
@@ -72,7 +72,7 @@ defmodule Argus.Driver.Result do
 
   @type t :: %__MODULE__{
           located: %{optional(atom()) => {:ok, [Argus.Located.t()]} | {:error, term()}},
-          failures: %{optional(atom()) => [Argus.Findings.Build.failure()]},
+          failures: %{optional(atom()) => [Argus.Findings.failure()]},
           notices: [notice()],
           changed?: boolean(),
           timings: [Argus.Findings.ran_entry()]

@@ -1,93 +1,103 @@
 defmodule Argus.Run do
-  @moduledoc """
-  `Argus.run_analyses/2`, `Argus.analyze/3` and `Argus.Analysis.extract_facts/3`
-  over the query graph (`Argus.Graph`).
+  @moduledoc false
 
-  Each call opens a session of its own over the blob store
-  (`Argus.Store.default/0`, or `store:`), sets the modules as one program
-  (`:batch`), demands what it answers and closes it: without a
-  `manifest:` nothing is kept but the store, which is what the next
-  call finds again — each module's facts by its content and the code
-  extracting it, each solve by the digests of what it reads. Under
-  `ARGUS_NO_CACHE` the store is a temporary one, removed when the call
-  returns.
-
-  `locate/3` places findings a caller built itself, from the rows of
-  `analyze/3` (`Argus.Findings.build/3`): the same modules over the
-  same store are extracted by no one, and only their line tables are
-  read.
-
-  Each finding and related frame says where it is (`file`, `line`,
-  `end_line`: `Argus.Located`), refined by its source as every
-  frontend's report is (`Argus.Located.refine/1`): the line a fragment
-  names, the end of an open span, and the keyword in place of `{guard}`
-  in the prose.
-
-  ## Options
-
-  Besides `:analyses`, `:timeout`, `:workers`, `:concurrency`,
-  `:priors` and `:priors_opts` (`Argus.Findings.run/2`):
-
-    * `:store` — the blob store: a `Roux.Blob`, or the root of one.
-      Everything the call keeps is under it ("What a run writes, and
-      where", below).
-    * `:dependencies` — the modules among the program's that are a
-      fetched dependency's, not the program's own code
-      (`dependency_module`, `Argus.Schema.Project`): what `mix argus`
-      says with `include_deps`. None by default.
-    * `:manifest` — where the graph is kept between calls: the call
-      restores it, and keeps it there after (`Roux.Session`). A beam
-      whose file has not moved is not read again, and only what an edit
-      reached runs. Without one (the default) nothing is kept but the
-      store.
-    * `:extractors`, `:inputs` — for a rule module, the extractors of
-      its package's own and rows for inputs of its own
-      (`Argus.Analysis`, "With an extractor and options of its own").
-      `analyze/3` takes both and `extract_facts/3` the first.
-      `run_analyses/2` takes neither: an analysis of a package's own
-      named there brings its extractors and its inputs itself
-      (`Argus.Analysis.Packaged`).
-    * `:stamps` — the code directories' stamps
-      (`Argus.Graph.set_environment/2`): read when the call keeps a
-      manifest, unless given (`Argus.Graph.Environment.stamps/1`, read
-      once for many calls in one VM).
-    * `:inline_helpers` — false to run over the modules as compiled.
-      By default the analyses read a straight-line private helper
-      where it is called (`Argus.Pipeline.Forwarders`), and a finding
-      at one stands at its caller. A program held row for row to one
-      written for the compiled modules (a port compared with its
-      original) asks for those: every function of the file is then a
-      function, and `inlined` is empty. `locate/3` is given what the
-      call that made its findings was given.
-
-  ## What a run writes, and where
-
-  | What | Where | Moved by |
-  |---|---|---|
-  | each module's facts, each solve's outputs, the traces that find them again, and a rule module's program as it is written for the engine (`dl/rules/`) | the blob store | `store:` on a call, `store:` in a project's `argus:`, else `ARGUS_CACHE_DIR`; default `~/.cache/argus/store` (`$XDG_CACHE_HOME/argus/store`) |
-  | the graph between calls | the manifest | `manifest:`; a project's is in its build directory |
-  | the engine toolchain: the tool, argus's own programs' compiled engines, and for each program solved a directory under `engines/` named by the digest of its text (its plan for the generic engine, and its compiled engine once built) and a run log under `logs/` | the toolchain directory (`Argus.FlowLog.Toolchain`) | `ARGUS_FLOWLOG_DIR`; default `~/.cache/argus/flowlog` |
-  | a solve's scratch files, removed when it returns | the system's temporary directory, or the store's `scratch/` | `TMPDIR` |
-
-  So a call with `store:` (or a VM with `ARGUS_CACHE_DIR`) keeps what
-  it extracts, solves and writes in that store and reads no other,
-  which is how a package's tests and a CI run keep to themselves; under
-  `ARGUS_NO_CACHE` the store is a temporary one. The toolchain
-  directory is deliberately not the store's: it is a build cache, and
-  building it again for each store would take minutes. What it holds of
-  a program is keyed by the program's text and says nothing of the
-  modules analyzed; a run that must leave nothing of its programs there
-  either sets `ARGUS_FLOWLOG_DIR`, and builds (or fetches) the
-  toolchain once for that directory.
-
-  `Argus.Analysis.run_rules/3` solves over a facts directory and opens
-  no store, but a rule module's program is still written under one: its
-  `store:`, else the default, and under `ARGUS_NO_CACHE` a temporary
-  one that goes with the call.
-
-  An option a call does not take raises, naming the ones it does
-  (`check_options!/2`).
-  """
+  # `Argus.run_analyses/2`, `Argus.analyze/3` and `Argus.Analysis.extract_facts/3`
+  # over the query graph (`Argus.Graph`).
+  #
+  # Each call opens a session of its own over the blob store
+  # (`Argus.Store.default/0`, or `store:`), sets the modules as one program
+  # (`:batch`), demands what it answers and closes it: without a
+  # `manifest:` nothing is kept but the store, which is what the next
+  # call finds again — each module's facts by its content and the code
+  # extracting it, each solve by the digests of what it reads. Under
+  # `ARGUS_NO_CACHE` the store is a temporary one, removed when the call
+  # returns.
+  #
+  # `locate/3` places findings a caller built itself, from the rows of
+  # `analyze/3` (`Argus.Findings.build/2`): the same modules over the
+  # same store are extracted by no one, and only their line tables are
+  # read.
+  #
+  # Each finding and related frame says where it is (`file`, `line`,
+  # `end_line`: `Argus.Located`), refined by its source as every
+  # frontend's report is (`Argus.Located.refine/1`): the line a fragment
+  # names, the end of an open span, and the keyword in place of `{guard}`
+  # in the prose.
+  #
+  # ## Options
+  #
+  # Besides `:analyses`, `:timeout`, `:workers`, `:concurrency`,
+  # `:priors` and `:priors_opts` (`Argus.Findings.run/2`):
+  #
+  #   * `:store` — the blob store: a `Roux.Blob`, or the root of one.
+  #     Everything the call keeps is under it ("What a run writes, and
+  #     where", below).
+  #   * `:dependencies` — the modules among the program's that are a
+  #     fetched dependency's, not the program's own code
+  #     (`dependency_module`, `Argus.Schema.Project`): what `mix argus`
+  #     says with `include_deps`. None by default.
+  #   * `:manifest` — where the graph is kept between calls: the call
+  #     restores it, and keeps it there after (`Roux.Session`). A beam
+  #     whose file has not moved is not read again, and only what an edit
+  #     reached runs. Without one (the default) nothing is kept but the
+  #     store.
+  #   * `:extractors`, `:inputs` — for a rule module, the extractors of
+  #     its package's own and rows for inputs of its own
+  #     (`Argus.Analysis`, "With an extractor and options of its own").
+  #     `analyze/3` takes both and `extract_facts/3` the first.
+  #     `run_analyses/2` takes neither: an analysis of a package's own
+  #     named there brings its extractors and its inputs itself
+  #     (`Argus.Analysis.Packaged`).
+  #   * `:stamps` — the code directories' stamps
+  #     (`Argus.Graph.set_environment/2`): read when the call keeps a
+  #     manifest, unless given (`Argus.Graph.Environment.stamps/1`, read
+  #     once for many calls in one VM).
+  #   * `:inline_helpers` — false to run over the modules as compiled.
+  #     By default the analyses read a straight-line private helper
+  #     where it is called (`Argus.Pipeline.Forwarders`), and a finding
+  #     at one stands at its caller. A program held row for row to one
+  #     written for the compiled modules (a port compared with its
+  #     original) asks for those: every function of the file is then a
+  #     function, and `inlined` is empty. `locate/3` is given what the
+  #     call that made its findings was given.
+  #
+  # ## What a run writes, and where
+  #
+  # | What | Where | Moved by |
+  # |---|---|---|
+  # | each module's facts, each solve's outputs, the traces that find them
+  # again, and a rule module's program as it is written for the engine
+  # (`dl/rules/`) | the blob store | `store:` on a call, `store:` in a
+  # project's `argus:`, else `ARGUS_CACHE_DIR`; default `~/.cache/argus/store`
+  # (`$XDG_CACHE_HOME/argus/store`) |
+  # | the graph between calls | the manifest | `manifest:`; a project's is in its build directory |
+  # | the engine toolchain: the tool, argus's own programs' compiled engines,
+  # and for each program solved a directory under `engines/` named by the
+  # digest of its text (its plan for the generic engine, and its compiled
+  # engine once built) and a run log under `logs/` | the toolchain directory
+  # (`Argus.FlowLog.Toolchain`) | `ARGUS_FLOWLOG_DIR`; default
+  # `~/.cache/argus/flowlog` |
+  # | a solve's scratch files, removed when it returns | the system's
+  # temporary directory, or the store's `scratch/` | `TMPDIR` |
+  #
+  # So a call with `store:` (or a VM with `ARGUS_CACHE_DIR`) keeps what
+  # it extracts, solves and writes in that store and reads no other,
+  # which is how a package's tests and a CI run keep to themselves; under
+  # `ARGUS_NO_CACHE` the store is a temporary one. The toolchain
+  # directory is deliberately not the store's: it is a build cache, and
+  # building it again for each store would take minutes. What it holds of
+  # a program is keyed by the program's text and says nothing of the
+  # modules analyzed; a run that must leave nothing of its programs there
+  # either sets `ARGUS_FLOWLOG_DIR`, and builds (or fetches) the
+  # toolchain once for that directory.
+  #
+  # `Argus.Analysis.run_rules/3` solves over a facts directory and opens
+  # no store, but a rule module's program is still written under one: its
+  # `store:`, else the default, and under `ARGUS_NO_CACHE` a temporary
+  # one that goes with the call.
+  #
+  # An option a call does not take raises, naming the ones it does
+  # (`check_options!/2`).
 
   alias Argus.Analysis
   alias Argus.Analysis.Packaged
@@ -158,7 +168,7 @@ defmodule Argus.Run do
   end
 
   @doc "`Argus.analyze/3` over the graph: the analysis's output rows."
-  @spec analyze([atom() | String.t()], Analysis.analysis() | Packaged.spec(), keyword()) ::
+  @spec analyze([atom() | String.t()], Analysis.analysis() | Argus.Analysis.packaged(), keyword()) ::
           Argus.FlowLog.Refusal.outcome(Analysis.result())
   def analyze(modules, analysis, opts) do
     if Packaged.package?(analysis),

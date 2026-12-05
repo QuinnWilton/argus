@@ -1,15 +1,15 @@
 defmodule Argus.Kernels.Reaching do
-  @moduledoc """
-  The reaching-definitions kernel: for every register an instruction of
-  a function reads, the instructions whose write may be the value read
-  and the parameters that may be, as rows of `Argus.Relations.Reaching`.
+  @moduledoc false
 
-  The solver is `Argus.Instr.Reaching`'s, which host code asks directly
-  (`Argus.Instr.Reaching.sources/3`) and keeps solved for the module it
-  is reading. It is host code because as rules it costs several times
-  the time and memory to give the same rows; those rules are in the test
-  suite (`Argus.Test.Twin.DefUse`) and this kernel is held to them.
-  """
+  # The reaching-definitions kernel: for every register an instruction of
+  # a function reads, the instructions whose write may be the value read
+  # and the parameters that may be, as rows of `Argus.Relations.Reaching`.
+  #
+  # The solver is `Argus.Instr.Reaching`'s, which host code asks directly
+  # (`Argus.Instr.Reaching.sources/3`) and keeps solved for the module it
+  # is reading. It is host code because as rules it costs several times
+  # the time and memory to give the same rows; those rules are in the test
+  # suite (`Argus.Test.Twin.DefUse`) and this kernel is held to them.
 
   @behaviour Argus.Kernel
 

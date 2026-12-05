@@ -1,60 +1,61 @@
 defmodule Argus.EffectModel do
-  @moduledoc """
-  The effect model: which calls are observable effects, and which are known
-  to be free of them.
+  @moduledoc false
 
-  Several analyses ask what a call does to the world outside the calling
-  function: whether a transaction body does something a rollback cannot
-  undo, whether cleanup that `terminate/2` may skip leaves anything behind,
-  whether a value read from a shared table can change between two reads.
-  The runtime offers no way to ask, so the answer is a table of the
-  standard library and common dependencies.
+  # The effect model: which calls are observable effects, and which are known
+  # to be free of them.
+  #
+  # Several analyses ask what a call does to the world outside the calling
+  # function: whether a transaction body does something a rollback cannot
+  # undo, whether cleanup that `terminate/2` may skip leaves anything behind,
+  # whether a value read from a shared table can change between two reads.
+  # The runtime offers no way to ask, so the answer is a table of the
+  # standard library and common dependencies.
+  #
+  # The table is data: the facts of `Argus.Rules.Clientlib.EffectTables`,
+  # where each entry is explained. The rules of the arguments stage classify every
+  # remote call and effectful BIF with it
+  # (`Argus.Rules.Clientlib.EffectCalls`), as the `impure_call`,
+  # `unknown_call`, `protocol_dispatch` and `dispatch_call` relations. A
+  # few extractors ask about one call directly, and the functions here
+  # answer them from the same facts, read when argus is compiled.
+  #
+  # Calls land in one of four buckets:
+  #
+  # - **impure** — a known observable effect. Names the category, so a
+  #   report can say *what* the effect is rather than just that there is one.
+  # - **pure** — known to compute a value and nothing else.
+  # - **opaque** — runs code the call site does not name: a protocol whose
+  #   implementations are an open set, or a wrapper that runs the function
+  #   it is handed.
+  # - **unknown** — neither. A rule decides what an unknown call means for
+  #   its own question rather than the model guessing for it.
+  #
+  # That last bucket is deliberate. Assuming unknown calls are pure would
+  # hide effects behind every dependency the table has not met; assuming
+  # they are impure would flag every real program.
+  #
+  # ## Two dimensions, not one
+  #
+  # Every impure call also carries a **mode**: `:read` or `:write`.
+  #
+  # Inside a database transaction, `Application.get_env/2` is harmless and
+  # `HTTPoison.post/2` is an incident: one has nothing to undo, the other has
+  # already left the machine. A model with only "is this an effect" cannot
+  # tell them apart and would report every config read as a transaction
+  # hazard. Rules that care whether a value can change (a clock, the process
+  # dictionary, a table read) look at reads too.
+  #
+  # Mode defaults to `:write`, so a call nobody has classified is assumed to
+  # change something. That is the safe direction: a false "this is
+  # irreversible" costs a look, a false "this is harmless" costs the bug.
+  #
+  # ## Scope
+  #
+  # Effects here are *observable*: something outside the function can tell
+  # they happened. Allocation, arithmetic, matching and exceptions are not
+  # effects — a function that raises still computes a value or fails and
+  # leaves nothing behind.
 
-  The table is data: the facts of `Argus.Rules.Clientlib.EffectTables`,
-  where each entry is explained. The rules of the arguments stage classify every
-  remote call and effectful BIF with it
-  (`Argus.Rules.Clientlib.EffectCalls`), as the `impure_call`,
-  `unknown_call`, `protocol_dispatch` and `dispatch_call` relations. A
-  few extractors ask about one call directly, and the functions here
-  answer them from the same facts, read when argus is compiled.
-
-  Calls land in one of four buckets:
-
-  - **impure** — a known observable effect. Names the category, so a
-    report can say *what* the effect is rather than just that there is one.
-  - **pure** — known to compute a value and nothing else.
-  - **opaque** — runs code the call site does not name: a protocol whose
-    implementations are an open set, or a wrapper that runs the function
-    it is handed.
-  - **unknown** — neither. A rule decides what an unknown call means for
-    its own question rather than the model guessing for it.
-
-  That last bucket is deliberate. Assuming unknown calls are pure would
-  hide effects behind every dependency the table has not met; assuming
-  they are impure would flag every real program.
-
-  ## Two dimensions, not one
-
-  Every impure call also carries a **mode**: `:read` or `:write`.
-
-  Inside a database transaction, `Application.get_env/2` is harmless and
-  `HTTPoison.post/2` is an incident: one has nothing to undo, the other has
-  already left the machine. A model with only "is this an effect" cannot
-  tell them apart and would report every config read as a transaction
-  hazard. Rules that care whether a value can change (a clock, the process
-  dictionary, a table read) look at reads too.
-
-  Mode defaults to `:write`, so a call nobody has classified is assumed to
-  change something. That is the safe direction: a false "this is
-  irreversible" costs a look, a false "this is harmless" costs the bug.
-
-  ## Scope
-
-  Effects here are *observable*: something outside the function can tell
-  they happened. Allocation, arithmetic, matching and exceptions are not
-  effects — a function that raises still computes a value or fails and
-  leaves nothing behind.
-  """
   tables = Argus.Tables.rows(Argus.Rules.Clientlib.EffectTables)
 
   @impure_modules Map.new(tables["impure_module"], fn [mod, category] ->

@@ -1,67 +1,67 @@
 defmodule Argus.Graph do
-  @moduledoc """
-  Argus as a roux query graph: extraction, the shared stages, every
-  solve and the findings, each a memoized query keyed by what it read,
-  so a run computes again only what an edit reached.
+  @moduledoc false
 
-  ## The graph
-
-      program(p) ─ beam(k) … [inputs: Argus.Graph.Inputs]
-           │
-      module_facts(k)            each producer's segment in the blob
-           │                     store, found by the module's trace
-      module_semantic(k)         ── cutoff: line_info left out
-           │
-      program_relations(p)       a Merkle digest per relation, over the
-           │                     program's modules as one fan-out
-           │                     (program_in_process(p) over each
-           │                     module_in_process(k): the in-process
-           │                     relations, for a program that reads one)
-      relation({p, r})           ── cutoff: per relation
-           │
-      stage({p, :stage0})  ─ stage_output({p, :stage0, f})    ── cutoff
-      stage({p, :arguments}) ─ stage_output({p, :arguments, f}) ── cutoff
-      stage({p, :points_to}) ─ stage_output({p, :points_to, f}) ── cutoff
-      stage({p, :values})  ─ stage_output({p, :values, f})    ── cutoff
-           │
-      analysis_inputs({p, a}) ─ program_digest(a) ← program_io(a) ← program_files(a)
-           │
-      solve({p, a})              one engine commit, kept by its key
-           │                     ── cutoff: the rows it answers, and of
-           │                     the values' rows those they name
-      findings({p, a})           line-free (store: :blob); an instruction
-           │                     is found by site({p, id}) ── cutoff,
-           │                     over site_fences(p), site_table(k)
-      located({p, a})            placed: line_table(k), declaration_line(k)
-
-  A program is any term naming a set of beams (`:project` for a Mix
-  project, `:batch` for `Argus.run_analyses/2`); one database can hold
-  several, sharing every module's facts.
-
-  ## What a query is keyed by
-
-  By the inputs it reads (`Argus.Graph.Inputs`), the queries it
-  demands, and the code it runs: each query's code version is the
-  digest of the code its module reaches (`Roux.Code`), so the queries
-  are split into role modules whose closures are each as tight as their
-  job. An edit to an extractor moves `module_facts` alone; to the
-  findings' prose, `findings` alone; to a rule, the programs that
-  include it (through `dl_tree`); to the driver, the report or the
-  config, nothing. The schema's modules are data, left out of every
-  closure: a query depends on the entries it read instead
-  (`Argus.Graph.Reads`), and on the specs it read from the code path.
-  `Argus.Graph.CodeClosureTest` runs each role and fails if it executes
-  code outside its closure.
-
-  ## Storage
-
-  Facts stay text: each module's rows are one segment per producer in a
-  `Roux.Blob` store (`Argus.Graph.Pack`), a relation's file is made only
-  when a solve that is not kept needs it, and a solve is kept in the
-  store's action cache by the digests of what it reads. A frontend opens a session over a store (`open/1`),
-  whose manifest keeps the graph between runs; a run without a manifest
-  keeps nothing but the store.
-  """
+  # Argus as a roux query graph: extraction, the shared stages, every
+  # solve and the findings, each a memoized query keyed by what it read,
+  # so a run computes again only what an edit reached.
+  #
+  # ## The graph
+  #
+  #     program(p) ─ beam(k) … [inputs: Argus.Graph.Inputs]
+  #          │
+  #     module_facts(k)            each producer's segment in the blob
+  #          │                     store, found by the module's trace
+  #     module_semantic(k)         ── cutoff: line_info left out
+  #          │
+  #     program_relations(p)       a Merkle digest per relation, over the
+  #          │                     program's modules as one fan-out
+  #          │                     (program_in_process(p) over each
+  #          │                     module_in_process(k): the in-process
+  #          │                     relations, for a program that reads one)
+  #     relation({p, r})           ── cutoff: per relation
+  #          │
+  #     stage({p, :stage0})  ─ stage_output({p, :stage0, f})    ── cutoff
+  #     stage({p, :arguments}) ─ stage_output({p, :arguments, f}) ── cutoff
+  #     stage({p, :points_to}) ─ stage_output({p, :points_to, f}) ── cutoff
+  #     stage({p, :values})  ─ stage_output({p, :values, f})    ── cutoff
+  #          │
+  #     analysis_inputs({p, a}) ─ program_digest(a) ← program_io(a) ← program_files(a)
+  #          │
+  #     solve({p, a})              one engine commit, kept by its key
+  #          │                     ── cutoff: the rows it answers, and of
+  #          │                     the values' rows those they name
+  #     findings({p, a})           line-free (store: :blob); an instruction
+  #          │                     is found by site({p, id}) ── cutoff,
+  #          │                     over site_fences(p), site_table(k)
+  #     located({p, a})            placed: line_table(k), declaration_line(k)
+  #
+  # A program is any term naming a set of beams (`:project` for a Mix
+  # project, `:batch` for `Argus.run_analyses/2`); one database can hold
+  # several, sharing every module's facts.
+  #
+  # ## What a query is keyed by
+  #
+  # By the inputs it reads (`Argus.Graph.Inputs`), the queries it
+  # demands, and the code it runs: each query's code version is the
+  # digest of the code its module reaches (`Roux.Code`), so the queries
+  # are split into role modules whose closures are each as tight as their
+  # job. An edit to an extractor moves `module_facts` alone; to the
+  # findings' prose, `findings` alone; to a rule, the programs that
+  # include it (through `dl_tree`); to the driver, the report or the
+  # config, nothing. The schema's modules are data, left out of every
+  # closure: a query depends on the entries it read instead
+  # (`Argus.Graph.Reads`), and on the specs it read from the code path.
+  # `Argus.Graph.CodeClosureTest` runs each role and fails if it executes
+  # code outside its closure.
+  #
+  # ## Storage
+  #
+  # Facts stay text: each module's rows are one segment per producer in a
+  # `Roux.Blob` store (`Argus.Graph.Pack`), a relation's file is made only
+  # when a solve that is not kept needs it, and a solve is kept in the
+  # store's action cache by the digests of what it reads. A frontend opens a session over a store (`open/1`),
+  # whose manifest keeps the graph between runs; a run without a manifest
+  # keeps nothing but the store.
 
   alias Argus.Graph.Code, as: GraphCode
   alias Argus.Graph.{Environment, Extension, Priors, Programs}

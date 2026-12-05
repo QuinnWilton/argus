@@ -95,9 +95,9 @@ defmodule Argus.Findings.ScopeTest do
       do: Findings.new(:info, "A site", "At a site.", at: Findings.at_instr(site))
   end
 
-  test "build/3 anchors by the table it is given, build/2 by the spelling" do
+  test "a build anchors by the table it is given, `Argus.Findings.build/2` by the spelling" do
     rows = %{"sited_row" => [["Demo:run/1#3"]]}
-    assert [%{module: Elsewhere}] = Findings.build(Sited, rows, renamed())
+    assert {[%{module: Elsewhere}], []} = Findings.Build.build(Sited, rows, renamed())
     assert [%{module: Demo}] = Findings.build(Sited, rows)
   end
 end

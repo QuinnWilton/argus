@@ -1,5 +1,7 @@
 defmodule Argus.Graph.FunctionPack do
-  @moduledoc "The function extraction graph behind the existing relation and solve interface."
+  @moduledoc false
+
+  # The function extraction graph behind the existing relation and solve interface.
 
   use Roux.Query,
     code: [exclude: &Argus.Graph.Reads.schema_module?/1],

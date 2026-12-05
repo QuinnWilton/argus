@@ -1,54 +1,54 @@
 defmodule Argus.Extractors.Supervision do
-  @moduledoc """
-  Supervision tree extractor.
+  @moduledoc false
 
-  Analyzes modules that implement the `Supervisor` or `Application`
-  behaviour to extract child specifications, restart strategies, and
-  supervision structure.
-
-  ## Approach
-
-  Reads the module's attributes to detect `@behaviour Supervisor` or
-  `use Application`. For supervisors, inspects `init/1`; for application
-  modules, inspects `start/2`. The child list the function hands the
-  supervisor (or returns, for an Erlang init) is read in order through
-  the writes that reach it, into the local functions that build it with
-  their parameters bound; what it hides is marked open, and flat scans
-  of the function's literals and instructions stand in where no list is
-  found. A `start_child` call's spec is read the same way.
-
-  ## Emitted facts
-
-  - `supervisor(mod, strategy)` — module is a supervisor with given
-    strategy
-  - `supervisor_site(mod, site)` — the call (or literal) that defines the
-    tree, the strategy line, as a `where`: `{:at, id}`, or `{:somewhere}`
-    when no such instruction was found
-  - `child_spec_restart(mod, restart)` — the restart the module's own
-    child_spec/1 declares
-  - `child_spec_type(mod, type)` — the type the module's own child_spec/1
-    states, `worker` for a map it writes with none
-  - `post_start_call(func, site, callee)` — a call made after a
-    Supervisor.start_link in the same function
-  - `supervisor_child(sup, position, child_mod, restart, type)` — child spec
-  - `supervisor_children_open(sup)` — the child list has an element or a
-    tail this extractor cannot read: its children and positions are
-    partial
-  - `dynamic_child(sup, child_mod, caller_func)` — a child a
-    `DynamicSupervisor.start_child/2` (or a Task.Supervisor start) adds
-  - `dynamic_child_restart(sup, child_mod, caller_func, restart)` — the
-    restart that start's own spec states (a map's, `:permanent` when it
-    has none, or an override's); none for a shorthand
-  - `added_child(sup, child_mod, restart, type, caller_func)` — a child a
-    `Supervisor.start_child/2` or `supervisor:start_child/2` adds with a
-    spec it states; `own` for a shorthand's restart, which its module's
-    child_spec/1 gives
-  - `task_supervisor_start(id, func, op, sup)` — a task started under a
-    Task.Supervisor, with the supervisor the call names
-  - `task_supervisor_cap(sup, limit)` — a Task.Supervisor the program
-    starts, with its registered name and its `max_children`
-  - `named_process(mod, name)` — named process registration detected
-  """
+  # Supervision tree extractor.
+  #
+  # Analyzes modules that implement the `Supervisor` or `Application`
+  # behaviour to extract child specifications, restart strategies, and
+  # supervision structure.
+  #
+  # ## Approach
+  #
+  # Reads the module's attributes to detect `@behaviour Supervisor` or
+  # `use Application`. For supervisors, inspects `init/1`; for application
+  # modules, inspects `start/2`. The child list the function hands the
+  # supervisor (or returns, for an Erlang init) is read in order through
+  # the writes that reach it, into the local functions that build it with
+  # their parameters bound; what it hides is marked open, and flat scans
+  # of the function's literals and instructions stand in where no list is
+  # found. A `start_child` call's spec is read the same way.
+  #
+  # ## Emitted facts
+  #
+  # - `supervisor(mod, strategy)` — module is a supervisor with given
+  #   strategy
+  # - `supervisor_site(mod, site)` — the call (or literal) that defines the
+  #   tree, the strategy line, as a `where`: `{:at, id}`, or `{:somewhere}`
+  #   when no such instruction was found
+  # - `child_spec_restart(mod, restart)` — the restart the module's own
+  #   child_spec/1 declares
+  # - `child_spec_type(mod, type)` — the type the module's own child_spec/1
+  #   states, `worker` for a map it writes with none
+  # - `post_start_call(func, site, callee)` — a call made after a
+  #   Supervisor.start_link in the same function
+  # - `supervisor_child(sup, position, child_mod, restart, type)` — child spec
+  # - `supervisor_children_open(sup)` — the child list has an element or a
+  #   tail this extractor cannot read: its children and positions are
+  #   partial
+  # - `dynamic_child(sup, child_mod, caller_func)` — a child a
+  #   `DynamicSupervisor.start_child/2` (or a Task.Supervisor start) adds
+  # - `dynamic_child_restart(sup, child_mod, caller_func, restart)` — the
+  #   restart that start's own spec states (a map's, `:permanent` when it
+  #   has none, or an override's); none for a shorthand
+  # - `added_child(sup, child_mod, restart, type, caller_func)` — a child a
+  #   `Supervisor.start_child/2` or `supervisor:start_child/2` adds with a
+  #   spec it states; `own` for a shorthand's restart, which its module's
+  #   child_spec/1 gives
+  # - `task_supervisor_start(id, func, op, sup)` — a task started under a
+  #   Task.Supervisor, with the supervisor the call names
+  # - `task_supervisor_cap(sup, limit)` — a Task.Supervisor the program
+  #   starts, with its registered name and its `max_children`
+  # - `named_process(mod, name)` — named process registration detected
 
   @behaviour Argus.Extractor
 
@@ -120,7 +120,7 @@ defmodule Argus.Extractors.Supervision do
     ]
 
   @impl true
-  @spec extract(Argus.Extractor.module_data()) :: Argus.Pipeline.Emit.facts()
+  @spec extract(Argus.Extractor.module_data()) :: Argus.Facts.raw()
   def extract(module_data) do
     mod = module_data.module
     mod_str = inspect(mod)

@@ -346,7 +346,6 @@ defmodule Argus.Analysis do
 
   alias Argus.Analysis.Catalog
   alias Argus.Analysis.Extraction
-  alias Argus.Analysis.Packaged
   alias Argus.Analysis.Sets
 
   # Behaviour callbacks.
@@ -517,6 +516,13 @@ defmodule Argus.Analysis do
   @type analysis :: atom() | {:dl, Path.t()} | {:rules, module()}
 
   @typedoc """
+  An analysis module of a package's own as a run takes it: alone, or
+  with rows for its program's inputs (`inputs:`) and its user's options
+  (`options:`, a keyword list).
+  """
+  @type packaged :: module() | {module(), [inputs: inputs(), options: keyword()]}
+
+  @typedoc """
   Rows for the inputs of a rule module's own, by relation: each row a
   list with an element for each column, spelled as a row argus answers
   spells it (`t:row/0`, "What a row holds" in the module's
@@ -537,7 +543,7 @@ defmodule Argus.Analysis do
   integer for a number, and the value for a column of a union or a
   list type ("What a row holds" in the module's documentation).
   """
-  @type row :: [Argus.FlowLog.Values.value()]
+  @type row :: [Argus.FlowLog.value()]
 
   # ── Concerns and sets (Argus.Analysis.Sets) ─────────────────────────
 
@@ -704,7 +710,7 @@ defmodule Argus.Analysis do
   extractors and the inputs it names, and takes `:inputs` to replace a
   relation's rows.
   """
-  @spec run(modules :: [atom() | String.t()], analysis() | Packaged.spec(), keyword()) ::
+  @spec run(modules :: [atom() | String.t()], analysis() | packaged(), keyword()) ::
           Argus.FlowLog.Refusal.outcome(result())
   def run(modules, analysis, opts \\ []), do: Argus.Run.analyze(modules, analysis, opts)
 

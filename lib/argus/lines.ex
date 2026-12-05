@@ -1,19 +1,19 @@
 defmodule Argus.Lines do
-  @moduledoc """
-  Resolves anchor IDs to source lines using `line_info` facts.
+  @moduledoc false
 
-  Layer 1 stamps every instruction with the source line in effect,
-  so an instruction ID resolves to its exact line
-  and a function ID to its first stamped line. Build a table once per
-  extraction with `from_facts/1` or `from_facts_dir/1`, then `resolve/2`
-  the ID forms findings carry: witness-column strings, `Argus.InstrId`
-  structs, or MFA tuples.
-
-  Resolution is best-effort by design: IDs from modules without a
-  parseable Line chunk, compiler-generated code under a no-location
-  marker, and strings that are not IDs at all resolve to `nil`, never a
-  guess.
-  """
+  # Resolves anchor IDs to source lines using `line_info` facts.
+  #
+  # Layer 1 stamps every instruction with the source line in effect,
+  # so an instruction ID resolves to its exact line
+  # and a function ID to its first stamped line. Build a table once per
+  # extraction with `from_facts/1` or `from_facts_dir/1`, then `resolve/2`
+  # the ID forms findings carry: witness-column strings, `Argus.InstrId`
+  # structs, or MFA tuples.
+  #
+  # Resolution is best-effort by design: IDs from modules without a
+  # parseable Line chunk, compiler-generated code under a no-location
+  # marker, and strings that are not IDs at all resolve to `nil`, never a
+  # guess.
 
   alias Argus.InstrId
   alias Argus.Sites

@@ -1,36 +1,36 @@
 defmodule Argus.Extractors.GenStatem.EnterClauses do
-  @moduledoc """
-  Whether a state function's enter call always stops the machine.
+  @moduledoc false
 
-  With `state_enter` in its callback mode, gen_statem calls a state's
-  function as `state(:enter, old_state, data)` each time the machine
-  enters the state, the initial state included, before it hands the
-  state any other event. An enter call that returns `{:stop, ...}` or
-  `{:stop_and_reply, ...}`, or raises, ends the machine there; when every
-  enter call does, the state's other clauses never run.
-
-  ## Reading the bytecode
-
-  The walk starts at the function's entry with `:enter` in `{x, 0}` and
-  follows, at a test on `{x, 0}` while it still holds the event, only the
-  edge that test takes for `:enter`: the pass edge of `is_eq_exact` with
-  `:enter`, the fail edge of a test for a tuple or another atom, the
-  `:enter` arm of a `select_val` (its default when it has none). A test
-  of the data's shape (`{x, 2}` while it still holds the data: a record's
-  tag, a map, a struct's name and the keys it fetches beside it) is taken
-  as passed: the machine's data has the shape its own clauses take, as
-  `Argus.Extractors.GenStatem.EventClauses` takes a clause's demands on
-  the data as met. A plain map's key is no shape: `%{error: reason}`
-  matches only data holding an error. Every other edge is followed: a
-  failed pattern on the data's keys or values falls to a later clause,
-  which may keep the state.
-
-  Every path must end in a return of a stop tuple built into `{x, 0}`
-  (`{:stop, reason, data}` built by `put_tuple2`, or a literal one), or
-  in a raise. A tail call to anything that may return answers for the
-  state, and so does a return of any other value: either is a path that
-  may not stop.
-  """
+  # Whether a state function's enter call always stops the machine.
+  #
+  # With `state_enter` in its callback mode, gen_statem calls a state's
+  # function as `state(:enter, old_state, data)` each time the machine
+  # enters the state, the initial state included, before it hands the
+  # state any other event. An enter call that returns `{:stop, ...}` or
+  # `{:stop_and_reply, ...}`, or raises, ends the machine there; when every
+  # enter call does, the state's other clauses never run.
+  #
+  # ## Reading the bytecode
+  #
+  # The walk starts at the function's entry with `:enter` in `{x, 0}` and
+  # follows, at a test on `{x, 0}` while it still holds the event, only the
+  # edge that test takes for `:enter`: the pass edge of `is_eq_exact` with
+  # `:enter`, the fail edge of a test for a tuple or another atom, the
+  # `:enter` arm of a `select_val` (its default when it has none). A test
+  # of the data's shape (`{x, 2}` while it still holds the data: a record's
+  # tag, a map, a struct's name and the keys it fetches beside it) is taken
+  # as passed: the machine's data has the shape its own clauses take, as
+  # `Argus.Extractors.GenStatem.EventClauses` takes a clause's demands on
+  # the data as met. A plain map's key is no shape: `%{error: reason}`
+  # matches only data holding an error. Every other edge is followed: a
+  # failed pattern on the data's keys or values falls to a later clause,
+  # which may keep the state.
+  #
+  # Every path must end in a return of a stop tuple built into `{x, 0}`
+  # (`{:stop, reason, data}` built by `put_tuple2`, or a literal one), or
+  # in a raise. A tail call to anything that may return answers for the
+  # state, and so does a return of any other value: either is a path that
+  # may not stop.
 
   alias Argus.Cfg.{Block, Function}
   alias Argus.Instr

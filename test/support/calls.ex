@@ -22,7 +22,7 @@ defmodule Argus.Test.Calls do
   as rows of strings. Solved once for each list of modules and kept for the test
   run.
   """
-  @spec facts(Pipeline.Disassemble.module_input() | [Pipeline.Disassemble.module_input()]) ::
+  @spec facts(Pipeline.Argus.Pipeline.module_input() | [Pipeline.Argus.Pipeline.module_input()]) ::
           %{atom() => [[String.t()]]}
   def facts(modules), do: modules |> raw() |> decode()
 
@@ -68,7 +68,7 @@ defmodule Argus.Test.Calls do
   argument extractors write, and beside them what the arguments stage
   derives.
   """
-  @spec typed([Pipeline.Disassemble.module_input()], [module()]) :: Argus.Facts.t()
+  @spec typed([Pipeline.Argus.Pipeline.module_input()], [module()]) :: Argus.Facts.t()
   def typed(modules, extractors) do
     {:ok, raw} =
       Pipeline.extract(modules,

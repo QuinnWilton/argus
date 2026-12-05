@@ -1,122 +1,122 @@
 defmodule Argus.Analyses.Races do
-  @moduledoc """
-  Check-then-act races on shared state: a read decides a write of the same
-  thing, nothing holds it between the two, and another process can write
-  it in the window (Christakis and Sagonas, PADL 2010). The read and the
-  write may sit in different functions: they meet where the read's result
-  is born or returned to, through helpers, arguments and loops
-  (`Argus.Rules.Clientlib.CheckThenAct`), and `func` is where they meet.
+  @moduledoc false
 
-  - `registry_race(mod, func, lookup_api, create_api, key, check, act)` — a lookup of a process name decides a start,
-    registration or unregistration of the same name, the losing outcome
-    is taken nowhere, and a second claimant can act in the window: more
-    than one process runs `func`, or another process claims the same
-    name (two servers that each start one cache on first use): the
-    lookup-then-start race, and its release twin,
-    lookup-then-unregister. `key` says how `func` names the name
-    (an `ident`: `literal`, `param`, `field`, `local`, `dynamic` or `any`).
-  - `shared_store_claim(mod, func, store, key, read, write)` — a ConCache
-    lookup's absence result controls a separate mark of the same cache/key,
-    concurrent callers can enter the pair, and the claim verdict escapes.
-    The complete pair is not protected by a matching `ConCache.isolated/3`
-    callback. The reported write is the mark or its immediate calling helper
-    in the meeting function.
-  - `ets_check_then_act(mod, func, name, key, read, write, kind)` — an ETS read
-    decides or feeds a plain write of the same key on a public table, a
-    rival write can land on the row between the two (the pair itself in a
-    second process, or another write of the row in a process other than
-    the pair's), and what the rival and the write do together has a
-    witness (`kind`): `lost_update` (the write stores what this read
-    returned), `claim` (a first insert whose verdict the caller is told),
-    `take` (a delete that hands out the row it removes), `guarded` (a
-    guard on the row compared with the value written), `clobber` (a
-    write over a row a rival counts in), `state_delete` (a delete made on
-    what the row holds, over a row a rival made again), `minted` (a
-    minted value handed out), `decides_more` (the decision also sends or
-    writes elsewhere) or `stale_fill` (a refill landing after a rival
-    removed or rewrote the row). No witness, no row: two racers writing
-    the same default, a refill nothing makes stale, a delete made twice.
-    A write is seen where its key is named, so an accessor's operation
-    (`mnesia_lib:set/2`) is its callers', at the key each hands it: `read`
-    or `write` is the meeting function's call to the accessor, or the
-    operation itself when the function reaches the accessor only through
-    another call. One row per write. A table the program's users hand
-    in, which nothing in view names, is `name`d by the parameter it
-    arrives in (`param 0`, counted from 0).
-  - `mnesia_check_then_act(mod, func, table, key, read, write, operation, kind)` — a
-    dirty read decides or feeds a dirty write (`op`: `dirty_write`,
-    `dirty_delete` or `dirty_delete_object`) of the same record, and
-    another process can write the table. One row per write: `kind` says
-    what the interleaving costs, each with its witness — `unique` (a
-    search by index or pattern found nothing and a new record is
-    inserted: both racers insert), `lost_update` (the write stores what
-    this pair's read returned), `guarded` (the decision compares the
-    record with the value written), `claim` (an insert-if-absent whose
-    verdict the caller gets), `decides_more`, `delete` (made on what the
-    record holds, over a record a rival wrote or made again, or one whose
-    decision sends or hands the record out), or `fill` (a record computed
-    afresh, over a rival's removal or write: the weakest, an `:info`). A
-    table only one process writes is not reported; that process is one
-    per node, so a table replicated to nodes that each run its owner is
-    taken as having one writer.
-  - `ets_race_frame(write, role, site, func)` — evidence for an ETS
-    finding: the same race's other writes (`also_writes`), the other
-    reads deciding the write (`read`), and the rival writes that witness
-    its harm (`rival`).
-  - `mnesia_race_frame(write, role, site, func)` — evidence for a
-    Mnesia finding: the same race's other writes (`also_writes`), the
-    other reads deciding the write (`read`), and, for a pair one process
-    runs, the writers outside that process (`other_writer`).
-  - `ets_publish_order(mod, func, published_in, completed_in, publish,
-    complete, reader)` — not a
-    check-then-act but a race on the same stores: `func` writes a row of
-    one table holding a value (`publish`), and only then the row another
-    table keys by that value (`complete`). Between the two, a process
-    that took the value from the first table and reads the second at it
-    with a read that raises on a missing row (`reader`:
-    `:ets.lookup_element/3`, `:ets.update_counter/3`) crashes with
-    `badarg`. The two writes may be `func`'s own or its callees'.
-  - `ets_missing_row(mod, func, table, check, act, remover)` —
-    a read decides that a row is there (`check`) and an operation that
-    raises when it is not acts on it (`act`: `:ets.update_counter/3`,
-    `:ets.lookup_element/3`), while `remover`, a take or delete of the
-    table's rows, can run in another process between the two: the act
-    crashes on the row the remover took.
-  - `ets_broad_delete(mod, func, name, key, before, delete, kind)` — a
-    delete by key (`delete`) takes every row under the key, and other
-    processes make rows of their own there (an insert of a row holding
-    the inserter's `self()`). `after_read`: the function read the key's
-    rows first (`before`), and a row inserted between the read and the
-    delete goes unseen (roux's waiters, woken from the rows read and
-    then all deleted). `after_kill`: the function killed a process first
-    (`before`), and a row another process made under the key once that
-    process died goes with it (roux's claims, deleted by key after
-    killing the claimant). One row per function and trigger, at its
-    first delete. A delete that `ets_check_then_act` reports is left to it.
-  - `ets_broad_delete_frame(delete, role, site, func)` — evidence for a
-    broad delete: the same function's other deletes (`also_deletes`) and
-    the inserts of rows other processes make for themselves (`rival`).
-
-  A table is what `Argus.Rules.Clientlib.Tables` says an operation may touch:
-  `named` and its name, `new` and the `:ets.new/2` site that made it
-  (followed as points-to follows a pid), or, where neither is
-  known, `read_from` and the module and map path it is read under. A site
-  that makes a table per element of a collection (in a closure or a
-  comprehension body, or a function calling itself) and whose tables are
-  read from different struct or map fields is one table per field here,
-  named `field F`: different fields of the site name different tables,
-  and an operation that names no field may touch any of them.
-
-  Every check-then-act finding is a `:warning` anchored at the act, with
-  the check as a related frame, but a Mnesia fill and an ETS stale fill,
-  each an `:info`; a
-  publish-order finding is a `:warning`
-  anchored at the early write, with the completing write and the reader
-  as related frames; a missing-row finding is a `:warning` anchored at the
-  act, with the check and the remover as related frames; a broad-delete
-  finding is a `:warning` anchored at the delete, with the read or the
-  kill as a related frame.
-  """
+  # Check-then-act races on shared state: a read decides a write of the same
+  # thing, nothing holds it between the two, and another process can write
+  # it in the window (Christakis and Sagonas, PADL 2010). The read and the
+  # write may sit in different functions: they meet where the read's result
+  # is born or returned to, through helpers, arguments and loops
+  # (`Argus.Rules.Clientlib.CheckThenAct`), and `func` is where they meet.
+  #
+  # - `registry_race(mod, func, lookup_api, create_api, key, check, act)` — a lookup of a process name decides a start,
+  #   registration or unregistration of the same name, the losing outcome
+  #   is taken nowhere, and a second claimant can act in the window: more
+  #   than one process runs `func`, or another process claims the same
+  #   name (two servers that each start one cache on first use): the
+  #   lookup-then-start race, and its release twin,
+  #   lookup-then-unregister. `key` says how `func` names the name
+  #   (an `ident`: `literal`, `param`, `field`, `local`, `dynamic` or `any`).
+  # - `shared_store_claim(mod, func, store, key, read, write)` — a ConCache
+  #   lookup's absence result controls a separate mark of the same cache/key,
+  #   concurrent callers can enter the pair, and the claim verdict escapes.
+  #   The complete pair is not protected by a matching `ConCache.isolated/3`
+  #   callback. The reported write is the mark or its immediate calling helper
+  #   in the meeting function.
+  # - `ets_check_then_act(mod, func, name, key, read, write, kind)` — an ETS read
+  #   decides or feeds a plain write of the same key on a public table, a
+  #   rival write can land on the row between the two (the pair itself in a
+  #   second process, or another write of the row in a process other than
+  #   the pair's), and what the rival and the write do together has a
+  #   witness (`kind`): `lost_update` (the write stores what this read
+  #   returned), `claim` (a first insert whose verdict the caller is told),
+  #   `take` (a delete that hands out the row it removes), `guarded` (a
+  #   guard on the row compared with the value written), `clobber` (a
+  #   write over a row a rival counts in), `state_delete` (a delete made on
+  #   what the row holds, over a row a rival made again), `minted` (a
+  #   minted value handed out), `decides_more` (the decision also sends or
+  #   writes elsewhere) or `stale_fill` (a refill landing after a rival
+  #   removed or rewrote the row). No witness, no row: two racers writing
+  #   the same default, a refill nothing makes stale, a delete made twice.
+  #   A write is seen where its key is named, so an accessor's operation
+  #   (`mnesia_lib:set/2`) is its callers', at the key each hands it: `read`
+  #   or `write` is the meeting function's call to the accessor, or the
+  #   operation itself when the function reaches the accessor only through
+  #   another call. One row per write. A table the program's users hand
+  #   in, which nothing in view names, is `name`d by the parameter it
+  #   arrives in (`param 0`, counted from 0).
+  # - `mnesia_check_then_act(mod, func, table, key, read, write, operation, kind)` — a
+  #   dirty read decides or feeds a dirty write (`op`: `dirty_write`,
+  #   `dirty_delete` or `dirty_delete_object`) of the same record, and
+  #   another process can write the table. One row per write: `kind` says
+  #   what the interleaving costs, each with its witness — `unique` (a
+  #   search by index or pattern found nothing and a new record is
+  #   inserted: both racers insert), `lost_update` (the write stores what
+  #   this pair's read returned), `guarded` (the decision compares the
+  #   record with the value written), `claim` (an insert-if-absent whose
+  #   verdict the caller gets), `decides_more`, `delete` (made on what the
+  #   record holds, over a record a rival wrote or made again, or one whose
+  #   decision sends or hands the record out), or `fill` (a record computed
+  #   afresh, over a rival's removal or write: the weakest, an `:info`). A
+  #   table only one process writes is not reported; that process is one
+  #   per node, so a table replicated to nodes that each run its owner is
+  #   taken as having one writer.
+  # - `ets_race_frame(write, role, site, func)` — evidence for an ETS
+  #   finding: the same race's other writes (`also_writes`), the other
+  #   reads deciding the write (`read`), and the rival writes that witness
+  #   its harm (`rival`).
+  # - `mnesia_race_frame(write, role, site, func)` — evidence for a
+  #   Mnesia finding: the same race's other writes (`also_writes`), the
+  #   other reads deciding the write (`read`), and, for a pair one process
+  #   runs, the writers outside that process (`other_writer`).
+  # - `ets_publish_order(mod, func, published_in, completed_in, publish,
+  #   complete, reader)` — not a
+  #   check-then-act but a race on the same stores: `func` writes a row of
+  #   one table holding a value (`publish`), and only then the row another
+  #   table keys by that value (`complete`). Between the two, a process
+  #   that took the value from the first table and reads the second at it
+  #   with a read that raises on a missing row (`reader`:
+  #   `:ets.lookup_element/3`, `:ets.update_counter/3`) crashes with
+  #   `badarg`. The two writes may be `func`'s own or its callees'.
+  # - `ets_missing_row(mod, func, table, check, act, remover)` —
+  #   a read decides that a row is there (`check`) and an operation that
+  #   raises when it is not acts on it (`act`: `:ets.update_counter/3`,
+  #   `:ets.lookup_element/3`), while `remover`, a take or delete of the
+  #   table's rows, can run in another process between the two: the act
+  #   crashes on the row the remover took.
+  # - `ets_broad_delete(mod, func, name, key, before, delete, kind)` — a
+  #   delete by key (`delete`) takes every row under the key, and other
+  #   processes make rows of their own there (an insert of a row holding
+  #   the inserter's `self()`). `after_read`: the function read the key's
+  #   rows first (`before`), and a row inserted between the read and the
+  #   delete goes unseen (roux's waiters, woken from the rows read and
+  #   then all deleted). `after_kill`: the function killed a process first
+  #   (`before`), and a row another process made under the key once that
+  #   process died goes with it (roux's claims, deleted by key after
+  #   killing the claimant). One row per function and trigger, at its
+  #   first delete. A delete that `ets_check_then_act` reports is left to it.
+  # - `ets_broad_delete_frame(delete, role, site, func)` — evidence for a
+  #   broad delete: the same function's other deletes (`also_deletes`) and
+  #   the inserts of rows other processes make for themselves (`rival`).
+  #
+  # A table is what `Argus.Rules.Clientlib.Tables` says an operation may touch:
+  # `named` and its name, `new` and the `:ets.new/2` site that made it
+  # (followed as points-to follows a pid), or, where neither is
+  # known, `read_from` and the module and map path it is read under. A site
+  # that makes a table per element of a collection (in a closure or a
+  # comprehension body, or a function calling itself) and whose tables are
+  # read from different struct or map fields is one table per field here,
+  # named `field F`: different fields of the site name different tables,
+  # and an operation that names no field may touch any of them.
+  #
+  # Every check-then-act finding is a `:warning` anchored at the act, with
+  # the check as a related frame, but a Mnesia fill and an ETS stale fill,
+  # each an `:info`; a
+  # publish-order finding is a `:warning`
+  # anchored at the early write, with the completing write and the reader
+  # as related frames; a missing-row finding is a `:warning` anchored at the
+  # act, with the check and the remover as related frames; a broad-delete
+  # finding is a `:warning` anchored at the delete, with the read or the
+  # kill as a related frame.
 
   @behaviour Argus.Analysis
 

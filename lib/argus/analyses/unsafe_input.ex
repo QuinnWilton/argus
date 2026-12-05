@@ -1,99 +1,99 @@
 defmodule Argus.Analyses.UnsafeInput do
-  @moduledoc """
-  Attacker-shaped data reaching a sink.
+  @moduledoc false
 
-  Tracks atom creation, deserialization, decompression, code execution and
-  subprocesses, with separate rules for compressed ETF allocation,
-  cryptographic verdicts, runtime templates, SQL construction, raw HTML and
-  upload filesystem paths.
-  The general sink findings describe how exposed each operation is:
-
-  - `sink_reachable(id, func, api, sink, entry, kind, proximity, source,
-    permille, safety)` — the
-    sink is reachable from a request-handling callback (a Plug, a
-    controller action, a LiveView, a Channel, an Oban job, a Broadway
-    pipeline, a ThousandIsland or WebSock handler). Proximity is
-    the triage signal: `flow` means request data provably reaches the
-    sink's argument — a parameter of the entry, through destructuring,
-    string building and forwarding, however far; `direct` means the sink
-    is in the callback itself, operating on the request; `adjacent` one
-    call away; `transitive` anywhere else in the callback's cone, a path
-    rather than a proven flow. An adjacent or transitive atom or
-    deserialization sink whose argument is made of the application's
-    configuration alone (`Application.get_env/3` and kin, and nothing
-    the extractors see come from elsewhere) is not reported: the host's
-    config is its code. `source` and `permille` are the value
-    prior's, as below; `safety` is a deserialization's option class.
-  - `sink_without_request_path(id, func, api, sink, source, permille,
-    safety)` — no request reaches it: atom creation, decompression and
-    subprocesses of what an exported function's caller hands in (a
-    subprocess's program, a shell's script or an interpreter's arguments),
-    code execution reachable from an exported function, and every
-    deserialization without `:safe`.
-    A deserialization of an authenticated decryption's or MAC check's
-    success payload (`Plug.Crypto`, `Phoenix.Token`; clientlib's
-    `Argus.Rules.Analyses.UnsafeInput.Verification`) is no sink here or above: only the server's
-    key could have written its bytes. With priors on, `source` is what the model says the
-    converted value is when it is sure, at `permille`, that it is not outside data
-    (`Argus.Priors.Questions.ValueSource`, asked of atoms, deserializations and code execution);
-    the finding then steps down and says so.
-  - An atom no request reaches made of an option's value
-    (`Argus.Extractors.OptionValues`: the value of an option list's `{key,
-    value}` entry the function matches by key, or a proplists or Keyword
-    lookup under a literal atom key) is reported at info, its `source` `option`: a library's user
-    sets an option as configuration more often than it carries outside
-    data, but a caller may fill it from a request.
-  - `artifact_decode(id, func, api, origin, safety)` — a deserialization
-    no request reaches whose bytes are, on every path, a BEAM file's
-    chunks (`artifact`) or a file under the build directories (`build`)
-    (`Argus.Extractors.DecodedOrigin`): reported here, at info, instead of
-    as a deserialization. `:safe` cannot decode a beam's terms; the
-    remedy is a short-lived VM.
-  - `fixed_file_decode(id, func, api, path, safety)` — a deserialization
-    no request reaches whose bytes are, on every path, a file at a path
-    the program's literals spell (`decoded_origin`'s `file`). The program
-    chooses the file and not its contents: whoever can write the path, or
-    swap the file between the program's write and its read, chooses the
-    term. Reported at the deserialization's own severity, naming that
-    risk, rather than stepped down as the program's own data.
-  - `secret_gated_decode(id, func, api, safety)` — a deserialization
-    reached only when a cryptographic verification the function itself
-    performs succeeds (`Argus.Extractors.VerificationGate`): a boolean
-    verify or constant-time compare, or a MAC/HMAC digest matched against
-    the supplied one, with the decode on the accepting edge. The bytes
-    carried a signature or MAC checked against a server-held secret, so
-    only a party with that secret can supply bytes that pass: re-ranked to
-    a warning below an ungated decode, never dropped. Weaker than an
-    authenticated-payload API, whose key and comparison the library
-    guarantees (`server_authored_bytes`, still no sink); a hand-rolled
-    gate leaves the secret's strength and whether it covers these exact
-    bytes unproven.
-  - `sink_endpoint(sink, verb, path, plug)` — the HTTP route a sink is
-    reachable from, when the router literal names one.
-  - `unbounded_children_from_request(supervisor, child, via, kind)` —
-    `start_child` on an uncapped DynamicSupervisor, reachable from a
-    request: processes an outside party can create without limit.
-
-  Severity follows proximity, calibrated against hand-verified findings:
-  every direct finding in the corpus was real (livebook's `tag`, taken
-  straight from the client payload), adjacent was mixed, and every
-  transitive hit sourced its data from storage rather than the request.
-  A proven flow is an error at any distance; a path that the flow
-  summaries could not confirm keeps the proximity it had, since the
-  summaries do not follow every shape (an unknown external helper's return
-  or an unresolved callback) and their silence is not evidence.
-  A sink no request reaches is reported by export reachability alone,
-  at a severity its kind gives: deserialization is an
-  error, code execution an error, atom creation and decompression a
-  warning. A subprocess an exported function's caller chooses is an error:
-  a flow from the API's parameters to what runs, not reachability.
-
-  A subprocess (`System.cmd`, `:os.cmd`, `System.shell`) runs a program on
-  the host rather than code in the node, and is reported only where data
-  reaches what runs. A request's path to one whose program and script are
-  made of literals, the environment and the configuration alone is no
-  finding.
-  """
+  # Attacker-shaped data reaching a sink.
+  #
+  # Tracks atom creation, deserialization, decompression, code execution and
+  # subprocesses, with separate rules for compressed ETF allocation,
+  # cryptographic verdicts, runtime templates, SQL construction, raw HTML and
+  # upload filesystem paths.
+  # The general sink findings describe how exposed each operation is:
+  #
+  # - `sink_reachable(id, func, api, sink, entry, kind, proximity, source,
+  #   permille, safety)` — the
+  #   sink is reachable from a request-handling callback (a Plug, a
+  #   controller action, a LiveView, a Channel, an Oban job, a Broadway
+  #   pipeline, a ThousandIsland or WebSock handler). Proximity is
+  #   the triage signal: `flow` means request data provably reaches the
+  #   sink's argument — a parameter of the entry, through destructuring,
+  #   string building and forwarding, however far; `direct` means the sink
+  #   is in the callback itself, operating on the request; `adjacent` one
+  #   call away; `transitive` anywhere else in the callback's cone, a path
+  #   rather than a proven flow. An adjacent or transitive atom or
+  #   deserialization sink whose argument is made of the application's
+  #   configuration alone (`Application.get_env/3` and kin, and nothing
+  #   the extractors see come from elsewhere) is not reported: the host's
+  #   config is its code. `source` and `permille` are the value
+  #   prior's, as below; `safety` is a deserialization's option class.
+  # - `sink_without_request_path(id, func, api, sink, source, permille,
+  #   safety)` — no request reaches it: atom creation, decompression and
+  #   subprocesses of what an exported function's caller hands in (a
+  #   subprocess's program, a shell's script or an interpreter's arguments),
+  #   code execution reachable from an exported function, and every
+  #   deserialization without `:safe`.
+  #   A deserialization of an authenticated decryption's or MAC check's
+  #   success payload (`Plug.Crypto`, `Phoenix.Token`; clientlib's
+  #   `Argus.Rules.Analyses.UnsafeInput.Verification`) is no sink here or above: only the server's
+  #   key could have written its bytes. With priors on, `source` is what the model says the
+  #   converted value is when it is sure, at `permille`, that it is not outside data
+  #   (`Argus.Priors.Questions.ValueSource`, asked of atoms, deserializations and code execution);
+  #   the finding then steps down and says so.
+  # - An atom no request reaches made of an option's value
+  #   (`Argus.Extractors.OptionValues`: the value of an option list's `{key,
+  #   value}` entry the function matches by key, or a proplists or Keyword
+  #   lookup under a literal atom key) is reported at info, its `source` `option`: a library's user
+  #   sets an option as configuration more often than it carries outside
+  #   data, but a caller may fill it from a request.
+  # - `artifact_decode(id, func, api, origin, safety)` — a deserialization
+  #   no request reaches whose bytes are, on every path, a BEAM file's
+  #   chunks (`artifact`) or a file under the build directories (`build`)
+  #   (`Argus.Extractors.DecodedOrigin`): reported here, at info, instead of
+  #   as a deserialization. `:safe` cannot decode a beam's terms; the
+  #   remedy is a short-lived VM.
+  # - `fixed_file_decode(id, func, api, path, safety)` — a deserialization
+  #   no request reaches whose bytes are, on every path, a file at a path
+  #   the program's literals spell (`decoded_origin`'s `file`). The program
+  #   chooses the file and not its contents: whoever can write the path, or
+  #   swap the file between the program's write and its read, chooses the
+  #   term. Reported at the deserialization's own severity, naming that
+  #   risk, rather than stepped down as the program's own data.
+  # - `secret_gated_decode(id, func, api, safety)` — a deserialization
+  #   reached only when a cryptographic verification the function itself
+  #   performs succeeds (`Argus.Extractors.VerificationGate`): a boolean
+  #   verify or constant-time compare, or a MAC/HMAC digest matched against
+  #   the supplied one, with the decode on the accepting edge. The bytes
+  #   carried a signature or MAC checked against a server-held secret, so
+  #   only a party with that secret can supply bytes that pass: re-ranked to
+  #   a warning below an ungated decode, never dropped. Weaker than an
+  #   authenticated-payload API, whose key and comparison the library
+  #   guarantees (`server_authored_bytes`, still no sink); a hand-rolled
+  #   gate leaves the secret's strength and whether it covers these exact
+  #   bytes unproven.
+  # - `sink_endpoint(sink, verb, path, plug)` — the HTTP route a sink is
+  #   reachable from, when the router literal names one.
+  # - `unbounded_children_from_request(supervisor, child, via, kind)` —
+  #   `start_child` on an uncapped DynamicSupervisor, reachable from a
+  #   request: processes an outside party can create without limit.
+  #
+  # Severity follows proximity, calibrated against hand-verified findings:
+  # every direct finding in the corpus was real (livebook's `tag`, taken
+  # straight from the client payload), adjacent was mixed, and every
+  # transitive hit sourced its data from storage rather than the request.
+  # A proven flow is an error at any distance; a path that the flow
+  # summaries could not confirm keeps the proximity it had, since the
+  # summaries do not follow every shape (an unknown external helper's return
+  # or an unresolved callback) and their silence is not evidence.
+  # A sink no request reaches is reported by export reachability alone,
+  # at a severity its kind gives: deserialization is an
+  # error, code execution an error, atom creation and decompression a
+  # warning. A subprocess an exported function's caller chooses is an error:
+  # a flow from the API's parameters to what runs, not reachability.
+  #
+  # A subprocess (`System.cmd`, `:os.cmd`, `System.shell`) runs a program on
+  # the host rather than code in the node, and is reported only where data
+  # reaches what runs. A request's path to one whose program and script are
+  # made of literals, the environment and the configuration alone is no
+  # finding.
 
   @behaviour Argus.Analysis
 

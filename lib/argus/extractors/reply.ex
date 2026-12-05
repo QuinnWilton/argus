@@ -1,35 +1,35 @@
 defmodule Argus.Extractors.Reply do
-  @moduledoc """
-  OTP callback returns and whether a deferred reply keeps `from`.
+  @moduledoc false
 
-  A `handle_call/3` returning `{:noreply, state}` must retain or use its
-  `from` argument so someone can reply later. This extractor records a dropped
-  `from` when a path returns that tuple without referencing the argument.
-  Checks are per return construction and per path, so a correct clause or
-  branch cannot hide a broken sibling. References after tuple construction
-  count too.
-
-  Return tuples come from `Argus.Extractor.Shapes`, which follows copies and
-  control-flow joins. The `from` check walks the paths on which no register
-  holding `from` is used, implicit reads by calls and sends included. A copy
-  of `from` (the move to the stack before a call) is no use of it, so a
-  branch that keeps `from` does not vouch for a sibling that returns without
-  it, and an overwrite of one register holding it leaves the others. Tail
-  calls have no visible tuple shape.
-
-  ## Emitted facts
-
-  - `callback_return(id, func, callback, tag)` — a literal return tag
-  - `callback_return_opaque(id, func, callback)` — a return whose value
-    the callback did not build with a literal tag: a parameter, a term
-    read from the state, a fun's answer
-  - `callback_stop_reason(id, func, reason)` — a literal atom or
-    `{:shutdown, term}` reason in a `{:stop, reason, ...}` return
-  - `callback_timeout(id, func, callback, timeout_ms)` — an integer timeout in
-    an `:ok`, `:noreply`, or `:reply` return
-  - `callback_drops_from(id, func)` — a returned `:noreply` tuple reached on a
-    path that never references `from`
-  """
+  # OTP callback returns and whether a deferred reply keeps `from`.
+  #
+  # A `handle_call/3` returning `{:noreply, state}` must retain or use its
+  # `from` argument so someone can reply later. This extractor records a dropped
+  # `from` when a path returns that tuple without referencing the argument.
+  # Checks are per return construction and per path, so a correct clause or
+  # branch cannot hide a broken sibling. References after tuple construction
+  # count too.
+  #
+  # Return tuples come from `Argus.Extractor.Shapes`, which follows copies and
+  # control-flow joins. The `from` check walks the paths on which no register
+  # holding `from` is used, implicit reads by calls and sends included. A copy
+  # of `from` (the move to the stack before a call) is no use of it, so a
+  # branch that keeps `from` does not vouch for a sibling that returns without
+  # it, and an overwrite of one register holding it leaves the others. Tail
+  # calls have no visible tuple shape.
+  #
+  # ## Emitted facts
+  #
+  # - `callback_return(id, func, callback, tag)` — a literal return tag
+  # - `callback_return_opaque(id, func, callback)` — a return whose value
+  #   the callback did not build with a literal tag: a parameter, a term
+  #   read from the state, a fun's answer
+  # - `callback_stop_reason(id, func, reason)` — a literal atom or
+  #   `{:shutdown, term}` reason in a `{:stop, reason, ...}` return
+  # - `callback_timeout(id, func, callback, timeout_ms)` — an integer timeout in
+  #   an `:ok`, `:noreply`, or `:reply` return
+  # - `callback_drops_from(id, func)` — a returned `:noreply` tuple reached on a
+  #   path that never references `from`
 
   @behaviour Argus.Extractor
 

@@ -1,72 +1,72 @@
 defmodule Argus.Extractors.StateGate do
-  @moduledoc """
-  Where a server's handler runs only while a field of its state says it
-  has not yet, and what the server's returns set that field to.
+  @moduledoc false
 
-  `def handle_info(:registered, %{registered: false} = state)` arms its loop and returns
-  `%{state | registered: true}`: the arm runs only while the field holds `false`, and
-  the clause's own return sets it to `true`. When no return of the server's callbacks
-  sets it back, the arm runs at most once per incarnation of the process
-  (`Argus.Rules.Clientlib.Runs`' `gated_once_site`, docs/design/analysis-model.md#once-by-state).
-
-  Read in the callbacks of a GenServer's loop: handle_call/3,
-  handle_cast/2, handle_info/2 and handle_continue/2, whose last argument
-  is the state and whose result hands the next one back (`{:noreply,
-  state, ...}`, `{:reply, reply, state, ...}`; a `{:stop, ...}` ends the
-  process), and code_change/3 (`{:ok, state}`) for what a return sets.
-  Whether the module is a GenServer is the rules' to ask.
-
-  A field is read where the test reads the state the callback was handed:
-  a map pattern (`%{registered: false} = state`), a map field
-  (`state.owner`, fast path and slow path alike, `:erlang.map_get/2` in a
-  guard), or a record field (`#state{overall = undefined}`, `element/2`
-  in a guard). A field read off a value made from the state (a nested
-  map, `Map.get/2`, a helper's answer) is not one.
-
-  ## Emitted facts
-
-  - `state_gate(site, func, key, value)` — the call (or send) at `site`
-    runs only while the state holds the atom `value` under `key`: on
-    every path from func's entry to the site, the tests of that field
-    admit only the values of its rows (`if state.owner` admits `nil` and
-    `false`). Walked once per value the function compares the field with,
-    and once for a value it compares with none (a field that is absent
-    among them): the site is gated when that last walk misses it.
-  - `gate_closed(site, func, key)` — every way func completes after the
-    site hands back a state whose `key` holds a value no state_gate row of
-    the site admits: a literal outside them, a value no atom is (a
-    reference, a pid, a number, a tuple — what a call known to answer one
-    made, the caller in handle_call/3's `from`), or no such field, or the
-    completion ends the process (a `{:stop, ...}`, a raise). A return
-    through a local helper handed the state reads the helper's returns; a
-    `throw` after the site (gen_server takes the thrown value as the
-    callback's result), a return the reading cannot follow, or one that
-    hands the state back unchanged, closes nothing. The handler of a
-    `try` the site may be inside is a way to complete.
-  - `state_excluded(site, func, key, value)` — the call (or send) at
-    `site` does not run while the state holds the atom `value` under
-    `key`: the walk for that value misses it, and another walk reaches it.
-    `handle_info(ev, %{status: :init} = s)` queues the event and the
-    next clause serves it: the serving call is excluded while the status
-    is `:init`, whatever else admits it.
-  - `acquired_if_absent(site, func, pos, store, arg)` — the call (or
-    send) at `site` runs only where a membership test or a lookup found
-    its store lacking the key, and the key is the site's argument `arg`:
-    `case :maps.is_key(pid, state.monitors) of false -> monitor(pid)`.
-    The store is a field of `func`'s parameter `pos` (spelled as
-    `returned_update` spells a field) or a named table (`pos` -1, `table
-    :name`). Read in every function
-    (`Argus.Extractors.StateGate.Absent`).
-  - `state_return(func, clause, key, value)` — a way the callback
-    completes, in the clause of its first argument's tag `clause` (`any()`
-    where no tag is established on the way), hands back a state whose
-    `key` holds `value`: a literal (inspected), `nonatom` (a value no atom
-    is) or `dynamic` (anything, the state included when the return cannot
-    be read). Read for the keys some state_gate or state_excluded row of
-    the module names, in the four handlers, code_change/3, and init/1,
-    whose `{:ok, state, ...}` is the state each incarnation starts with.
-    A return that keeps the field, or ends the process, has no row.
-  """
+  # Where a server's handler runs only while a field of its state says it
+  # has not yet, and what the server's returns set that field to.
+  #
+  # `def handle_info(:registered, %{registered: false} = state)` arms its loop and returns
+  # `%{state | registered: true}`: the arm runs only while the field holds `false`, and
+  # the clause's own return sets it to `true`. When no return of the server's callbacks
+  # sets it back, the arm runs at most once per incarnation of the process
+  # (`Argus.Rules.Clientlib.Runs`' `gated_once_site`, docs/design/analysis-model.md#once-by-state).
+  #
+  # Read in the callbacks of a GenServer's loop: handle_call/3,
+  # handle_cast/2, handle_info/2 and handle_continue/2, whose last argument
+  # is the state and whose result hands the next one back (`{:noreply,
+  # state, ...}`, `{:reply, reply, state, ...}`; a `{:stop, ...}` ends the
+  # process), and code_change/3 (`{:ok, state}`) for what a return sets.
+  # Whether the module is a GenServer is the rules' to ask.
+  #
+  # A field is read where the test reads the state the callback was handed:
+  # a map pattern (`%{registered: false} = state`), a map field
+  # (`state.owner`, fast path and slow path alike, `:erlang.map_get/2` in a
+  # guard), or a record field (`#state{overall = undefined}`, `element/2`
+  # in a guard). A field read off a value made from the state (a nested
+  # map, `Map.get/2`, a helper's answer) is not one.
+  #
+  # ## Emitted facts
+  #
+  # - `state_gate(site, func, key, value)` — the call (or send) at `site`
+  #   runs only while the state holds the atom `value` under `key`: on
+  #   every path from func's entry to the site, the tests of that field
+  #   admit only the values of its rows (`if state.owner` admits `nil` and
+  #   `false`). Walked once per value the function compares the field with,
+  #   and once for a value it compares with none (a field that is absent
+  #   among them): the site is gated when that last walk misses it.
+  # - `gate_closed(site, func, key)` — every way func completes after the
+  #   site hands back a state whose `key` holds a value no state_gate row of
+  #   the site admits: a literal outside them, a value no atom is (a
+  #   reference, a pid, a number, a tuple — what a call known to answer one
+  #   made, the caller in handle_call/3's `from`), or no such field, or the
+  #   completion ends the process (a `{:stop, ...}`, a raise). A return
+  #   through a local helper handed the state reads the helper's returns; a
+  #   `throw` after the site (gen_server takes the thrown value as the
+  #   callback's result), a return the reading cannot follow, or one that
+  #   hands the state back unchanged, closes nothing. The handler of a
+  #   `try` the site may be inside is a way to complete.
+  # - `state_excluded(site, func, key, value)` — the call (or send) at
+  #   `site` does not run while the state holds the atom `value` under
+  #   `key`: the walk for that value misses it, and another walk reaches it.
+  #   `handle_info(ev, %{status: :init} = s)` queues the event and the
+  #   next clause serves it: the serving call is excluded while the status
+  #   is `:init`, whatever else admits it.
+  # - `acquired_if_absent(site, func, pos, store, arg)` — the call (or
+  #   send) at `site` runs only where a membership test or a lookup found
+  #   its store lacking the key, and the key is the site's argument `arg`:
+  #   `case :maps.is_key(pid, state.monitors) of false -> monitor(pid)`.
+  #   The store is a field of `func`'s parameter `pos` (spelled as
+  #   `returned_update` spells a field) or a named table (`pos` -1, `table
+  #   :name`). Read in every function
+  #   (`Argus.Extractors.StateGate.Absent`).
+  # - `state_return(func, clause, key, value)` — a way the callback
+  #   completes, in the clause of its first argument's tag `clause` (`any()`
+  #   where no tag is established on the way), hands back a state whose
+  #   `key` holds `value`: a literal (inspected), `nonatom` (a value no atom
+  #   is) or `dynamic` (anything, the state included when the return cannot
+  #   be read). Read for the keys some state_gate or state_excluded row of
+  #   the module names, in the four handlers, code_change/3, and init/1,
+  #   whose `{:ok, state, ...}` is the state each incarnation starts with.
+  #   A return that keeps the field, or ends the process, has no row.
 
   @behaviour Argus.Extractor
 
@@ -126,7 +126,7 @@ defmodule Argus.Extractors.StateGate do
     do: [:state_gate, :gate_closed, :state_excluded, :state_return, :acquired_if_absent]
 
   @impl true
-  @spec extract(Argus.Extractor.module_data()) :: Argus.Pipeline.Emit.facts()
+  @spec extract(Argus.Extractor.module_data()) :: Argus.Facts.raw()
   def extract(%{module: mod, functions: functions}) do
     bodies =
       Map.new(functions, fn {:function, name, arity, _entry, instrs} ->

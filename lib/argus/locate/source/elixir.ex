@@ -1,20 +1,20 @@
 defmodule Argus.Locate.Source.Elixir do
-  @moduledoc """
-  The last step of an anchor, taken in Elixir source
-  (`Argus.Locate.Source`).
+  @moduledoc false
 
-  A bytecode anchor stops at what the compiler kept. Every function an
-  Ecto schema generates carries the `schema do` line, so a finding about
-  one field can name the field (`Argus.Findings` `at_source`) and leave
-  the looking to whoever has the file: the first line at or after the
-  bytecode anchor that contains the fragment as a whole token, or the
-  bytecode anchor itself when no line does or the file cannot be read.
-
-  A whole token is the fragment with no identifier character on either
-  side — `:api_key` in `field :api_key, :string` and `[:api_key]`, not in
-  `:api_key_count`, `:api_key?` or `::api_key` (a colon before it means
-  it is not that atom).
-  """
+  # The last step of an anchor, taken in Elixir source
+  # (`Argus.Locate.Source`).
+  #
+  # A bytecode anchor stops at what the compiler kept. Every function an
+  # Ecto schema generates carries the `schema do` line, so a finding about
+  # one field can name the field (`Argus.Findings` `at_source`) and leave
+  # the looking to whoever has the file: the first line at or after the
+  # bytecode anchor that contains the fragment as a whole token, or the
+  # bytecode anchor itself when no line does or the file cannot be read.
+  #
+  # A whole token is the fragment with no identifier character on either
+  # side — `:api_key` in `field :api_key, :string` and `[:api_key]`, not in
+  # `:api_key_count`, `:api_key?` or `::api_key` (a colon before it means
+  # it is not that atom).
 
   alias Argus.Locate.Source
 

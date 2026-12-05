@@ -1,11 +1,12 @@
 defmodule Argus.Extractors.PathTraversal do
-  @moduledoc """
-  Upload callback filename fields reaching filesystem path arguments.
+  @moduledoc false
 
-  A callback's metadata path and entry client_name have distinct identities. The
-  latter is supplied by the client. Basename only protects a final file component;
-  it never proves arbitrary path containment or directory-operation safety.
-  """
+  # Upload callback filename fields reaching filesystem path arguments.
+  #
+  # A callback's metadata path and entry client_name have distinct identities. The
+  # latter is supplied by the client. Basename only protects a final file component;
+  # it never proves arbitrary path containment or directory-operation safety.
+
   @behaviour Argus.Extractor
 
   alias Argus.Extractor.CallSites

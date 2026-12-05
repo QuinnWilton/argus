@@ -42,7 +42,7 @@ defmodule Argus.Debug do
   for inspection, never removes a caller's existing directory, and does not
   publish a successful run.
   """
-  @spec capture!([Disassemble.module_input()], Analysis.analysis(), Path.t(), keyword()) ::
+  @spec capture!([Argus.Pipeline.module_input()], Analysis.analysis(), Path.t(), keyword()) ::
           Path.t()
   def capture!(modules, analysis, destination, opts \\ []) do
     _ = toolchain!()

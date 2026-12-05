@@ -1,5 +1,7 @@
 defmodule Argus.Analyses.UnsafeInput.HtmlInjection do
-  @moduledoc "Findings for caller-supplied values emitted as unescaped HTML."
+  @moduledoc false
+
+  # Findings for caller-supplied values emitted as unescaped HTML.
 
   alias Argus.Findings
 

@@ -1,5 +1,8 @@
 defmodule Argus.Analyses.UnsafeInput.CodeInjection do
-  @moduledoc "Findings for runtime callback content used as template source."
+  @moduledoc false
+
+  # Findings for runtime callback content used as template source.
+
   alias Argus.Findings
 
   @spec output_relations() :: [Argus.Analysis.output_relation()]

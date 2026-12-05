@@ -1,16 +1,16 @@
 defmodule Argus.Pipeline.Emit do
-  @moduledoc """
-  Transforms normalized BEAM instructions into Layer 1 fact tuples.
+  @moduledoc false
 
-  Takes the output of `Argus.Pipeline.Normalize` (a list of `{id, instruction}`
-  pairs) and produces fact tuples grouped by relation name. Each fact tuple is
-  a list of values matching the field order defined in `Argus.Schema`.
-
-  ## Fact format
-
-  Facts are returned as a map from relation name (atom) to a list of rows,
-  where each row is a list of strings (ready for TSV output).
-  """
+  # Transforms normalized BEAM instructions into Layer 1 fact tuples.
+  #
+  # Takes the output of `Argus.Pipeline.Normalize` (a list of `{id, instruction}`
+  # pairs) and produces fact tuples grouped by relation name. Each fact tuple is
+  # a list of values matching the field order defined in `Argus.Schema`.
+  #
+  # ## Fact format
+  #
+  # Facts are returned as a map from relation name (atom) to a list of rows,
+  # where each row is a list of strings (ready for TSV output).
 
   require Logger
 
@@ -22,8 +22,6 @@ defmodule Argus.Pipeline.Emit do
   alias Argus.Pipeline.Normalize
 
   import Argus.Extractor.Facts, only: [add_fact: 3]
-
-  @type facts :: %{atom() => [[String.t()]]}
 
   @doc """
   The facts of a module's disassembly
@@ -44,7 +42,7 @@ defmodule Argus.Pipeline.Emit do
   `false` leaves those out, with the work of spelling them; `:only`
   writes those alone, without resolving what a call is handed.
   """
-  @spec emit(map(), in_process: boolean() | :only) :: facts()
+  @spec emit(map(), in_process: boolean() | :only) :: Argus.Facts.raw()
   def emit(%{module: module, functions: functions} = data, opts \\ []) do
     table_of =
       case data do
@@ -97,7 +95,7 @@ defmodule Argus.Pipeline.Emit do
   (`Argus.Pipeline.Disassemble.marker_line/2`). Returns a map of relation
   name to fact rows.
   """
-  @spec emit_module(atom(), list(), list(), map()) :: facts()
+  @spec emit_module(atom(), list(), list(), map()) :: Argus.Facts.raw()
   def emit_module(module, exports, functions, line_table \\ %{}) do
     emit_functions(module, exports, functions, fn _function -> line_table end, :all)
   end
@@ -224,7 +222,7 @@ defmodule Argus.Pipeline.Emit do
   end
 
   @doc "Source locations alone, using the same marker and exception-region rules as emission."
-  @spec locations(module(), list(), map()) :: facts()
+  @spec locations(module(), list(), map()) :: Argus.Facts.raw()
   def locations(module, functions, line_table) do
     Enum.reduce(functions, %{}, fn function, facts ->
       normalized = Normalize.normalize_function(module, function)

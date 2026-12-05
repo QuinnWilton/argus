@@ -1,17 +1,17 @@
 defmodule Argus.Project.Mix do
-  @moduledoc """
-  A Mix project, in the VM Mix runs: the `:argus` compiler and `mix
-  argus`. The program is the current project's compile path (an
-  umbrella's children each run on their own: the compiler is
-  recursive), its dependencies the build's other ebins, and the state
-  Mix's manifest path, beside the compilers' own manifests. An umbrella
-  child's siblings (`in_umbrella: true`, at `../app` beside it) are
-  dependencies of its build, and the project's own applications
-  (`siblings`).
+  @moduledoc false
 
-  The escript does not analyze a Mix project: `mix argus` runs in the
-  project's own VM, with its own Elixir, and compiles it first.
-  """
+  # A Mix project, in the VM Mix runs: the `:argus` compiler and `mix
+  # argus`. The program is the current project's compile path (an
+  # umbrella's children each run on their own: the compiler is
+  # recursive), its dependencies the build's other ebins, and the state
+  # Mix's manifest path, beside the compilers' own manifests. An umbrella
+  # child's siblings (`in_umbrella: true`, at `../app` beside it) are
+  # dependencies of its build, and the project's own applications
+  # (`siblings`).
+  #
+  # The escript does not analyze a Mix project: `mix argus` runs in the
+  # project's own VM, with its own Elixir, and compiles it first.
 
   @behaviour Argus.Project
 

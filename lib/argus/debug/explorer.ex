@@ -1,14 +1,14 @@
 # Compile the Breeze view only when the consuming project opts into Breeze.
 if Code.ensure_loaded?(Breeze.View) do
   defmodule Argus.Debug.Explorer do
-    @moduledoc """
-    Breeze terminal explorer for the bundles created by `Argus.Debug`.
+    @moduledoc false
 
-    Launch with `mix argus.debug explore path/to/bundle` or `run!/1` from IEx.
-    Browse relations, filter and page through tuples, inspect rule references,
-    follow IDs to source, and select retained successful runs. Exploration is
-    read-only; refresh after editing or solving the bundle in another terminal.
-    """
+    # Breeze terminal explorer for the bundles created by `Argus.Debug`.
+    #
+    # Launch with `mix argus.debug explore path/to/bundle` or `run!/1` from IEx.
+    # Browse relations, filter and page through tuples, inspect rule references,
+    # follow IDs to source, and select retained successful runs. Exploration is
+    # read-only; refresh after editing or solving the bundle in another terminal.
 
     use Breeze.View
     import Breeze.Blocks

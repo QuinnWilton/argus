@@ -1,35 +1,35 @@
 defmodule Argus.Transcript.Layout do
-  @moduledoc """
-  Where each operand of an instruction sits: the one thing transcription
-  makes uniform across the shapes `:beam_disasm` prints.
+  @moduledoc false
 
-  An instruction is its opcode and its operands at positions counted from
-  0 after the opcode. Nearly every instruction keeps its operands where
-  its tuple has them. A `test`, a `bif` and a `gc_bif` are printed in
-  several shapes (with or without a live count, a destination, a subject
-  beside its fields), and are laid out alike:
-
-  | Position | Operand |
-  |---|---|
-  | 0 | the test's or BIF's name, a bare atom |
-  | 1 | the fail label |
-  | 2 | the live count, when the shape has one |
-  | 3 | the arguments, a list |
-  | 4 | the destination, when the shape has one |
-  | 5, 6 | what an OTP 29 native-record test asks after |
-
-  With that, one row of the semantics table (`Argus.Relations.Semantics`)
-  reads every test: its arguments are at position 3 whatever shape it was
-  printed in.
-
-  A list operand is `{:list, items}`, as `:beam_disasm` tags most of
-  them; the bare lists of a test's and a BIF's arguments are tagged the
-  same way here. Nothing else about an operand changes: registers keep
-  their type annotations, literals their values.
-
-  This module reads no other part of argus, so that it can move with the
-  rest of the transcript into `beam_spy`.
-  """
+  # Where each operand of an instruction sits: the one thing transcription
+  # makes uniform across the shapes `:beam_disasm` prints.
+  #
+  # An instruction is its opcode and its operands at positions counted from
+  # 0 after the opcode. Nearly every instruction keeps its operands where
+  # its tuple has them. A `test`, a `bif` and a `gc_bif` are printed in
+  # several shapes (with or without a live count, a destination, a subject
+  # beside its fields), and are laid out alike:
+  #
+  # | Position | Operand |
+  # |---|---|
+  # | 0 | the test's or BIF's name, a bare atom |
+  # | 1 | the fail label |
+  # | 2 | the live count, when the shape has one |
+  # | 3 | the arguments, a list |
+  # | 4 | the destination, when the shape has one |
+  # | 5, 6 | what an OTP 29 native-record test asks after |
+  #
+  # With that, one row of the semantics table (`Argus.Relations.Semantics`)
+  # reads every test: its arguments are at position 3 whatever shape it was
+  # printed in.
+  #
+  # A list operand is `{:list, items}`, as `:beam_disasm` tags most of
+  # them; the bare lists of a test's and a BIF's arguments are tagged the
+  # same way here. Nothing else about an operand changes: registers keep
+  # their type annotations, literals their values.
+  #
+  # This module reads no other part of argus, so that it can move with the
+  # rest of the transcript into `beam_spy`.
 
   @typedoc "An instruction as `:beam_disasm` prints it: a tuple led by its opcode, or a bare opcode."
   @type instr :: tuple() | atom()

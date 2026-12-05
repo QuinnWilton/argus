@@ -1,52 +1,48 @@
 defmodule Argus.Findings.Anchor do
-  @moduledoc """
-  Where a finding points: an anchor made from the IDs a row carries.
+  @moduledoc false
 
-  The facts spell locations as strings — an instruction ID
-  (`"Mod:fun/2#7"`), a function ID (`"Mod:fun/2"`), a module as
-  `inspect/1` prints it (`"MyApp.Cache"`, `":lists"`) — and a column that
-  could not be resolved says `"dynamic"`. A column that holds an
-  instruction or none is a value that says which (`t:where/0`), and is
-  matched, not parsed. An anchor is the most precise of these a row
-  allows, with the coarser fields filled in from it:
-
-  - `instr` — an `Argus.InstrId` when the row carries an instruction ID.
-  - `mfa` — `{module, function, arity}` when the row carries a function
-    ID (or names a well-known callback such as `init/1`).
-  - `module` — set whenever the row names a module at all.
-
-  An instruction ID is opaque: where it is comes from the table of the
-  build the builder runs in (`Argus.Findings.Scope`, `Argus.Sites`), not
-  from its text. A function ID is still read as it is spelled
-  (`Argus.InstrId.parse_func/1`): a function may be one the program only
-  calls, which no table of the program's instructions holds.
-
-  Anchoring is best-effort by design: an ID the table does not hold, or
-  a function ID that does not parse, yields an empty anchor (or the next
-  coarser one, for `at_site/2` and `at_site_in_func/3`), never an error.
-  Analysis modules reach these through `Argus.Findings`' delegates
-  (`Findings.at_site/2`, ...), so one alias serves a finding builder.
-
-  ## Atom creation
-
-  Anchoring converts module and function name strings back to atoms with
-  `String.to_atom/1`. Those names come from BEAM files the caller asked
-  Argus to disassemble, so the atoms already exist in this node's atom
-  table — anchoring does not grow it. Do not feed findings from untrusted
-  `.beam` files into a long-lived node; run Argus in a sandbox process
-  instead (this is how lowdown consumes uploads).
-  """
+  # Where a finding points: an anchor made from the IDs a row carries.
+  #
+  # The facts spell locations as strings — an instruction ID
+  # (`"Mod:fun/2#7"`), a function ID (`"Mod:fun/2"`), a module as
+  # `inspect/1` prints it (`"MyApp.Cache"`, `":lists"`) — and a column that
+  # could not be resolved says `"dynamic"`. A column that holds an
+  # instruction or none is a value that says which (`t:where/0`), and is
+  # matched, not parsed. An anchor is the most precise of these a row
+  # allows, with the coarser fields filled in from it:
+  #
+  # - `instr` — an `Argus.InstrId` when the row carries an instruction ID.
+  # - `mfa` — `{module, function, arity}` when the row carries a function
+  #   ID (or names a well-known callback such as `init/1`).
+  # - `module` — set whenever the row names a module at all.
+  #
+  # An instruction ID is opaque: where it is comes from the table of the
+  # build the builder runs in (`Argus.Findings.Scope`, `Argus.Sites`), not
+  # from its text. A function ID is still read as it is spelled
+  # (`Argus.InstrId.parse_func/1`): a function may be one the program only
+  # calls, which no table of the program's instructions holds.
+  #
+  # Anchoring is best-effort by design: an ID the table does not hold, or
+  # a function ID that does not parse, yields an empty anchor (or the next
+  # coarser one, for `at_site/2` and `at_site_in_func/3`), never an error.
+  # Analysis modules reach these through `Argus.Findings`' delegates
+  # (`Findings.at_site/2`, ...), so one alias serves a finding builder.
+  #
+  # ## Atom creation
+  #
+  # Anchoring converts module and function name strings back to atoms with
+  # `String.to_atom/1`. Those names come from BEAM files the caller asked
+  # Argus to disassemble, so the atoms already exist in this node's atom
+  # table — anchoring does not grow it. Do not feed findings from untrusted
+  # `.beam` files into a long-lived node; run Argus in a sandbox process
+  # instead (this is how lowdown consumes uploads).
 
   alias Argus.Findings.Scope
   alias Argus.InstrId
   alias Argus.Sites
 
-  @typedoc "Code location attached to a finding, most precise field wins."
-  @type t :: %{
-          module: module() | nil,
-          mfa: mfa() | nil,
-          instr: InstrId.t() | nil
-        }
+  @typedoc "Code location attached to a finding (`t:Argus.Findings.anchor/0`)."
+  @type t :: Argus.Findings.anchor()
 
   @doc "The anchor that points nowhere."
   @spec empty() :: t()
@@ -82,12 +78,8 @@ defmodule Argus.Findings.Anchor do
 
   defp anchored(:error), do: empty()
 
-  @typedoc """
-  A column that holds an instruction or none (the facts' `where`,
-  `Argus.Schema.Types`): `{:at, id}`, `{:nowhere}` where there is none to
-  point at, `{:somewhere}` where there is one the bytecode did not show.
-  """
-  @type where :: {:at, String.t()} | {:nowhere} | {:somewhere}
+  @typedoc "A column that holds an instruction or none (`t:Argus.Findings.where/0`)."
+  @type where :: Argus.Findings.where()
 
   @doc """
   Anchor for a `where`: the instruction's, and the empty anchor for
@@ -104,11 +96,8 @@ defmodule Argus.Findings.Anchor do
   def at_where({:nowhere}), do: empty()
   def at_where({:somewhere}), do: empty()
 
-  @typedoc """
-  What closes a span (the facts' `span_end`, `Argus.Schema.Types`): the
-  handler's last instruction, nothing, or a wrapper function.
-  """
-  @type span_end :: {:ends_at, String.t()} | {:unended} | {:wrapper, String.t()}
+  @typedoc "What closes a span (`t:Argus.Findings.span_end/0`)."
+  @type span_end :: Argus.Findings.span_end()
 
   @doc """
   Anchor for the end of a span: the instruction's where it ends at one,

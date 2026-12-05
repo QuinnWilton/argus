@@ -1,13 +1,13 @@
 defmodule Argus.Specs.Memo do
-  @moduledoc """
-  A run's memo of the specs it has read: the handle an extractor is
-  given as `installed_specs` (`t:Argus.Extractor.module_data/0`) and
-  hands to `Argus.Specs.installed/2`, so that a module's specs are read
-  once for a run however many call sites ask.
+  @moduledoc false
 
-  An extractor passes the handle on and reads nothing of it. The
-  pipeline makes one for a run and closes it (`new/1`, `close/1`).
-  """
+  # A run's memo of the specs it has read: the handle an extractor is
+  # given as `installed_specs` (`t:Argus.Extractor.module_data/0`) and
+  # hands to `Argus.Specs.installed/2`, so that a module's specs are read
+  # once for a run however many call sites ask.
+  #
+  # An extractor passes the handle on and reads nothing of it. The
+  # pipeline makes one for a run and closes it (`new/1`, `close/1`).
 
   alias Argus.Specs.Source
 

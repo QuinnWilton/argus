@@ -1,44 +1,44 @@
 defmodule Argus.Graph.Extension do
-  @moduledoc """
-  What a session runs beyond what argus ships: producers of a caller's
-  own, with the relations and union types they declare, and programs of
-  a caller's own that run as stages, and analyses of a package's own
-  (the `extension` input, `Argus.Graph.extend/2`).
+  @moduledoc false
 
-    * A *producer* is an extractor (`Argus.Extractor`) run over every
-      module beside argus's own. Its rows are a segment of each module's
-      pack like any producer's, and the relations it declares
-      (`c:Argus.Extractor.declarations/0`) are relations a program may
-      read, as the schema's are.
-    * A *stage* is a program (`{:dl, path}`) solved once for the
-      programs that read what it publishes: its outputs written to a
-      `.facts` file, by that file's name. Stages run in the order
-      given, each reading the facts and what the stages before it
-      publish; a program that is no stage reads any of them. A file two
-      stages publish is read from the later one, and a file one of
-      argus's own stages publishes is never an extension's.
-
-    * An *analysis* is a module of a package's own that implements
-      `Argus.Analysis` (`Argus.Analysis.Packaged`). The graph reaches its
-      code by name, as it does a built-in's, so the module's digest is
-      held here: its findings read it (`analysis_code`,
-      `Argus.Graph.Code`), and are built again when its prose or its
-      identity rules move.
-
-  Union values run through both (`Argus.Values`,
-  `Argus.FlowLog.Values`): a producer hands values, written as ids with
-  each constructor's given rows; a stage
-  whose program holds values hands its readers the rows of the
-  constructors it wrote; and a program is given, for each constructor,
-  the facts' rows together with those of every stage it reads
-  (`Argus.Graph.Solve`).
-
-  Nothing argus ships sets an extension: it is set for a run that
-  names a package's extractors or analyses (`Argus.Run`,
-  `Argus.Driver`), and by the tests of that machinery. The shipped
-  programs hold values of the schema's own types without one
-  (`Argus.Rules.tree/0`, `Argus.Graph.Solve`).
-  """
+  # What a session runs beyond what argus ships: producers of a caller's
+  # own, with the relations and union types they declare, and programs of
+  # a caller's own that run as stages, and analyses of a package's own
+  # (the `extension` input, `Argus.Graph.extend/2`).
+  #
+  #   * A *producer* is an extractor (`Argus.Extractor`) run over every
+  #     module beside argus's own. Its rows are a segment of each module's
+  #     pack like any producer's, and the relations it declares
+  #     (`c:Argus.Extractor.declarations/0`) are relations a program may
+  #     read, as the schema's are.
+  #   * A *stage* is a program (`{:dl, path}`) solved once for the
+  #     programs that read what it publishes: its outputs written to a
+  #     `.facts` file, by that file's name. Stages run in the order
+  #     given, each reading the facts and what the stages before it
+  #     publish; a program that is no stage reads any of them. A file two
+  #     stages publish is read from the later one, and a file one of
+  #     argus's own stages publishes is never an extension's.
+  #
+  #   * An *analysis* is a module of a package's own that implements
+  #     `Argus.Analysis` (`Argus.Analysis.Packaged`). The graph reaches its
+  #     code by name, as it does a built-in's, so the module's digest is
+  #     held here: its findings read it (`analysis_code`,
+  #     `Argus.Graph.Code`), and are built again when its prose or its
+  #     identity rules move.
+  #
+  # Union values run through both (`Argus.Values`,
+  # `Argus.FlowLog.Values`): a producer hands values, written as ids with
+  # each constructor's given rows; a stage
+  # whose program holds values hands its readers the rows of the
+  # constructors it wrote; and a program is given, for each constructor,
+  # the facts' rows together with those of every stage it reads
+  # (`Argus.Graph.Solve`).
+  #
+  # Nothing argus ships sets an extension: it is set for a run that
+  # names a package's extractors or analyses (`Argus.Run`,
+  # `Argus.Driver`), and by the tests of that machinery. The shipped
+  # programs hold values of the schema's own types without one
+  # (`Argus.Rules.tree/0`, `Argus.Graph.Solve`).
 
   alias Roux.Runtime
 

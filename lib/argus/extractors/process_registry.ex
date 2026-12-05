@@ -1,51 +1,51 @@
 defmodule Argus.Extractors.ProcessRegistry do
-  @moduledoc """
-  Process registry and naming extractor.
+  @moduledoc false
 
-  Detects process name registration, Registry operations, `{:via, ...}` tuple
-  construction, and `Process.whereis/1` calls. Enriches the existing OTP
-  analysis suite with naming information to catch registration collisions,
-  TOCTOU races on `whereis`, and unreachable named processes.
-
-  ## Emitted facts
-
-  - `process_register(id, func, name, method)` — direct registration and the
-    name a start claims: the `name:` option of a GenServer, GenStateMachine,
-    Supervisor or Agent start, the `{:local, n}` / `{:global, n}` of an
-    Erlang `:gen_server`, `:gen_statem`, `:supervisor` or `:gen_event` start.
-    A global name is spelled `{:global, :n}` (`TermFlow.name_of/1`), never
-    as the local atom
-  - `named_process(mod, name)` — module-level: a process implemented by `mod` is registered
-    as `name`; for an Agent, which has no module of its own, the module that starts it
-  - `name_lookup(id, func, api, scope, key, checked)` —
-    `Process.whereis/1`, `:erlang.whereis/1` (`api` `whereis`, no scope),
-    `Registry.lookup/2` (`api` `registry_lookup`, `scope` the registry),
-    `GenServer.whereis/1` (a local name as `whereis`; `{:via, Registry,
-    {scope, key}}` as `via_whereis`),
-    and `Process.registered/0`, `:erlang.registered/0` (`api`
-    `registered`, `key` `any()`: every name at once); `key` is the `ident`
-    that names the name (`Argus.Extractor.Identity.key_identity/4`);
-    `checked` says whether the result is tested against nil (or `[]`)
-    before use
-  - `nil_use(id, func, use, fails)` — for an unchecked whereis, how its
-    first uses fail on nil: `error` (a send, a BIF), `exit` (a call),
-    `none` (a cast) or `any`; `use` is that call in `func`, or where the
-    result reached `func` when the use is no call. A result a private
-    function returns is used in its callers (`returns_to/2`), none of it
-    by one that tests it against nil
-  - `creating_operation(id, func, api, scope, key)` — a call that claims
-    a name or starts a process: `register`, `start_link`/`start` with a
-    `name:`, `start_via` (`{:via, Registry, {scope, key}}`),
-    `registry_register`, and `start_child`, whose name hides in the child
-    spec (`key` `dynamic()`)
-  - `name_release(id, func, api, key)` — `Process.unregister/1`
-    or `:erlang.unregister/1`, which raises when the name is no longer
-    registered
-  - `start_error_compared(func, atom)` — `:already_started` or
-    `:already_registered` is compared anywhere in a function holding a
-    creating op: the loser's outcome is taken. Over-approximate on
-    purpose, so an unrelated comparison keeps the race rule quiet
-  """
+  # Process registry and naming extractor.
+  #
+  # Detects process name registration, Registry operations, `{:via, ...}` tuple
+  # construction, and `Process.whereis/1` calls. Enriches the existing OTP
+  # analysis suite with naming information to catch registration collisions,
+  # TOCTOU races on `whereis`, and unreachable named processes.
+  #
+  # ## Emitted facts
+  #
+  # - `process_register(id, func, name, method)` — direct registration and the
+  #   name a start claims: the `name:` option of a GenServer, GenStateMachine,
+  #   Supervisor or Agent start, the `{:local, n}` / `{:global, n}` of an
+  #   Erlang `:gen_server`, `:gen_statem`, `:supervisor` or `:gen_event` start.
+  #   A global name is spelled `{:global, :n}` (`TermFlow.name_of/1`), never
+  #   as the local atom
+  # - `named_process(mod, name)` — module-level: a process implemented by `mod` is registered
+  #   as `name`; for an Agent, which has no module of its own, the module that starts it
+  # - `name_lookup(id, func, api, scope, key, checked)` —
+  #   `Process.whereis/1`, `:erlang.whereis/1` (`api` `whereis`, no scope),
+  #   `Registry.lookup/2` (`api` `registry_lookup`, `scope` the registry),
+  #   `GenServer.whereis/1` (a local name as `whereis`; `{:via, Registry,
+  #   {scope, key}}` as `via_whereis`),
+  #   and `Process.registered/0`, `:erlang.registered/0` (`api`
+  #   `registered`, `key` `any()`: every name at once); `key` is the `ident`
+  #   that names the name (`Argus.Extractor.Identity.key_identity/4`);
+  #   `checked` says whether the result is tested against nil (or `[]`)
+  #   before use
+  # - `nil_use(id, func, use, fails)` — for an unchecked whereis, how its
+  #   first uses fail on nil: `error` (a send, a BIF), `exit` (a call),
+  #   `none` (a cast) or `any`; `use` is that call in `func`, or where the
+  #   result reached `func` when the use is no call. A result a private
+  #   function returns is used in its callers (`returns_to/2`), none of it
+  #   by one that tests it against nil
+  # - `creating_operation(id, func, api, scope, key)` — a call that claims
+  #   a name or starts a process: `register`, `start_link`/`start` with a
+  #   `name:`, `start_via` (`{:via, Registry, {scope, key}}`),
+  #   `registry_register`, and `start_child`, whose name hides in the child
+  #   spec (`key` `dynamic()`)
+  # - `name_release(id, func, api, key)` — `Process.unregister/1`
+  #   or `:erlang.unregister/1`, which raises when the name is no longer
+  #   registered
+  # - `start_error_compared(func, atom)` — `:already_started` or
+  #   `:already_registered` is compared anywhere in a function holding a
+  #   creating op: the loser's outcome is taken. Over-approximate on
+  #   purpose, so an unrelated comparison keeps the race rule quiet
 
   @behaviour Argus.Extractor
 
@@ -104,7 +104,7 @@ defmodule Argus.Extractors.ProcessRegistry do
   end
 
   @impl true
-  @spec extract(Argus.Extractor.module_data()) :: Argus.Pipeline.Emit.facts()
+  @spec extract(Argus.Extractor.module_data()) :: Argus.Facts.raw()
   def extract(module_data) do
     mod_str = inspect(module_data.module)
 

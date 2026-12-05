@@ -1,20 +1,20 @@
 defmodule Argus.Mix.Diagnostics do
-  @moduledoc """
-  Report entries and notices as `Mix.Task.Compiler.Diagnostic`s: what
-  the `:argus` compiler returns to Mix, and to an editor through it.
+  @moduledoc false
 
-  A finding's diagnostic follows the roux/haruspex pattern: a short
-  `message` (`[argus.<analysis>] <title>`) and an integer line
-  `position` for editors, with the full frame
-  (`Argus.Report.Pentiment`) in `details`, without color. The terminal
-  gets the same frame in color (`rendered`'s `ansi`, which `print/1`
-  puts on stderr): pentiment leaves the color out when ANSI is off.
-
-  A notice (`Argus.Report.Notice`) — no solver, an analysis that
-  degraded, a module extraction could not read — is about the run, not
-  the code: its diagnostic is the project's (`mix.exs`, position 0),
-  with the notice's own wording.
-  """
+  # Report entries and notices as `Mix.Task.Compiler.Diagnostic`s: what
+  # the `:argus` compiler returns to Mix, and to an editor through it.
+  #
+  # A finding's diagnostic follows the roux/haruspex pattern: a short
+  # `message` (`[argus.<analysis>] <title>`) and an integer line
+  # `position` for editors, with the full frame
+  # (`Argus.Report.Pentiment`) in `details`, without color. The terminal
+  # gets the same frame in color (`rendered`'s `ansi`, which `print/1`
+  # puts on stderr): pentiment leaves the color out when ANSI is off.
+  #
+  # A notice (`Argus.Report.Notice`) — no solver, an analysis that
+  # degraded, a module extraction could not read — is about the run, not
+  # the code: its diagnostic is the project's (`mix.exs`, position 0),
+  # with the notice's own wording.
 
   alias Argus.Report
   alias Argus.Report.{Entry, Notice}

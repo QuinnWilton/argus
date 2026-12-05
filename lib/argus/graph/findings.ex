@@ -1,34 +1,34 @@
 defmodule Argus.Graph.Findings do
-  @moduledoc """
-  What an analysis found, line-free, and what extraction could not do.
+  @moduledoc false
 
-    * `findings({program, analysis})` — the analysis's findings, built by
-      argus from its solve's output rows (`Argus.Findings.Build`: each
-      relation's rows deduplicated by its identity rule, evidence rows
-      as related frames), and the rows a finding builder raised on;
-      `{:error, reason}` when the solve failed. Anchors are modules,
-      functions and instructions, never lines: an edit that only moves
-      lines leaves them as they were, and nothing past them runs. An
-      instruction is found by its ID in the program's tables
-      (`Argus.Graph.Sites`), which hold no line either. Findings alike
-      at one instruction of a helper read at several callers are one
-      (`Argus.Findings.Inlined`). Kept
-      by digest (`store: :blob`): a warm run reads none it does not
-      place. They read the analysis's code as a value
-      (`Argus.Graph.Code`'s `analysis_code`), whose prose and identity
-      rules build them: an edit to one analysis rebuilds its findings
-      alone. An analysis module of a package's own is keyed by its
-      module, its program and the names it reports under in the run
-      (`Argus.Analysis.Packaged.key/1`): its rows are that program's
-      solve, its code the digest the session's extension holds, and
-      each finding is held to those names. One module is one query,
-      whatever the number of names: a run takes the names it wants from
-      the answer (`Argus.Run.Core`).
-    * `extraction_errors(program)` — each module extraction could not
-      read at all (`step: "module"`), and each step it recorded as
-      failing on a module (the `extraction_error` relation: an extractor
-      that raised, a module that outlived the per-module timeout).
-  """
+  # What an analysis found, line-free, and what extraction could not do.
+  #
+  #   * `findings({program, analysis})` — the analysis's findings, built by
+  #     argus from its solve's output rows (`Argus.Findings.Build`: each
+  #     relation's rows deduplicated by its identity rule, evidence rows
+  #     as related frames), and the rows a finding builder raised on;
+  #     `{:error, reason}` when the solve failed. Anchors are modules,
+  #     functions and instructions, never lines: an edit that only moves
+  #     lines leaves them as they were, and nothing past them runs. An
+  #     instruction is found by its ID in the program's tables
+  #     (`Argus.Graph.Sites`), which hold no line either. Findings alike
+  #     at one instruction of a helper read at several callers are one
+  #     (`Argus.Findings.Inlined`). Kept
+  #     by digest (`store: :blob`): a warm run reads none it does not
+  #     place. They read the analysis's code as a value
+  #     (`Argus.Graph.Code`'s `analysis_code`), whose prose and identity
+  #     rules build them: an edit to one analysis rebuilds its findings
+  #     alone. An analysis module of a package's own is keyed by its
+  #     module, its program and the names it reports under in the run
+  #     (`Argus.Analysis.Packaged.key/1`): its rows are that program's
+  #     solve, its code the digest the session's extension holds, and
+  #     each finding is held to those names. One module is one query,
+  #     whatever the number of names: a run takes the names it wants from
+  #     the answer (`Argus.Run.Core`).
+  #   * `extraction_errors(program)` — each module extraction could not
+  #     read at all (`step: "module"`), and each step it recorded as
+  #     failing on a module (the `extraction_error` relation: an extractor
+  #     that raised, a module that outlived the per-module timeout).
 
   use Roux.Query,
     code: [exclude: &Argus.Graph.Reads.schema_module?/1],

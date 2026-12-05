@@ -1,18 +1,18 @@
 defmodule Argus.RuleTree.Embedded do
-  @moduledoc """
-  argus's Datalog rules as the tree of FlowLog files a solve reads,
-  carried in this module's code as one gzipped literal.
-  `Argus.RuleTree.shipped/0` unpacks them when it needs a directory.
+  @moduledoc false
 
-  The tree is written from the rule modules (`Argus.Rules.tree/0`) when
-  this module compiles, so this module is the one place where compiling
-  argus depends on its rules: it waits for every rule module of the
-  build (`Argus.Rules.compiled!/0`) and names each one's source an
-  external resource. An edit to a rule recompiles the rule's module and
-  this one, and moves the tree's digest (`digest/0`), which names the
-  directory it unpacks to. A rule module added or removed is an edit to
-  the module that includes it.
-  """
+  # argus's Datalog rules as the tree of FlowLog files a solve reads,
+  # carried in this module's code as one gzipped literal.
+  # `Argus.RuleTree.shipped/0` unpacks them when it needs a directory.
+  #
+  # The tree is written from the rule modules (`Argus.Rules.tree/0`) when
+  # this module compiles, so this module is the one place where compiling
+  # argus depends on its rules: it waits for every rule module of the
+  # build (`Argus.Rules.compiled!/0`) and names each one's source an
+  # external resource. An edit to a rule recompiles the rule's module and
+  # this one, and moves the tree's digest (`digest/0`), which names the
+  # directory it unpacks to. A rule module added or removed is an edit to
+  # the module that includes it.
 
   alias Argus.EmbeddedTree
 

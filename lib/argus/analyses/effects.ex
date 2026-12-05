@@ -1,20 +1,20 @@
 defmodule Argus.Analyses.Effects do
-  @moduledoc """
-  Effects inside a database transaction that a rollback cannot undo.
+  @moduledoc false
 
-  `Repo.transaction/1` is a contract nobody writes down: whatever the
-  closure does must be something the database can undo, since a rollback
-  leaves the effect behind, a retry repeats it, and a pooled connection is
-  held throughout.
-
-  - `effect_in_context(func, context, scope, category, api, via, site,
-    opened)` — an effect inside a transaction body, opened at `opened` by
-    `func` on the repo in `scope`, that a rollback cannot undo. `via` is
-    the function performing it and `site` the call. `context` is always
-    `transaction`: the column stays so that the relation's shape, and the
-    identities of the findings it reports, are those earlier releases
-    reported.
-  """
+  # Effects inside a database transaction that a rollback cannot undo.
+  #
+  # `Repo.transaction/1` is a contract nobody writes down: whatever the
+  # closure does must be something the database can undo, since a rollback
+  # leaves the effect behind, a retry repeats it, and a pooled connection is
+  # held throughout.
+  #
+  # - `effect_in_context(func, context, scope, category, api, via, site,
+  #   opened)` — an effect inside a transaction body, opened at `opened` by
+  #   `func` on the repo in `scope`, that a rollback cannot undo. `via` is
+  #   the function performing it and `site` the call. `context` is always
+  #   `transaction`: the column stays so that the relation's shape, and the
+  #   identities of the findings it reports, are those earlier releases
+  #   reported.
 
   @behaviour Argus.Analysis
 

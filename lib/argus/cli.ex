@@ -1,20 +1,20 @@
 defmodule Argus.CLI do
-  @moduledoc """
-  The `argus` escript: argus's analyses over a built project that is
-  not a Mix project — rebar3, Gleam, erlang.mk, or bare ebins — with the
-  same findings, rendered the same way, as the `:argus` Mix compiler and
-  `mix argus` (see `Argus.CLI.Options` for the command line).
+  @moduledoc false
 
-  The escript never builds a project: it reads the beams the build
-  left (`Argus.Project`), and names the build command when there are
-  none, or when sources are newer than their beams. A Mix project is
-  `mix argus`'s, which runs in the project's own VM and compiles it.
-
-  Exit status: 0 done; 1 more findings than `--fail-above`; 2 a usage,
-  project or configuration error; 3 the analyses could not run or did
-  not finish (no engines, an analysis that degraded or whose finding
-  builder raised, a crash).
-  """
+  # The `argus` escript: argus's analyses over a built project that is
+  # not a Mix project — rebar3, Gleam, erlang.mk, or bare ebins — with the
+  # same findings, rendered the same way, as the `:argus` Mix compiler and
+  # `mix argus` (see `argus help` for the command line).
+  #
+  # The escript never builds a project: it reads the beams the build
+  # left (`Argus.Project`), and names the build command when there are
+  # none, or when sources are newer than their beams. A Mix project is
+  # `mix argus`'s, which runs in the project's own VM and compiles it.
+  #
+  # Exit status: 0 done; 1 more findings than `--fail-above`; 2 a usage,
+  # project or configuration error; 3 the analyses could not run or did
+  # not finish (no engines, an analysis that degraded or whose finding
+  # builder raised, a crash).
 
   alias Argus.Analysis.Selection
   alias Argus.CLI.Options

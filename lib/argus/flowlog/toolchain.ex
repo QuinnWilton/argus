@@ -1,37 +1,37 @@
 defmodule Argus.FlowLog.Toolchain do
-  @moduledoc """
-  The FlowLog toolchain on this machine: Rust, argus's tool built from
-  the embedded sources (`Argus.FlowLog.Native`), and the directory every
-  engine is built and kept in.
+  @moduledoc false
 
-  Everything lives under one cache root (`root/0`), one directory per
-  toolchain: `<root>/<key>`, where the key names the sources and the
-  Rust compiler that built them. Another argus version, another FlowLog
-  revision or an upgraded `rustc` is another directory, so a build never
-  mixes artifacts of two toolchains, and two toolchains coexist.
-
-      <root>/<key>/sources/     the unpacked sources
-      <root>/<key>/target/      Cargo's build directory, shared by every build
-      <root>/<key>/bin/         the installed tool
-      <root>/<key>/engines/     one directory per program digest (Argus.FlowLog.Program)
-      <root>/<key>/logs/        each build's Cargo output
-      <root>/<key>/crates/      a build's generated crate, while it builds
-
-  argus runs what it finds there, so the root must be the user's own:
-  owned by them and writable by no one else (`ensure/1` refuses it
-  otherwise, `Argus.FlowLog.Toolchain.TrustError`). Every installed file
-  is built in a directory of its own and renamed into place, so a run
-  racing another (another VM, another terminal) never sees one half
-  written, and a build that fails or is interrupted leaves nothing
-  behind.
-
-  Building needs `cargo` and `rustc` (1.88 or newer) on `PATH`, or in
-  `~/.cargo/bin`; `ARGUS_CARGO` names the `cargo` to use instead, and when
-  it is set argus uses no other. The first build
-  fetches FlowLog and its dependencies from the network; every later one
-  is offline. `mix argus.flowlog build` does
-  it ahead of a run.
-  """
+  # The FlowLog toolchain on this machine: Rust, argus's tool built from
+  # the embedded sources (`Argus.FlowLog.Native`), and the directory every
+  # engine is built and kept in.
+  #
+  # Everything lives under one cache root (`root/0`), one directory per
+  # toolchain: `<root>/<key>`, where the key names the sources and the
+  # Rust compiler that built them. Another argus version, another FlowLog
+  # revision or an upgraded `rustc` is another directory, so a build never
+  # mixes artifacts of two toolchains, and two toolchains coexist.
+  #
+  #     <root>/<key>/sources/     the unpacked sources
+  #     <root>/<key>/target/      Cargo's build directory, shared by every build
+  #     <root>/<key>/bin/         the installed tool
+  #     <root>/<key>/engines/     one directory per program digest (Argus.FlowLog.Program)
+  #     <root>/<key>/logs/        each build's Cargo output
+  #     <root>/<key>/crates/      a build's generated crate, while it builds
+  #
+  # argus runs what it finds there, so the root must be the user's own:
+  # owned by them and writable by no one else (`ensure/1` refuses it
+  # otherwise, `Argus.FlowLog.Toolchain.TrustError`). Every installed file
+  # is built in a directory of its own and renamed into place, so a run
+  # racing another (another VM, another terminal) never sees one half
+  # written, and a build that fails or is interrupted leaves nothing
+  # behind.
+  #
+  # Building needs `cargo` and `rustc` (1.88 or newer) on `PATH`, or in
+  # `~/.cargo/bin`; `ARGUS_CARGO` names the `cargo` to use instead, and when
+  # it is set argus uses no other. The first build
+  # fetches FlowLog and its dependencies from the network; every later one
+  # is offline. `mix argus.flowlog build` does
+  # it ahead of a run.
 
   require Logger
 
@@ -70,7 +70,10 @@ defmodule Argus.FlowLog.Toolchain do
   @min_rustc {1, 88, 0}
 
   defmodule TrustError do
-    @moduledoc "The toolchain's cache root could be written by another user."
+    @moduledoc false
+
+    # The toolchain's cache root could be written by another user.
+
     defexception [:path, :detail]
 
     @impl Exception

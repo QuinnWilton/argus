@@ -1,18 +1,18 @@
 defmodule Argus.Extractors.ErrorHandling.ClauseHead do
-  @moduledoc """
-  The atom a function clause's head matched its first argument against,
-  for an instruction inside that clause.
+  @moduledoc false
 
-  `def handle_info(:heartbeat, state)` compiles to a test of `x0`
-  against `:heartbeat` (`is_eq_exact`, or an arm of a `select_val` when
-  several atom clauses share a dispatch) whose passing edge leads into
-  the clause body. An instruction in the body is dominated by that edge,
-  so walking the dominator tree up from the instruction's block finds
-  the test. The walk only trusts a test whose `x0` is still the
-  argument: every block from the function's entry down to the test does
-  nothing but dispatch (labels, line markers, tests, selects, jumps), so
-  nothing has overwritten the register.
-  """
+  # The atom a function clause's head matched its first argument against,
+  # for an instruction inside that clause.
+  #
+  # `def handle_info(:heartbeat, state)` compiles to a test of `x0`
+  # against `:heartbeat` (`is_eq_exact`, or an arm of a `select_val` when
+  # several atom clauses share a dispatch) whose passing edge leads into
+  # the clause body. An instruction in the body is dominated by that edge,
+  # so walking the dominator tree up from the instruction's block finds
+  # the test. The walk only trusts a test whose `x0` is still the
+  # argument: every block from the function's entry down to the test does
+  # nothing but dispatch (labels, line markers, tests, selects, jumps), so
+  # nothing has overwritten the register.
 
   alias Argus.Cfg.Function, as: CfgFunction
 

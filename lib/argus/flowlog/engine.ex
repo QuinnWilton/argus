@@ -1,53 +1,53 @@
 defmodule Argus.FlowLog.Engine do
-  @moduledoc """
-  One running engine: a FlowLog program's dataflow in an OS process of
-  its own, owned by this process through a port.
+  @moduledoc false
 
-  The port is opened without stdio (`:nouse_stdio`): requests go out on
-  the engine's descriptor 3 and replies come back on 4, as 4-byte
-  length-prefixed JSON objects, so nothing the engine's runtime prints
-  can be read as a reply. The engine logs to a file in the toolchain's
-  `logs/` directory, which an error report names.
-
-  The engine ends when the port closes: when this process stops, when it
-  is killed (a commit that outlived its timeout), and when the VM exits
-  by any means, a SIGKILL included. A reader thread in the engine watches
-  the request descriptor, so even a commit still computing is abandoned.
-
-  `start_link/1` checks the engine before handing it out: it must speak
-  the protocol argus speaks and must have been built from the program
-  digest argus asked for (`hello`). A stale engine, or one built from
-  other sources, is refused.
-
-  An engine holds every input relation's rows as of its last commit, in
-  its dataflow; of the files they came from it keeps only a digest.
-  `commit/6` names the inputs that changed, each by a file of all its
-  rows (`Argus.Tsv`) and, for an input the engine holds, the file it was
-  last committed from: the engine checks that file against its digest
-  (a stale one fails the commit as `"stale_previous"`), diffs the two,
-  applies the difference as one epoch, and writes each output whose rows
-  changed into the commit's output directory. This process remembers
-  what each input was last committed as (`snapshot/1`), so a caller sends
-  only the relations whose identity moved, and the file each was last
-  committed from, which it names for a caller that names none.
-
-  ## A commit a limit stops
-
-  A relation that outgrows its `.limitsize` stops the commit, and the
-  commit still ends: the engine cuts every loop at a round. `commit/6`
-  answers `{:refused, {:limitsize, relation, rows, limit}}`
-  (`Argus.FlowLog.Refusal`), the engine writes nothing for it, and it
-  takes no commit afterwards.
-
-  ## Telemetry
-
-    * `[:argus, :flowlog, :engine, :start]` — an engine started and
-      answered `hello`: `%{duration: native_time}`, `%{digest: digest}`;
-    * `[:argus, :flowlog, :engine, :commit]` — a commit the engine
-      answered: `%{duration: native_time}`, `%{digest: digest, inputs:
-      count, written: count}` (the inputs it was told of, the outputs it
-      wrote).
-  """
+  # One running engine: a FlowLog program's dataflow in an OS process of
+  # its own, owned by this process through a port.
+  #
+  # The port is opened without stdio (`:nouse_stdio`): requests go out on
+  # the engine's descriptor 3 and replies come back on 4, as 4-byte
+  # length-prefixed JSON objects, so nothing the engine's runtime prints
+  # can be read as a reply. The engine logs to a file in the toolchain's
+  # `logs/` directory, which an error report names.
+  #
+  # The engine ends when the port closes: when this process stops, when it
+  # is killed (a commit that outlived its timeout), and when the VM exits
+  # by any means, a SIGKILL included. A reader thread in the engine watches
+  # the request descriptor, so even a commit still computing is abandoned.
+  #
+  # `start_link/1` checks the engine before handing it out: it must speak
+  # the protocol argus speaks and must have been built from the program
+  # digest argus asked for (`hello`). A stale engine, or one built from
+  # other sources, is refused.
+  #
+  # An engine holds every input relation's rows as of its last commit, in
+  # its dataflow; of the files they came from it keeps only a digest.
+  # `commit/6` names the inputs that changed, each by a file of all its
+  # rows (`Argus.Tsv`) and, for an input the engine holds, the file it was
+  # last committed from: the engine checks that file against its digest
+  # (a stale one fails the commit as `"stale_previous"`), diffs the two,
+  # applies the difference as one epoch, and writes each output whose rows
+  # changed into the commit's output directory. This process remembers
+  # what each input was last committed as (`snapshot/1`), so a caller sends
+  # only the relations whose identity moved, and the file each was last
+  # committed from, which it names for a caller that names none.
+  #
+  # ## A commit a limit stops
+  #
+  # A relation that outgrows its `.limitsize` stops the commit, and the
+  # commit still ends: the engine cuts every loop at a round. `commit/6`
+  # answers `{:refused, {:limitsize, relation, rows, limit}}`
+  # (`Argus.FlowLog.Refusal`), the engine writes nothing for it, and it
+  # takes no commit afterwards.
+  #
+  # ## Telemetry
+  #
+  #   * `[:argus, :flowlog, :engine, :start]` — an engine started and
+  #     answered `hello`: `%{duration: native_time}`, `%{digest: digest}`;
+  #   * `[:argus, :flowlog, :engine, :commit]` — a commit the engine
+  #     answered: `%{duration: native_time}`, `%{digest: digest, inputs:
+  #     count, written: count}` (the inputs it was told of, the outputs it
+  #     wrote).
 
   use GenServer
 

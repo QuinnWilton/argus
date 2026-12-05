@@ -1,27 +1,27 @@
 defmodule Argus.Relations.Semantics do
-  @moduledoc """
-  What each BEAM instruction reads, writes and branches to, as facts: the
-  one reading of the instruction set.
+  @moduledoc false
 
-  A *form* is an opcode, or an opcode and a name for the few tests and
-  BIFs that differ from their opcode's default (`sem_named`): the `raise`
-  BIF does not return, and the UTF-8 segment tests write their last
-  argument. Positions are operand positions as `Argus.Transcript.Layout`
-  lays an instruction out. A *mode* picks the items of a list operand:
-  `all` (and a scalar operand is its own one item), `even` and `odd` by
-  the item's index, `last`, and `notlast`.
-
-  Two instructions are not read by position. `trim N, R` copies
-  `yN..y(N+R-1)` down to `y0..y(R-1)`, so what it reads and writes is
-  computed from its two counts. A `bs_match` holds a list of commands,
-  each reading its fields and, when it extracts (`sem_bs`), writing its
-  last.
-
-  `Argus.Instr` is generated from these facts when argus is compiled, so
-  host code and rules read the instruction set one way. The rules that
-  derive `def`, `use` and the successor edges from them are in the test
-  suite, held against `Argus.Instr` on real modules.
-  """
+  # What each BEAM instruction reads, writes and branches to, as facts: the
+  # one reading of the instruction set.
+  #
+  # A *form* is an opcode, or an opcode and a name for the few tests and
+  # BIFs that differ from their opcode's default (`sem_named`): the `raise`
+  # BIF does not return, and the UTF-8 segment tests write their last
+  # argument. Positions are operand positions as `Argus.Transcript.Layout`
+  # lays an instruction out. A *mode* picks the items of a list operand:
+  # `all` (and a scalar operand is its own one item), `even` and `odd` by
+  # the item's index, `last`, and `notlast`.
+  #
+  # Two instructions are not read by position. `trim N, R` copies
+  # `yN..y(N+R-1)` down to `y0..y(R-1)`, so what it reads and writes is
+  # computed from its two counts. A `bs_match` holds a list of commands,
+  # each reading its fields and, when it extracts (`sem_bs`), writing its
+  # last.
+  #
+  # `Argus.Instr` is generated from these facts when argus is compiled, so
+  # host code and rules read the instruction set one way. The rules that
+  # derive `def`, `use` and the successor edges from them are in the test
+  # suite, held against `Argus.Instr` on real modules.
 
   use Herbrand.Rules, library: true
 

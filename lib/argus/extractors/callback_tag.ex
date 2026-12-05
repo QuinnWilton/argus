@@ -1,47 +1,47 @@
 defmodule Argus.Extractors.CallbackTag do
-  @moduledoc """
-  The message tags a `handle_call/3`, `handle_cast/2` or `handle_info/2`
-  discriminates on, and whether it has a catch-all.
+  @moduledoc false
 
-  The server half of a GenServer's contract. The client half — which tag a
-  wrapper actually sends — is not extracted here: it is a join over
-  `tuple_literal`/`literal_value`, `def_use` and `remote_call`, which is
-  what makes it sound. An earlier version scanned backwards from the call
-  for the last write to `{x,1}` and attributed a stale one, reporting
-  `:amqp_channel` as casting `:ok` when the write was really
-  `gen_server:reply(From, ok)`.
-
-  Tags are over-approximated: every atom compared anywhere in the body
-  counts, without tracking which register held it. Consumers ask whether a
-  tag is NOT handled, so over-approximating suppresses findings rather than
-  inventing them.
-
-  ## Emitted facts
-
-  - `callback_tag(func, callback, tag)` — an atom the callback discriminates on
-  - `callback_tag_shape(func, callback, tag, arity)` — a clause head takes
-    the message as the atom `tag` (`arity` 0) or as a tuple of `arity`
-    elements tagged `tag` (`any_arity()`: of no tested arity)
-    (`MessageClauses.tag_shapes/2`)
-  - `callback_ref_head(func, callback)` — a clause matches `{ref, _} when
-    is_reference(ref)`, an async_nolink task's reply
-  - `callback_takes_down(func, callback, type)` — some clause takes every
-    `:DOWN` of a monitor of `type` (`process`, `port`, or `any` for a
-    clause that leaves the type alone), whatever reason the runtime gives
-    it (`MessageClauses.takes_down/2`): a clause pinning the ref takes
-    its monitor's, one guarding the reason does not
-  - `callback_total(func, callback)` — some clause accepts every message,
-    whatever it demands of the state (`handle_info(msg, {stack, cont})`
-    is a catch-all for messages), so no tag can fail
-  - `callback_takes_exit(func, callback)` — some clause takes every
-    trapped `{:EXIT, from, reason}` whatever its reason
-    (`MessageClauses.takes_exit?/2`)
-  - `callback_drops(func, callback)` — the catch-all only logs or ignores
-    the message (`MessageClauses.catch_all_drops?/2`)
-  - `callback_open(func, callback, shape, arity)` — a clause takes the
-    message by its shape alone, a tuple's arity where the head tests it
-    (`MessageClauses.open_clauses/2`)
-  """
+  # The message tags a `handle_call/3`, `handle_cast/2` or `handle_info/2`
+  # discriminates on, and whether it has a catch-all.
+  #
+  # The server half of a GenServer's contract. The client half — which tag a
+  # wrapper actually sends — is not extracted here: it is a join over
+  # `tuple_literal`/`literal_value`, `def_use` and `remote_call`, which is
+  # what makes it sound. An earlier version scanned backwards from the call
+  # for the last write to `{x,1}` and attributed a stale one, reporting
+  # `:amqp_channel` as casting `:ok` when the write was really
+  # `gen_server:reply(From, ok)`.
+  #
+  # Tags are over-approximated: every atom compared anywhere in the body
+  # counts, without tracking which register held it. Consumers ask whether a
+  # tag is NOT handled, so over-approximating suppresses findings rather than
+  # inventing them.
+  #
+  # ## Emitted facts
+  #
+  # - `callback_tag(func, callback, tag)` — an atom the callback discriminates on
+  # - `callback_tag_shape(func, callback, tag, arity)` — a clause head takes
+  #   the message as the atom `tag` (`arity` 0) or as a tuple of `arity`
+  #   elements tagged `tag` (`any_arity()`: of no tested arity)
+  #   (`MessageClauses.tag_shapes/2`)
+  # - `callback_ref_head(func, callback)` — a clause matches `{ref, _} when
+  #   is_reference(ref)`, an async_nolink task's reply
+  # - `callback_takes_down(func, callback, type)` — some clause takes every
+  #   `:DOWN` of a monitor of `type` (`process`, `port`, or `any` for a
+  #   clause that leaves the type alone), whatever reason the runtime gives
+  #   it (`MessageClauses.takes_down/2`): a clause pinning the ref takes
+  #   its monitor's, one guarding the reason does not
+  # - `callback_total(func, callback)` — some clause accepts every message,
+  #   whatever it demands of the state (`handle_info(msg, {stack, cont})`
+  #   is a catch-all for messages), so no tag can fail
+  # - `callback_takes_exit(func, callback)` — some clause takes every
+  #   trapped `{:EXIT, from, reason}` whatever its reason
+  #   (`MessageClauses.takes_exit?/2`)
+  # - `callback_drops(func, callback)` — the catch-all only logs or ignores
+  #   the message (`MessageClauses.catch_all_drops?/2`)
+  # - `callback_open(func, callback, shape, arity)` — a clause takes the
+  #   message by its shape alone, a tuple's arity where the head tests it
+  #   (`MessageClauses.open_clauses/2`)
 
   @behaviour Argus.Extractor
 

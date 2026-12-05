@@ -1,10 +1,10 @@
 defmodule Argus.Raises.Counted do
-  @moduledoc """
-  The program `Argus.Raises` solves when it is compiled: the table of
-  calls that raise, with the rule that says which a reader counts as its
-  output. A program needs an output, and the table module declares none,
-  since every program that includes it would then answer it.
-  """
+  @moduledoc false
+
+  # The program `Argus.Raises` solves when it is compiled: the table of
+  # calls that raise, with the rule that says which a reader counts as its
+  # output. A program needs an output, and the table module declares none,
+  # since every program that includes it would then answer it.
 
   use Herbrand.Rules
 
@@ -14,15 +14,15 @@ defmodule Argus.Raises.Counted do
 end
 
 defmodule Argus.Raises do
-  @moduledoc """
-  What host code asks of the table of calls that raise instead of
-  returning (`Argus.Rules.Clientlib.RaiseTables`): whether a call is one
-  a named walk counts.
+  @moduledoc false
 
-  The clauses are generated from the table's facts when argus is
-  compiled, so every walk that asks reads one list, and what a walk
-  counts differently from the list is a fact beside it.
-  """
+  # What host code asks of the table of calls that raise instead of
+  # returning (`Argus.Rules.Clientlib.RaiseTables`): whether a call is one
+  # a named walk counts.
+  #
+  # The clauses are generated from the table's facts when argus is
+  # compiled, so every walk that asks reads one list, and what a walk
+  # counts differently from the list is a fact beside it.
 
   # Which calls a reader counts is a rule beside the tables
   # (`raising_call_counted`), solved here once: a reader with no row

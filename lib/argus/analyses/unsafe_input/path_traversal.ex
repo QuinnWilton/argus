@@ -1,5 +1,8 @@
 defmodule Argus.Analyses.UnsafeInput.PathTraversal do
-  @moduledoc "Findings for upload filenames used as filesystem paths."
+  @moduledoc false
+
+  # Findings for upload filenames used as filesystem paths.
+
   alias Argus.Findings
 
   @spec output_relations() :: [Argus.Analysis.output_relation()]

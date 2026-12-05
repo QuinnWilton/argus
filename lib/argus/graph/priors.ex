@@ -1,23 +1,23 @@
 defmodule Argus.Graph.Priors do
-  @moduledoc """
-  The classifier's rows as the graph's `priors` input.
+  @moduledoc false
 
-  Argus's layer-3 relations (`Argus.Priors`) are facts no extraction
-  produces: a model's answers about names, with a probability. In the
-  graph they are the `priors` input, one key per program and relation,
-  set before the analyses are demanded — empty when priors are off, so
-  every solve reads the file it expects and the findings are those of a
-  run without priors.
-
-  With priors on, the questions read the program's relations through
-  the graph (`Argus.Graph.Relations.rows/3`, and a stage's output for
-  the ones a stage derives), ask the model (or, in
-  `:cached_only` mode, only the cache), and the rows go in as text: an
-  unchanged answer sets an equal value and advances nothing, and a warm
-  run repeats no request. A cassette named in the options is imported
-  into the cache first, which is how a CI run without a key gets the
-  answers a developer's run did.
-  """
+  # The classifier's rows as the graph's `priors` input.
+  #
+  # Argus's layer-3 relations (`Argus.Priors`) are facts no extraction
+  # produces: a model's answers about names, with a probability. In the
+  # graph they are the `priors` input, one key per program and relation,
+  # set before the analyses are demanded — empty when priors are off, so
+  # every solve reads the file it expects and the findings are those of a
+  # run without priors.
+  #
+  # With priors on, the questions read the program's relations through
+  # the graph (`Argus.Graph.Relations.rows/3`, and a stage's output for
+  # the ones a stage derives), ask the model (or, in
+  # `:cached_only` mode, only the cache), and the rows go in as text: an
+  # unchanged answer sets an equal value and advances nothing, and a warm
+  # run repeats no request. A cassette named in the options is imported
+  # into the cache first, which is how a CI run without a key gets the
+  # answers a developer's run did.
 
   alias Argus.Graph.{Extension, Relations, Solve}
   alias Argus.Priors.Cache

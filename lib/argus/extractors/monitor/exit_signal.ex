@@ -1,36 +1,36 @@
 defmodule Argus.Extractors.Monitor.ExitSignal do
-  @moduledoc """
-  Whether a receive takes a particular process's exit signal, whatever
-  the reason it exits with.
+  @moduledoc false
 
-  A receive with a clause for `{:DOWN, ^ref, _, _, _}` ends no later than
-  the process `ref` monitors does: the runtime sends that `:DOWN` once
-  the process exits, or at once if it was already gone. One with a clause
-  for `{:EXIT, ^pid, _}` ends no later than the process or port it is
-  linked to, in a process that traps exits (in one that does not, an
-  abnormal exit ends the waiter with it). `receive_down` asks the first of a
-  monitor the receive's own function took; this asks it of the receive
-  alone, wherever the pinned value came from: a parameter (proc_lib's
-  `await_DOWN(pid, ref)`, mnesia's `rec(pid, ref)`), a `spawn_monitor`'s
-  pair (code's `do_par/2`), a monitor with a tag of its own (gen_server's
-  multi_call waits for `{alias, ref, :process, _, _}`), a port the
-  function opened and closed (peer's init/1 waits for the port's
-  `{:EXIT, port, _}`).
-
-  The clause heads are run on the signal of the process the pinned
-  register names: `{tag, ref, type, object, reason}` for a :DOWN,
-  `{:EXIT, from, reason}` for an exit signal. The tag is `:DOWN` (or,
-  for a :DOWN, a register the monitor's `{:tag, t}` option named, with
-  the type a literal `:process` or `:port`), the type is either of those,
-  and the ref (the sender) is what the register it is compared with
-  holds: that comparison is the pin, and a clause without one waits for
-  any process, which is not asked here. The object equals the register
-  it is compared with — the pid the monitor was taken on; a monitor by
-  name reports `{name, node}` instead, and a pin on the name misses it
-  (a bug of its own, which this does not see). The reason is anything:
-  a test on it takes only its failure edge, since some reason fails it.
-  A test on anything else — a guard on the state — takes both edges.
-  """
+  # Whether a receive takes a particular process's exit signal, whatever
+  # the reason it exits with.
+  #
+  # A receive with a clause for `{:DOWN, ^ref, _, _, _}` ends no later than
+  # the process `ref` monitors does: the runtime sends that `:DOWN` once
+  # the process exits, or at once if it was already gone. One with a clause
+  # for `{:EXIT, ^pid, _}` ends no later than the process or port it is
+  # linked to, in a process that traps exits (in one that does not, an
+  # abnormal exit ends the waiter with it). `receive_down` asks the first of a
+  # monitor the receive's own function took; this asks it of the receive
+  # alone, wherever the pinned value came from: a parameter (proc_lib's
+  # `await_DOWN(pid, ref)`, mnesia's `rec(pid, ref)`), a `spawn_monitor`'s
+  # pair (code's `do_par/2`), a monitor with a tag of its own (gen_server's
+  # multi_call waits for `{alias, ref, :process, _, _}`), a port the
+  # function opened and closed (peer's init/1 waits for the port's
+  # `{:EXIT, port, _}`).
+  #
+  # The clause heads are run on the signal of the process the pinned
+  # register names: `{tag, ref, type, object, reason}` for a :DOWN,
+  # `{:EXIT, from, reason}` for an exit signal. The tag is `:DOWN` (or,
+  # for a :DOWN, a register the monitor's `{:tag, t}` option named, with
+  # the type a literal `:process` or `:port`), the type is either of those,
+  # and the ref (the sender) is what the register it is compared with
+  # holds: that comparison is the pin, and a clause without one waits for
+  # any process, which is not asked here. The object equals the register
+  # it is compared with — the pid the monitor was taken on; a monitor by
+  # name reports `{name, node}` instead, and a pin on the name misses it
+  # (a bug of its own, which this does not see). The reason is anything:
+  # a test on it takes only its failure edge, since some reason fails it.
+  # A test on anything else — a guard on the state — takes both edges.
 
   alias Argus.Instr
 

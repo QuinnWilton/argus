@@ -1,18 +1,18 @@
 defmodule Argus.Priors.Driver do
-  @moduledoc """
-  Asks one question over one set of facts and returns its rows.
+  @moduledoc false
 
-  Subjects sharing a batch key go into one request, at most `:batch_size`
-  of them; each request is looked up in the cache first and asked of the
-  oracle only in `:live` mode. An oracle error or a cache miss in
-  `:cached_only` mode yields no rows for that request and is counted in
-  the stats — a prior that could not be computed is an empty relation,
-  never a failed analysis.
-
-  Rows come back sorted and unique, so the same facts and the same
-  answers give `==` rows: what every consumer that memoizes facts relies
-  on.
-  """
+  # Asks one question over one set of facts and returns its rows.
+  #
+  # Subjects sharing a batch key go into one request, at most `:batch_size`
+  # of them; each request is looked up in the cache first and asked of the
+  # oracle only in `:live` mode. An oracle error or a cache miss in
+  # `:cached_only` mode yields no rows for that request and is counted in
+  # the stats — a prior that could not be computed is an empty relation,
+  # never a failed analysis.
+  #
+  # Rows come back sorted and unique, so the same facts and the same
+  # answers give `==` rows: what every consumer that memoizes facts relies
+  # on.
 
   require Logger
 

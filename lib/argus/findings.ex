@@ -89,8 +89,43 @@ defmodule Argus.Findings do
   @typedoc "Finding severity, in decreasing order of urgency."
   @type severity :: :error | :warning | :info
 
-  @typedoc "Code location attached to a finding, most precise field wins (`Argus.Findings.Anchor`)."
-  @type anchor :: Anchor.t()
+  @typedoc "Code location attached to a finding, most precise field wins."
+  @type anchor :: %{
+          module: module() | nil,
+          mfa: mfa() | nil,
+          instr: InstrId.t() | nil
+        }
+
+  @typedoc """
+  A column that holds an instruction or none (the facts' `where`,
+  `Argus.Schema.Types`): `{:at, id}`, `{:nowhere}` where there is none to
+  point at, `{:somewhere}` where there is one the bytecode did not show.
+  """
+  @type where :: {:at, String.t()} | {:nowhere} | {:somewhere}
+
+  @typedoc """
+  What closes a span (the facts' `span_end`, `Argus.Schema.Types`): the
+  handler's last instruction, nothing, or a wrapper function.
+  """
+  @type span_end :: {:ends_at, String.t()} | {:unended} | {:wrapper, String.t()}
+
+  @typedoc """
+  A `message` value (`Argus.Schema.Types`) as a row holds it: the
+  constructor's name and its fields.
+  """
+  @type message ::
+          {:atom, String.t()}
+          | {:tagged, String.t()}
+          | {:literal, String.t()}
+          | {:pinned}
+          | {:port_data}
+          | {:map}
+          | {:any_tuple}
+          | {:any}
+          | {:dynamic}
+
+  @typedoc "A row whose builder raised: its relation, the row, and the exception."
+  @type failure :: %{relation: atom(), row: Analysis.row(), exception: Exception.t()}
 
   @typedoc """
   The source block an anchor sits in, for a consumer with the source to
@@ -352,14 +387,13 @@ defmodule Argus.Findings do
   relations a custom program also writes, say) are ignored, so the raw
   result of a solve can be passed as it is.
 
-  `sites` is the table the rows' instruction IDs are looked up in
-  (`Argus.Sites`). Left out, an ID is read as it is spelled, which is
-  what an embedder with rows and no program has to go by.
+  An instruction's ID is read as it is spelled, which is what an
+  embedder with rows and no program has to go by; a run of argus's looks
+  each up in its program's table (`Argus.Sites`).
   """
-  @spec build(module(), Analysis.result(), Argus.Sites.t()) :: [finding()]
-  def build(mod, results, sites \\ Argus.Sites.spelled())
-      when is_atom(mod) and is_map(results) do
-    {findings, _failures} = Build.build(mod, results, sites)
+  @spec build(module(), Analysis.result()) :: [finding()]
+  def build(mod, results) when is_atom(mod) and is_map(results) do
+    {findings, _failures} = Build.build(mod, results, Argus.Sites.spelled())
     findings
   end
 
@@ -508,7 +542,7 @@ defmodule Argus.Findings do
   (`{:DOWN, …}` for `{:tagged, ":DOWN"}`):
   `Argus.Findings.Names.message_text/1`.
   """
-  @spec message_text(Names.message()) :: String.t()
+  @spec message_text(message()) :: String.t()
   defdelegate message_text(message), to: Names
 
   @doc """
@@ -562,11 +596,11 @@ defmodule Argus.Findings do
   # ── Anchors (Argus.Findings.Anchor) ────────────────────────────────
 
   @doc "Anchor for a column that holds an instruction or none: `Argus.Findings.Anchor.at_where/1`."
-  @spec at_where(Anchor.where()) :: anchor()
+  @spec at_where(where()) :: anchor()
   defdelegate at_where(where), to: Anchor
 
   @doc "Anchor for the end of a span: `Argus.Findings.Anchor.at_end/1`."
-  @spec at_end(Anchor.span_end()) :: anchor()
+  @spec at_end(span_end()) :: anchor()
   defdelegate at_end(span_end), to: Anchor
 
   @doc "Anchor for an instruction ID string: `Argus.Findings.Anchor.at_instr/1`."
@@ -589,14 +623,14 @@ defmodule Argus.Findings do
   Anchor for a site ID of either precision, falling back to a module:
   `Argus.Findings.Anchor.at_site/2`.
   """
-  @spec at_site(String.t() | Anchor.where(), String.t()) :: anchor()
+  @spec at_site(String.t() | where(), String.t()) :: anchor()
   defdelegate at_site(id, module_string), to: Anchor
 
   @doc """
   Anchor for a site ID inside a known function, falling back to that
   function: `Argus.Findings.Anchor.at_site_in_func/3`.
   """
-  @spec at_site_in_func(String.t() | Anchor.where(), String.t(), String.t() | nil) :: anchor()
+  @spec at_site_in_func(String.t() | where(), String.t(), String.t() | nil) :: anchor()
   defdelegate at_site_in_func(site, func_id, module_string \\ nil), to: Anchor
 
   @doc """

@@ -1,15 +1,15 @@
 defmodule Argus.EmbeddedTree do
-  @moduledoc """
-  A directory tree carried in a module's code as one gzipped literal,
-  for a build with no such tree on disk: `Argus.RuleTree.Embedded` carries the
-  Datalog rules as the files they are written as, and
-  `Argus.FlowLog.Native` the FlowLog toolchain's sources.
+  @moduledoc false
 
-  A module that carries a tree of the source checkout reads it when it
-  compiles (`read/2`), names each file an external resource, and
-  recompiles when the tree's listing moves (`listing/2`). A tree's
-  digest (`digest/1`) names the directory it unpacks to (`unpack!/4`).
-  """
+  # A directory tree carried in a module's code as one gzipped literal,
+  # for a build with no such tree on disk: `Argus.RuleTree.Embedded` carries the
+  # Datalog rules as the files they are written as, and
+  # `Argus.FlowLog.Native` the FlowLog toolchain's sources.
+  #
+  # A module that carries a tree of the source checkout reads it when it
+  # compiles (`read/2`), names each file an external resource, and
+  # recompiles when the tree's listing moves (`listing/2`). A tree's
+  # digest (`digest/1`) names the directory it unpacks to (`unpack!/4`).
 
   @typedoc "Every file of a tree, by its path relative to the root, with its content."
   @type files :: [{Path.t(), binary()}]

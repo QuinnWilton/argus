@@ -1,25 +1,25 @@
 defmodule Argus.Extractors.ParamFlow.Cookies do
-  @moduledoc """
-  The cookies a request's conn holds that the server wrote: those
-  `Plug.Conn.fetch_cookies/2` was told to verify.
+  @moduledoc false
 
-  `fetch_cookies(conn, signed: ["session"], encrypted: ["token"])` puts
-  every cookie of the request in `conn.cookies`, and checks the MAC of
-  the ones its options name: `conn.cookies["session"]` is what the server
-  signed (or `nil`), while `conn.cookies["prefs"]` is whatever bytes the
-  client sent. The conn it returns carries the request's data, as any
-  conn does; a read of a verified cookie out of it does not.
-
-  A read is the server's when the map it reads is the `cookies` field of
-  the conn one `fetch_cookies/2` call in the same function returned, the
-  key is a literal, and that call's literal options list the key under
-  `signed:` or `encrypted:`. Every other read carries the request's data:
-  a key not listed, a conn from elsewhere (a parameter, a helper), options
-  built at runtime, and `req_cookies`, which holds the raw values of the
-  signed ones too. The walk follows the writes that reach each register
-  (`Argus.Instr.Reaching`), so a join of two conns reads as the server's
-  only when both are.
-  """
+  # The cookies a request's conn holds that the server wrote: those
+  # `Plug.Conn.fetch_cookies/2` was told to verify.
+  #
+  # `fetch_cookies(conn, signed: ["session"], encrypted: ["token"])` puts
+  # every cookie of the request in `conn.cookies`, and checks the MAC of
+  # the ones its options name: `conn.cookies["session"]` is what the server
+  # signed (or `nil`), while `conn.cookies["prefs"]` is whatever bytes the
+  # client sent. The conn it returns carries the request's data, as any
+  # conn does; a read of a verified cookie out of it does not.
+  #
+  # A read is the server's when the map it reads is the `cookies` field of
+  # the conn one `fetch_cookies/2` call in the same function returned, the
+  # key is a literal, and that call's literal options list the key under
+  # `signed:` or `encrypted:`. Every other read carries the request's data:
+  # a key not listed, a conn from elsewhere (a parameter, a helper), options
+  # built at runtime, and `req_cookies`, which holds the raw values of the
+  # signed ones too. The walk follows the writes that reach each register
+  # (`Argus.Instr.Reaching`), so a join of two conns reads as the server's
+  # only when both are.
 
   alias Argus.Extractor.Helpers
   alias Argus.Instr

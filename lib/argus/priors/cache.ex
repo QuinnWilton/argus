@@ -1,19 +1,19 @@
 defmodule Argus.Priors.Cache do
-  @moduledoc """
-  Every answer, kept: a request is never paid for twice.
+  @moduledoc false
 
-  Content-addressed. The key is a digest of the generation — model,
-  question module, prompt version — and the request itself, so a change
-  to any of them is a different key and the old answers simply stop
-  being hit; `clear/1` removes them. Entries are JSON files under
-  `ARGUS_PRIORS_DIR` (default `~/.cache/argus/priors`), one directory per
-  generation, mirroring `Argus.Corpus`'s cache.
-
-  A cassette is the entries for one project in a single JSONL file:
-  `export/2` writes one for a set of keys, `import/1` reads it back, and
-  a run in `:cached_only` mode with an imported cassette is deterministic
-  and needs no network — which is what a test suite or a CI run wants.
-  """
+  # Every answer, kept: a request is never paid for twice.
+  #
+  # Content-addressed. The key is a digest of the generation — model,
+  # question module, prompt version — and the request itself, so a change
+  # to any of them is a different key and the old answers simply stop
+  # being hit; `clear/1` removes them. Entries are JSON files under
+  # `ARGUS_PRIORS_DIR` (default `~/.cache/argus/priors`), one directory per
+  # generation, mirroring `Argus.Corpus`'s cache.
+  #
+  # A cassette is the entries for one project in a single JSONL file:
+  # `export/2` writes one for a set of keys, `import/1` reads it back, and
+  # a run in `:cached_only` mode with an imported cassette is deterministic
+  # and needs no network — which is what a test suite or a CI run wants.
 
   @type generation :: %{model: String.t(), question: String.t(), prompt_version: pos_integer()}
   @type entry :: %{

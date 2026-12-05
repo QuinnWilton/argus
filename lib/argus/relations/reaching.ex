@@ -1,10 +1,10 @@
 defmodule Argus.Relations.Reaching do
-  @moduledoc """
-  What the reaching-definitions kernel (`Argus.Kernels.Reaching`) writes
-  of a function: for every register an instruction reads, the
-  instructions whose write may be the value read, and the parameters
-  that may be.
-  """
+  @moduledoc false
+
+  # What the reaching-definitions kernel (`Argus.Kernels.Reaching`) writes
+  # of a function: for every register an instruction reads, the
+  # instructions whose write may be the value read, and the parameters
+  # that may be.
 
   use Herbrand.Rules, library: true
 

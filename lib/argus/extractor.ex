@@ -42,6 +42,14 @@ defmodule Argus.Extractor do
   """
 
   @typedoc """
+  A reaching definition with the register it travels in: what feeds the
+  read (an instruction's write, or the parameter that arrived in the
+  register), the register, and the instruction that reads it.
+  """
+  @type reaching_use ::
+          {Argus.InstrId.t() | {:param, non_neg_integer()}, String.t(), Argus.InstrId.t()}
+
+  @typedoc """
   Disassembly and optional pipeline-provided indexes.
 
   Use `Argus.Extractor.Helpers` to access call sites, control-flow graphs,
@@ -50,7 +58,8 @@ defmodule Argus.Extractor do
   listed in `Argus.Pipeline.typed_readers/0`; their input relations belong in
   `Argus.Pipeline.typed_relations/0`.
 
-  `installed_specs` caches `Argus.Specs.installed/2` for the run. The pipeline
+  `installed_specs` is the run's memo of the specs installed on the code
+  path, the pipeline's own. The pipeline
   reads `debug_info` only for extractors registered as debug-info readers.
   """
   @type module_data :: %{
@@ -64,9 +73,9 @@ defmodule Argus.Extractor do
           optional(:call_sites) => [Argus.Extractor.CallSites.site()],
           optional(:cfg) => %{{String.t(), arity()} => Argus.Cfg.Function.t()},
           optional(:typed) => Argus.Facts.t() | nil,
-          optional(:reaching) => MapSet.t(Argus.Dataflow.reaching_use()) | nil,
+          optional(:reaching) => MapSet.t(reaching_use()) | nil,
           optional(:origins_index) => map(),
-          optional(:installed_specs) => Argus.Specs.Memo.context(),
+          optional(:installed_specs) => term(),
           optional(:debug_info) => {:ok, tuple()} | :error
         }
 
@@ -76,7 +85,7 @@ defmodule Argus.Extractor do
   """
   @callback relations() :: [atom()]
 
-  @callback extract(module_data()) :: Argus.Pipeline.Emit.facts()
+  @callback extract(module_data()) :: Argus.Facts.raw()
 
   @doc """
   Whether a function-local extractor can emit facts for this name and arity.

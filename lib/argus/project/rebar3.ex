@@ -1,17 +1,17 @@
 defmodule Argus.Project.Rebar3 do
-  @moduledoc """
-  A rebar3 project, built into `_build/<profile>/lib/<app>/ebin`.
+  @moduledoc false
 
-  Its program is every application of its own — the root app and each
-  of `apps/*` and `lib/*` (rebar3's `project_app_dirs`, or the list the
-  `rebar.config` gives), as one program: an umbrella's apps call one
-  another as one system does. Every other application in the profile's
-  `lib/` (and `checkouts/`) is a dependency. The state is
-  `_build/<profile>/argus`.
-
-  The rebar3 plugin passes the exact ebins rebar3 built (`apps:`,
-  `deps:`); without them they are found as above.
-  """
+  # A rebar3 project, built into `_build/<profile>/lib/<app>/ebin`.
+  #
+  # Its program is every application of its own — the root app and each
+  # of `apps/*` and `lib/*` (rebar3's `project_app_dirs`, or the list the
+  # `rebar.config` gives), as one program: an umbrella's apps call one
+  # another as one system does. Every other application in the profile's
+  # `lib/` (and `checkouts/`) is a dependency. The state is
+  # `_build/<profile>/argus`.
+  #
+  # The rebar3 plugin passes the exact ebins rebar3 built (`apps:`,
+  # `deps:`); without them they are found as above.
 
   @behaviour Argus.Project
 

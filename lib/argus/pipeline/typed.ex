@@ -1,17 +1,17 @@
 defmodule Argus.Pipeline.Typed do
-  @moduledoc """
-  The decoded facts of a module that extractors read
-  (`module_data.typed`, through `Argus.Extractor.Helpers.typed/1`): rows
-  as maps keyed by column, numbers as integers, instruction ids as
-  `Argus.InstrId` structs, as `Argus.Facts.decode/1` makes them.
+  @moduledoc false
 
-  They hold the relations an extractor reads this way and no other
-  (`relations/0`). The two large ones, every instruction and every
-  register write, are read from the instructions themselves: writing
-  them as text and parsing the text back was a sixth of the base. The
-  call relations are small, and are decoded from the rows the emitter
-  wrote, which a program reads too.
-  """
+  # The decoded facts of a module that extractors read
+  # (`module_data.typed`, through `Argus.Extractor.Helpers.typed/1`): rows
+  # as maps keyed by column, numbers as integers, instruction ids as
+  # `Argus.InstrId` structs, as `Argus.Facts.decode/1` makes them.
+  #
+  # They hold the relations an extractor reads this way and no other
+  # (`relations/0`). The two large ones, every instruction and every
+  # register write, are read from the instructions themselves: writing
+  # them as text and parsing the text back was a sixth of the base. The
+  # call relations are small, and are decoded from the rows the emitter
+  # wrote, which a program reads too.
 
   alias Argus.Instr
   alias Argus.InstrId
@@ -33,7 +33,7 @@ defmodule Argus.Pipeline.Typed do
   without the in-process relations). Equal, relation for relation and
   row for row in order, to decoding the rows the emitter writes of them.
   """
-  @spec build(%{module: module(), functions: list()}, Emit.facts()) :: Argus.Facts.t()
+  @spec build(%{module: module(), functions: list()}, Argus.Facts.raw()) :: Argus.Facts.t()
   def build(%{module: module, functions: functions}, facts) do
     {instructions, defs} =
       Enum.reduce(functions, {[], []}, fn {:function, name, arity, _entry, instrs}, acc ->

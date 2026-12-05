@@ -1,17 +1,17 @@
 defmodule Argus.Extractors.TermFlow.Heap do
-  @moduledoc """
-  Allocation-site heap for intraprocedural source flow.
+  @moduledoc false
 
-  Objects have source sets in `fields`, inherited sources in `base`, and
-  definitely overwritten selectors in `keys`. Reads follow bases unless an
-  overwrite shadows them. External containers produce deferred loads; local
-  objects produce values and dependencies, even when their fields are empty.
-  Cycles are visited once per read, so allocation-site recursion terminates.
-
-  `[]` merges list elements. `*` represents unknown map keys; an unknown-key
-  read follows only `*`, deliberately omitting known fields. This is a partial
-  provenance model, not a sound abstraction of all possible runtime values.
-  """
+  # Allocation-site heap for intraprocedural source flow.
+  #
+  # Objects have source sets in `fields`, inherited sources in `base`, and
+  # definitely overwritten selectors in `keys`. Reads follow bases unless an
+  # overwrite shadows them. External containers produce deferred loads; local
+  # objects produce values and dependencies, even when their fields are empty.
+  # Cycles are visited once per read, so allocation-site recursion terminates.
+  #
+  # `[]` merges list elements. `*` represents unknown map keys; an unknown-key
+  # read follows only `*`, deliberately omitting known fields. This is a partial
+  # provenance model, not a sound abstraction of all possible runtime values.
 
   @type value :: MapSet.t(term())
   @type object :: %{

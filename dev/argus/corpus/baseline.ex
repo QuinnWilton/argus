@@ -1,9 +1,9 @@
 defmodule Argus.Corpus.BaselineError do
-  @moduledoc """
-  A baseline that cannot be named or found: a `--base` revision git does
-  not know, or a commit no clean run recorded a baseline for. The message
-  says how to record one.
-  """
+  @moduledoc false
+
+  # A baseline that cannot be named or found: a `--base` revision git does
+  # not know, or a commit no clean run recorded a baseline for. The message
+  # says how to record one.
 
   defexception [:reason, :rev, :sha, :dir]
 
@@ -32,61 +32,61 @@ defmodule Argus.Corpus.BaselineError do
 end
 
 defmodule Argus.Corpus.Baseline do
-  @moduledoc """
-  What the corpus found before a change, to say what the change moved:
-  every checkout's findings as one run left them.
+  @moduledoc false
 
-  A rule's own pairs say only that its finding appears and goes where it
-  should; a change's reach is every other finding in the corpus. The
-  first corpus run of a checkout records its findings, and every later
-  run (`Argus.CorpusTest`, `mix argus.corpus diff`) compares against that
-  record until `mix argus.corpus accept` takes the findings it sees as
-  the new baseline. A run says what an edit added and removed, and
-  keeps saying it for every edit after it, until the edits' sum is
-  accepted.
-
-  ## What is compared
-
-  A finding is named by what a reader of the report would call it: its
-  analysis, title, severity, function and source line (`t:entry/0`).
-  Everything else the reader sees — the detail, the label at its anchor,
-  the help lines, the related frames and where each is — is kept as
-  lines of text with their digest (`t:finding_record/0`). A finding whose name
-  is new is added, one whose name is gone is removed, and one whose name
-  holds while its digest moved is changed: the diff shows the lines that
-  went and came.
-
-  A baseline written before digests were kept holds names alone. It
-  still loads; its findings can be added or removed but never changed,
-  and a diff against one says so once (`report/2`). `accept` writes the
-  whole record.
-
-  ## Where baselines live
-
-  - Per argus worktree, beside the checkout's manifest:
-    `<checkout>/.argus/baseline-<worktree>` (`path/1`). The default one a
-    diff reads.
-  - Per argus commit, shared by every worktree at that commit:
-    `<corpus root>/.baselines/<commit sha>/<environment>/<checkout>`
-    (`commit_dir/2`). Written, beside the worktree's, whenever a baseline
-    is recorded from a clean tree (`commit/1`), and read by
-    `mix argus.corpus diff --base REV`. A tree with uncommitted changes
-    never writes one: its findings are not the commit's.
-
-  The environment (`environment/1`) is the Elixir and OTP release and
-  the Mix environment: a checkout's callees' specs are read from the
-  running VM's code path, so a baseline is only another run's with the
-  same one.
-
-  ## What cannot be compared
-
-  An analysis that degraded in a run (it timed out, say, on a loaded
-  machine) reported nothing. Its findings are left out of the comparison
-  on both sides, since their absence is no removal, and the checkout is
-  not verified for that analysis: `summary/2` lists it, and never says
-  that nothing moved. A run with a degraded analysis records no
-  baseline, so a baseline's side is always whole.
-  """
+  # What the corpus found before a change, to say what the change moved:
+  # every checkout's findings as one run left them.
+  #
+  # A rule's own pairs say only that its finding appears and goes where it
+  # should; a change's reach is every other finding in the corpus. The
+  # first corpus run of a checkout records its findings, and every later
+  # run (`Argus.CorpusTest`, `mix argus.corpus diff`) compares against that
+  # record until `mix argus.corpus accept` takes the findings it sees as
+  # the new baseline. A run says what an edit added and removed, and
+  # keeps saying it for every edit after it, until the edits' sum is
+  # accepted.
+  #
+  # ## What is compared
+  #
+  # A finding is named by what a reader of the report would call it: its
+  # analysis, title, severity, function and source line (`t:entry/0`).
+  # Everything else the reader sees — the detail, the label at its anchor,
+  # the help lines, the related frames and where each is — is kept as
+  # lines of text with their digest (`t:finding_record/0`). A finding whose name
+  # is new is added, one whose name is gone is removed, and one whose name
+  # holds while its digest moved is changed: the diff shows the lines that
+  # went and came.
+  #
+  # A baseline written before digests were kept holds names alone. It
+  # still loads; its findings can be added or removed but never changed,
+  # and a diff against one says so once (`report/2`). `accept` writes the
+  # whole record.
+  #
+  # ## Where baselines live
+  #
+  # - Per argus worktree, beside the checkout's manifest:
+  #   `<checkout>/.argus/baseline-<worktree>` (`path/1`). The default one a
+  #   diff reads.
+  # - Per argus commit, shared by every worktree at that commit:
+  #   `<corpus root>/.baselines/<commit sha>/<environment>/<checkout>`
+  #   (`commit_dir/2`). Written, beside the worktree's, whenever a baseline
+  #   is recorded from a clean tree (`commit/1`), and read by
+  #   `mix argus.corpus diff --base REV`. A tree with uncommitted changes
+  #   never writes one: its findings are not the commit's.
+  #
+  # The environment (`environment/1`) is the Elixir and OTP release and
+  # the Mix environment: a checkout's callees' specs are read from the
+  # running VM's code path, so a baseline is only another run's with the
+  # same one.
+  #
+  # ## What cannot be compared
+  #
+  # An analysis that degraded in a run (it timed out, say, on a loaded
+  # machine) reported nothing. Its findings are left out of the comparison
+  # on both sides, since their absence is no removal, and the checkout is
+  # not verified for that analysis: `summary/2` lists it, and never says
+  # that nothing moved. A run with a degraded analysis records no
+  # baseline, so a baseline's side is always whole.
 
   alias Argus.Corpus
   alias Argus.Corpus.BaselineError

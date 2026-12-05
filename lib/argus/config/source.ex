@@ -1,21 +1,21 @@
 defmodule Argus.Config.Source do
-  @moduledoc """
-  Where a project's argus configuration is read from, before
-  `Argus.Config.load/2` validates it.
+  @moduledoc false
 
-    * `mix/1` — `argus:` in a Mix project's `project/0`;
-    * `rebar3/1` — `{argus, [...]}` in a `rebar.config`, read with
-      `:file.consult/1`: the file is consulted, never evaluated (a
-      `rebar.config.script` is not read). The rebar3 plugin's own keys
-      live beside it under `{argus_plugin, [...]}`, which argus leaves
-      to the plugin;
-    * `file/1` — an `argus.config` of Erlang terms, for a Gleam or
-      erlang.mk project or a directory of beams: a list of `{Key, Value}`
-      tuples, or one such tuple per term.
-
-  Each returns the raw configuration with its origin. A file that
-  cannot be read or parsed raises `Argus.ConfigError`.
-  """
+  # Where a project's argus configuration is read from, before
+  # `Argus.Config.load/2` validates it.
+  #
+  #   * `mix/1` — `argus:` in a Mix project's `project/0`;
+  #   * `rebar3/1` — `{argus, [...]}` in a `rebar.config`, read with
+  #     `:file.consult/1`: the file is consulted, never evaluated (a
+  #     `rebar.config.script` is not read). The rebar3 plugin's own keys
+  #     live beside it under `{argus_plugin, [...]}`, which argus leaves
+  #     to the plugin;
+  #   * `file/1` — an `argus.config` of Erlang terms, for a Gleam or
+  #     erlang.mk project or a directory of beams: a list of `{Key, Value}`
+  #     tuples, or one such tuple per term.
+  #
+  # Each returns the raw configuration with its origin. A file that
+  # cannot be read or parsed raises `Argus.ConfigError`.
 
   alias Argus.ConfigError
 

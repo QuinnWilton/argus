@@ -1,135 +1,135 @@
 defmodule Argus.Extractors.ErrorHandling do
-  @moduledoc """
-  Error handling extractor.
+  @moduledoc false
 
-  Detects error handling patterns and anti-patterns in BEAM bytecode:
-  bare rescues (catch-all without filtering or reraising), trap_exit
-  without handlers, explicit exit calls, and ignored error results.
-
-  ## Approach
-
-  For bare rescue detection, walks forward from `try_start` handler labels.
-  If the handler code contains no `test`/`select_val` filtering exception
-  class and no `:erlang.raise/3` call, it's a bare rescue that silently
-  swallows exceptions.
-
-  ## Emitted facts
-
-  - `bare_rescue(id, func)` — catch-all rescue without filtering or reraising
-  - `error_branch_call(id, func)` — a call made only once a value matched an
-    error (`ErrorBranch`)
-  - `call_result(id, func, callee, fate, raises, target)` — every call to a process
-    or OTP API (and every `start_link`/`start`/`start_child`), with what
-    became of its result (`used`, `ignored`, `returned` for a tail call,
-    `dynamic`), the class it raises when it fails (`exit` for a call into
-    a process, `error` for a BIF or an ETS operation, `*` when either),
-    and its first argument when that is a literal (the table, the name).
-    Whether a try takes what it raises is try_covers and catch_class.
-    The population a consistency rule counts: which fate the other call
-    sites of the same callee chose is the belief, and the odd one out is
-    the finding (Engler et al., "Bugs as deviant behavior").
-  - `ignored_error_result(id, func, callee)` — call to known ok/error API where
-    result is not pattern matched
-  - `result_lost(id, func, callee)` — a call to a known ok/error API (or
-    Task.Supervisor.start_child) whose result is lost
-    (`Argus.Extractor.ResultFate`): read on no path here, whole or in a
-    term built of it, or handed back to the function's callers in the
-    module, one of which loses it. One caller that drops the answer is
-    enough, whatever the others keep, and the row is at the call that
-    made the result, not at the caller that dropped it
-  - `compares_exit(func)` — the function compares a term, or a tuple's
-    first element, with the atom `:exit`: a `{:exit, reason}` clause, as
-    one matching what `Task.yield/2` reports of a task that crashed, or a
-    `catch :exit, _`
-  - `catch_class(id, func, class, span_end)` — some path through the
-    handler of the try (or Erlang `catch`) at `id` catches `class` and
-    does not raise again (`*`: with no class test)
-  - `catch_total(id, func, class)` — some clause catches `class` without
-    a pattern on the reason
-  - `catch_tag(id, func, class, tag)` — an atom a clause catching `class`
-    compares against (its reason pattern, or a `case` in its body);
-    `rescue X` yields the struct name `X`
-  - `catch_tuple_tag(id, func, class, tag)` — the catch_tag atoms a
-    clause compares as the reason's first element (`{:noproc, _}`), not
-    the reason itself (`:noproc`) nor a tuple inside it; `*` for a clause
-    that takes any tuple reason (`exit:{Reason, _}`)
-  - `catch_inner_tag(id, func, class, tag)` — the catch_tag atoms a
-    clause compares as the first element of the reason's first element
-    (`{{:shutdown, _}, _}`)
-  - `catch_falls_through(id, func, tag)` — a `case` inside the handler,
-    reached after comparing `tag`, has no clause for some value, so an
-    unexpected reason is a CaseClauseError
-  - `try_boundary(id, func)` — the try (or Erlang `catch`) at `id`
-    protects nothing but sends, signals, calls into other processes and
-    name operations, or nothing but a log line and its arguments
-    (`ErrorHandling.Boundary`)
-  - `try_releases(id, func)` — the try (or Erlang `catch`) at `id`
-    protects nothing but the runtime's releases of a resource, boundary
-    operations and instructions that cannot raise
-    (`ErrorHandling.Release`)
-  - `try_release_call(id, func, call)` — the try at `id` protects only
-    releases, boundary operations and instructions that cannot raise,
-    `call` being a call to a function named for a release
-  - `release_function(func)` — `func` is named for a release and its
-    clause heads cannot fail
-  - `try_pure_runtime(id, func)` — every call the try at `id` protects
-    is a pure runtime function
-  - `rescue_returns_error(id, func)` — the bare rescue at `id` returns
-    `error` or an `{:error, _}` tuple (`ErrorHandling.Release`)
-  - `try_wrapper_call(id, func, call)` — the try at `id` protects only
-    boundary operations, instructions that cannot raise and named calls,
-    `call` being one of those calls (`ErrorHandling.Boundary`)
-  - `boundary_function(func)` — `func` is one boundary operation and
-    nothing else that can raise: a client API
-  - `try_covers(id, func, call, kind)` — the try (or Erlang `catch`) at
-    `id` covers the call at `call`: an exception the call raises goes to
-    that try's handler
-  - `try_covers_closure(id, func, closure)` — every read of the closure
-    `closure`'s value is a call the try (or `catch`) at `id` covers
-  - `raise_source(func, via)` — what `func` can raise through outside
-    every try that takes all classes (`ErrorHandling.RaiseSources`): an
-    instruction of its own (`self`), a call through a fun or an apply
-    (`dynamic`), or a callee (`Mod:fun/arity`) whose raise would escape
-  - `try_call(id, func, callee, call, guard_end)` — a peer call (`GenServer.call`,
-    `:gen_statem.call`, `:erpc.call`, ...) the `try` at `id` guards
-  - `mailbox_writer(id, func, kind)` — a call after which something other
-    than a peer's request lands in this process's mailbox: `task` (a
-    Task.async reply), `task_nolink` (an async_nolink's reply and :DOWN,
-    which reach handle_info/2 unless the program collects the task:
-    `Argus.Rules.Analyses.Mailbox` decides from where its handle goes),
-    `timer` (send_after / send_interval carrying a ref or
-    a computed value), `timer_bare` (a timer whose message is a bare atom
-    or literal, indistinguishable from an earlier instance), `cancel`
-    (cancel_timer), `pubsub` (a subscription), `self` (the function sends
-    to self())
-  - `start_timer_arm(id, func, target)` — an `:erlang.start_timer/3,4` at
-    `id` arms `{:timeout, ref, msg}` for the calling process (`self`) or
-    another (`other`)
-  - `receive_shape(id, func, shape)` — the shape a clause of the receive at
-    `id` takes the message in (`MessageClauses.receive_shapes/2`), a
-    `message`: the atom, a tagged tuple, `pinned()` (a tuple whose first
-    element is compared with a value the function holds), a map, any
-    tuple or anything; for a receive that waits, not an `after 0` poll
-  - `timer_tag(id, tag, arity)` — the atom the message of the timer armed
-    at `id` is told apart by: the message itself (`arity` 0), or a
-    tuple's first element (`arity` its size)
-  - `cancel_clause(id, func, message)` — a cancel_timer inside a
-    `handle_info/2` clause whose head is the literal `message`
-  - `rpc_result(id, func, handling)` — how the result of an :rpc/:erpc
-    call is treated: `badrpc`, `boolean`, `case`, `matched`, `returned`
-    or `other`
-  - `returned_field_from(func, key, site, how)` — a return of `func` sets
-    the field `key` to a value made of the call at `site`'s answer, and
-    how (`Argus.Extractor.StateFields`: whole, one element, another
-    piece, or only through another call's arguments); `returns_from(func,
-    site)` — what `func` hands back is made of that answer. Which field
-    holds what a call made
-  - `answers_call(func, site, depth)` — every way `func` returns a value
-    hands back what one of its calls answered, passed through
-    (`Argus.Extractor.Answers`): the must-reading of a wrapper, all or
-    nothing per function, which `Argus.Rules.Clientlib.Answers` chains through the
-    program; `returns_call` is the may-reading
-  """
+  # Error handling extractor.
+  #
+  # Detects error handling patterns and anti-patterns in BEAM bytecode:
+  # bare rescues (catch-all without filtering or reraising), trap_exit
+  # without handlers, explicit exit calls, and ignored error results.
+  #
+  # ## Approach
+  #
+  # For bare rescue detection, walks forward from `try_start` handler labels.
+  # If the handler code contains no `test`/`select_val` filtering exception
+  # class and no `:erlang.raise/3` call, it's a bare rescue that silently
+  # swallows exceptions.
+  #
+  # ## Emitted facts
+  #
+  # - `bare_rescue(id, func)` — catch-all rescue without filtering or reraising
+  # - `error_branch_call(id, func)` — a call made only once a value matched an
+  #   error (`ErrorBranch`)
+  # - `call_result(id, func, callee, fate, raises, target)` — every call to a process
+  #   or OTP API (and every `start_link`/`start`/`start_child`), with what
+  #   became of its result (`used`, `ignored`, `returned` for a tail call,
+  #   `dynamic`), the class it raises when it fails (`exit` for a call into
+  #   a process, `error` for a BIF or an ETS operation, `*` when either),
+  #   and its first argument when that is a literal (the table, the name).
+  #   Whether a try takes what it raises is try_covers and catch_class.
+  #   The population a consistency rule counts: which fate the other call
+  #   sites of the same callee chose is the belief, and the odd one out is
+  #   the finding (Engler et al., "Bugs as deviant behavior").
+  # - `ignored_error_result(id, func, callee)` — call to known ok/error API where
+  #   result is not pattern matched
+  # - `result_lost(id, func, callee)` — a call to a known ok/error API (or
+  #   Task.Supervisor.start_child) whose result is lost
+  #   (`Argus.Extractor.ResultFate`): read on no path here, whole or in a
+  #   term built of it, or handed back to the function's callers in the
+  #   module, one of which loses it. One caller that drops the answer is
+  #   enough, whatever the others keep, and the row is at the call that
+  #   made the result, not at the caller that dropped it
+  # - `compares_exit(func)` — the function compares a term, or a tuple's
+  #   first element, with the atom `:exit`: a `{:exit, reason}` clause, as
+  #   one matching what `Task.yield/2` reports of a task that crashed, or a
+  #   `catch :exit, _`
+  # - `catch_class(id, func, class, span_end)` — some path through the
+  #   handler of the try (or Erlang `catch`) at `id` catches `class` and
+  #   does not raise again (`*`: with no class test)
+  # - `catch_total(id, func, class)` — some clause catches `class` without
+  #   a pattern on the reason
+  # - `catch_tag(id, func, class, tag)` — an atom a clause catching `class`
+  #   compares against (its reason pattern, or a `case` in its body);
+  #   `rescue X` yields the struct name `X`
+  # - `catch_tuple_tag(id, func, class, tag)` — the catch_tag atoms a
+  #   clause compares as the reason's first element (`{:noproc, _}`), not
+  #   the reason itself (`:noproc`) nor a tuple inside it; `*` for a clause
+  #   that takes any tuple reason (`exit:{Reason, _}`)
+  # - `catch_inner_tag(id, func, class, tag)` — the catch_tag atoms a
+  #   clause compares as the first element of the reason's first element
+  #   (`{{:shutdown, _}, _}`)
+  # - `catch_falls_through(id, func, tag)` — a `case` inside the handler,
+  #   reached after comparing `tag`, has no clause for some value, so an
+  #   unexpected reason is a CaseClauseError
+  # - `try_boundary(id, func)` — the try (or Erlang `catch`) at `id`
+  #   protects nothing but sends, signals, calls into other processes and
+  #   name operations, or nothing but a log line and its arguments
+  #   (`ErrorHandling.Boundary`)
+  # - `try_releases(id, func)` — the try (or Erlang `catch`) at `id`
+  #   protects nothing but the runtime's releases of a resource, boundary
+  #   operations and instructions that cannot raise
+  #   (`ErrorHandling.Release`)
+  # - `try_release_call(id, func, call)` — the try at `id` protects only
+  #   releases, boundary operations and instructions that cannot raise,
+  #   `call` being a call to a function named for a release
+  # - `release_function(func)` — `func` is named for a release and its
+  #   clause heads cannot fail
+  # - `try_pure_runtime(id, func)` — every call the try at `id` protects
+  #   is a pure runtime function
+  # - `rescue_returns_error(id, func)` — the bare rescue at `id` returns
+  #   `error` or an `{:error, _}` tuple (`ErrorHandling.Release`)
+  # - `try_wrapper_call(id, func, call)` — the try at `id` protects only
+  #   boundary operations, instructions that cannot raise and named calls,
+  #   `call` being one of those calls (`ErrorHandling.Boundary`)
+  # - `boundary_function(func)` — `func` is one boundary operation and
+  #   nothing else that can raise: a client API
+  # - `try_covers(id, func, call, kind)` — the try (or Erlang `catch`) at
+  #   `id` covers the call at `call`: an exception the call raises goes to
+  #   that try's handler
+  # - `try_covers_closure(id, func, closure)` — every read of the closure
+  #   `closure`'s value is a call the try (or `catch`) at `id` covers
+  # - `raise_source(func, via)` — what `func` can raise through outside
+  #   every try that takes all classes (`ErrorHandling.RaiseSources`): an
+  #   instruction of its own (`self`), a call through a fun or an apply
+  #   (`dynamic`), or a callee (`Mod:fun/arity`) whose raise would escape
+  # - `try_call(id, func, callee, call, guard_end)` — a peer call (`GenServer.call`,
+  #   `:gen_statem.call`, `:erpc.call`, ...) the `try` at `id` guards
+  # - `mailbox_writer(id, func, kind)` — a call after which something other
+  #   than a peer's request lands in this process's mailbox: `task` (a
+  #   Task.async reply), `task_nolink` (an async_nolink's reply and :DOWN,
+  #   which reach handle_info/2 unless the program collects the task:
+  #   `Argus.Rules.Analyses.Mailbox` decides from where its handle goes),
+  #   `timer` (send_after / send_interval carrying a ref or
+  #   a computed value), `timer_bare` (a timer whose message is a bare atom
+  #   or literal, indistinguishable from an earlier instance), `cancel`
+  #   (cancel_timer), `pubsub` (a subscription), `self` (the function sends
+  #   to self())
+  # - `start_timer_arm(id, func, target)` — an `:erlang.start_timer/3,4` at
+  #   `id` arms `{:timeout, ref, msg}` for the calling process (`self`) or
+  #   another (`other`)
+  # - `receive_shape(id, func, shape)` — the shape a clause of the receive at
+  #   `id` takes the message in (`MessageClauses.receive_shapes/2`), a
+  #   `message`: the atom, a tagged tuple, `pinned()` (a tuple whose first
+  #   element is compared with a value the function holds), a map, any
+  #   tuple or anything; for a receive that waits, not an `after 0` poll
+  # - `timer_tag(id, tag, arity)` — the atom the message of the timer armed
+  #   at `id` is told apart by: the message itself (`arity` 0), or a
+  #   tuple's first element (`arity` its size)
+  # - `cancel_clause(id, func, message)` — a cancel_timer inside a
+  #   `handle_info/2` clause whose head is the literal `message`
+  # - `rpc_result(id, func, handling)` — how the result of an :rpc/:erpc
+  #   call is treated: `badrpc`, `boolean`, `case`, `matched`, `returned`
+  #   or `other`
+  # - `returned_field_from(func, key, site, how)` — a return of `func` sets
+  #   the field `key` to a value made of the call at `site`'s answer, and
+  #   how (`Argus.Extractor.StateFields`: whole, one element, another
+  #   piece, or only through another call's arguments); `returns_from(func,
+  #   site)` — what `func` hands back is made of that answer. Which field
+  #   holds what a call made
+  # - `answers_call(func, site, depth)` — every way `func` returns a value
+  #   hands back what one of its calls answered, passed through
+  #   (`Argus.Extractor.Answers`): the must-reading of a wrapper, all or
+  #   nothing per function, which `Argus.Rules.Clientlib.Answers` chains through the
+  #   program; `returns_call` is the may-reading
 
   @behaviour Argus.Extractor
 
@@ -239,7 +239,7 @@ defmodule Argus.Extractors.ErrorHandling do
     ]
 
   @impl true
-  @spec extract(Argus.Extractor.module_data()) :: Argus.Pipeline.Emit.facts()
+  @spec extract(Argus.Extractor.module_data()) :: Argus.Facts.raw()
   def extract(module_data) do
     mod = module_data.module
     line_table = Map.get(module_data, :line_table, %{})

@@ -1,29 +1,29 @@
 defmodule Argus.Lints.Closure do
-  @moduledoc """
-  The closure check: every input of every program argus ships is one
-  something writes before the program runs.
+  @moduledoc false
 
-  A program's inputs (those FlowLog keeps, `Herbrand.Program.manifest/1`)
-  come from two places: the facts, which are the relations of
-  `Argus.Schema`, and the stages, each of which publishes relations for
-  the programs after it (`Argus.Rules.stages/0`, `Argus.Staged`). An
-  input that is neither would be empty in every solve, and the rules
-  reading it silently without rows: a staged relation whose stage does
-  not write it, a stage reading a later stage's output, a name
-  misspelled. On a build that is an error here, before any solve:
-
-    * `A001` — a program reads an input that is not a relation of the
-      schema and that no stage running before it publishes. The
-      diagnostic names the program and the relation, and the stage that
-      would publish it if one derives it or publishes it too late.
-    * `A002` — a stage's programs do not publish the same relations.
-      The ones after the first run in its place past its budget
-      (`Argus.StageFallback`), and a reader must find every file whichever ran.
-
-  At run time the same hole is closed for a program this check never
-  saw (a caller's own): `Argus.Graph.Solve` and `Argus.FlowLog.run/3`
-  both answer an input nobody writes with `Argus.MissingRelationError`.
-  """
+  # The closure check: every input of every program argus ships is one
+  # something writes before the program runs.
+  #
+  # A program's inputs (those FlowLog keeps, `Herbrand.Program.manifest/1`)
+  # come from two places: the facts, which are the relations of
+  # `Argus.Schema`, and the stages, each of which publishes relations for
+  # the programs after it (`Argus.Rules.stages/0`, `Argus.Staged`). An
+  # input that is neither would be empty in every solve, and the rules
+  # reading it silently without rows: a staged relation whose stage does
+  # not write it, a stage reading a later stage's output, a name
+  # misspelled. On a build that is an error here, before any solve:
+  #
+  #   * `A001` — a program reads an input that is not a relation of the
+  #     schema and that no stage running before it publishes. The
+  #     diagnostic names the program and the relation, and the stage that
+  #     would publish it if one derives it or publishes it too late.
+  #   * `A002` — a stage's programs do not publish the same relations.
+  #     The ones after the first run in its place past its budget
+  #     (`Argus.StageFallback`), and a reader must find every file whichever ran.
+  #
+  # At run time the same hole is closed for a program this check never
+  # saw (a caller's own): `Argus.Graph.Solve` and `Argus.FlowLog.run/3`
+  # both answer an input nobody writes with `Argus.MissingRelationError`.
 
   @behaviour Herbrand.Lint
 

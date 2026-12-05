@@ -1,42 +1,42 @@
 defmodule Argus.FlowLog.Solve do
-  @moduledoc """
-  One solve through a `Roux.Blob` store: read back when it was kept,
-  else committed to the engine kept for its lineage, and kept by the
-  content of its outputs.
+  @moduledoc false
 
-  A solve is named by the caller's `key`: the program's digest and each
-  input's identity. The action cache remembers each key's outputs
-  (`Roux.Blob.remember/3`) as the digests of their files in the store,
-  so a solve whose program and inputs have not moved is never run again,
-  in this VM or another, and nothing is read or written for it.
-
-  A solve that misses goes to an engine (`Argus.FlowLog.Pool`), the one
-  kept for the solve's lineage (a project and a program) and owner (the
-  database solving, whose exit stops it), or a new one:
-
-    1. the engine is told only the inputs whose identity differs from
-       what it holds, each by the store's file for it (or one the
-       caller's `fill` function writes) and the file of what it holds,
-       placed again from the source it was committed from, and diffs
-       the two itself; a new engine is told every input. An engine
-       keeps no copy of its inputs' files: a held input whose file the
-       store has since collected is told to a new engine instead;
-    2. the engine applies the difference as one epoch of its dataflow,
-       bounded by `:timeout`, and writes each output it changed, whole
-       and sorted, into a scratch directory of the store's;
-    3. each written output is moved into the store (`Roux.Blob.adopt/2`);
-       an output the commit did not change keeps the digest it had.
-
-  The engine's previous outputs are the solve's unless the commit moved
-  them, so the outputs a lineage's engine reports must still be in the
-  store: one collected since is asked of the engine again (`"rewrite"`).
-  A declared output the engine did not write is an
-  `Argus.MissingRelationError`, never a relation without rows.
-
-  Only a solve that succeeded is kept: a failure (the engine's error, its
-  timeout, its exit) is reported every time it happens, and stops the
-  engine, whose state is then unknown; the next solve starts another.
-  """
+  # One solve through a `Roux.Blob` store: read back when it was kept,
+  # else committed to the engine kept for its lineage, and kept by the
+  # content of its outputs.
+  #
+  # A solve is named by the caller's `key`: the program's digest and each
+  # input's identity. The action cache remembers each key's outputs
+  # (`Roux.Blob.remember/3`) as the digests of their files in the store,
+  # so a solve whose program and inputs have not moved is never run again,
+  # in this VM or another, and nothing is read or written for it.
+  #
+  # A solve that misses goes to an engine (`Argus.FlowLog.Pool`), the one
+  # kept for the solve's lineage (a project and a program) and owner (the
+  # database solving, whose exit stops it), or a new one:
+  #
+  #   1. the engine is told only the inputs whose identity differs from
+  #      what it holds, each by the store's file for it (or one the
+  #      caller's `fill` function writes) and the file of what it holds,
+  #      placed again from the source it was committed from, and diffs
+  #      the two itself; a new engine is told every input. An engine
+  #      keeps no copy of its inputs' files: a held input whose file the
+  #      store has since collected is told to a new engine instead;
+  #   2. the engine applies the difference as one epoch of its dataflow,
+  #      bounded by `:timeout`, and writes each output it changed, whole
+  #      and sorted, into a scratch directory of the store's;
+  #   3. each written output is moved into the store (`Roux.Blob.adopt/2`);
+  #      an output the commit did not change keeps the digest it had.
+  #
+  # The engine's previous outputs are the solve's unless the commit moved
+  # them, so the outputs a lineage's engine reports must still be in the
+  # store: one collected since is asked of the engine again (`"rewrite"`).
+  # A declared output the engine did not write is an
+  # `Argus.MissingRelationError`, never a relation without rows.
+  #
+  # Only a solve that succeeded is kept: a failure (the engine's error, its
+  # timeout, its exit) is reported every time it happens, and stops the
+  # engine, whose state is then unknown; the next solve starts another.
 
   alias Argus.FlowLog.Engine
   alias Argus.FlowLog.Pool

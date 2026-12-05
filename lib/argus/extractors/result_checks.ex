@@ -1,12 +1,12 @@
 defmodule Argus.Extractors.ResultChecks do
-  @moduledoc """
-  Call-result uses and exact literal preconditions at those uses.
+  @moduledoc false
 
-  A tuple's shape is different from its success field. Projections retain their
-  originating invocation, and a check only protects uses reached through its
-  accepting edge on every path. Copies and projections are not payload uses;
-  consuming a field is distinct from forwarding the complete result.
-  """
+  # Call-result uses and exact literal preconditions at those uses.
+  #
+  # A tuple's shape is different from its success field. Projections retain their
+  # originating invocation, and a check only protects uses reached through its
+  # accepting edge on every path. Copies and projections are not payload uses;
+  # consuming a field is distinct from forwarding the complete result.
 
   @behaviour Argus.Extractor
 

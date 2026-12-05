@@ -1,102 +1,102 @@
 defmodule Argus.Extractors.ParamFlow.Bounded do
-  @moduledoc """
-  Which registers hold a value from a set the program wrote down, at an
-  instruction: a value compared equal to a literal on every path there,
-  or found in a literal list.
+  @moduledoc false
 
-  `String.to_atom(dir)` makes an atom of whatever it is handed, and one
-  handed request data can fill the atom table. Not when the function only
-  gets there with `dir` equal to one of a few literals: a clause head or a
-  guard (`when dir in ["backwards", "forwards"]`, which compiles to
-  `is_eq_exact` tests), a `case` arm, or a membership test against a list
-  the program wrote — `if bin in @allowed`, `:lists.member(bin, [...])`,
-  `Enum.member?(@allowed, bin)`, or `Enum.__in__/2` from Elixir 1.20 —
-  or a key lookup in a literal map (`Map.fetch(@boxes, name)` on its
-  `{:ok, _}` arm, `Map.has_key?/2` and `is_map_key/2` on their true
-  edge, past `Map.fetch!/2`) — on the branch where it holds. The value
-  is then one of a bounded set however it was derived, and a sink's
-  argument that is is not unbounded input.
-
-  A membership test against a list the function takes as a parameter
-  bounds the value only where every caller hands a literal list: hexpm's
-  `safe_to_atom(bin, allowed)`, whose callers pass `@sort_params`. Such a
-  bound is `{:param, q}`, and the rule asks the callers whether each
-  passes one (`Argus.Extractors.ParamFlow`'s `call_arg_allowlist`).
-
-  A forward dataflow over the function's control-flow graph, meeting on
-  every edge into a block (a register is bounded where it is bounded on
-  every way in). The state follows values through the registers as
-  `Argus.Instr.carry/2` does, and keeps which registers hold the same
-  value (`groups`), so a test on one copy bounds the copy saved on the
-  stack before it. What it does not follow stays unbounded: the quiet
-  direction for a sanitizer, since an unbounded argument keeps its
-  finding.
-
-  ## Integer ranges
-
-  `when n in 1..8` compiles to `is_integer(n)`, `n >= 1` and `8 >= n`
-  tests, and so does `is_integer(n) and n >= 1 and n <= 8`: on the
-  edge where they all hold, `n` is one of eight integers, as bounded as
-  a literal list. Both ends and the integer test are needed — `n >= 1
-  and n <= 8` alone admits every float between — and the range must be
-  narrow: at most 1,024 values, a thousandth of the default atom
-  table, since `n in 1..100_000` is bounded only in name. A pure
-  call on bounded values (`Integer.to_string/1`, `String.replace_prefix/3`,
-  `List.last/1`, `String.Chars.to_string/1` on builtin inputs, ...) is
-  bounded too: the image of a finite set under a function of its
-  arguments alone is finite, so `:"phrase_\#{n}"` makes one of eight
-  atoms. A fun is never bounded, so such a call runs no code but its own.
-
-  A lookup in a literal table (`Enum.at/2,3`, `Enum.fetch!/2`, or
-  `:lists.nth/2`) also has a finite result vocabulary. `Enum.at` includes
-  its default in the bound; a dynamic fallback or runtime-supplied table
-  remains unbounded. Finite table members stay finite through atom-name
-  conversion instead of becoming the weaker existing-atom bound.
-
-  ## How many
-
-  A bound says which values it admits — the literals themselves, an
-  integer range, or, for a value made of others, how many — and the
-  limit is on that count, not on each piece: a value made of several
-  bounded ones is one of the product of their counts (`"tile_\#{x}_\#{y}"`
-  with `x` and `y` each in `0..1023` is one of 1,048,576 — the whole
-  default table — and is not bounded). Where two ways into a block meet,
-  literals join as a set (`r in ~w(a b c d)` compiles to four tests, and
-  their four edges admit four values), ranges as their hull, and
-  anything else as the sum of the two counts, unless both ways carry the
-  same description: the same values, as a loop's back edge carries what
-  its entry did.
-
-  When this join loses correlations, atom sinks get a bounded fallback
-  that keeps guard alternatives separate. A tokenizer admitting a few
-  three-character operators need not admit every combination of their
-  characters. The fallback uses the same transfers, collapses excess
-  alternatives to their conservative join, and proves nothing if its
-  fixed instruction-step budget is exhausted.
-
-  ## Atoms made of atoms
-
-  A value that is an atom — tested by `is_atom/1`, or read out of one by
-  `Atom.to_string/1`, `atom_to_list/1` and the like, which fail on
-  anything else — is one of the atoms that already exist, and an atom
-  made of it and of literals (`:"\#{name}_id"`, Erlang's
-  `list_to_atom(atom_to_list(Tab) ++ "_sup")`) is one more per existing
-  atom, not one per string an outside party can send. Such a value is
-  bounded `{:atoms, n}` (`n` values per atom), which only an atom sink
-  takes as bounded — a deserialization's question is what its bytes are,
-  not how many there can be — and only where the atoms that exist are
-  not the caller's choice. They are when the atom came out of
-  `String.to_existing_atom/1` (the next request names the atom this one
-  made: `:name_desc`, then `:name_desc_desc`, ...), when a request's data
-  reaches the sink, and when the site's own atoms come back to it (a
-  recursion that names each child after its parent). This module cannot
-  see those; `Argus.Rules.Analyses.UnsafeInput` asks them of the `"atoms"` row
-  (`Argus.Extractors.ParamFlow` marks an argument made of an existing
-  atom's lookup `sink_arg_chosen`/`call_arg_chosen`).
-
-  A path on which the value is made of atoms and one on which it is in a
-  list the caller passes admit neither bound on both: they meet to none.
-  """
+  # Which registers hold a value from a set the program wrote down, at an
+  # instruction: a value compared equal to a literal on every path there,
+  # or found in a literal list.
+  #
+  # `String.to_atom(dir)` makes an atom of whatever it is handed, and one
+  # handed request data can fill the atom table. Not when the function only
+  # gets there with `dir` equal to one of a few literals: a clause head or a
+  # guard (`when dir in ["backwards", "forwards"]`, which compiles to
+  # `is_eq_exact` tests), a `case` arm, or a membership test against a list
+  # the program wrote — `if bin in @allowed`, `:lists.member(bin, [...])`,
+  # `Enum.member?(@allowed, bin)`, or `Enum.__in__/2` from Elixir 1.20 —
+  # or a key lookup in a literal map (`Map.fetch(@boxes, name)` on its
+  # `{:ok, _}` arm, `Map.has_key?/2` and `is_map_key/2` on their true
+  # edge, past `Map.fetch!/2`) — on the branch where it holds. The value
+  # is then one of a bounded set however it was derived, and a sink's
+  # argument that is is not unbounded input.
+  #
+  # A membership test against a list the function takes as a parameter
+  # bounds the value only where every caller hands a literal list: hexpm's
+  # `safe_to_atom(bin, allowed)`, whose callers pass `@sort_params`. Such a
+  # bound is `{:param, q}`, and the rule asks the callers whether each
+  # passes one (`Argus.Extractors.ParamFlow`'s `call_arg_allowlist`).
+  #
+  # A forward dataflow over the function's control-flow graph, meeting on
+  # every edge into a block (a register is bounded where it is bounded on
+  # every way in). The state follows values through the registers as
+  # `Argus.Instr.carry/2` does, and keeps which registers hold the same
+  # value (`groups`), so a test on one copy bounds the copy saved on the
+  # stack before it. What it does not follow stays unbounded: the quiet
+  # direction for a sanitizer, since an unbounded argument keeps its
+  # finding.
+  #
+  # ## Integer ranges
+  #
+  # `when n in 1..8` compiles to `is_integer(n)`, `n >= 1` and `8 >= n`
+  # tests, and so does `is_integer(n) and n >= 1 and n <= 8`: on the
+  # edge where they all hold, `n` is one of eight integers, as bounded as
+  # a literal list. Both ends and the integer test are needed — `n >= 1
+  # and n <= 8` alone admits every float between — and the range must be
+  # narrow: at most 1,024 values, a thousandth of the default atom
+  # table, since `n in 1..100_000` is bounded only in name. A pure
+  # call on bounded values (`Integer.to_string/1`, `String.replace_prefix/3`,
+  # `List.last/1`, `String.Chars.to_string/1` on builtin inputs, ...) is
+  # bounded too: the image of a finite set under a function of its
+  # arguments alone is finite, so `:"phrase_#{n}"` makes one of eight
+  # atoms. A fun is never bounded, so such a call runs no code but its own.
+  #
+  # A lookup in a literal table (`Enum.at/2,3`, `Enum.fetch!/2`, or
+  # `:lists.nth/2`) also has a finite result vocabulary. `Enum.at` includes
+  # its default in the bound; a dynamic fallback or runtime-supplied table
+  # remains unbounded. Finite table members stay finite through atom-name
+  # conversion instead of becoming the weaker existing-atom bound.
+  #
+  # ## How many
+  #
+  # A bound says which values it admits — the literals themselves, an
+  # integer range, or, for a value made of others, how many — and the
+  # limit is on that count, not on each piece: a value made of several
+  # bounded ones is one of the product of their counts (`"tile_#{x}_#{y}"`
+  # with `x` and `y` each in `0..1023` is one of 1,048,576 — the whole
+  # default table — and is not bounded). Where two ways into a block meet,
+  # literals join as a set (`r in ~w(a b c d)` compiles to four tests, and
+  # their four edges admit four values), ranges as their hull, and
+  # anything else as the sum of the two counts, unless both ways carry the
+  # same description: the same values, as a loop's back edge carries what
+  # its entry did.
+  #
+  # When this join loses correlations, atom sinks get a bounded fallback
+  # that keeps guard alternatives separate. A tokenizer admitting a few
+  # three-character operators need not admit every combination of their
+  # characters. The fallback uses the same transfers, collapses excess
+  # alternatives to their conservative join, and proves nothing if its
+  # fixed instruction-step budget is exhausted.
+  #
+  # ## Atoms made of atoms
+  #
+  # A value that is an atom — tested by `is_atom/1`, or read out of one by
+  # `Atom.to_string/1`, `atom_to_list/1` and the like, which fail on
+  # anything else — is one of the atoms that already exist, and an atom
+  # made of it and of literals (`:"#{name}_id"`, Erlang's
+  # `list_to_atom(atom_to_list(Tab) ++ "_sup")`) is one more per existing
+  # atom, not one per string an outside party can send. Such a value is
+  # bounded `{:atoms, n}` (`n` values per atom), which only an atom sink
+  # takes as bounded — a deserialization's question is what its bytes are,
+  # not how many there can be — and only where the atoms that exist are
+  # not the caller's choice. They are when the atom came out of
+  # `String.to_existing_atom/1` (the next request names the atom this one
+  # made: `:name_desc`, then `:name_desc_desc`, ...), when a request's data
+  # reaches the sink, and when the site's own atoms come back to it (a
+  # recursion that names each child after its parent). This module cannot
+  # see those; `Argus.Rules.Analyses.UnsafeInput` asks them of the `"atoms"` row
+  # (`Argus.Extractors.ParamFlow` marks an argument made of an existing
+  # atom's lookup `sink_arg_chosen`/`call_arg_chosen`).
+  #
+  # A path on which the value is made of atoms and one on which it is in a
+  # list the caller passes admit neither bound on both: they meet to none.
 
   alias Argus.Cfg.Function, as: CfgFunction
   alias Argus.Extractor.Helpers

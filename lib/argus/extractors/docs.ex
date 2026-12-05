@@ -1,30 +1,30 @@
 defmodule Argus.Extractors.Docs do
-  @moduledoc """
-  Functions the module's documentation hides from its users, read from
-  the beam's Docs chunk (EEP 48).
+  @moduledoc false
 
-  A library exports more than its users call: the helpers its own
-  modules share, and the functions its macros and module bodies call at
-  compile time (`SQL.BNF`, a `@moduledoc false` module whose grammar is
-  parsed while `SQL.Lexer` compiles). Elixir records which exports the
-  author left out of the documentation, `@doc false` on a function and
-  `@moduledoc false` on a module, and rules that treat every export as
-  a way in for a caller's data ask for them (`Argus.Rules.Analyses.UnsafeInput`'s
-  `outside_api`).
-
-  ## Emitted facts
-
-  - `doc_hidden(func)`: `func` is an exported function whose doc entry
-    is `:hidden`, at every arity its default arguments define, or any
-    exported function of a module whose moduledoc is `:hidden`. Macros
-    are left out: no rule counts them as a runtime way in.
-
-  `@impl true` hides a callback too, so a rule reading this fact
-  decides itself whether the function is a behaviour's callback. A beam
-  without a Docs chunk (compiled with `docs: false`, or Erlang without
-  `-moduledoc`) or with one this cannot read yields nothing: no export
-  is hidden.
-  """
+  # Functions the module's documentation hides from its users, read from
+  # the beam's Docs chunk (EEP 48).
+  #
+  # A library exports more than its users call: the helpers its own
+  # modules share, and the functions its macros and module bodies call at
+  # compile time (`SQL.BNF`, a `@moduledoc false` module whose grammar is
+  # parsed while `SQL.Lexer` compiles). Elixir records which exports the
+  # author left out of the documentation, `@doc false` on a function and
+  # `@moduledoc false` on a module, and rules that treat every export as
+  # a way in for a caller's data ask for them (`Argus.Rules.Analyses.UnsafeInput`'s
+  # `outside_api`).
+  #
+  # ## Emitted facts
+  #
+  # - `doc_hidden(func)`: `func` is an exported function whose doc entry
+  #   is `:hidden`, at every arity its default arguments define, or any
+  #   exported function of a module whose moduledoc is `:hidden`. Macros
+  #   are left out: no rule counts them as a runtime way in.
+  #
+  # `@impl true` hides a callback too, so a rule reading this fact
+  # decides itself whether the function is a behaviour's callback. A beam
+  # without a Docs chunk (compiled with `docs: false`, or Erlang without
+  # `-moduledoc`) or with one this cannot read yields nothing: no export
+  # is hidden.
 
   @behaviour Argus.Extractor
 
@@ -37,7 +37,7 @@ defmodule Argus.Extractors.Docs do
   def relations, do: [:doc_hidden]
 
   @impl true
-  @spec extract(Argus.Extractor.module_data()) :: Argus.Pipeline.Emit.facts()
+  @spec extract(Argus.Extractor.module_data()) :: Argus.Facts.raw()
   def extract(module_data) do
     mod = module_data.module
     exported = exported(module_data)

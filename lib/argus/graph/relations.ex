@@ -1,37 +1,37 @@
 defmodule Argus.Graph.Relations do
-  @moduledoc """
-  A program's relations: named by digests, made into files only when a
-  solve needs one.
+  @moduledoc false
 
-    * `program_relations(program)` — each relation any of the program's
-      modules has rows for, and a Merkle digest of it: of its modules'
-      chunk digests (`module_semantic`, without `line_info`), in the
-      program's order. The modules' facts are brought up to date as one
-      fan-out (`Roux.Runtime.parallel/3`), extracted side by side on a
-      cold run and validated side by side on a warm one.
-    * `program_in_process(program)` — the same for the relations only
-      the in-process passes read (`Argus.Schema.in_process_only/0`),
-      over each module's `module_in_process`: demanded only by a
-      program that reads one of them, a caller's own.
-    * `relation({program, relation})` — one relation's digest, the grain
-      a solve's inputs are named at: a relation an edit did not touch
-      comes out equal here, and nothing that reads it runs. A layer-3
-      relation (a prior, `Argus.Priors`) is the `priors` input's text,
-      a layer-4 one (`Argus.Schema.Project`) the `project` input's; one
-      no module has rows for is the empty relation. Only a relation the
-      schema declares, or the session's extension
-      (`Argus.Graph.Extension`), has a digest: any other name is an `ArgumentError`,
-      never an empty relation, since nothing would ever write its rows
-      (`Argus.Graph.Solve` answers a program that reads one with an
-      `Argus.MissingRelationError`).
-
-  A relation's file is the concatenation of its modules' chunks, in the
-  program's order, and never exists until a solve that is not kept
-  needs it (`files/3`): then it is assembled in one pass over the
-  segments of the program's modules that hold it, put into the blob
-  store once, and remembered under its digest, so every later solve
-  that needs the same relation links it.
-  """
+  # A program's relations: named by digests, made into files only when a
+  # solve needs one.
+  #
+  #   * `program_relations(program)` — each relation any of the program's
+  #     modules has rows for, and a Merkle digest of it: of its modules'
+  #     chunk digests (`module_semantic`, without `line_info`), in the
+  #     program's order. The modules' facts are brought up to date as one
+  #     fan-out (`Roux.Runtime.parallel/3`), extracted side by side on a
+  #     cold run and validated side by side on a warm one.
+  #   * `program_in_process(program)` — the same for the relations only
+  #     the in-process passes read (`Argus.Schema.in_process_only/0`),
+  #     over each module's `module_in_process`: demanded only by a
+  #     program that reads one of them, a caller's own.
+  #   * `relation({program, relation})` — one relation's digest, the grain
+  #     a solve's inputs are named at: a relation an edit did not touch
+  #     comes out equal here, and nothing that reads it runs. A layer-3
+  #     relation (a prior, `Argus.Priors`) is the `priors` input's text,
+  #     a layer-4 one (`Argus.Schema.Project`) the `project` input's; one
+  #     no module has rows for is the empty relation. Only a relation the
+  #     schema declares, or the session's extension
+  #     (`Argus.Graph.Extension`), has a digest: any other name is an `ArgumentError`,
+  #     never an empty relation, since nothing would ever write its rows
+  #     (`Argus.Graph.Solve` answers a program that reads one with an
+  #     `Argus.MissingRelationError`).
+  #
+  # A relation's file is the concatenation of its modules' chunks, in the
+  # program's order, and never exists until a solve that is not kept
+  # needs it (`files/3`): then it is assembled in one pass over the
+  # segments of the program's modules that hold it, put into the blob
+  # store once, and remembered under its digest, so every later solve
+  # that needs the same relation links it.
 
   use Roux.Query,
     code: [exclude: &Argus.Graph.Reads.schema_module?/1],

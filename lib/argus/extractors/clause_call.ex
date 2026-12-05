@@ -1,44 +1,44 @@
 defmodule Argus.Extractors.ClauseCall do
-  @moduledoc """
-  The clause each call runs in, for a function that chooses its clause
-  by its first argument.
+  @moduledoc false
 
-  `handle_call({:answer, n}, _, s)` and `handle_call({:echo, n}, _, s)`
-  compile into one function, and so do `route(:local, n)` and
-  `route(:remote, n)`: a call graph by function merges the clauses, so a
-  request that enters one clause is charged with the calls of every
-  other. This names, for each call, the first-argument tag the paths to
-  it established (`Argus.Extractor.Dispatch.argument_tags/2`), so a rule
-  can follow the clause a request or a literal argument enters.
-
-  ## Emitted facts
-
-  - `clause_call(id, func, tag)` — the call at `id` runs only while
-    `func`'s first argument is `tag` (an atom, or a tuple headed by it,
-    inspected); one row per tag some path to it establishes. A call some
-    path reaches without establishing one has no row: it runs whatever
-    the argument is. Erlang's `!` (the `send` instruction) is asked as a
-    call is. A gen_statem's event function (`handle_event/4`, a state
-    function) takes its event in two arguments, and gen_statem picks its
-    clause by both: its tag is `"<type> <content>"` (`":internal
-    :connect"`, `":info :DOWN"`), or the bare type where the path fixes
-    no content (`Argus.Extractor.Dispatch.event_tags/3`).
-  - `clause_event(func, tag, type, content)` — `tag`, one of the event
-    function `func`'s two-part tags, names the event type `type` and the
-    content `content`: how a rule asks a tag's type (`:internal`) or its
-    content (a `:DOWN`).
-  - `info_clause_always(id, func, tag)` — in a `handle_info/2`, the call
-    (or send) at `id` runs on every path the clause for the atom `tag`
-    takes to a return that goes on: every `return` or tail call the
-    message reaches (`Dispatch.reached_with/4`) is reached only through
-    `id`, leaving out a return of `{:stop, ...}`, which ends the loop. A
-    clause that re-arms its own timer this way runs a periodic loop; one
-    that re-arms on one branch (a failed connect) retries until it is
-    done.
-
-  What a `terminate/2` runs for the reason a supervisor's stop passes is
-  `Argus.Extractors.ShutdownReason`'s.
-  """
+  # The clause each call runs in, for a function that chooses its clause
+  # by its first argument.
+  #
+  # `handle_call({:answer, n}, _, s)` and `handle_call({:echo, n}, _, s)`
+  # compile into one function, and so do `route(:local, n)` and
+  # `route(:remote, n)`: a call graph by function merges the clauses, so a
+  # request that enters one clause is charged with the calls of every
+  # other. This names, for each call, the first-argument tag the paths to
+  # it established (`Argus.Extractor.Dispatch.argument_tags/2`), so a rule
+  # can follow the clause a request or a literal argument enters.
+  #
+  # ## Emitted facts
+  #
+  # - `clause_call(id, func, tag)` — the call at `id` runs only while
+  #   `func`'s first argument is `tag` (an atom, or a tuple headed by it,
+  #   inspected); one row per tag some path to it establishes. A call some
+  #   path reaches without establishing one has no row: it runs whatever
+  #   the argument is. Erlang's `!` (the `send` instruction) is asked as a
+  #   call is. A gen_statem's event function (`handle_event/4`, a state
+  #   function) takes its event in two arguments, and gen_statem picks its
+  #   clause by both: its tag is `"<type> <content>"` (`":internal
+  #   :connect"`, `":info :DOWN"`), or the bare type where the path fixes
+  #   no content (`Argus.Extractor.Dispatch.event_tags/3`).
+  # - `clause_event(func, tag, type, content)` — `tag`, one of the event
+  #   function `func`'s two-part tags, names the event type `type` and the
+  #   content `content`: how a rule asks a tag's type (`:internal`) or its
+  #   content (a `:DOWN`).
+  # - `info_clause_always(id, func, tag)` — in a `handle_info/2`, the call
+  #   (or send) at `id` runs on every path the clause for the atom `tag`
+  #   takes to a return that goes on: every `return` or tail call the
+  #   message reaches (`Dispatch.reached_with/4`) is reached only through
+  #   `id`, leaving out a return of `{:stop, ...}`, which ends the loop. A
+  #   clause that re-arms its own timer this way runs a periodic loop; one
+  #   that re-arms on one branch (a failed connect) retries until it is
+  #   done.
+  #
+  # What a `terminate/2` runs for the reason a supervisor's stop passes is
+  # `Argus.Extractors.ShutdownReason`'s.
 
   @behaviour Argus.Extractor
 
@@ -55,7 +55,7 @@ defmodule Argus.Extractors.ClauseCall do
   def relations, do: [:clause_call, :clause_event, :info_clause_always]
 
   @impl true
-  @spec extract(Argus.Extractor.module_data()) :: Argus.Pipeline.Emit.facts()
+  @spec extract(Argus.Extractor.module_data()) :: Argus.Facts.raw()
   def extract(module_data) do
     ending = {Map.get(module_data, :module), ending_functions(module_data)}
     events = event_functions(module_data)

@@ -1,79 +1,79 @@
 defmodule Argus.Extractors.Tls do
-  @moduledoc """
-  TLS peer verification, where it is disabled and where it is left to the
-  default.
+  @moduledoc false
 
-  Encryption without authentication is not security. A TLS connection that
-  does not verify the peer's certificate is confidential against a passive
-  observer and wide open to anyone who can answer for the host — which is
-  the threat TLS exists to address. The failure is silent by construction:
-  the connection succeeds, the data is encrypted, and nothing distinguishes
-  a verified session from an unverified one at runtime.
-
-  Two shapes, and the second is the reason this is not a grep.
-
-  ## Disabled outright
-
-  `verify: :verify_none` is a literal, so it is exactly detectable — either
-  as a bare atom or nested inside a literal option list:
-
-      {:move, {:literal, [verify: :verify_none]}, {:x, 2}}
-      {:move, {:atom, :verify_none}, {:x, 2}}
-
-  A test or a comparison that reads a value against `:verify_none` sets
-  nothing: a function translating the option, `normalize(verify_none) ->
-  false`, names it only to recognise it. One against `:verify_peer`
-  alone is still a `"peer"` setting: a module that recognises a caller's
-  `verify_peer` takes a verified connection as a choice. One that tests
-  both modes (`normalize(verify_peer) -> true; normalize(verify_none) ->
-  false`) translates the option and offers nothing either way.
-
-  ## Left to the default
-
-  A TLS connect whose option list is a literal that never mentions `verify`
-  takes whatever the library defaults to. Erlang's `:ssl` client verified
-  nothing at all before OTP 26, and many wrappers still pass options through
-  without supplying one. Reading a call site tells you nothing here — the
-  absence is the finding, and absence is what a search cannot look for.
-
-  Only literal option lists are examined. A list built at runtime is
-  recorded as unknown rather than guessed at, because a false "this is
-  insecure" on a call that configures itself properly is worse than silence.
-
-  ## The server's side
-
-  On a listening or accepting socket `verify: :verify_none` does not
-  switch off the check of a server's certificate: it tells the server
-  not to ask its clients for one, which is how nearly every server runs.
-  A setting is the server's when its value is made, in its function, into
-  the options of a server's call — `:ssl.listen/2`, `:ssl.handshake/2,3`
-  (the server's side of an accepted socket), a Ranch or Cowboy TLS
-  listener, a Plug.Cowboy, Bandit or ThousandIsland server — and goes
-  nowhere else: not into a client's connect, a return, a message, a
-  field. The options of a listener named only in a supervisor's child
-  list are data, not a call, and are not read.
-
-  Only a TLS option of the server's is: `verify` in the options
-  themselves or under the keys that hold a server's TLS options
-  (`transport_options:`, `thousand_island_options:`, `socket_opts:`,
-  `options:`; `Argus.Extractors.Tls.Options`). A `verify_none` a server's
-  options carry under `plug:` or `handler_options:` is the plug's or the
-  handler's own — a reverse proxy's options for the upstream it dials —
-  and a client's. Nor is a server's that names what to check its clients
-  against (`cacerts`, `cacertfile`), a `verify_fun` or
-  `fail_if_no_peer_cert`: it meant to authenticate its clients, and
-  `verify_none` lets any client in. A server's call is its own site only
-  when its options ask no client certificate either.
-
-  ## Emitted facts
-
-  - `tls_verification(id, func, setting)` — `"none"` | `"peer"` | `"absent"`
-  - `tls_connect(id, func, api, opts)` — a TLS connect and how its options
-    were supplied: `"literal"` | `"dynamic"`
-  - `tls_server_side(id, func)` — the setting at `id` configures a server
-    that asks its clients for no certificate: the site of a server's call,
-    or a mention whose value is made only into the TLS options of one
-  """
+  # TLS peer verification, where it is disabled and where it is left to the
+  # default.
+  #
+  # Encryption without authentication is not security. A TLS connection that
+  # does not verify the peer's certificate is confidential against a passive
+  # observer and wide open to anyone who can answer for the host — which is
+  # the threat TLS exists to address. The failure is silent by construction:
+  # the connection succeeds, the data is encrypted, and nothing distinguishes
+  # a verified session from an unverified one at runtime.
+  #
+  # Two shapes, and the second is the reason this is not a grep.
+  #
+  # ## Disabled outright
+  #
+  # `verify: :verify_none` is a literal, so it is exactly detectable — either
+  # as a bare atom or nested inside a literal option list:
+  #
+  #     {:move, {:literal, [verify: :verify_none]}, {:x, 2}}
+  #     {:move, {:atom, :verify_none}, {:x, 2}}
+  #
+  # A test or a comparison that reads a value against `:verify_none` sets
+  # nothing: a function translating the option, `normalize(verify_none) ->
+  # false`, names it only to recognise it. One against `:verify_peer`
+  # alone is still a `"peer"` setting: a module that recognises a caller's
+  # `verify_peer` takes a verified connection as a choice. One that tests
+  # both modes (`normalize(verify_peer) -> true; normalize(verify_none) ->
+  # false`) translates the option and offers nothing either way.
+  #
+  # ## Left to the default
+  #
+  # A TLS connect whose option list is a literal that never mentions `verify`
+  # takes whatever the library defaults to. Erlang's `:ssl` client verified
+  # nothing at all before OTP 26, and many wrappers still pass options through
+  # without supplying one. Reading a call site tells you nothing here — the
+  # absence is the finding, and absence is what a search cannot look for.
+  #
+  # Only literal option lists are examined. A list built at runtime is
+  # recorded as unknown rather than guessed at, because a false "this is
+  # insecure" on a call that configures itself properly is worse than silence.
+  #
+  # ## The server's side
+  #
+  # On a listening or accepting socket `verify: :verify_none` does not
+  # switch off the check of a server's certificate: it tells the server
+  # not to ask its clients for one, which is how nearly every server runs.
+  # A setting is the server's when its value is made, in its function, into
+  # the options of a server's call — `:ssl.listen/2`, `:ssl.handshake/2,3`
+  # (the server's side of an accepted socket), a Ranch or Cowboy TLS
+  # listener, a Plug.Cowboy, Bandit or ThousandIsland server — and goes
+  # nowhere else: not into a client's connect, a return, a message, a
+  # field. The options of a listener named only in a supervisor's child
+  # list are data, not a call, and are not read.
+  #
+  # Only a TLS option of the server's is: `verify` in the options
+  # themselves or under the keys that hold a server's TLS options
+  # (`transport_options:`, `thousand_island_options:`, `socket_opts:`,
+  # `options:`; `Argus.Extractors.Tls.Options`). A `verify_none` a server's
+  # options carry under `plug:` or `handler_options:` is the plug's or the
+  # handler's own — a reverse proxy's options for the upstream it dials —
+  # and a client's. Nor is a server's that names what to check its clients
+  # against (`cacerts`, `cacertfile`), a `verify_fun` or
+  # `fail_if_no_peer_cert`: it meant to authenticate its clients, and
+  # `verify_none` lets any client in. A server's call is its own site only
+  # when its options ask no client certificate either.
+  #
+  # ## Emitted facts
+  #
+  # - `tls_verification(id, func, setting)` — `"none"` | `"peer"` | `"absent"`
+  # - `tls_connect(id, func, api, opts)` — a TLS connect and how its options
+  #   were supplied: `"literal"` | `"dynamic"`
+  # - `tls_server_side(id, func)` — the setting at `id` configures a server
+  #   that asks its clients for no certificate: the site of a server's call,
+  #   or a mention whose value is made only into the TLS options of one
 
   @behaviour Argus.Extractor
 

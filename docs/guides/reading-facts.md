@@ -141,15 +141,6 @@ run shares. A name that is no fact relation raises, and so does a relation a
 stage derives (`call_edge`): those rows are a program's to read
 (`Argus.analyze/3`).
 
-A frontend that already holds a database of the graph (a session it keeps
-open, as an editor integration does) reads the same rows from it:
-
-- `Argus.Graph.Relations.rows/3` is what `Argus.facts/3` answers, for a
-  program of that database.
-- `Argus.Graph.Relations.raw_rows/3` answers the facts as the fact file holds
-  them, ids and all. It is for code that hands the facts on unread (to a
-  facts directory, to another program's inputs) and for tests of the ids.
-
 ## Labels
 
 Every label argus writes is numbered inside its function, from 1, in the
@@ -189,7 +180,7 @@ The analyses read a private function that only forwards (`defp
 ask(server, request), do: GenServer.call(server, request, 5_000)`) or only
 answers (`defp options, do: [verify: :verify_none]`) as its callers' own
 code (`Argus.Pipeline.Forwarders`), and that is what the query graph
-extracts: `Argus.facts/3`, `Argus.Graph.Relations.rows/3`, a debug bundle,
+extracts: `Argus.facts/3`, a debug bundle,
 and `Argus.Pipeline.extract/2` with `inline_helpers: true`. A call into the
 graph that says `inline_helpers: false` reads the modules as compiled. There
 such a helper has no `function_def`, and each caller holds the helper's

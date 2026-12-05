@@ -1,19 +1,19 @@
 defmodule Argus.Project.Gleam do
-  @moduledoc """
-  A Gleam project on the Erlang target, built into
-  `build/dev/erlang/<package>/ebin`: the program is the package
-  `gleam.toml` names, its dependencies every other package there, the
-  state `build/argus`.
+  @moduledoc false
 
-  The `<package>@@main` module a Gleam build writes to run the package
-  (`gleam run`'s entry point) is its own code, not the project's: it is
-  watched, never analyzed.
-
-  A documented limit: a Gleam module's beam records the Erlang source
-  the compiler generated (`build/dev/erlang/<package>/_gleam_artefacts/
-  <module>.erl`, the module named `package@module`), so findings point
-  into that file, not the `.gleam` one.
-  """
+  # A Gleam project on the Erlang target, built into
+  # `build/dev/erlang/<package>/ebin`: the program is the package
+  # `gleam.toml` names, its dependencies every other package there, the
+  # state `build/argus`.
+  #
+  # The `<package>@@main` module a Gleam build writes to run the package
+  # (`gleam run`'s entry point) is its own code, not the project's: it is
+  # watched, never analyzed.
+  #
+  # A documented limit: a Gleam module's beam records the Erlang source
+  # the compiler generated (`build/dev/erlang/<package>/_gleam_artefacts/
+  # <module>.erl`, the module named `package@module`), so findings point
+  # into that file, not the `.gleam` one.
 
   @behaviour Argus.Project
 

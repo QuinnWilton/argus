@@ -1,62 +1,62 @@
 defmodule Argus.Extractors.TermFlow.Library do
-  @moduledoc """
-  What the standard library's collection calls answer, for value flow.
+  @moduledoc false
 
-  `Argus.Extractors.TermFlow` follows a value through a library call only
-  where this table says what the call answers in terms of its arguments;
-  every other library call is an escape (`unmodeled_use`): what it is
-  handed goes where no summary says. The table covers the collection
-  APIs a value is commonly carried through — `Enum`, `Stream`, `List`,
-  `Map`, `Keyword`, `MapSet`, `Tuple`, `:lists`, `:maps` and the
-  container BIFs `:erlang` exposes as calls — and the calls that only
-  inspect a value (`Enum.count/1`, `Map.has_key?/2`, ...), which answer
-  nothing from it and do not keep it.
-
-  A model is a value spec for the answer, or, for a call running a fun
-  on each element, `{:run, fun_position, params, answer, others}`: the
-  fun's parameters receive `params` (value specs), `answer` may name the
-  fun's answer as `:result`, and `others` lists further funs the call
-  runs, as `{position, params}`, whose answers it uses some other way
-  (`Enum.group_by/3`'s key fun answers the map's keys).
-
-  Value specs describe terms in the abstract heap TermFlow keeps:
-
-    * `{:arg, n}` — argument `n`;
-    * `:result` — what the fun the call runs answers;
-    * `{:elements, spec}` — the elements enumerating `spec` yields: a
-      list's `[]`, a map's `{key, value}` pairs, a MapSet's members
-      (modeled as a list);
-    * `{:read, spec, sel}` — field `sel` of `spec` (`"{1}"`, `"**"` for
-      any field of a tuple);
-    * `{:keyed, spec, key_position}` — the values of the `{key, value}`
-      pairs among `spec`'s elements, of those whose key is the literal
-      argument `key_position` names alone (every pair's when it is not a
-      literal);
-    * `{:list, spec}` — a new list whose elements are `spec`;
-    * `{:cons, head, tail}` — a new list cell;
-    * `{:tuple, [spec | nil], tag}` — a new tuple;
-    * `{:map, keys, values}` — a new map;
-    * `{:put, map, key_position, value}` — `map` with the field
-      argument `key_position` names set to `value`;
-    * `{:field, map, key_position}` — that field of `map`;
-    * `{:entry, map, key_position}` — the same, or, for a key the call
-      does not know, any field of `map`: what an update hands its fun,
-      whose answer goes back into the map, so a value under a literal
-      key does not escape there as it does from a read;
-    * `{:index, tuple, index_position}` — the 1-based tuple element
-      argument `index_position` names;
-    * `{:setelement, index_position, tuple, value}`;
-    * `{:into, elements, collectable_position}` — `elements` collected
-      into the collectable argument names: a list, a map of pairs, or
-      either when the argument is not a literal;
-    * `{:union, [spec]}`; `:none`.
-
-  A model may also be `{:fun_or, position, running, plain}`: `running`
-  when the argument at `position` is a fun, `plain` otherwise
-  (`Enum.with_index/2` takes a fun or an offset).
-
-  A MapSet is a list of its members here: no program reads its fields.
-  """
+  # What the standard library's collection calls answer, for value flow.
+  #
+  # `Argus.Extractors.TermFlow` follows a value through a library call only
+  # where this table says what the call answers in terms of its arguments;
+  # every other library call is an escape (`unmodeled_use`): what it is
+  # handed goes where no summary says. The table covers the collection
+  # APIs a value is commonly carried through — `Enum`, `Stream`, `List`,
+  # `Map`, `Keyword`, `MapSet`, `Tuple`, `:lists`, `:maps` and the
+  # container BIFs `:erlang` exposes as calls — and the calls that only
+  # inspect a value (`Enum.count/1`, `Map.has_key?/2`, ...), which answer
+  # nothing from it and do not keep it.
+  #
+  # A model is a value spec for the answer, or, for a call running a fun
+  # on each element, `{:run, fun_position, params, answer, others}`: the
+  # fun's parameters receive `params` (value specs), `answer` may name the
+  # fun's answer as `:result`, and `others` lists further funs the call
+  # runs, as `{position, params}`, whose answers it uses some other way
+  # (`Enum.group_by/3`'s key fun answers the map's keys).
+  #
+  # Value specs describe terms in the abstract heap TermFlow keeps:
+  #
+  #   * `{:arg, n}` — argument `n`;
+  #   * `:result` — what the fun the call runs answers;
+  #   * `{:elements, spec}` — the elements enumerating `spec` yields: a
+  #     list's `[]`, a map's `{key, value}` pairs, a MapSet's members
+  #     (modeled as a list);
+  #   * `{:read, spec, sel}` — field `sel` of `spec` (`"{1}"`, `"**"` for
+  #     any field of a tuple);
+  #   * `{:keyed, spec, key_position}` — the values of the `{key, value}`
+  #     pairs among `spec`'s elements, of those whose key is the literal
+  #     argument `key_position` names alone (every pair's when it is not a
+  #     literal);
+  #   * `{:list, spec}` — a new list whose elements are `spec`;
+  #   * `{:cons, head, tail}` — a new list cell;
+  #   * `{:tuple, [spec | nil], tag}` — a new tuple;
+  #   * `{:map, keys, values}` — a new map;
+  #   * `{:put, map, key_position, value}` — `map` with the field
+  #     argument `key_position` names set to `value`;
+  #   * `{:field, map, key_position}` — that field of `map`;
+  #   * `{:entry, map, key_position}` — the same, or, for a key the call
+  #     does not know, any field of `map`: what an update hands its fun,
+  #     whose answer goes back into the map, so a value under a literal
+  #     key does not escape there as it does from a read;
+  #   * `{:index, tuple, index_position}` — the 1-based tuple element
+  #     argument `index_position` names;
+  #   * `{:setelement, index_position, tuple, value}`;
+  #   * `{:into, elements, collectable_position}` — `elements` collected
+  #     into the collectable argument names: a list, a map of pairs, or
+  #     either when the argument is not a literal;
+  #   * `{:union, [spec]}`; `:none`.
+  #
+  # A model may also be `{:fun_or, position, running, plain}`: `running`
+  # when the argument at `position` is a fun, `plain` otherwise
+  # (`Enum.with_index/2` takes a fun or an offset).
+  #
+  # A MapSet is a list of its members here: no program reads its fields.
 
   @type spec ::
           {:arg, non_neg_integer()}

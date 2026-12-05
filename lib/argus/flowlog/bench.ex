@@ -1,41 +1,41 @@
 defmodule Argus.FlowLog.Bench do
-  @moduledoc """
-  What a change to an engine or a rule does to a solve: how long a
-  program takes over a facts directory from scratch and after a one-row
-  edit, the memory its engine peaks at and keeps, and a digest of every
-  output, so that a change meant only to be faster can be seen to find
-  the same rows (`mix argus.flowlog bench`).
+  @moduledoc false
 
-  A program is solved `:runs` times, each in a fresh engine (the one
-  `Argus.FlowLog.engine/2` chooses, as a solve would); the first run's
-  engine then takes `:edits` one-row edits of the program's largest input,
-  each a commit removing a row and one putting it back, timed apart. A
-  measure is the fastest run's time and each edit commit's, and the
-  engine's own report of its memory (`Argus.FlowLog.Engine.usage/1`):
-  what it held after the solve, once it had handed freed memory back,
-  and its peak.
-
-  The facts directory holds every input the programs read: a directory
-  `Argus.Analysis.extract_facts/3` writes (`mix argus.flowlog facts`), or a
-  debug bundle's facts. A program whose input is not there is not
-  benchmarked, and a solve a `.limitsize` stopped is measured as far as
-  it got.
-
-  Results are plain data (`t:measure/0`), kept as JSON by `write!/2` and
-  compared by `compare/2`.
-
-  ## Values
-
-  A program that holds union values (one with a sidecar,
-  `Argus.FlowLog.Values`) is measured as it was written: its outputs are
-  the written program's, each id read back as its value and spelled as
-  text by the `:renaming` (`Argus.Values.Renaming`), and the relations
-  the lowering added are not among them. So a rule change that makes a
-  column a value's is compared with the run saved before it under the
-  renaming that says how the old rows spelled the value: the outputs
-  are to be the same rows. A solve that gave two values one id is
-  measured as failed.
-  """
+  # What a change to an engine or a rule does to a solve: how long a
+  # program takes over a facts directory from scratch and after a one-row
+  # edit, the memory its engine peaks at and keeps, and a digest of every
+  # output, so that a change meant only to be faster can be seen to find
+  # the same rows (`mix argus.flowlog bench`).
+  #
+  # A program is solved `:runs` times, each in a fresh engine (the one
+  # `Argus.FlowLog.engine/2` chooses, as a solve would); the first run's
+  # engine then takes `:edits` one-row edits of the program's largest input,
+  # each a commit removing a row and one putting it back, timed apart. A
+  # measure is the fastest run's time and each edit commit's, and the
+  # engine's own report of its memory (`Argus.FlowLog.Engine.usage/1`):
+  # what it held after the solve, once it had handed freed memory back,
+  # and its peak.
+  #
+  # The facts directory holds every input the programs read: a directory
+  # `Argus.Analysis.extract_facts/3` writes (`mix argus.flowlog facts`), or a
+  # debug bundle's facts. A program whose input is not there is not
+  # benchmarked, and a solve a `.limitsize` stopped is measured as far as
+  # it got.
+  #
+  # Results are plain data (`t:measure/0`), kept as JSON by `write!/2` and
+  # compared by `compare/2`.
+  #
+  # ## Values
+  #
+  # A program that holds union values (one with a sidecar,
+  # `Argus.FlowLog.Values`) is measured as it was written: its outputs are
+  # the written program's, each id read back as its value and spelled as
+  # text by the `:renaming` (`Argus.Values.Renaming`), and the relations
+  # the lowering added are not among them. So a rule change that makes a
+  # column a value's is compared with the run saved before it under the
+  # renaming that says how the old rows spelled the value: the outputs
+  # are to be the same rows. A solve that gave two values one id is
+  # measured as failed.
 
   alias Argus.FlowLog
   alias Argus.FlowLog.Engine

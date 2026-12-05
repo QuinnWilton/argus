@@ -1,36 +1,36 @@
 defmodule Argus.Extractors.LiveView do
-  @moduledoc """
-  Where a LiveView's code asks whether it is connected.
+  @moduledoc false
 
-  A LiveView's `mount/3` (and `handle_params/3`, and a LiveComponent's
-  `mount/1` and `update/2`) runs twice: once for the static render, in
-  the HTTP connection's process, and again in the LiveView's own
-  process once the socket connects. `Phoenix.LiveView.connected?/1` —
-  or `get_connect_params/1`, which is nil on the static render — tells
-  the two apart, and what registers the process for later messages (a
-  PubSub subscription, a timer, a monitor) belongs behind it: on the
-  static render it registers the HTTP connection's process, which lives
-  on for a keep-alive client and takes every message meant for the
-  LiveView.
-
-  ## Emitted facts
-
-  - `pubsub_call(id, func, op, via)` — the call at `id` subscribes the
-    process to a topic or a group (`op` `subscribe`), or undoes one
-    (`unsubscribe`): through Phoenix.PubSub or `:pg` (`via` `pubsub`),
-    a module's own `subscribe/1,2` or `unsubscribe/1` (`via` the module,
-    an endpoint when it is one), or an apply of either name to a module
-    held in a value (`apply`: `socket.endpoint.subscribe(topic)`).
-  - `param_decided(id, func, pos)` — the call at `id` (into the program,
-    a subscription or a monitor) runs only on some arms of a test of what `func`'s
-    parameter `pos` holds: the parameter, a field of it, a call's answer
-    on it. A test whose other arms only raise decides nothing.
-  - `connected_guarded(id, func)` — the call at `id` runs only on the
-    arm where a `connected?/1` call answered true (a
-    `get_connect_params/1` call, not nil): the block that arm's edge alone
-    enters dominates the call's. A call on the other arm runs on the
-    static render, and one after the arms join on both.
-  """
+  # Where a LiveView's code asks whether it is connected.
+  #
+  # A LiveView's `mount/3` (and `handle_params/3`, and a LiveComponent's
+  # `mount/1` and `update/2`) runs twice: once for the static render, in
+  # the HTTP connection's process, and again in the LiveView's own
+  # process once the socket connects. `Phoenix.LiveView.connected?/1` —
+  # or `get_connect_params/1`, which is nil on the static render — tells
+  # the two apart, and what registers the process for later messages (a
+  # PubSub subscription, a timer, a monitor) belongs behind it: on the
+  # static render it registers the HTTP connection's process, which lives
+  # on for a keep-alive client and takes every message meant for the
+  # LiveView.
+  #
+  # ## Emitted facts
+  #
+  # - `pubsub_call(id, func, op, via)` — the call at `id` subscribes the
+  #   process to a topic or a group (`op` `subscribe`), or undoes one
+  #   (`unsubscribe`): through Phoenix.PubSub or `:pg` (`via` `pubsub`),
+  #   a module's own `subscribe/1,2` or `unsubscribe/1` (`via` the module,
+  #   an endpoint when it is one), or an apply of either name to a module
+  #   held in a value (`apply`: `socket.endpoint.subscribe(topic)`).
+  # - `param_decided(id, func, pos)` — the call at `id` (into the program,
+  #   a subscription or a monitor) runs only on some arms of a test of what `func`'s
+  #   parameter `pos` holds: the parameter, a field of it, a call's answer
+  #   on it. A test whose other arms only raise decides nothing.
+  # - `connected_guarded(id, func)` — the call at `id` runs only on the
+  #   arm where a `connected?/1` call answered true (a
+  #   `get_connect_params/1` call, not nil): the block that arm's edge alone
+  #   enters dominates the call's. A call on the other arm runs on the
+  #   static render, and one after the arms join on both.
 
   @behaviour Argus.Extractor
 
@@ -67,7 +67,7 @@ defmodule Argus.Extractors.LiveView do
   def relations, do: [:connected_guarded, :pubsub_call, :param_decided]
 
   @impl true
-  @spec extract(Argus.Extractor.module_data()) :: Argus.Pipeline.Emit.facts()
+  @spec extract(Argus.Extractor.module_data()) :: Argus.Facts.raw()
   def extract(module_data) do
     sites = CallSites.for_module(module_data)
 

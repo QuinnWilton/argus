@@ -1,41 +1,41 @@
 defmodule Argus.Dataflow do
-  @moduledoc """
-  Reaching definitions over Layer-1 facts: which instruction's register
-  write feeds which instruction's register read.
+  @moduledoc false
 
-  For every `use` row, the analysis finds the `def` rows that can have
-  produced the value being read — true def→use edges that respect register
-  reuse, which simple register-name matching cannot.
-
-  ## Control flow
-
-  The successor relation comes from the control-transfer facts, which
-  carry every target `Argus.Instr.targets/1` names: `next` (fallthrough),
-  `jump`, `branch` (a test's, a map instruction's or a receive's other
-  edge), `select_branch`, the fail label of a `bif_call` and of a
-  `bs_start`, and the handler of a `try_start` — the same graph as
-  `Argus.Cfg`, with labels resolved through `label_at`.
-
-  The exception edge runs from the `try` (or `catch`) instruction to its
-  handler, and that is exact rather than an approximation of "any
-  instruction in the protected code may raise": the handler reads only
-  `y` registers holding values bound before the `try` (a variable bound
-  inside the protected code is unsafe in the handler, in Erlang and in
-  Elixir alike), the compiler never reuses a slot that is live into the
-  handler, and the VM hands over the exception in `x0`–`x2`, which
-  `try_case` (`x0` alone at `catch_end`) writes. So what reaches the
-  handler is what reaches the `try`.
-
-  ## Algorithm
-
-  Per function (edges never cross functions): instructions chain into
-  maximal straight-line blocks, each block gets a gen/kill summary, the
-  summaries propagate over the block graph to a fixpoint (classic iterative
-  reaching definitions), and the per-instruction edges fall out of one
-  local walk per block. This is observationally identical to the
-  per-instruction fixpoint, just proportional to blocks rather than
-  instructions.
-  """
+  # Reaching definitions over Layer-1 facts: which instruction's register
+  # write feeds which instruction's register read.
+  #
+  # For every `use` row, the analysis finds the `def` rows that can have
+  # produced the value being read — true def→use edges that respect register
+  # reuse, which simple register-name matching cannot.
+  #
+  # ## Control flow
+  #
+  # The successor relation comes from the control-transfer facts, which
+  # carry every target `Argus.Instr.targets/1` names: `next` (fallthrough),
+  # `jump`, `branch` (a test's, a map instruction's or a receive's other
+  # edge), `select_branch`, the fail label of a `bif_call` and of a
+  # `bs_start`, and the handler of a `try_start` — the same graph as
+  # `Argus.Cfg`, with labels resolved through `label_at`.
+  #
+  # The exception edge runs from the `try` (or `catch`) instruction to its
+  # handler, and that is exact rather than an approximation of "any
+  # instruction in the protected code may raise": the handler reads only
+  # `y` registers holding values bound before the `try` (a variable bound
+  # inside the protected code is unsafe in the handler, in Erlang and in
+  # Elixir alike), the compiler never reuses a slot that is live into the
+  # handler, and the VM hands over the exception in `x0`–`x2`, which
+  # `try_case` (`x0` alone at `catch_end`) writes. So what reaches the
+  # handler is what reaches the `try`.
+  #
+  # ## Algorithm
+  #
+  # Per function (edges never cross functions): instructions chain into
+  # maximal straight-line blocks, each block gets a gen/kill summary, the
+  # summaries propagate over the block graph to a fixpoint (classic iterative
+  # reaching definitions), and the per-instruction edges fall out of one
+  # local walk per block. This is observationally identical to the
+  # per-instruction fixpoint, just proportional to blocks rather than
+  # instructions.
 
   alias Argus.InstrId
 
@@ -46,7 +46,7 @@ defmodule Argus.Dataflow do
   @type source :: InstrId.t() | {:param, non_neg_integer()}
 
   @typedoc "A reaching definition with the register it travels in."
-  @type reaching_use :: {source(), String.t(), InstrId.t()}
+  @type reaching_use :: Argus.Extractor.reaching_use()
 
   @doc """
   Compute the def→use edge set from typed facts

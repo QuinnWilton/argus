@@ -1,17 +1,17 @@
 defmodule Argus.Extractors.ErrorHandling.ErrorBranch do
-  @moduledoc """
-  The calls a function makes only once a value matched an error: on the
-  edge a test takes for `:error` or `{:error, _}` (`{:error, _} ->
-  retry(state)`, a `with`'s `else` clause for it), and everything that
-  edge dominates. Such a call handles a failure: a timer armed there is a
-  retry, armed again only while the work keeps failing, not a loop's
-  every tick.
+  @moduledoc false
 
-  The edge is the pass edge of an `is_tagged_tuple` or `is_eq_exact` test
-  against `:error`, the fail edge of an `is_ne_exact` one, or a
-  `select_val` arm for `:error`. Its target must have no other way in:
-  a block a success path also enters runs on success too.
-  """
+  # The calls a function makes only once a value matched an error: on the
+  # edge a test takes for `:error` or `{:error, _}` (`{:error, _} ->
+  # retry(state)`, a `with`'s `else` clause for it), and everything that
+  # edge dominates. Such a call handles a failure: a timer armed there is a
+  # retry, armed again only while the work keeps failing, not a loop's
+  # every tick.
+  #
+  # The edge is the pass edge of an `is_tagged_tuple` or `is_eq_exact` test
+  # against `:error`, the fail edge of an `is_ne_exact` one, or a
+  # `select_val` arm for `:error`. Its target must have no other way in:
+  # a block a success path also enters runs on success too.
 
   alias Argus.Cfg.{Block, Function}
   alias Argus.Instr

@@ -1,22 +1,22 @@
 defmodule Argus.FlowLog.Native do
-  @moduledoc """
-  The Rust sources argus builds its FlowLog toolchain from
-  (`native/flowlog`), carried in this module's code as one gzipped
-  literal, the way `Argus.RuleTree.Embedded` carries the rules: a Mix build, a
-  Hex dependency and an escript all build from the same bytes.
+  @moduledoc false
 
-    * `tool/` — `argus-flowlog-tool`: inspects a program (its inputs and
-      outputs, or the diagnostic that rejects it) and generates the
-      sources of the engine that hosts it.
-    * `engine/` — the engine template: the host every program's engine
-      shares, completed per program by the tool's generated module and
-      glue.
-
-  Both pin FlowLog to one revision and carry their `Cargo.lock`, so every
-  machine builds the same toolchain from the same sources. `digest/0`
-  names them, and with them what a solve of any program means: it is part
-  of every program's digest (`Argus.Graph.Programs`).
-  """
+  # The Rust sources argus builds its FlowLog toolchain from
+  # (`native/flowlog`), carried in this module's code as one gzipped
+  # literal, the way `Argus.RuleTree.Embedded` carries the rules: a Mix build, a
+  # Hex dependency and an escript all build from the same bytes.
+  #
+  #   * `tool/` — `argus-flowlog-tool`: inspects a program (its inputs and
+  #     outputs, or the diagnostic that rejects it) and generates the
+  #     sources of the engine that hosts it.
+  #   * `engine/` — the engine template: the host every program's engine
+  #     shares, completed per program by the tool's generated module and
+  #     glue.
+  #
+  # Both pin FlowLog to one revision and carry their `Cargo.lock`, so every
+  # machine builds the same toolchain from the same sources. `digest/0`
+  # names them, and with them what a solve of any program means: it is part
+  # of every program's digest (`Argus.Graph.Programs`).
 
   alias Argus.EmbeddedTree
 

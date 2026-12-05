@@ -1,52 +1,52 @@
 defmodule Argus.Run.Core do
-  @moduledoc """
-  A session's analyses run, built and placed: the one path from a
-  program and the analyses a run names to what they found.
+  @moduledoc false
 
-  `Argus.Run` (`Argus.run_analyses/2`) and `Argus.Driver` (the `:argus`
-  compiler, `mix argus`, the escript) each open a session their own way
-  and show the answer their own way. What happens between is the same
-  for both, and is here so that it cannot differ: a builder that raised
-  on a row, an analysis whose program could not be written and a stage
-  that ran short are each said by both or by neither.
-
-  `run/4` takes the analyses as a run names them (`t:entry/0`) and
-
-    1. makes each analysis module of a package's own ready
-       (`Argus.Analysis.Packaged.load_each/2`: its program written under
-       the session's store) and sets the session's extension to the
-       extractors and the modules they bring
-       (`Argus.Graph.run_extension/3`), so that what a kept session runs
-       is what this run names;
-    2. demands each analysis's placed findings side by side
-       (`Argus.Graph.Locate`'s `located`), and the rows its builder
-       raised on;
-    3. answers, by name, what each found or why it reported nothing,
-       what each cost, and what the stages they read ran as.
-
-  An analysis that raises (rules and code out of step, a bug) reports
-  nothing, with `{:crashed, banner}` for its reason, and the others
-  still report. So does one whose program cannot be written, with the
-  reason.
-
-  ## A module that reports under several names
-
-  A module of a package's own is one program: one solve, one build and
-  one placing, whatever the number of names it reports under
-  (`c:Argus.Analysis.analyses/1`). The answer is split by name
-  afterwards. Each name the run wants has its own findings, and its own
-  entry in `timings` with what the program cost (the names of one
-  program share one run, so their durations are the same span and not
-  parts of it). A finding under a name the run did not ask for is left
-  out here, after the build. A program that reported nothing says so
-  under each name the run wanted of it.
-
-  A row the builder raised on, or gave a name the module does not
-  declare, belongs to none of those names. It is reported under the
-  module's own name (`c:Argus.Analysis.name/0`), which then has an
-  entry of its own beside the names asked for, and `failures` holds the
-  rows under that name.
-  """
+  # A session's analyses run, built and placed: the one path from a
+  # program and the analyses a run names to what they found.
+  #
+  # `Argus.Run` (`Argus.run_analyses/2`) and `Argus.Driver` (the `:argus`
+  # compiler, `mix argus`, the escript) each open a session their own way
+  # and show the answer their own way. What happens between is the same
+  # for both, and is here so that it cannot differ: a builder that raised
+  # on a row, an analysis whose program could not be written and a stage
+  # that ran short are each said by both or by neither.
+  #
+  # `run/4` takes the analyses as a run names them (`t:entry/0`) and
+  #
+  #   1. makes each analysis module of a package's own ready
+  #      (`Argus.Analysis.Packaged.load_each/2`: its program written under
+  #      the session's store) and sets the session's extension to the
+  #      extractors and the modules they bring
+  #      (`Argus.Graph.run_extension/3`), so that what a kept session runs
+  #      is what this run names;
+  #   2. demands each analysis's placed findings side by side
+  #      (`Argus.Graph.Locate`'s `located`), and the rows its builder
+  #      raised on;
+  #   3. answers, by name, what each found or why it reported nothing,
+  #      what each cost, and what the stages they read ran as.
+  #
+  # An analysis that raises (rules and code out of step, a bug) reports
+  # nothing, with `{:crashed, banner}` for its reason, and the others
+  # still report. So does one whose program cannot be written, with the
+  # reason.
+  #
+  # ## A module that reports under several names
+  #
+  # A module of a package's own is one program: one solve, one build and
+  # one placing, whatever the number of names it reports under
+  # (`c:Argus.Analysis.analyses/1`). The answer is split by name
+  # afterwards. Each name the run wants has its own findings, and its own
+  # entry in `timings` with what the program cost (the names of one
+  # program share one run, so their durations are the same span and not
+  # parts of it). A finding under a name the run did not ask for is left
+  # out here, after the build. A program that reported nothing says so
+  # under each name the run wanted of it.
+  #
+  # A row the builder raised on, or gave a name the module does not
+  # declare, belongs to none of those names. It is reported under the
+  # module's own name (`c:Argus.Analysis.name/0`), which then has an
+  # entry of its own beside the names asked for, and `failures` holds the
+  # rows under that name.
 
   alias Argus.Analysis.Packaged
   alias Argus.Findings
@@ -58,11 +58,11 @@ defmodule Argus.Run.Core do
 
   @typedoc """
   An analysis as a run names it: a built-in's name, or an analysis
-  module of a package's own (`t:Argus.Analysis.Packaged.spec/0`) with
+  module of a package's own (`t:Argus.Analysis.packaged/0`) with
   the names of its own the run wants
   (`Argus.Analysis.Selection.entries/2`).
   """
-  @type entry :: atom() | {Packaged.spec(), [atom()]}
+  @type entry :: atom() | {Argus.Analysis.packaged(), [atom()]}
 
   @typedoc """
   What a run answers.

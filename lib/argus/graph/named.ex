@@ -1,26 +1,26 @@
 defmodule Argus.Graph.Named do
-  @moduledoc """
-  A solve's constructor rows held to the values its outputs name.
+  @moduledoc false
 
-  A program that holds union values writes each constructor's relation
-  out whole (`Herbrand.Pass.Constructors`): the row of every value the
-  solve built and of every value it was given. The given ones are the
-  facts' (`func_id__mfa__given` holds a row for each function of the
-  program), so a constructor's output moves whenever any module gains or
-  loses a function, whether or not a row the analysis answers names it.
-
-  An analysis's solve is a cutoff seam of the graph (`Argus.Graph.Solve`):
-  what reads it runs again only when its value moved. So its value holds,
-  of each constructor's rows, those that read its outputs back and no
-  other (`narrow/4`): the row of each id a column of an output holds,
-  and of each id inside such a value, at any depth. `Argus.FlowLog.Values.decode/2`
-  reads no other row, so the rows an analysis answers are the same, and
-  a solve whose outputs did not move has the value it had.
-
-  A stage's outputs are left whole: a later program reads its ids in
-  rows of its own, and is handed the rows of every value the stage
-  holds (`Argus.FlowLog.Values.handed/2`).
-  """
+  # A solve's constructor rows held to the values its outputs name.
+  #
+  # A program that holds union values writes each constructor's relation
+  # out whole (`Herbrand.Pass.Constructors`): the row of every value the
+  # solve built and of every value it was given. The given ones are the
+  # facts' (`func_id__mfa__given` holds a row for each function of the
+  # program), so a constructor's output moves whenever any module gains or
+  # loses a function, whether or not a row the analysis answers names it.
+  #
+  # An analysis's solve is a cutoff seam of the graph (`Argus.Graph.Solve`):
+  # what reads it runs again only when its value moved. So its value holds,
+  # of each constructor's rows, those that read its outputs back and no
+  # other (`narrow/4`): the row of each id a column of an output holds,
+  # and of each id inside such a value, at any depth. `Argus.FlowLog.Values.decode/2`
+  # reads no other row, so the rows an analysis answers are the same, and
+  # a solve whose outputs did not move has the value it had.
+  #
+  # A stage's outputs are left whole: a later program reads its ids in
+  # rows of its own, and is handed the rows of every value the stage
+  # holds (`Argus.FlowLog.Values.handed/2`).
 
   alias Argus.FlowLog.Values
   alias Roux.Blob

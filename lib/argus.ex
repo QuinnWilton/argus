@@ -40,16 +40,22 @@ defmodule Argus do
       `Argus.Package` and `Argus.Extractor` (with `Argus.Extractor.*`,
       `Argus.Instr`, `Argus.InstrId`, `Argus.Cfg`), writes its rules in
       Herbrand over `Argus.Rules.*` and `Argus.Schema`, builds findings
-      with `Argus.Findings`, and solves a program alone with
-      `Argus.FlowLog.solve/3`.
-    * **A reader of raw facts** uses `Argus.Facts`, `Argus.Values` and
-      `Argus.Pipeline.extract/2`.
+      with `Argus.Findings`, solves a program alone with
+      `Argus.FlowLog.solve/3`, and looks at what a run derived in a
+      bundle (`Argus.Debug`).
+    * **A reader of raw facts** uses `Argus.Facts`, `Argus.Values`,
+      `Argus.Pipeline.extract/2`, `Argus.Tsv` for the files of a facts
+      directory, and `Argus.Transcript.Function` for the labels a BEAM
+      file's own disassembly shows.
 
-  Everything else is how argus works (the query graph under
-  `Argus.Graph`, the pipeline, the extractors, the engine host under
-  `Argus.FlowLog`): documented for whoever reads the source, and
-  changed without notice. Herbrand says what it promises itself
-  (`Herbrand`, "What is promised").
+  Those modules are the ones with a page here. Everything else is how
+  argus works (the query graph under `Argus.Graph`, the pipeline's
+  stages, argus's own extractors and analysis modules, the engine host
+  under `Argus.FlowLog`): such a module says `@moduledoc false`, keeps
+  its documentation as a comment for whoever reads the source, and is
+  changed without notice. What a documented function or type names is
+  documented too. Herbrand says what it promises itself (`Herbrand`,
+  "What is promised").
 
   ## Architecture
 
@@ -69,7 +75,7 @@ defmodule Argus do
   """
   @spec analyze(
           [atom() | String.t()],
-          Argus.Analysis.analysis() | Argus.Analysis.Packaged.spec(),
+          Argus.Analysis.analysis() | Argus.Analysis.packaged(),
           keyword()
         ) ::
           Argus.FlowLog.Refusal.outcome(Argus.Analysis.result())

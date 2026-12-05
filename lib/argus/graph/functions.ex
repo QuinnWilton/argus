@@ -1,12 +1,12 @@
 defmodule Argus.Graph.Functions do
-  @moduledoc """
-  Function and producer queries for incremental extraction.
+  @moduledoc false
 
-  Function-local producers read one canonical body and its shared base.
-  Producers with module-wide dependencies read an assembled base;
-  its expensive CFG and reaching-definition work still comes from function queries.
-  Content-addressed traces preserve reuse without a session manifest.
-  """
+  # Function and producer queries for incremental extraction.
+  #
+  # Function-local producers read one canonical body and its shared base.
+  # Producers with module-wide dependencies read an assembled base;
+  # its expensive CFG and reaching-definition work still comes from function queries.
+  # Content-addressed traces preserve reuse without a session manifest.
 
   use Roux.Query,
     code: [exclude: &Argus.Graph.Reads.schema_module?/1],

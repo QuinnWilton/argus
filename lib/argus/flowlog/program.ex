@@ -1,31 +1,31 @@
 defmodule Argus.FlowLog.Program do
-  @moduledoc """
-  A Datalog program as FlowLog compiles it: its manifest (`inspect/2`),
-  and the engine that hosts it (`engine/3`).
+  @moduledoc false
 
-  The manifest is what the program reads and writes, as FlowLog resolves
-  them after pruning every relation no output reaches:
-
-      %{inputs: [%{name:, file:, columns:}], outputs: [%{name:, file:, columns:}]}
-
-  It is asked of the tool (`argus-flowlog-tool inspect`), which runs
-  FlowLog's front end and planner and no Rust compiler, so it is quick;
-  a program the tool rejects (it does not compile, or argus cannot host
-  it: an input not declared `mutable`, a column that is neither a symbol
-  nor a number) is `{:error, {:flowlog_program, path, diagnostic}}`, the
-  diagnostic rendered against the program's source.
-
-  An engine is built once per program digest and profile (`t:profile/0`)
-  and kept under the toolchain's `engines/<digest>/`: its executable
-  (`engine`, or `engine-quick` unoptimized), and the manifest it was
-  built from. Building generates the program's crate from the engine
-  template in a scratch directory, compiles it into the toolchain's
-  shared target directory, and installs the executable by rename; the
-  crate is removed whatever happens. A program's digest must name
-  everything its engine is built from (`Argus.Graph.Programs`): a stale
-  engine answers `hello` with the digest it was built for, and
-  `Argus.FlowLog.Engine` refuses it.
-  """
+  # A Datalog program as FlowLog compiles it: its manifest (`inspect/2`),
+  # and the engine that hosts it (`engine/3`).
+  #
+  # The manifest is what the program reads and writes, as FlowLog resolves
+  # them after pruning every relation no output reaches:
+  #
+  #     %{inputs: [%{name:, file:, columns:}], outputs: [%{name:, file:, columns:}]}
+  #
+  # It is asked of the tool (`argus-flowlog-tool inspect`), which runs
+  # FlowLog's front end and planner and no Rust compiler, so it is quick;
+  # a program the tool rejects (it does not compile, or argus cannot host
+  # it: an input not declared `mutable`, a column that is neither a symbol
+  # nor a number) is `{:error, {:flowlog_program, path, diagnostic}}`, the
+  # diagnostic rendered against the program's source.
+  #
+  # An engine is built once per program digest and profile (`t:profile/0`)
+  # and kept under the toolchain's `engines/<digest>/`: its executable
+  # (`engine`, or `engine-quick` unoptimized), and the manifest it was
+  # built from. Building generates the program's crate from the engine
+  # template in a scratch directory, compiles it into the toolchain's
+  # shared target directory, and installs the executable by rename; the
+  # crate is removed whatever happens. A program's digest must name
+  # everything its engine is built from (`Argus.Graph.Programs`): a stale
+  # engine answers `hello` with the digest it was built for, and
+  # `Argus.FlowLog.Engine` refuses it.
 
   require Logger
 

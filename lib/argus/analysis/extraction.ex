@@ -1,39 +1,39 @@
 defmodule Argus.Analysis.Extraction do
-  @moduledoc """
-  The stages derived over a facts directory, for a caller that solves
-  the rules over one (`Argus.Analysis.run_rules/3`, over a directory
-  `Argus.Analysis.extract_facts/3` wrote or one written by hand); the
-  query graph derives them itself (`Argus.Graph.Solve`):
+  @moduledoc false
 
-  - **Stage 0** (`Argus.Rules.Stage0`) derives the shared call graph
-    (`stage0_relations/0`: `call_edge` and the relations beside it) once,
-    so no analysis
-    re-derives it and the volatile instruction-level relations stay out of
-    every analysis's input set.
-  - **Arguments** (`Argus.Rules.Arguments`) derives what the argument
-    facts say of each call (`arguments_relations/0`: the calls argus
-    knows by name, what a call hands its callee, what it does) once,
-    beside stage 0 and over the facts alone (`derive_arguments/2`).
-  - **Points-to** (`Argus.Rules.PointsTo`), when an analysis reads it,
-    derives which objects a variable can hold (`points_to_relations/0`)
-    once: the fixpoint is most of a solve over a large program, and it
-    is the same for every analysis that asks. A program whose full
-    fixpoint outgrows the stage's budget runs it selective instead
-    (`Argus.Rules.PointsToSelective`, see `derive_points_to/2`).
-
-  - **Values** (`Argus.Rules.Values`), when an analysis reads it, derives
-    which literals each parameter may hold (`values_relations/0`) once
-    (`derive_values/2`).
-
-  `Argus.Analysis` delegates `derive_stage0/2`, `derive_arguments/2`,
-  `derive_points_to/2`, `derive_values/2`, their rules paths and
-  relation lists here.
-
-  What each stage writes is not listed here: it is read off the stage's
-  program (`Argus.Staged`), so a relation a stage newly outputs to a
-  `.facts` file is published, required and routed with no list to add
-  it to.
-  """
+  # The stages derived over a facts directory, for a caller that solves
+  # the rules over one (`Argus.Analysis.run_rules/3`, over a directory
+  # `Argus.Analysis.extract_facts/3` wrote or one written by hand); the
+  # query graph derives them itself (`Argus.Graph.Solve`):
+  #
+  # - **Stage 0** (`Argus.Rules.Stage0`) derives the shared call graph
+  #   (`stage0_relations/0`: `call_edge` and the relations beside it) once,
+  #   so no analysis
+  #   re-derives it and the volatile instruction-level relations stay out of
+  #   every analysis's input set.
+  # - **Arguments** (`Argus.Rules.Arguments`) derives what the argument
+  #   facts say of each call (`arguments_relations/0`: the calls argus
+  #   knows by name, what a call hands its callee, what it does) once,
+  #   beside stage 0 and over the facts alone (`derive_arguments/2`).
+  # - **Points-to** (`Argus.Rules.PointsTo`), when an analysis reads it,
+  #   derives which objects a variable can hold (`points_to_relations/0`)
+  #   once: the fixpoint is most of a solve over a large program, and it
+  #   is the same for every analysis that asks. A program whose full
+  #   fixpoint outgrows the stage's budget runs it selective instead
+  #   (`Argus.Rules.PointsToSelective`, see `derive_points_to/2`).
+  #
+  # - **Values** (`Argus.Rules.Values`), when an analysis reads it, derives
+  #   which literals each parameter may hold (`values_relations/0`) once
+  #   (`derive_values/2`).
+  #
+  # `Argus.Analysis` delegates `derive_stage0/2`, `derive_arguments/2`,
+  # `derive_points_to/2`, `derive_values/2`, their rules paths and
+  # relation lists here.
+  #
+  # What each stage writes is not listed here: it is read off the stage's
+  # program (`Argus.Staged`), so a relation a stage newly outputs to a
+  # `.facts` file is published, required and routed with no list to add
+  # it to.
 
   alias Argus.Analysis
   alias Argus.FlowLog.Values

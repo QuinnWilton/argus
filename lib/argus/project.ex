@@ -1,37 +1,38 @@
 defmodule Argus.Project do
-  @moduledoc """
-  A built project, as argus analyzes it: where it is, the ebins of the
-  program and of its dependencies, and where argus keeps its state for
-  it.
+  @moduledoc false
 
-  Each build tool has an adapter that finds them (`load/3`):
-
-  | Kind | Program | Dependencies | State |
-  |---|---|---|---|
-  | `:mix` | the compile path (in the VM Mix runs) | the build's other ebins | Mix's manifest path |
-  | `:rebar3` | the root app and `apps/*`, as one program | `_build/<profile>/lib/*/ebin`, the rest | `_build/<profile>/argus` |
-  | `:gleam` | `build/dev/erlang/<package>/ebin` | the other packages there | `build/argus` |
-  | `:erlang_mk` | `ebin/` | `deps/*/ebin` | `.erlang.mk/argus` |
-  | `:beams` | `--ebin DIR`s | `--dep-ebin DIR`s | `.argus` |
-
-  Explicit ebins (`apps:`/`deps:` as `{name, ebin}`, the escript's
-  `--app N=EBIN` and `--dep N=EBIN`) take the place of what an adapter
-  would find: the rebar3 plugin passes the exact ones rebar3 built.
-
-  The program's modules are analyzed; a dependency's are analyzed too
-  with `include_deps`, and otherwise only read for the specs of the
-  functions the program calls (`Argus.Specs.Source`). A dependency may
-  be an application of the project's own that its build analyzes apart
-  (`siblings`: a Mix umbrella's other children): analyzed with the
-  program, its modules are the program's code, not a fetched
-  dependency's (`dependency_module`, `Argus.Schema.Project`). Argus never puts
-  a project's ebins on the VM's code path, so a dependency can never
-  collide with a copy the escript carries.
-
-  argus does not build a project. An adapter names the command that does
-  (`build`), and `stale/1` lists the sources newer than their beams, for
-  a frontend to say so: the findings are about the code as last built.
-  """
+  # A built project, as argus analyzes it: where it is, the ebins of the
+  # program and of its dependencies, and where argus keeps its state for
+  # it.
+  #
+  # Each build tool has an adapter that finds them (`load/3`):
+  #
+  # | Kind | Program | Dependencies | State |
+  # |---|---|---|---|
+  # | `:mix` | the compile path (in the VM Mix runs) | the build's other ebins | Mix's manifest path |
+  # | `:rebar3` | the root app and `apps/*`, as one program |
+  # `_build/<profile>/lib/*/ebin`, the rest | `_build/<profile>/argus` |
+  # | `:gleam` | `build/dev/erlang/<package>/ebin` | the other packages there | `build/argus` |
+  # | `:erlang_mk` | `ebin/` | `deps/*/ebin` | `.erlang.mk/argus` |
+  # | `:beams` | `--ebin DIR`s | `--dep-ebin DIR`s | `.argus` |
+  #
+  # Explicit ebins (`apps:`/`deps:` as `{name, ebin}`, the escript's
+  # `--app N=EBIN` and `--dep N=EBIN`) take the place of what an adapter
+  # would find: the rebar3 plugin passes the exact ones rebar3 built.
+  #
+  # The program's modules are analyzed; a dependency's are analyzed too
+  # with `include_deps`, and otherwise only read for the specs of the
+  # functions the program calls (`Argus.Specs.Source`). A dependency may
+  # be an application of the project's own that its build analyzes apart
+  # (`siblings`: a Mix umbrella's other children): analyzed with the
+  # program, its modules are the program's code, not a fetched
+  # dependency's (`dependency_module`, `Argus.Schema.Project`). Argus never puts
+  # a project's ebins on the VM's code path, so a dependency can never
+  # collide with a copy the escript carries.
+  #
+  # argus does not build a project. An adapter names the command that does
+  # (`build`), and `stale/1` lists the sources newer than their beams, for
+  # a frontend to say so: the findings are about the code as last built.
 
   @enforce_keys [:kind, :root, :apps, :deps, :state_dir]
   defstruct [

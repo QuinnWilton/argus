@@ -1,25 +1,25 @@
 defmodule Argus.Priors.Questions.ProcessRole do
-  @moduledoc """
-  Whether a module fronts a process, or only contains a call.
+  @moduledoc false
 
-  `stateful_module_dependency`'s third clause (`Argus.Rules.Clientlib.Calls`) says a module depends
-  on a sibling when it reaches *any* function of it and the sibling has a
-  `GenServer.call` or cast *somewhere*: a facade reached through
-  delegation, like Oban's Notifier, is caught that way and nothing
-  resolved would catch it — and so is a pure ETS reader in a module that
-  happens to call a server from its `start_link`, which is where 29 of
-  32 of one analysis's false positives came from. The bytecode cannot
-  tell the two apart; a reader tells them apart by the module's name,
-  behaviours and functions, and so, the calibration spike found, does
-  the model: 100% precision at 0.7 on the binary this relation carries,
-  18 true positives to one false on the residue.
-
-  Asked about the modules with a call or cast and no callback loop of
-  their own. The row is the `noul` answer, "calling this module's public
-  functions sends a message to, or waits for a reply from, a long-lived
-  process", in thousandths; the six-way role the model also chooses
-  stays in the cache for the reader.
-  """
+  # Whether a module fronts a process, or only contains a call.
+  #
+  # `stateful_module_dependency`'s third clause (`Argus.Rules.Clientlib.Calls`) says a module depends
+  # on a sibling when it reaches *any* function of it and the sibling has a
+  # `GenServer.call` or cast *somewhere*: a facade reached through
+  # delegation, like Oban's Notifier, is caught that way and nothing
+  # resolved would catch it — and so is a pure ETS reader in a module that
+  # happens to call a server from its `start_link`, which is where 29 of
+  # 32 of one analysis's false positives came from. The bytecode cannot
+  # tell the two apart; a reader tells them apart by the module's name,
+  # behaviours and functions, and so, the calibration spike found, does
+  # the model: 100% precision at 0.7 on the binary this relation carries,
+  # 18 true positives to one false on the residue.
+  #
+  # Asked about the modules with a call or cast and no callback loop of
+  # their own. The row is the `noul` answer, "calling this module's public
+  # functions sends a message to, or waits for a reply from, a long-lived
+  # process", in thousandths; the six-way role the model also chooses
+  # stays in the cache for the reader.
 
   @behaviour Argus.Priors.Question
 

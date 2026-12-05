@@ -29,8 +29,15 @@ defmodule Argus.FlowLog do
   alias Argus.FlowLog.Toolchain
   alias Argus.FlowLog.Values
 
-  @typedoc "A solve's rows by relation, each column as `Argus.FlowLog.Values` spells it."
-  @type result :: %{String.t() => [[Values.value()]]}
+  @typedoc """
+  What a column of a row holds: text as it is, a number as an integer, a
+  boolean, a union value as a tuple that opens with its constructor's
+  name (a function as its ID), and a list as a list of these.
+  """
+  @type value :: String.t() | integer() | boolean() | tuple() | [value()]
+
+  @typedoc "A solve's rows by relation, each column a `t:value/0`."
+  @type result :: %{String.t() => [[value()]]}
 
   # 5 minutes: how long a commit may run by default.
   @default_timeout 300_000
@@ -123,7 +130,7 @@ defmodule Argus.FlowLog do
   `:ok` when argus can solve (`available?/0`), or why it cannot, as
   `Argus.FlowLog.Toolchain.ensure/1` gives it.
   """
-  @spec availability() :: :ok | {:error, Toolchain.reason()}
+  @spec availability() :: :ok | {:error, reason :: term()}
   def availability do
     with {:error, _} <- Toolchain.rust(),
          {:ok, _toolchain} <- Toolchain.ensure() do
@@ -421,10 +428,9 @@ defmodule Argus.FlowLog do
     |> Base.encode16(case: :lower)
   end
 
-  @doc """
-  The program's manifest (`Argus.FlowLog.Program.inspect/2`), memoized
-  for the VM by the program's files and the toolchain.
-  """
+  # The program's manifest (`Argus.FlowLog.Program.inspect/2`), memoized
+  # for the VM by the program's files and the toolchain.
+  @doc false
   @spec manifest(Path.t(), keyword()) :: {:ok, Program.manifest()} | {:error, term()}
   def manifest(rules_path, opts \\ []) do
     path = Path.expand(rules_path)
@@ -462,7 +468,8 @@ defmodule Argus.FlowLog do
     end
   end
 
-  @doc "The toolchain, as `{:ok, toolchain}` or `{:error, {:flowlog_unavailable, reason}}`."
+  # The toolchain, as `{:ok, toolchain}` or `{:error, {:flowlog_unavailable, reason}}`.
+  @doc false
   @spec toolchain(keyword()) :: {:ok, Toolchain.t()} | {:error, term()}
   def toolchain(opts \\ []) do
     case Toolchain.ensure(opts) do
@@ -472,12 +479,11 @@ defmodule Argus.FlowLog do
     end
   end
 
-  @typedoc """
-  The engine a program runs in: compiled for it (built, or installed from
-  a release's bundle), or the generic engine, the toolchain's tool run as
-  `serve` with the program (`args`), which plans the program as it starts
-  and needs no build.
-  """
+  # The engine a program runs in: compiled for it (built, or installed from
+  # a release's bundle), or the generic engine, the toolchain's tool run as
+  # `serve` with the program (`args`), which plans the program as it starts
+  # and needs no build.
+  @typedoc false
   @type built :: %{
           toolchain: Toolchain.t(),
           digest: String.t(),
@@ -487,23 +493,22 @@ defmodule Argus.FlowLog do
           args: [String.t()]
         }
 
-  @doc """
-  The engine a program runs in, as the `:engine` option chooses it, or
-  else `ARGUS_FLOWLOG_ENGINE`:
-
-    * `auto` (the default) — the program's compiled engine when it is
-      installed or a release's bundle holds it, else the generic engine,
-      which runs at once; a program the generic engine refuses is built.
-      Either engine stops a solve once a relation holds more rows than
-      its `.limitsize` at some round (`{:limitsize, relation, rows,
-      limit}`), by one count that both share, and writes nothing for it
-      (`Argus.FlowLog.Engine`, "A commit a limit stops");
-    * `compiled` — the compiled engine, built when missing;
-    * `generic` — the generic engine; a program it refuses is an error.
-
-  Any other value raises `ArgumentError`, naming the variable. `opts`
-  also take `:progress` (`Argus.FlowLog.Program.engines/3`).
-  """
+  # The engine a program runs in, as the `:engine` option chooses it, or
+  # else `ARGUS_FLOWLOG_ENGINE`:
+  #
+  #   * `auto` (the default) — the program's compiled engine when it is
+  #     installed or a release's bundle holds it, else the generic engine,
+  #     which runs at once; a program the generic engine refuses is built.
+  #     Either engine stops a solve once a relation holds more rows than
+  #     its `.limitsize` at some round (`{:limitsize, relation, rows,
+  #     limit}`), by one count that both share, and writes nothing for it
+  #     (`Argus.FlowLog.Engine`, "A commit a limit stops");
+  #   * `compiled` — the compiled engine, built when missing;
+  #   * `generic` — the generic engine; a program it refuses is an error.
+  #
+  # Any other value raises `ArgumentError`, naming the variable. `opts`
+  # also take `:progress` (`Argus.FlowLog.Program.engines/3`).
+  @doc false
   @spec engine(Path.t(), keyword()) :: {:ok, built()} | {:error, term()}
   def engine(rules_path, opts \\ []) do
     path = Path.expand(rules_path)
@@ -909,12 +914,11 @@ defmodule Argus.FlowLog do
     end
   end
 
-  @doc """
-  Starts `built`'s engine (`engine/2`), linked to the caller, as `run/3`
-  starts it: with `:workers` threads (default `default_workers/0`),
-  logging to the toolchain's log for the program, and profiled into the
-  `:profile` file when one is named (a generic engine only).
-  """
+  # Starts `built`'s engine (`engine/2`), linked to the caller, as `run/3`
+  # starts it: with `:workers` threads (default `default_workers/0`),
+  # logging to the toolchain's log for the program, and profiled into the
+  # `:profile` file when one is named (a generic engine only).
+  @doc false
   @spec start_engine(built(), keyword()) :: {:ok, Engine.t()} | {:error, term()}
   def start_engine(built, opts \\ []) do
     profile = if path = opts[:profile], do: ["--profile", Path.expand(path)], else: []

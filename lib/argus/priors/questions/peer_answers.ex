@@ -1,53 +1,53 @@
 defmodule Argus.Priors.Questions.PeerAnswers do
-  @moduledoc """
-  Whether the process a wait is on answers every request from within
-  the node, or its answer waits on another node, an external program, or
-  something that may never happen.
+  @moduledoc false
 
-  Two analyses report a wait on a peer whose answer they cannot see
-  coming. `blocking` reports a server's callback that calls another
-  server with no deadline (`:infinity`) or from handle_cast/2, where the
-  caller's own mailbox backs up while it waits; `startup` reports an
-  init/1 that reaches a `receive` with no `after`. Whether that is a
-  hazard turns on the peer: mnesia's recover server calling its monitor,
-  ejabberd's modules calling the hook registry, `code_server` answering
-  `code:call/1` — local services that reply to every request — are not
-  the peer that hangs; `dist_ac` waiting on another node, a pool
-  holding its callers until a connection frees, a port running `df` are.
-  The bytecode shows the call and the receive, not what the peer is; a
-  reader tells from names, and so, calibrated below, does the model.
-
-  Two kinds of subject, one question each:
-
-  - `server` — a GenServer another module calls: its name, behaviours,
-    API, and what its handle_call/3 calls. "When another process calls
-    this server, what does its reply wait on?"
-  - `wait` — a function with a `receive` that has no `after`: its name,
-    what it calls, its literals (the message tags it matches) and who
-    calls it. "What is the `receive` waiting for?"
-
-  Both answer one choice: `local` (a process or driver inside the node
-  that answers every request), `remote` (another node, a database, the
-  network, an external program) or `event` (something that may not
-  happen: a free resource, another request, a timer, a person). The row
-  carries the likeliest and its probability, and last the probability of
-  `local`, which the rules read.
-
-  ## Calibration
-
-  The 47 peers behind blocking's cast and `:infinity` findings and
-  startup's init/1 waits over the evaluation programs, ejabberd and
-  rabbitmq, read by hand: 37 answer from inside the node, 10 do not
-  (`dist_ac`, `global`, `rabbit_amqp_writer`, a DBConnection pool,
-  `gen_server:multi_call`'s receive, `peer:init/1`, kernel_config waiting
-  for other nodes, ejabberd's captcha and rabbit's disk monitor reading
-  a command's output). At 0.8 version 2 marks 78% of the 37 and none of
-  the 10, whose highest scored 0.62; at 0.7, 86%. Version 1's `event`
-  took "a message another part of the program may send", and the exit a
-  wait is sure to get — `supervisor:shutdown/1`'s `:DOWN` after a kill,
-  `proc_lib`'s — went there: 43% at 0.7. Naming the exit of a monitored
-  or stopped process as `local` fixed it without moving a negative.
-  """
+  # Whether the process a wait is on answers every request from within
+  # the node, or its answer waits on another node, an external program, or
+  # something that may never happen.
+  #
+  # Two analyses report a wait on a peer whose answer they cannot see
+  # coming. `blocking` reports a server's callback that calls another
+  # server with no deadline (`:infinity`) or from handle_cast/2, where the
+  # caller's own mailbox backs up while it waits; `startup` reports an
+  # init/1 that reaches a `receive` with no `after`. Whether that is a
+  # hazard turns on the peer: mnesia's recover server calling its monitor,
+  # ejabberd's modules calling the hook registry, `code_server` answering
+  # `code:call/1` — local services that reply to every request — are not
+  # the peer that hangs; `dist_ac` waiting on another node, a pool
+  # holding its callers until a connection frees, a port running `df` are.
+  # The bytecode shows the call and the receive, not what the peer is; a
+  # reader tells from names, and so, calibrated below, does the model.
+  #
+  # Two kinds of subject, one question each:
+  #
+  # - `server` — a GenServer another module calls: its name, behaviours,
+  #   API, and what its handle_call/3 calls. "When another process calls
+  #   this server, what does its reply wait on?"
+  # - `wait` — a function with a `receive` that has no `after`: its name,
+  #   what it calls, its literals (the message tags it matches) and who
+  #   calls it. "What is the `receive` waiting for?"
+  #
+  # Both answer one choice: `local` (a process or driver inside the node
+  # that answers every request), `remote` (another node, a database, the
+  # network, an external program) or `event` (something that may not
+  # happen: a free resource, another request, a timer, a person). The row
+  # carries the likeliest and its probability, and last the probability of
+  # `local`, which the rules read.
+  #
+  # ## Calibration
+  #
+  # The 47 peers behind blocking's cast and `:infinity` findings and
+  # startup's init/1 waits over the evaluation programs, ejabberd and
+  # rabbitmq, read by hand: 37 answer from inside the node, 10 do not
+  # (`dist_ac`, `global`, `rabbit_amqp_writer`, a DBConnection pool,
+  # `gen_server:multi_call`'s receive, `peer:init/1`, kernel_config waiting
+  # for other nodes, ejabberd's captcha and rabbit's disk monitor reading
+  # a command's output). At 0.8 version 2 marks 78% of the 37 and none of
+  # the 10, whose highest scored 0.62; at 0.7, 86%. Version 1's `event`
+  # took "a message another part of the program may send", and the exit a
+  # wait is sure to get — `supervisor:shutdown/1`'s `:DOWN` after a kill,
+  # `proc_lib`'s — went there: 43% at 0.7. Naming the exit of a monitored
+  # or stopped process as `local` fixed it without moving a negative.
 
   @behaviour Argus.Priors.Question
 

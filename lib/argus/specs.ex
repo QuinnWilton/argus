@@ -1,51 +1,51 @@
 defmodule Argus.Specs do
-  @moduledoc """
-  What a function's `@spec` claims it returns, reduced to the few shapes
-  a rule can use.
+  @moduledoc false
 
-  A spec is an unverified claim: nothing checks that `ets:delete/2`
-  returns `true` except the author, and a spec can be wrong. The facts
-  built from specs may therefore only *suppress* a finding (a callee
-  whose spec names no failure value is not a result anyone must check)
-  or *confirm* one another rule already derived; no rule reports a
-  finding on a spec alone.
-
-  ## Shapes
-
-  - `:can_fail` — the return type names a value that says the call did
-    not do its job: `{:error, _}`, `:error`, `nil`, `false`, `:undefined`
-    or `{:EXIT, _}`. `boolean()` is `true | false` and so can fail: the
-    `false` of `:ets.insert_new/2` is the insert that did not happen.
-    Only literal values count; `atom()` is not taken to include `:error`.
-  - `:total` — the return type is known and names none of those values:
-    `true`, `:ok`, `table()`, `reference()`. `term()` and `any()` are not
-    known, and a union containing either is not total.
-  - `:constant` — the return type is one literal atom (`:ok`, `true`),
-    so the result tells a caller nothing: also `:total`.
-  - `:no_return` — every clause returns `no_return()` or `none()`.
-  - `:returns_pid` — a clause may return a pid, bare or as `{:ok, pid}`.
-
-  A function may have several shapes (`t:GenServer.on_start/0` both
-  returns a pid and can fail), or none: no spec, or a spec whose return
-  is `term()`, is *unknown*, never "cannot fail".
-
-  User and remote types are resolved to a bounded depth (four levels);
-  what lies below is unknown. `:mnesia` and `Ecto.Repo` ship no spec
-  chunk: every function of theirs is unknown.
-
-  ## Where specs come from
-
-  `of_beam/1` reads an analyzed module's own beam (its debug info);
-  `installed/1` looks a module up on the code path, and memoizes the
-  answer per module for the life of the VM, keyed by the file it was read
-  from, so a recompiled dependency is read again. `installed/2` and
-  `of_beam/2` use a caller-owned memo for one run. With `Argus.Specs.Source`
-  (`Argus.Pipeline`'s `specs_source:`), the memo resolves modules through the
-  project's ebins and installed OTP instead of the code path.
-  What reading one module's specs can give is
-  `interface_digest/2`: the query graph keys each read on it
-  (`Argus.Graph.Reads`'s `installed_specs`).
-  """
+  # What a function's `@spec` claims it returns, reduced to the few shapes
+  # a rule can use.
+  #
+  # A spec is an unverified claim: nothing checks that `ets:delete/2`
+  # returns `true` except the author, and a spec can be wrong. The facts
+  # built from specs may therefore only *suppress* a finding (a callee
+  # whose spec names no failure value is not a result anyone must check)
+  # or *confirm* one another rule already derived; no rule reports a
+  # finding on a spec alone.
+  #
+  # ## Shapes
+  #
+  # - `:can_fail` — the return type names a value that says the call did
+  #   not do its job: `{:error, _}`, `:error`, `nil`, `false`, `:undefined`
+  #   or `{:EXIT, _}`. `boolean()` is `true | false` and so can fail: the
+  #   `false` of `:ets.insert_new/2` is the insert that did not happen.
+  #   Only literal values count; `atom()` is not taken to include `:error`.
+  # - `:total` — the return type is known and names none of those values:
+  #   `true`, `:ok`, `table()`, `reference()`. `term()` and `any()` are not
+  #   known, and a union containing either is not total.
+  # - `:constant` — the return type is one literal atom (`:ok`, `true`),
+  #   so the result tells a caller nothing: also `:total`.
+  # - `:no_return` — every clause returns `no_return()` or `none()`.
+  # - `:returns_pid` — a clause may return a pid, bare or as `{:ok, pid}`.
+  #
+  # A function may have several shapes (`t:GenServer.on_start/0` both
+  # returns a pid and can fail), or none: no spec, or a spec whose return
+  # is `term()`, is *unknown*, never "cannot fail".
+  #
+  # User and remote types are resolved to a bounded depth (four levels);
+  # what lies below is unknown. `:mnesia` and `Ecto.Repo` ship no spec
+  # chunk: every function of theirs is unknown.
+  #
+  # ## Where specs come from
+  #
+  # `of_beam/1` reads an analyzed module's own beam (its debug info);
+  # `installed/1` looks a module up on the code path, and memoizes the
+  # answer per module for the life of the VM, keyed by the file it was read
+  # from, so a recompiled dependency is read again. `installed/2` and
+  # `of_beam/2` use a caller-owned memo for one run. With `Argus.Specs.Source`
+  # (`Argus.Pipeline`'s `specs_source:`), the memo resolves modules through the
+  # project's ebins and installed OTP instead of the code path.
+  # What reading one module's specs can give is
+  # `interface_digest/2`: the query graph keys each read on it
+  # (`Argus.Graph.Reads`'s `installed_specs`).
 
   require Record
 

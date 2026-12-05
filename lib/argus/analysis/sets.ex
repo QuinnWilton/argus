@@ -1,23 +1,23 @@
 defmodule Argus.Analysis.Sets do
-  @moduledoc """
-  The concern vocabulary, the named sets of analyses, and how a
-  selection (`Argus.Findings.run/2`'s `:analyses`) resolves to modules.
+  @moduledoc false
 
-  An analysis answers "what goes wrong". Mechanism (rpc vs
-  GenServer.call), phase (init vs terminate) and proximity (export vs
-  request-direct) are columns on a relation, never separate analyses; a
-  defect has one owner, and every built-in analysis is named after the
-  concern it owns.
-
-  A set names analyses a caller runs together: `:all` (every built-in
-  but `:coverage`, which measures the extractor pipeline rather than the
-  analyzed code), `:default` (what the `:argus` compiler runs without configuration),
-  `:security`, `:effects` and `:otp` (everything else). A selection is a
-  set or a list of concern names and sets; a name that is not a built-in
-  is an unknown analysis.
-
-  `Argus.Analysis` delegates `sets/0` and `set/1` here.
-  """
+  # The concern vocabulary, the named sets of analyses, and how a
+  # selection (`Argus.Findings.run/2`'s `:analyses`) resolves to modules.
+  #
+  # An analysis answers "what goes wrong". Mechanism (rpc vs
+  # GenServer.call), phase (init vs terminate) and proximity (export vs
+  # request-direct) are columns on a relation, never separate analyses; a
+  # defect has one owner, and every built-in analysis is named after the
+  # concern it owns.
+  #
+  # A set names analyses a caller runs together: `:all` (every built-in
+  # but `:coverage`, which measures the extractor pipeline rather than the
+  # analyzed code), `:default` (what the `:argus` compiler runs without configuration),
+  # `:security`, `:effects` and `:otp` (everything else). A selection is a
+  # set or a list of concern names and sets; a name that is not a built-in
+  # is an unknown analysis.
+  #
+  # `Argus.Analysis` delegates `sets/0` and `set/1` here.
 
   alias Argus.Analysis.Catalog
   alias Argus.Analysis.Selection

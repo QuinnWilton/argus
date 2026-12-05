@@ -1,23 +1,23 @@
 defmodule Argus.Extractors.Specs do
-  @moduledoc """
-  What the specs of a module's functions, and of the remote functions it
-  calls, claim they return.
+  @moduledoc false
 
-  ## Emitted facts
-
-  - `spec_return(func, shape, origin)` — one row per shape
-    `Argus.Specs` reads from a spec: `can_fail`, `total`, `no_return`,
-    `returns_pid`. `origin` is `analyzed` for the module's own functions
-    (read from its beam) and `installed` for a remote callee (read from
-    the code path, memoized per module). A function with no row is
-    unknown.
-
-  Specs are claims nothing verified, so the rules that read these rows use
-  them to stay quiet (a callee whose spec is `true` has no failure to
-  check) or to confirm, never to report on their own. The installed rows
-  depend on where the callee's specs are read from: the query graph
-  depends on each read (`Argus.Graph.Reads`'s `installed_specs`).
-  """
+  # What the specs of a module's functions, and of the remote functions it
+  # calls, claim they return.
+  #
+  # ## Emitted facts
+  #
+  # - `spec_return(func, shape, origin)` — one row per shape
+  #   `Argus.Specs` reads from a spec: `can_fail`, `total`, `no_return`,
+  #   `returns_pid`. `origin` is `analyzed` for the module's own functions
+  #   (read from its beam) and `installed` for a remote callee (read from
+  #   the code path, memoized per module). A function with no row is
+  #   unknown.
+  #
+  # Specs are claims nothing verified, so the rules that read these rows use
+  # them to stay quiet (a callee whose spec is `true` has no failure to
+  # check) or to confirm, never to report on their own. The installed rows
+  # depend on where the callee's specs are read from: the query graph
+  # depends on each read (`Argus.Graph.Reads`'s `installed_specs`).
 
   @behaviour Argus.Extractor
 
@@ -32,7 +32,7 @@ defmodule Argus.Extractors.Specs do
   def relations, do: [:spec_return]
 
   @impl true
-  @spec extract(Argus.Extractor.module_data()) :: Argus.Pipeline.Emit.facts()
+  @spec extract(Argus.Extractor.module_data()) :: Argus.Facts.raw()
   def extract(module_data) do
     mod = module_data.module
     memo = Map.get(module_data, :installed_specs)

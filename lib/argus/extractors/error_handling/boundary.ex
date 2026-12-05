@@ -1,31 +1,31 @@
 defmodule Argus.Extractors.ErrorHandling.Boundary do
-  @moduledoc """
-  Whether a `try` (or Erlang `catch`) protects nothing but operations
-  whose failure is another process's, a port's or a name's state.
+  @moduledoc false
 
-  A catch-all around `send(pid, msg)`, `GenServer.call(server, req)`,
-  `:supervisor.which_children(sup)` or `:ets.new(name, [:named_table |
-  _])` takes a dead peer, a timeout, a node gone, a name already taken:
-  what the program set out to tolerate when it wrapped the operation.
-  None of it is a bug in the code the try protects, and the peer that
-  crashed logged its own crash. `failure.unhandled_failure`'s "rescue"
-  kind is about the other kind of try — one around the program's own
-  logic, where a catch-all turns a bug into silence.
-
-  So a region qualifies when every instruction in it is either one of
-  those operations or cannot raise at all: moves, term construction,
-  allocation, line markers, jumps and branches, a guard BIF with a fail
-  label, a comparison or a type test. Anything else — a call to any
-  other function, a BIF that raises, arithmetic, a `badmatch` or a
-  `case_end` — may be the program's own failure, and the region does
-  not. This list says only what `Argus.Instr` does not, whether an
-  instruction can raise, and a kind it does not list is taken to.
-
-  A region that builds and emits a log line and does nothing else
-  qualifies too (`log_region?/3`): what a catch-all there hides is a
-  failed log handler or a malformed log argument, and what is lost is
-  the line.
-  """
+  # Whether a `try` (or Erlang `catch`) protects nothing but operations
+  # whose failure is another process's, a port's or a name's state.
+  #
+  # A catch-all around `send(pid, msg)`, `GenServer.call(server, req)`,
+  # `:supervisor.which_children(sup)` or `:ets.new(name, [:named_table |
+  # _])` takes a dead peer, a timeout, a node gone, a name already taken:
+  # what the program set out to tolerate when it wrapped the operation.
+  # None of it is a bug in the code the try protects, and the peer that
+  # crashed logged its own crash. `failure.unhandled_failure`'s "rescue"
+  # kind is about the other kind of try — one around the program's own
+  # logic, where a catch-all turns a bug into silence.
+  #
+  # So a region qualifies when every instruction in it is either one of
+  # those operations or cannot raise at all: moves, term construction,
+  # allocation, line markers, jumps and branches, a guard BIF with a fail
+  # label, a comparison or a type test. Anything else — a call to any
+  # other function, a BIF that raises, arithmetic, a `badmatch` or a
+  # `case_end` — may be the program's own failure, and the region does
+  # not. This list says only what `Argus.Instr` does not, whether an
+  # instruction can raise, and a kind it does not list is taken to.
+  #
+  # A region that builds and emits a log line and does nothing else
+  # qualifies too (`log_region?/3`): what a catch-all there hides is a
+  # failed log handler or a malformed log argument, and what is lost is
+  # the line.
 
   alias Argus.EffectModel
   alias Argus.Extractor.Dispatch

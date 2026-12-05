@@ -1,20 +1,20 @@
 defmodule Argus.FlowLog.Hosted do
-  @moduledoc """
-  A Herbrand program solved once on argus's FlowLog: what
-  `Argus.FlowLog.solve/3` does, which is the function to call.
+  @moduledoc false
 
-  It is apart from `Argus.FlowLog` so that no query of the graph has
-  Herbrand in the code it is versioned by. `Argus.FlowLog` is in every
-  solve's version, and names this module only at run time.
-
-  The steps are Herbrand's (`Herbrand.FlowLog`): the program lowered and
-  written as text, its inputs as the files an engine reads, and the
-  engine's files read back as the program's answer. Between them the
-  text and the inputs are written to a scratch directory, and the
-  program is solved once in an engine of its own. A solve a limit stops
-  answers the limit, and nothing the engine wrote as it stopped is read
-  (`Argus.FlowLog.Engine`, "A commit a limit stops").
-  """
+  # A Herbrand program solved once on argus's FlowLog: what
+  # `Argus.FlowLog.solve/3` does, which is the function to call.
+  #
+  # It is apart from `Argus.FlowLog` so that no query of the graph has
+  # Herbrand in the code it is versioned by. `Argus.FlowLog` is in every
+  # solve's version, and names this module only at run time.
+  #
+  # The steps are Herbrand's (`Herbrand.FlowLog`): the program lowered and
+  # written as text, its inputs as the files an engine reads, and the
+  # engine's files read back as the program's answer. Between them the
+  # text and the inputs are written to a scratch directory, and the
+  # program is solved once in an engine of its own. A solve a limit stops
+  # answers the limit, and nothing the engine wrote as it stopped is read
+  # (`Argus.FlowLog.Engine`, "A commit a limit stops").
 
   alias Argus.FlowLog
   alias Herbrand.FlowLog.Prepared

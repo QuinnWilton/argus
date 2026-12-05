@@ -1,89 +1,89 @@
 defmodule Argus.Extractors.ErrorHandling.CatchClauses do
-  @moduledoc """
-  What a `try` handler catches: the classes it tests for, the reason tags
-  it discriminates on, and whether some path catches a class outright.
+  @moduledoc false
 
-  ## Reading the bytecode
-
-  `{:try, reg, {:f, L}}` installs a handler; the block at `L` begins with
-  `{:try_case, reg}`, after which `{x,0}` holds the class (`:error`,
-  `:exit`, `:throw`), `{x,1}` the reason and `{x,2}` the stacktrace. The
-  clauses of an Elixir `rescue`/`catch` compile to tests on those
-  registers: a class test is `is_eq_exact {x,0} :exit`; a reason pattern
-  such as `{:noproc, _}` is `is_tagged_tuple {x,1} 2 :noproc`, or an
-  `is_eq_exact` on an element pulled out with `get_tuple_element`. A
-  clause with no pattern on the reason (`catch :exit, reason ->`,
-  `rescue e ->`) tests the class and runs its body. A clause that no
-  clause matches falls to a block that re-raises (`bif raise`).
-
-  The walk follows every path from `try_case` — the pass and fail edges of
-  each test, every `select_val` arm, jumps and fallthroughs — carrying the
-  class the path has established and whether it has tested the reason
-  (`{x,1}` or a register copied or projected from it). A path that ends in
-  a normal return without having tested the reason catches its class
-  outright (`total`); a class established on any such path is a class the
-  handler catches. Paths that end raising again what was caught are not
-  catches (below). Reason tags
-  are the atoms compared along a catching path, recorded against that
-  path's class — so `catch :exit, {:noproc, _}` yields the pair
-  `{:exit, :noproc}` and nothing for `:error`. Within one clause the
-  atoms its body compares count too (a `case` in the body), the same
-  over-approximation `callback_tag` makes: a rule asks whether a tag is
-  NOT handled, so seeing too many suppresses rather than invents.
-
-  Some of those atoms head the reason, a tuple the clause tests for
-  (`tuple_tags`): an `is_tagged_tuple` of the reason, or a comparison on
-  a register holding the reason's first element. `catch :exit, {:noproc,
-  _}` yields `:noproc` in both; `catch :exit, :noproc` compares the
-  reason itself and yields it only as a tag. The two catch different
-  exits — a `GenServer.call` to a dead process exits with `{:noproc,
-  {GenServer, :call, _}}`, a `GenServer.stop` with bare `:noproc` — so a
-  rule that asks about one reads the right set. An atom that heads the
-  reason's first element, itself a tuple, is an `inner_tags` one:
-  `catch :exit, {{:shutdown, _}, _}` yields `:shutdown` there, and none
-  in `tuple_tags`. A call whose peer stops with `{:shutdown, reason}`
-  exits with that shape, and one whose peer stops with `:shutdown` with
-  `{:shutdown, _}`: the walk keeps, per register, where in the reason
-  its value sits, so the two are told apart.
-
-  A clause that takes the reason by its shape alone, a tuple whose
-  elements it never compares (`catch exit:{Reason, _}`), is
-  `open_tuples`: it catches every tuple reason of its class, whatever
-  the tag, `{:shutdown, _}` and `{:normal, _}` among them — when it
-  keeps what it catches. A path that re-raises in tail position (`exit:
-  {Reason, _} -> exit(Reason)`) takes nothing: no tag, no tuple and no
-  class outright. And a tag the path passed an inequality with (`when
-  Reason =/= shutdown`, or the other side of an earlier clause's test)
-  is one it does not take: an open clause counts only when another
-  catching path takes each tag it excluded.
-
-  An Elixir `rescue X` tests the reason's `__struct__` (a `map_get`
-  before `Exception.normalize/3`); the register that read holds is
-  treated as a projection of the reason, so the clause counts as tested
-  and `X` is its tag.
-
-  ## Raising again, and raising something else
-
-  A handler raises again when what it raises is what it caught: the
-  class it caught, and the caught value. The value is the reason, a
-  part the clause took out of it (`exit: {Reason, _} -> exit(Reason)`),
-  or the exception Elixir makes of it (`Exception.normalize/3` for
-  `rescue e ->`, `Kernel.Utils.raise/1` for `raise e` and `reraise e,
-  stacktrace`) and what that was made of (`e.original`, and a part of
-  it), in the register the raise reads it from: the first
-  argument of `erlang:error/1,2,3`, `exit/1` and `throw/1`, the second
-  of `erlang:raise/3` and `raw_raise`. The class is the call's own, or
-  for `raise/3` its first argument: the register `try_case` left the
-  class in, or an atom moved there. A path with no class test may have
-  caught any class, the raised one among them. The stacktrace is not
-  asked: it changes nothing of what the caller dies of.
-
-  A handler that raises anything else has taken what it caught and
-  fails in a way of its own: `catch :exit, reason -> raise MyError,
-  inspect(reason)` catches the exit (its caller sees no exit), and so
-  does a `rescue` that raises a clearer exception. Such a path ends in
-  a catch of its class, as one that returns does.
-  """
+  # What a `try` handler catches: the classes it tests for, the reason tags
+  # it discriminates on, and whether some path catches a class outright.
+  #
+  # ## Reading the bytecode
+  #
+  # `{:try, reg, {:f, L}}` installs a handler; the block at `L` begins with
+  # `{:try_case, reg}`, after which `{x,0}` holds the class (`:error`,
+  # `:exit`, `:throw`), `{x,1}` the reason and `{x,2}` the stacktrace. The
+  # clauses of an Elixir `rescue`/`catch` compile to tests on those
+  # registers: a class test is `is_eq_exact {x,0} :exit`; a reason pattern
+  # such as `{:noproc, _}` is `is_tagged_tuple {x,1} 2 :noproc`, or an
+  # `is_eq_exact` on an element pulled out with `get_tuple_element`. A
+  # clause with no pattern on the reason (`catch :exit, reason ->`,
+  # `rescue e ->`) tests the class and runs its body. A clause that no
+  # clause matches falls to a block that re-raises (`bif raise`).
+  #
+  # The walk follows every path from `try_case` — the pass and fail edges of
+  # each test, every `select_val` arm, jumps and fallthroughs — carrying the
+  # class the path has established and whether it has tested the reason
+  # (`{x,1}` or a register copied or projected from it). A path that ends in
+  # a normal return without having tested the reason catches its class
+  # outright (`total`); a class established on any such path is a class the
+  # handler catches. Paths that end raising again what was caught are not
+  # catches (below). Reason tags
+  # are the atoms compared along a catching path, recorded against that
+  # path's class — so `catch :exit, {:noproc, _}` yields the pair
+  # `{:exit, :noproc}` and nothing for `:error`. Within one clause the
+  # atoms its body compares count too (a `case` in the body), the same
+  # over-approximation `callback_tag` makes: a rule asks whether a tag is
+  # NOT handled, so seeing too many suppresses rather than invents.
+  #
+  # Some of those atoms head the reason, a tuple the clause tests for
+  # (`tuple_tags`): an `is_tagged_tuple` of the reason, or a comparison on
+  # a register holding the reason's first element. `catch :exit, {:noproc,
+  # _}` yields `:noproc` in both; `catch :exit, :noproc` compares the
+  # reason itself and yields it only as a tag. The two catch different
+  # exits — a `GenServer.call` to a dead process exits with `{:noproc,
+  # {GenServer, :call, _}}`, a `GenServer.stop` with bare `:noproc` — so a
+  # rule that asks about one reads the right set. An atom that heads the
+  # reason's first element, itself a tuple, is an `inner_tags` one:
+  # `catch :exit, {{:shutdown, _}, _}` yields `:shutdown` there, and none
+  # in `tuple_tags`. A call whose peer stops with `{:shutdown, reason}`
+  # exits with that shape, and one whose peer stops with `:shutdown` with
+  # `{:shutdown, _}`: the walk keeps, per register, where in the reason
+  # its value sits, so the two are told apart.
+  #
+  # A clause that takes the reason by its shape alone, a tuple whose
+  # elements it never compares (`catch exit:{Reason, _}`), is
+  # `open_tuples`: it catches every tuple reason of its class, whatever
+  # the tag, `{:shutdown, _}` and `{:normal, _}` among them — when it
+  # keeps what it catches. A path that re-raises in tail position (`exit:
+  # {Reason, _} -> exit(Reason)`) takes nothing: no tag, no tuple and no
+  # class outright. And a tag the path passed an inequality with (`when
+  # Reason =/= shutdown`, or the other side of an earlier clause's test)
+  # is one it does not take: an open clause counts only when another
+  # catching path takes each tag it excluded.
+  #
+  # An Elixir `rescue X` tests the reason's `__struct__` (a `map_get`
+  # before `Exception.normalize/3`); the register that read holds is
+  # treated as a projection of the reason, so the clause counts as tested
+  # and `X` is its tag.
+  #
+  # ## Raising again, and raising something else
+  #
+  # A handler raises again when what it raises is what it caught: the
+  # class it caught, and the caught value. The value is the reason, a
+  # part the clause took out of it (`exit: {Reason, _} -> exit(Reason)`),
+  # or the exception Elixir makes of it (`Exception.normalize/3` for
+  # `rescue e ->`, `Kernel.Utils.raise/1` for `raise e` and `reraise e,
+  # stacktrace`) and what that was made of (`e.original`, and a part of
+  # it), in the register the raise reads it from: the first
+  # argument of `erlang:error/1,2,3`, `exit/1` and `throw/1`, the second
+  # of `erlang:raise/3` and `raw_raise`. The class is the call's own, or
+  # for `raise/3` its first argument: the register `try_case` left the
+  # class in, or an atom moved there. A path with no class test may have
+  # caught any class, the raised one among them. The stacktrace is not
+  # asked: it changes nothing of what the caller dies of.
+  #
+  # A handler that raises anything else has taken what it caught and
+  # fails in a way of its own: `catch :exit, reason -> raise MyError,
+  # inspect(reason)` catches the exit (its caller sees no exit), and so
+  # does a `rescue` that raises a clearer exception. Such a path ends in
+  # a catch of its class, as one that returns does.
 
   alias Argus.Instr
   import Argus.Instr, only: [slot: 1]

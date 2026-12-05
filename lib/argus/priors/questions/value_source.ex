@@ -1,53 +1,53 @@
 defmodule Argus.Priors.Questions.ValueSource do
-  @moduledoc """
-  What the value a sink converts is: a name the operator configures, an
-  identifier from the program's own code, bytes the program stored
-  itself, a message from its own cluster, a developer's or operator's
-  input to a tool — or data from outside the system.
+  @moduledoc false
 
-  `unsafe_input` reports a sink no request reaches where the library's
-  users can hand it anything: an atom made of an exported function's
-  parameter, every `binary_to_term` without `:safe`, code execution the
-  exports reach. On real programs most of those are library API doing
-  what it is for — a pool's name from its start options, a `dets` file's
-  own records, a mix task's `System.cmd`, a message from another node of
-  the same cluster — and a few are the bug: tesla's Mint adapter making
-  an atom of a URL's scheme, a node name read from a Postgres
-  notification, a boot server decoding UDP. The bytecode cannot tell a
-  cache's name from a URL's scheme; a reader tells them apart by the
-  names around the call, and so, calibrated below, does the model.
-
-  Asked about the functions that hold an unbounded sink, one subject per
-  function and kind of sink; the functions of one module ride in one
-  request. The state is names: the module, its behaviours and exported
-  functions, and for each function the call it makes, what else it
-  calls, its literals and who calls it. The question asks what the value
-  *is* — "what is the string `binary_to_atom` turns into an atom" — and
-  not where the function is used from: a question about use gets an
-  answer about the callers.
-
-  The row carries the likeliest kind and its probability, and last the
-  probability that the value is not outside data: the mass of every
-  other kind. `unsafe_input` reads that mass.
-
-  ## Calibration
-
-  232 rows of `unsafe_input`'s no-request titles, read by hand, over the
-  ten evaluation programs (four apps, the Phoenix stack, OTP's kernel,
-  stdlib and mnesia), ejabberd and rabbitmq: 212 are not outside data
-  (56 an operator's input, 56 stored, 52 configured, 34 code, 14 the
-  cluster's) and 20 are. At a mass of 0.9 version 2 moves 68% of the
-  212 at 98% precision and leaves 17 of the 20; the three it moves are
-  Livebook's git client and editor completion, input from Livebook's
-  own user. At 0.95 it moves 51% and leaves all 20. Version 1 named a
-  queue among the configured names and had no word for text read at
-  compile time: 63% at 98.5%, rabbit's client-declared queue names at
-  0.98, router and template compilers answered outside. A second
-  question asking whether an outsider can choose the value, as a
-  `noul`, calibrated worse than the mass (20% coverage at 98%) and was
-  dropped. Showing who calls the function helps here, where the value
-  arrives through the arguments: without `called_by`, 65% at 98.6%.
-  """
+  # What the value a sink converts is: a name the operator configures, an
+  # identifier from the program's own code, bytes the program stored
+  # itself, a message from its own cluster, a developer's or operator's
+  # input to a tool — or data from outside the system.
+  #
+  # `unsafe_input` reports a sink no request reaches where the library's
+  # users can hand it anything: an atom made of an exported function's
+  # parameter, every `binary_to_term` without `:safe`, code execution the
+  # exports reach. On real programs most of those are library API doing
+  # what it is for — a pool's name from its start options, a `dets` file's
+  # own records, a mix task's `System.cmd`, a message from another node of
+  # the same cluster — and a few are the bug: tesla's Mint adapter making
+  # an atom of a URL's scheme, a node name read from a Postgres
+  # notification, a boot server decoding UDP. The bytecode cannot tell a
+  # cache's name from a URL's scheme; a reader tells them apart by the
+  # names around the call, and so, calibrated below, does the model.
+  #
+  # Asked about the functions that hold an unbounded sink, one subject per
+  # function and kind of sink; the functions of one module ride in one
+  # request. The state is names: the module, its behaviours and exported
+  # functions, and for each function the call it makes, what else it
+  # calls, its literals and who calls it. The question asks what the value
+  # *is* — "what is the string `binary_to_atom` turns into an atom" — and
+  # not where the function is used from: a question about use gets an
+  # answer about the callers.
+  #
+  # The row carries the likeliest kind and its probability, and last the
+  # probability that the value is not outside data: the mass of every
+  # other kind. `unsafe_input` reads that mass.
+  #
+  # ## Calibration
+  #
+  # 232 rows of `unsafe_input`'s no-request titles, read by hand, over the
+  # ten evaluation programs (four apps, the Phoenix stack, OTP's kernel,
+  # stdlib and mnesia), ejabberd and rabbitmq: 212 are not outside data
+  # (56 an operator's input, 56 stored, 52 configured, 34 code, 14 the
+  # cluster's) and 20 are. At a mass of 0.9 version 2 moves 68% of the
+  # 212 at 98% precision and leaves 17 of the 20; the three it moves are
+  # Livebook's git client and editor completion, input from Livebook's
+  # own user. At 0.95 it moves 51% and leaves all 20. Version 1 named a
+  # queue among the configured names and had no word for text read at
+  # compile time: 63% at 98.5%, rabbit's client-declared queue names at
+  # 0.98, router and template compilers answered outside. A second
+  # question asking whether an outsider can choose the value, as a
+  # `noul`, calibrated worse than the mass (20% coverage at 98%) and was
+  # dropped. Showing who calls the function helps here, where the value
+  # arrives through the arguments: without `called_by`, 65% at 98.6%.
 
   @behaviour Argus.Priors.Question
 

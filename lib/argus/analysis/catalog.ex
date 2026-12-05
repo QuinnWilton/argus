@@ -1,17 +1,17 @@
 defmodule Argus.Analysis.Catalog do
-  @moduledoc """
-  The built-in analyses: which modules implement `Argus.Analysis`, how
-  to find one by name, what it declares, and where its rules live.
+  @moduledoc false
 
-  Discovery reads the `:argus_beam` application's module list, keeping the
-  modules that export the behaviour's required callbacks, sorted by
-  name. Discovery is cached once per VM; the application's module list is
-  fixed when it loads. Relation definitions are read through their accessors.
-
-  `Argus.Analysis` delegates its lookup functions here
-  (`builtin_analyses/0`, `fetch_module/1`, `output_relations/1`, ...);
-  callers use those.
-  """
+  # The built-in analyses: which modules implement `Argus.Analysis`, how
+  # to find one by name, what it declares, and where its rules live.
+  #
+  # Discovery reads the `:argus_beam` application's module list, keeping the
+  # modules that export the behaviour's required callbacks, sorted by
+  # name. Discovery is cached once per VM; the application's module list is
+  # fixed when it loads. Relation definitions are read through their accessors.
+  #
+  # `Argus.Analysis` delegates its lookup functions here
+  # (`builtin_analyses/0`, `fetch_module/1`, `output_relations/1`, ...);
+  # callers use those.
 
   alias Argus.Analysis
 

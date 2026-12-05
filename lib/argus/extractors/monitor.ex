@@ -1,198 +1,198 @@
 defmodule Argus.Extractors.Monitor do
-  @moduledoc """
-  Monitor and demonitor call sites.
+  @moduledoc false
 
-  A monitor is a promise the runtime keeps: once `Process.monitor/1`
-  returns, a `{:DOWN, ref, :process, object, reason}` message **will** arrive
-  unless the monitor is cancelled. Nothing in the calling code says so, and
-  the message can arrive arbitrarily later — after a `receive` gave up
-  waiting, after the state machine moved on, after the reason stopped
-  meaning anything.
-
-  Two consequences, and both are structural.
-
-  `Process.demonitor(ref)` cancels, but a `{:DOWN, ...}` already in the
-  mailbox stays there; only `Process.demonitor(ref, [:flush])` removes it.
-  So the flush option is recorded separately — it is the difference between
-  cancelling a future message and cancelling a message that has already been
-  sent.
-
-  And a process that monitors is a process that receives `:DOWN`. That makes
-  "will this specific message arrive?" answerable for once, where in general
-  it is not: the analysis need not guess what lands in a mailbox if the code
-  asked for it.
-
-  ## Emitted facts
-
-  - `monitor_call(id, func, target)` — a monitor is established; `target`
-    is the monitored name when literal, else `"dynamic"`
-  - `monitor_type(id, type)` — the kind of monitor taken at `id`:
-    `process`, `port` or `time_offset` when literal (Process.monitor/1
-    is `process`), else `dynamic`
-  - `monitor_option(id, func, option, value)` — what the options the
-    monitor was taken with change of it (below): `tag` and the atom the
-    message of its end is tagged with, as `inspect/1` spells it; `alias`
-    and how the alias ends (`reply_demonitor`, `demonitor`,
-    `explicit_unalias`); or `unknown`, where the options are not one
-    literal list the walk can read. A monitor taken without options, or
-    with an empty list, has no row
-  - `monitor_ref_dropped(id, func)` — the reference that monitor returned
-    is lost (`Argus.Extractor.ResultFate`): discarded at the call site,
-    or handed back to the function's callers in the module, one of
-    which discards it. On that path nothing can demonitor it; the row
-    is at the monitor, not at the caller that dropped the reference
-  - `monitor_answer(id, func, call, depth)` — the monitored pid is, on
-    every path, what one of the calls the rows name answered, `depth`
-    payloads down (`Argus.Extractor.Answers`: 0 the answer itself, 1 the
-    pid of its `{:ok, pid}`); all or nothing, so a site with rows has one
-    per call it may be. Any call: whether it answers a process it
-    started, by itself or through the program's wrappers, is
-    `Argus.Rules.Clientlib.Answers`' and the rules'. The pid of `{:error,
-    {:already_started, pid}}` is an element of an element: a path that
-    monitors it leaves the site without rows
-  - `monitor_kept(id, func, kind, where, holds)` — where the monitoring
-    function keeps the monitor's ref or the pid it monitors: a field of
-    the state it returns (`field`, the key), an ETS call's argument
-    (`table`, the call), or what it hands back (`returned`), each made of
-    the ref (`holds` "ref"), or made whole of the pid alone ("pid")
-    (`Argus.Extractor.StateFields`)
-  - `awaits_child_exit(func)` — every start `func` makes is followed, on
-    every path to its return, by a wait for the `:DOWN` of a monitor
-    taken after the start (Livebook's `UniqueTask.run/2`): what it starts
-    lives no longer than the call
-  - `demonitor_call(id, func, flush)` — `flush` is `"flush"` or `"no_flush"`
-  - `receive_down(id, func, monitor)` — a receive with a clause that takes
-    the `:DOWN` of the monitor its function took at `monitor`, so it ends
-    no later than the monitored process does
-  - `receive_marker(call, func, how)` — the compiler marked a receive
-    with the reference the call at `call` answers: `bound` where `func`
-    binds the answer to a marker, `used` where a receive of `func`
-    starts from the mark of it. Bound and not used, the reference is
-    handed to a caller whose receive matches it
-  - `matches_down(func)` — the function's clause heads (or a `case` on an
-    argument, before any call) compare to `:DOWN`, so it is (part of) a
-    :DOWN handler; unlike `callback_tag` this is emitted for every
-    function, because a gen_statem funnels its :info events into private
-    helpers that no callback name identifies
-  - `monitor_released_after(func, call)` — every path in `func` from the
-    call at `call` to its return takes a `:DOWN` or demonitors the ref the
-    call returned (below)
-  - `receive_signal(id, func, signal)` — a receive with a clause that takes
-    the exit signal of the process a pinned register names, whatever its
-    reason: a `:DOWN` (`"down"`) or an `:EXIT` (`"exit"`)
-    (`Argus.Extractors.Monitor.ExitSignal`); a `:DOWN` only where no path
-    from the function's entry to the receive demonitors
-  - `receive_takes_down(id, func)` — a receive with a clause whose head fixes
-    the tag to `:DOWN`: the function waits for a monitor's end
-  - `receive_takes_exit(id, func)` — a receive with a clause that can take a
-    trapped `{:EXIT, pid, reason}`: its head fixes the tag to `:EXIT`, or
-    fixes none
-  - `receive_flush(id, func, cancel)` — the receive runs only where the
-    `cancel_timer` call at `cancel` returned `false`: the timer had fired,
-    and its message is in the mailbox (`Argus.Extractors.Monitor.Flush`)
-  - `receive_timeout_param(id, func, param)` — a receive whose `after` takes
-    its timeout from the function's parameter `param` on every path, so
-    a caller passing `:infinity` there (`infinity_arg`) makes it wait
-    with no timeout at all
-
-  Whether the ref is dropped is read from the instructions after the
-  call, along every path: the ref arrives in `{x, 0}`, and it is dropped
-  when on each path the next thing to happen to that register is a write
-  that does not read it — a move of something else into it, a zero-arity
-  call, a tuple built into it from other registers, a `test_heap`
-  declaring no live registers. A read on any path and anything the scan
-  does not understand count as kept, which is the direction that keeps
-  the fact honest. A return hands the question to the function's
-  callers in the module: the reference is dropped when one of them
-  drops it, though another keeps it, and kept where the function is
-  exported or has no caller in view.
-
-  ## A monitor taken with options
-
-  `Process.monitor/2` and `:erlang.monitor/3` take a list of options,
-  and two of them change what every walk here asks.
-
-  `{:tag, t}` replaces the `:DOWN` of the monitor's message: its end
-  arrives as `{t, ref, type, object, reason}`. So the tags a module's
-  monitors name are read first, and a clause is one that takes a
-  monitor's end when its head fixes the message's tag to `:DOWN` or to
-  one of them (`matches_down`, `receive_takes_down`, the takes that
-  release a monitor). `receive_down`, which names its monitor, asks for
-  that monitor's own tag.
-
-  This is a limit: an extractor reads one module, so the tag of a
-  monitor taken in another module (a client helper that monitors, the
-  server module that handles) is not among them, and the server's
-  clause for it has no `matches_down` row. The tag is a fact
-  (`monitor_option`), and a rule that asks which function handles a
-  monitor's end joins it with the clause heads' tags.
-
-  `{:alias, :reply_demonitor}` makes the ref an alias and ends the
-  monitor when a message sent to the alias is received: the reply ends
-  it, as its `:DOWN` would have. A receive clause that is no `:DOWN`
-  clause and pins the ref of such a monitor (the message's first or
-  second element compared with it: `{^ref, reply}`, `{:reply, ^ref, _}`)
-  is taken for the reply, and releases the monitor
-  (`monitor_released_after`); the `after` of the same receive still
-  leaves it live. `{:alias, :demonitor}` and `:explicit_unalias` leave
-  the monitor's own end as it was.
-
-  The options are read where they are one literal list on every path.
-  Anything else (a list built at run time, a variable, an element that
-  is neither option) is `unknown`: the monitor may end at a reply or
-  answer to another tag, and a rule that would report it says nothing.
-
-  ## A monitor released before the function returns
-
-  A monitor is released when its `:DOWN` is taken or its ref is
-  demonitored: `monitor_released_after(func, call)` names the calls
-  after which every path to `func`'s return does one or the other. A
-  demonitor releases the monitor with or without `[:flush]`; without it,
-  a `:DOWN` the runtime had already sent stays queued, and is the
-  mailbox's to take (the late message, not a monitor left live).
-
-  A function may also take a monitor and return with it live on purpose:
-  its caller goes on to wait for the `:DOWN`. OTP's old supervisor
-  shutdown, copied into GenStage's ConsumerSupervisor and Horde's
-  ProcessesSupervisor, monitors each child in `monitor_child/1`, looks
-  once (`after 0`) for an `{:EXIT, ...}` already in the mailbox, and
-  returns; its caller then blocks in `wait_children` until every child's
-  `{:DOWN, ...}` has come. The calls such a release follows on every
-  path are: a receive's `{:DOWN, ...}` clause that takes any monitor's
-  (the ref is not compared), or the one whose ref the call returned; a
-  `Process.demonitor/1,2` of that ref; or a call to a function
-  of this module that takes one on every path to its return, or is a
-  receive loop taking one on every path from its receive (a path that
-  never enters the receive is the loop's end, taken on trust). The wait
-  is the clause, never the receive: `receive do {:reply, x} -> ...;
-  {:DOWN, ...} -> ... end` leaves with the monitor live on the reply
-  path, and a timed receive does on its `after` (a grace period, then a
-  kill and a wait, takes it on both). A callee that
-  collects on some returns and returns an atom on every path that leaves
-  its monitor live (the supervisor forks' `monitor_child/1`: `{error,
-  Reason}` after the `:DOWN`, `ok` before it) has its collected side
-  named by the caller's first test on the result: a tuple test's pass
-  edge, or the fail edge of a comparison with that one atom. A path that
-  raises is not asked: the wait was for a caller that is unwinding. A
-  receive in a closure is seen where a library call runs the closure on
-  every element of the refs (`Enum.each(refs, fn ref -> receive ...
-  end)`, `@every_element`), the refs traced back through a reorder (the
-  reverse a comprehension ends with) to the call that made them; any
-  other closure's, and a wait in another module, are not, and leave the
-  call without a row.
-
-  ## A receive that takes its own monitor's :DOWN
-
-  Whether a receive takes its own monitor's `:DOWN` is read by running
-  the receive's clause heads on that message, `{:DOWN, ref, type, object,
-  reason}` with only the tag, the ref and the type known: each test is
-  decided by what is known or the answer is no. A pin on the object (a
-  monitor by name reports `{name, node}`, not a pid), a reason, a guard
-  — anything that could refuse the message — is no. The pinned ref must
-  be, on every path to the comparison, what a monitor call in the same
-  function returned (`Argus.Extractor.Resolve.trace/5`), and no path from
-  that call to the receive may demonitor.
-  """
+  # Monitor and demonitor call sites.
+  #
+  # A monitor is a promise the runtime keeps: once `Process.monitor/1`
+  # returns, a `{:DOWN, ref, :process, object, reason}` message **will** arrive
+  # unless the monitor is cancelled. Nothing in the calling code says so, and
+  # the message can arrive arbitrarily later — after a `receive` gave up
+  # waiting, after the state machine moved on, after the reason stopped
+  # meaning anything.
+  #
+  # Two consequences, and both are structural.
+  #
+  # `Process.demonitor(ref)` cancels, but a `{:DOWN, ...}` already in the
+  # mailbox stays there; only `Process.demonitor(ref, [:flush])` removes it.
+  # So the flush option is recorded separately — it is the difference between
+  # cancelling a future message and cancelling a message that has already been
+  # sent.
+  #
+  # And a process that monitors is a process that receives `:DOWN`. That makes
+  # "will this specific message arrive?" answerable for once, where in general
+  # it is not: the analysis need not guess what lands in a mailbox if the code
+  # asked for it.
+  #
+  # ## Emitted facts
+  #
+  # - `monitor_call(id, func, target)` — a monitor is established; `target`
+  #   is the monitored name when literal, else `"dynamic"`
+  # - `monitor_type(id, type)` — the kind of monitor taken at `id`:
+  #   `process`, `port` or `time_offset` when literal (Process.monitor/1
+  #   is `process`), else `dynamic`
+  # - `monitor_option(id, func, option, value)` — what the options the
+  #   monitor was taken with change of it (below): `tag` and the atom the
+  #   message of its end is tagged with, as `inspect/1` spells it; `alias`
+  #   and how the alias ends (`reply_demonitor`, `demonitor`,
+  #   `explicit_unalias`); or `unknown`, where the options are not one
+  #   literal list the walk can read. A monitor taken without options, or
+  #   with an empty list, has no row
+  # - `monitor_ref_dropped(id, func)` — the reference that monitor returned
+  #   is lost (`Argus.Extractor.ResultFate`): discarded at the call site,
+  #   or handed back to the function's callers in the module, one of
+  #   which discards it. On that path nothing can demonitor it; the row
+  #   is at the monitor, not at the caller that dropped the reference
+  # - `monitor_answer(id, func, call, depth)` — the monitored pid is, on
+  #   every path, what one of the calls the rows name answered, `depth`
+  #   payloads down (`Argus.Extractor.Answers`: 0 the answer itself, 1 the
+  #   pid of its `{:ok, pid}`); all or nothing, so a site with rows has one
+  #   per call it may be. Any call: whether it answers a process it
+  #   started, by itself or through the program's wrappers, is
+  #   `Argus.Rules.Clientlib.Answers`' and the rules'. The pid of `{:error,
+  #   {:already_started, pid}}` is an element of an element: a path that
+  #   monitors it leaves the site without rows
+  # - `monitor_kept(id, func, kind, where, holds)` — where the monitoring
+  #   function keeps the monitor's ref or the pid it monitors: a field of
+  #   the state it returns (`field`, the key), an ETS call's argument
+  #   (`table`, the call), or what it hands back (`returned`), each made of
+  #   the ref (`holds` "ref"), or made whole of the pid alone ("pid")
+  #   (`Argus.Extractor.StateFields`)
+  # - `awaits_child_exit(func)` — every start `func` makes is followed, on
+  #   every path to its return, by a wait for the `:DOWN` of a monitor
+  #   taken after the start (Livebook's `UniqueTask.run/2`): what it starts
+  #   lives no longer than the call
+  # - `demonitor_call(id, func, flush)` — `flush` is `"flush"` or `"no_flush"`
+  # - `receive_down(id, func, monitor)` — a receive with a clause that takes
+  #   the `:DOWN` of the monitor its function took at `monitor`, so it ends
+  #   no later than the monitored process does
+  # - `receive_marker(call, func, how)` — the compiler marked a receive
+  #   with the reference the call at `call` answers: `bound` where `func`
+  #   binds the answer to a marker, `used` where a receive of `func`
+  #   starts from the mark of it. Bound and not used, the reference is
+  #   handed to a caller whose receive matches it
+  # - `matches_down(func)` — the function's clause heads (or a `case` on an
+  #   argument, before any call) compare to `:DOWN`, so it is (part of) a
+  #   :DOWN handler; unlike `callback_tag` this is emitted for every
+  #   function, because a gen_statem funnels its :info events into private
+  #   helpers that no callback name identifies
+  # - `monitor_released_after(func, call)` — every path in `func` from the
+  #   call at `call` to its return takes a `:DOWN` or demonitors the ref the
+  #   call returned (below)
+  # - `receive_signal(id, func, signal)` — a receive with a clause that takes
+  #   the exit signal of the process a pinned register names, whatever its
+  #   reason: a `:DOWN` (`"down"`) or an `:EXIT` (`"exit"`)
+  #   (`Argus.Extractors.Monitor.ExitSignal`); a `:DOWN` only where no path
+  #   from the function's entry to the receive demonitors
+  # - `receive_takes_down(id, func)` — a receive with a clause whose head fixes
+  #   the tag to `:DOWN`: the function waits for a monitor's end
+  # - `receive_takes_exit(id, func)` — a receive with a clause that can take a
+  #   trapped `{:EXIT, pid, reason}`: its head fixes the tag to `:EXIT`, or
+  #   fixes none
+  # - `receive_flush(id, func, cancel)` — the receive runs only where the
+  #   `cancel_timer` call at `cancel` returned `false`: the timer had fired,
+  #   and its message is in the mailbox (`Argus.Extractors.Monitor.Flush`)
+  # - `receive_timeout_param(id, func, param)` — a receive whose `after` takes
+  #   its timeout from the function's parameter `param` on every path, so
+  #   a caller passing `:infinity` there (`infinity_arg`) makes it wait
+  #   with no timeout at all
+  #
+  # Whether the ref is dropped is read from the instructions after the
+  # call, along every path: the ref arrives in `{x, 0}`, and it is dropped
+  # when on each path the next thing to happen to that register is a write
+  # that does not read it — a move of something else into it, a zero-arity
+  # call, a tuple built into it from other registers, a `test_heap`
+  # declaring no live registers. A read on any path and anything the scan
+  # does not understand count as kept, which is the direction that keeps
+  # the fact honest. A return hands the question to the function's
+  # callers in the module: the reference is dropped when one of them
+  # drops it, though another keeps it, and kept where the function is
+  # exported or has no caller in view.
+  #
+  # ## A monitor taken with options
+  #
+  # `Process.monitor/2` and `:erlang.monitor/3` take a list of options,
+  # and two of them change what every walk here asks.
+  #
+  # `{:tag, t}` replaces the `:DOWN` of the monitor's message: its end
+  # arrives as `{t, ref, type, object, reason}`. So the tags a module's
+  # monitors name are read first, and a clause is one that takes a
+  # monitor's end when its head fixes the message's tag to `:DOWN` or to
+  # one of them (`matches_down`, `receive_takes_down`, the takes that
+  # release a monitor). `receive_down`, which names its monitor, asks for
+  # that monitor's own tag.
+  #
+  # This is a limit: an extractor reads one module, so the tag of a
+  # monitor taken in another module (a client helper that monitors, the
+  # server module that handles) is not among them, and the server's
+  # clause for it has no `matches_down` row. The tag is a fact
+  # (`monitor_option`), and a rule that asks which function handles a
+  # monitor's end joins it with the clause heads' tags.
+  #
+  # `{:alias, :reply_demonitor}` makes the ref an alias and ends the
+  # monitor when a message sent to the alias is received: the reply ends
+  # it, as its `:DOWN` would have. A receive clause that is no `:DOWN`
+  # clause and pins the ref of such a monitor (the message's first or
+  # second element compared with it: `{^ref, reply}`, `{:reply, ^ref, _}`)
+  # is taken for the reply, and releases the monitor
+  # (`monitor_released_after`); the `after` of the same receive still
+  # leaves it live. `{:alias, :demonitor}` and `:explicit_unalias` leave
+  # the monitor's own end as it was.
+  #
+  # The options are read where they are one literal list on every path.
+  # Anything else (a list built at run time, a variable, an element that
+  # is neither option) is `unknown`: the monitor may end at a reply or
+  # answer to another tag, and a rule that would report it says nothing.
+  #
+  # ## A monitor released before the function returns
+  #
+  # A monitor is released when its `:DOWN` is taken or its ref is
+  # demonitored: `monitor_released_after(func, call)` names the calls
+  # after which every path to `func`'s return does one or the other. A
+  # demonitor releases the monitor with or without `[:flush]`; without it,
+  # a `:DOWN` the runtime had already sent stays queued, and is the
+  # mailbox's to take (the late message, not a monitor left live).
+  #
+  # A function may also take a monitor and return with it live on purpose:
+  # its caller goes on to wait for the `:DOWN`. OTP's old supervisor
+  # shutdown, copied into GenStage's ConsumerSupervisor and Horde's
+  # ProcessesSupervisor, monitors each child in `monitor_child/1`, looks
+  # once (`after 0`) for an `{:EXIT, ...}` already in the mailbox, and
+  # returns; its caller then blocks in `wait_children` until every child's
+  # `{:DOWN, ...}` has come. The calls such a release follows on every
+  # path are: a receive's `{:DOWN, ...}` clause that takes any monitor's
+  # (the ref is not compared), or the one whose ref the call returned; a
+  # `Process.demonitor/1,2` of that ref; or a call to a function
+  # of this module that takes one on every path to its return, or is a
+  # receive loop taking one on every path from its receive (a path that
+  # never enters the receive is the loop's end, taken on trust). The wait
+  # is the clause, never the receive: `receive do {:reply, x} -> ...;
+  # {:DOWN, ...} -> ... end` leaves with the monitor live on the reply
+  # path, and a timed receive does on its `after` (a grace period, then a
+  # kill and a wait, takes it on both). A callee that
+  # collects on some returns and returns an atom on every path that leaves
+  # its monitor live (the supervisor forks' `monitor_child/1`: `{error,
+  # Reason}` after the `:DOWN`, `ok` before it) has its collected side
+  # named by the caller's first test on the result: a tuple test's pass
+  # edge, or the fail edge of a comparison with that one atom. A path that
+  # raises is not asked: the wait was for a caller that is unwinding. A
+  # receive in a closure is seen where a library call runs the closure on
+  # every element of the refs (`Enum.each(refs, fn ref -> receive ...
+  # end)`, `@every_element`), the refs traced back through a reorder (the
+  # reverse a comprehension ends with) to the call that made them; any
+  # other closure's, and a wait in another module, are not, and leave the
+  # call without a row.
+  #
+  # ## A receive that takes its own monitor's :DOWN
+  #
+  # Whether a receive takes its own monitor's `:DOWN` is read by running
+  # the receive's clause heads on that message, `{:DOWN, ref, type, object,
+  # reason}` with only the tag, the ref and the type known: each test is
+  # decided by what is known or the answer is no. A pin on the object (a
+  # monitor by name reports `{name, node}`, not a pid), a reason, a guard
+  # — anything that could refuse the message — is no. The pinned ref must
+  # be, on every path to the comparison, what a monitor call in the same
+  # function returned (`Argus.Extractor.Resolve.trace/5`), and no path from
+  # that call to the receive may demonitor.
 
   @behaviour Argus.Extractor
 

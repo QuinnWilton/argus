@@ -1,120 +1,121 @@
 defmodule Argus.Extractors.Dependence do
-  @moduledoc """
-  What each call, shared-state operation and return value depends on.
+  @moduledoc false
 
-  A check-then-act race is a read of shared state whose result decides,
-  or is written back by, a later write of the same thing. Inside one
-  function that is a question about the function's instructions; across
-  functions it is a chain of per-function summaries, which this extractor
-  emits and `Argus.Rules.Clientlib.CheckThenAct` composes.
-
-  A value *depends on* a source when it is computed from it (data), or
-  when the instruction computing it runs only because of a test on a value
-  that depends on it (control: `Argus.Cfg.Function.control_deps/1`,
-  followed transitively). The control half is what makes the `1` in
-  `nref = case :mnesia.dirty_read(k) do [] -> 1; [r] -> r.n + 1 end`
-  depend on the read although it is a literal.
-
-  Each function is solved on `Argus.Extractor.ValueFlow`; a decision is
-  one more value there, and the instructions of the blocks it decides
-  are evaluated again when it changes.
-
-  ## Sources
-
-  - `param` — the function's parameter; the source is its position.
-  - `call` — the result of a call; the source is the callee's function
-    ID. A local helper's own `returns_depends` says what that result
-    carries, so the rules compose it per call.
-  - `site` — the result of a shared-state operation (`site?/1`); the
-    source is its instruction ID, because a finding anchors there.
-
-  ## Emitted facts
-
-  Each relation holds a source in one column, the value `origin`
-  (`Argus.Schema.Types`): `param(pos)`, `call(callee)` or `site(site)`.
-
-  - `site_depends(site, func, origin)` — a shared-state operation
-    runs only because of the source, or is handed a value made from it.
-  - `call_decided(caller, callee, origin)` — some call to `callee`
-    runs only because of a test on the source. Building a closure counts
-    as a call to it.
-  - `call_arg_depends(caller, callee, arg_pos, origin)` — at some
-    call to `callee`, the argument depends on the source. A closure's
-    captured variable in environment slot `i` is its parameter
-    `arity - env_len + i`, as in `Argus.Extractors.ParamFlow`.
-  - `returns_depends(func, origin)` — what the function returns
-    depends on the source.
-  - `site_reads(site, func, origin)`, `call_arg_reads(caller,
-    callee, arg_pos, origin)` and `returns_reads(func, origin)`
-    — the same questions by data alone: what the operation's, the
-    argument's or the returned value is made of, not what it runs under. A check-then-act race that writes back what it read is a
-    lost update; one whose write only runs because of the read, with a
-    value from elsewhere, may be a refill both racers agree on.
-  - `sink_reads(site, func, arg_pos, origin)` — what argument
-    `arg_pos` of the sink call at `site` (`Argus.Apis.sink?/1`: atom
-    creation, deserialization, code execution) is made
-    of, by data alone. The runtime's calls on the way carry their
-    arguments through, where ParamFlow's `sink_arg_derived` follows only
-    the propagators it lists: `String.to_atom(Macro.underscore(name))` is
-    made of `name` here and of nothing there.
-  - `field_decides(func, origin, pos)` — a test in the function
-    decides on element `pos` of a tuple the source holds (a
-    `get_tuple_element`, or `element/2` with a literal index), or on a
-    value made from one. A check that decides only whether a lookup found
-    a row tests no element; `[{^k, cur}] when cur >= serial` tests the
-    row's key (element 0) and its value (element 1). An
-    `:ets.lookup_element/3` answer is element 1 of its row.
-  - `field_compared(func, origin, pos, other)` —
-    what a comparison (a test, or a comparison BIF) compares element `pos`
-    of the source's tuple with: the other operand's sources, by data
-    alone, that the element is not made of itself. `cur >= serial`
-    compares element 1 of the row with parameter 1; `blocked > now`, a
-    clock read, has no row. The control half is left out: every value
-    under a key match would otherwise be compared with the key.
-  - `effect_decided(func, origin)` — a message send, or a runtime
-    call that changes something outside the function
-    (`Argus.EffectModel`: a process, a port, a file, the network, a
-    node; logging, clocks, randomness and the process dictionary are not
-    counted), runs only because of a test on the source. The runtime's
-    calls are otherwise not emitted (below); a project call under a
-    decision is `call_decided`'s.
-
-  The call relations are per function, not per site: an edit that keeps
-  the flow does not move them, and they stay out of the volatile
-  instruction-level input set (`Argus.Rules.Stage0`).
-
-  ## What a call's result is made of
-
-  A remote call's result depends on its arguments as well as on the call:
-  `Enum.empty?(Registry.lookup(r, k))` decides exactly as the lookup
-  does, and nothing summarizes code outside the module. A local call's
-  result does not: the callee's `returns_depends` says which parameters
-  reach it, and composing that per call keeps one caller's argument from
-  leaking into every other caller's result. A `call_fun` or `apply`
-  result depends on its arguments only.
-
-  By data alone (the `*_reads` relations), a lookup of the environment,
-  the application's configuration, a persistent term or the process
-  dictionary is made of its default, not of its key: `System.get_env(name)`
-  answers what the environment holds, which a caller naming the variable
-  does not choose.
-
-  By data alone, too, the position a counted closure reads out of the
-  pair it is handed (`for {t, i} <- Enum.with_index(ts, 1)`) is a counter
-  made of nothing the closure was handed (`ParamFlow.Counters`).
-
-  ## What is not emitted
-
-  A call into the runtime's own applications (erts, kernel, stdlib,
-  elixir, logger) that is not a shared-state operation holds no race site
-  and is no project's lookup helper: no row names it as a callee, and its
-  result is not a `call` source — it carries only what its arguments did.
-  On ecto that removes about half of the rows.
-
-  Not followed: exception edges (`Argus.Dataflow` does not walk them),
-  and values carried in a process's state or mailbox — the next callback
-  invocation is not a call.
-  """
+  # What each call, shared-state operation and return value depends on.
+  #
+  # A check-then-act race is a read of shared state whose result decides,
+  # or is written back by, a later write of the same thing. Inside one
+  # function that is a question about the function's instructions; across
+  # functions it is a chain of per-function summaries, which this extractor
+  # emits and `Argus.Rules.Clientlib.CheckThenAct` composes.
+  #
+  # A value *depends on* a source when it is computed from it (data), or
+  # when the instruction computing it runs only because of a test on a value
+  # that depends on it (control: `Argus.Cfg.Function.control_deps/1`,
+  # followed transitively). The control half is what makes the `1` in
+  # `nref = case :mnesia.dirty_read(k) do [] -> 1; [r] -> r.n + 1 end`
+  # depend on the read although it is a literal.
+  #
+  # Each function is solved on `Argus.Extractor.ValueFlow`; a decision is
+  # one more value there, and the instructions of the blocks it decides
+  # are evaluated again when it changes.
+  #
+  # ## Sources
+  #
+  # - `param` — the function's parameter; the source is its position.
+  # - `call` — the result of a call; the source is the callee's function
+  #   ID. A local helper's own `returns_depends` says what that result
+  #   carries, so the rules compose it per call.
+  # - `site` — the result of a shared-state operation (`site?/1`); the
+  #   source is its instruction ID, because a finding anchors there.
+  #
+  # ## Emitted facts
+  #
+  # Each relation holds a source in one column, the value `origin`
+  # (`Argus.Schema.Types`): `param(pos)`, `call(callee)` or `site(site)`.
+  #
+  # - `site_depends(site, func, origin)` — a shared-state operation
+  #   runs only because of the source, or is handed a value made from it.
+  # - `call_decided(caller, callee, origin)` — some call to `callee`
+  #   runs only because of a test on the source. Building a closure counts
+  #   as a call to it.
+  # - `call_arg_depends(caller, callee, arg_pos, origin)` — at some
+  #   call to `callee`, the argument depends on the source. A closure's
+  #   captured variable in environment slot `i` is its parameter
+  #   `arity - env_len + i`, as in `Argus.Extractors.ParamFlow`.
+  # - `returns_depends(func, origin)` — what the function returns
+  #   depends on the source.
+  # - `site_reads(site, func, origin)`, `call_arg_reads(caller,
+  #   callee, arg_pos, origin)` and `returns_reads(func, origin)`
+  #   — the same questions by data alone: what the operation's, the
+  #   argument's or the returned value is made of, not what it runs under. A
+  #   check-then-act race that writes back what it read is a
+  #   lost update; one whose write only runs because of the read, with a
+  #   value from elsewhere, may be a refill both racers agree on.
+  # - `sink_reads(site, func, arg_pos, origin)` — what argument
+  #   `arg_pos` of the sink call at `site` (`Argus.Apis.sink?/1`: atom
+  #   creation, deserialization, code execution) is made
+  #   of, by data alone. The runtime's calls on the way carry their
+  #   arguments through, where ParamFlow's `sink_arg_derived` follows only
+  #   the propagators it lists: `String.to_atom(Macro.underscore(name))` is
+  #   made of `name` here and of nothing there.
+  # - `field_decides(func, origin, pos)` — a test in the function
+  #   decides on element `pos` of a tuple the source holds (a
+  #   `get_tuple_element`, or `element/2` with a literal index), or on a
+  #   value made from one. A check that decides only whether a lookup found
+  #   a row tests no element; `[{^k, cur}] when cur >= serial` tests the
+  #   row's key (element 0) and its value (element 1). An
+  #   `:ets.lookup_element/3` answer is element 1 of its row.
+  # - `field_compared(func, origin, pos, other)` —
+  #   what a comparison (a test, or a comparison BIF) compares element `pos`
+  #   of the source's tuple with: the other operand's sources, by data
+  #   alone, that the element is not made of itself. `cur >= serial`
+  #   compares element 1 of the row with parameter 1; `blocked > now`, a
+  #   clock read, has no row. The control half is left out: every value
+  #   under a key match would otherwise be compared with the key.
+  # - `effect_decided(func, origin)` — a message send, or a runtime
+  #   call that changes something outside the function
+  #   (`Argus.EffectModel`: a process, a port, a file, the network, a
+  #   node; logging, clocks, randomness and the process dictionary are not
+  #   counted), runs only because of a test on the source. The runtime's
+  #   calls are otherwise not emitted (below); a project call under a
+  #   decision is `call_decided`'s.
+  #
+  # The call relations are per function, not per site: an edit that keeps
+  # the flow does not move them, and they stay out of the volatile
+  # instruction-level input set (`Argus.Rules.Stage0`).
+  #
+  # ## What a call's result is made of
+  #
+  # A remote call's result depends on its arguments as well as on the call:
+  # `Enum.empty?(Registry.lookup(r, k))` decides exactly as the lookup
+  # does, and nothing summarizes code outside the module. A local call's
+  # result does not: the callee's `returns_depends` says which parameters
+  # reach it, and composing that per call keeps one caller's argument from
+  # leaking into every other caller's result. A `call_fun` or `apply`
+  # result depends on its arguments only.
+  #
+  # By data alone (the `*_reads` relations), a lookup of the environment,
+  # the application's configuration, a persistent term or the process
+  # dictionary is made of its default, not of its key: `System.get_env(name)`
+  # answers what the environment holds, which a caller naming the variable
+  # does not choose.
+  #
+  # By data alone, too, the position a counted closure reads out of the
+  # pair it is handed (`for {t, i} <- Enum.with_index(ts, 1)`) is a counter
+  # made of nothing the closure was handed (`ParamFlow.Counters`).
+  #
+  # ## What is not emitted
+  #
+  # A call into the runtime's own applications (erts, kernel, stdlib,
+  # elixir, logger) that is not a shared-state operation holds no race site
+  # and is no project's lookup helper: no row names it as a callee, and its
+  # result is not a `call` source — it carries only what its arguments did.
+  # On ecto that removes about half of the rows.
+  #
+  # Not followed: exception edges (`Argus.Dataflow` does not walk them),
+  # and values carried in a process's state or mailbox — the next callback
+  # invocation is not a call.
 
   @behaviour Argus.Extractor
 
@@ -171,7 +172,7 @@ defmodule Argus.Extractors.Dependence do
         Argus.Extractors.SharedStore.site?(mfa)
 
   @impl true
-  @spec extract(Argus.Extractor.module_data()) :: Argus.Pipeline.Emit.facts()
+  @spec extract(Argus.Extractor.module_data()) :: Argus.Facts.raw()
   def extract(module_data) do
     with typed when typed != nil <- Helpers.typed(module_data),
          reaching when reaching != nil <- Helpers.reaching(module_data) do

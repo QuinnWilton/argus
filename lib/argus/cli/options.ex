@@ -1,25 +1,25 @@
 defmodule Argus.CLI.Options do
-  @moduledoc """
-  The command line of the `argus` escript and of `mix argus`, parsed
-  once for both (`parse/2`).
+  @moduledoc false
 
-  The escript:
-
-      argus [analyze] [DIR] [options]   analyze the built project in DIR (default .)
-      argus list                        the analyses and the named sets
-      argus gc [--grace S] [--keep S]   collect the blob store
-      argus version                     argus's, the runtime's and the engine toolchain's versions
-      argus help                        this text
-
-  `mix argus` takes the analyses as positional arguments
-  (`mix argus coupling ets`) and `--list`, and runs in the project Mix
-  is in, so the project options (`--project`, `--profile`, `--app`,
-  `--dep`, `--ebin`, `--dep-ebin`, `--root`, `--state-dir`, `--config`)
-  are the escript's alone.
-
-  A usage error is `{:error, message}`: the escript exits 2 with it,
-  `mix argus` raises it.
-  """
+  # The command line of the `argus` escript and of `mix argus`, parsed
+  # once for both (`parse/2`).
+  #
+  # The escript:
+  #
+  #     argus [analyze] [DIR] [options]   analyze the built project in DIR (default .)
+  #     argus list                        the analyses and the named sets
+  #     argus gc [--grace S] [--keep S]   collect the blob store
+  #     argus version                     argus's, the runtime's and the engine toolchain's versions
+  #     argus help                        this text
+  #
+  # `mix argus` takes the analyses as positional arguments
+  # (`mix argus coupling ets`) and `--list`, and runs in the project Mix
+  # is in, so the project options (`--project`, `--profile`, `--app`,
+  # `--dep`, `--ebin`, `--dep-ebin`, `--root`, `--state-dir`, `--config`)
+  # are the escript's alone.
+  #
+  # A usage error is `{:error, message}`: the escript exits 2 with it,
+  # `mix argus` raises it.
 
   @enforce_keys []
   defstruct command: :analyze,

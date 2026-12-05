@@ -1,12 +1,12 @@
 defmodule Argus.CallbackTable do
-  @moduledoc """
-  What host code asks of the table of a server behaviour's callbacks
-  (`Argus.Rules.Clientlib.CallbackTables`): the callbacks one walk
-  reads, each with the parameter holding the server's state.
+  @moduledoc false
 
-  The views are computed from the table's facts when argus is
-  compiled, so every walk reads one list.
-  """
+  # What host code asks of the table of a server behaviour's callbacks
+  # (`Argus.Rules.Clientlib.CallbackTables`): the callbacks one walk
+  # reads, each with the parameter holding the server's state.
+  #
+  # The views are computed from the table's facts when argus is
+  # compiled, so every walk reads one list.
 
   tables = Argus.Tables.rows(Argus.Rules.Clientlib.CallbackTables)
   roles = Enum.group_by(tables["callback_reader"], &hd/1, fn [_reader, role] -> role end)

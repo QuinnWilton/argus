@@ -1,34 +1,34 @@
 defmodule Argus.Pipeline.Emit.FunRefs do
-  @moduledoc """
-  The `fun_ref` rows of one function: the functions it hands, as fun
-  values, to a call that may invoke them, without calling them itself.
+  @moduledoc false
 
-  `Enum.map(list, &URI.parse/1)` calls `URI.parse/1` through `Enum.map`,
-  but the bytecode says only `move {literal, &URI.parse/1}` and a call to
-  `Enum.map/2`: no call relation names `URI.parse/1`, so the call graph
-  stopped at `Enum.map`. Handed to a call, a fun is an edge the call
-  graph follows the way it follows a closure's `closure_def`.
-
-  A fun is an external fun (`&Mod.f/1`, a literal) or the result of
-  `erlang:make_fun/3` of literals, followed through copies to an
-  argument register (`Resolve.fun_origin/3`). A call does not count when
-  its result carries that argument (`Argus.Extractors.ParamFlow.
-  Propagators`): `Keyword.get(opts, :on_fail, &Defaults.on_fail/2)` hands
-  the fun back to be stored, and the function that stores a callback
-  does not run it. Neither does a fun built into a tuple, list or map, or
-  one held in a literal table. A local capture (`&helper/1`) is a
-  `make_fun3`, which the emitter already records as `closure_def`. A
-  function that also calls the target directly gets no row: the call
-  relations already give that edge, and a rule that sets fun-held edges
-  aside (a fun may run in another process) must not lose the call.
-
-  `fun_handed` rows name the call itself: the call at `id` that is handed
-  the fun, closures included. A call graph edge through a fun has no call
-  instruction of its own, so a rule that asks whether that edge is
-  guarded (a `try` around it) holds it against the call the fun is handed
-  to — `Enum.each(peers, fn p -> ... end)` runs the closure inside
-  `Enum.each`, and only a try around that call catches what it raises.
-  """
+  # The `fun_ref` rows of one function: the functions it hands, as fun
+  # values, to a call that may invoke them, without calling them itself.
+  #
+  # `Enum.map(list, &URI.parse/1)` calls `URI.parse/1` through `Enum.map`,
+  # but the bytecode says only `move {literal, &URI.parse/1}` and a call to
+  # `Enum.map/2`: no call relation names `URI.parse/1`, so the call graph
+  # stopped at `Enum.map`. Handed to a call, a fun is an edge the call
+  # graph follows the way it follows a closure's `closure_def`.
+  #
+  # A fun is an external fun (`&Mod.f/1`, a literal) or the result of
+  # `erlang:make_fun/3` of literals, followed through copies to an
+  # argument register (`Resolve.fun_origin/3`). A call does not count when
+  # its result carries that argument (`Argus.Extractors.ParamFlow.
+  # Propagators`): `Keyword.get(opts, :on_fail, &Defaults.on_fail/2)` hands
+  # the fun back to be stored, and the function that stores a callback
+  # does not run it. Neither does a fun built into a tuple, list or map, or
+  # one held in a literal table. A local capture (`&helper/1`) is a
+  # `make_fun3`, which the emitter already records as `closure_def`. A
+  # function that also calls the target directly gets no row: the call
+  # relations already give that edge, and a rule that sets fun-held edges
+  # aside (a fun may run in another process) must not lose the call.
+  #
+  # `fun_handed` rows name the call itself: the call at `id` that is handed
+  # the fun, closures included. A call graph edge through a fun has no call
+  # instruction of its own, so a rule that asks whether that edge is
+  # guarded (a `try` around it) holds it against the call the fun is handed
+  # to — `Enum.each(peers, fn p -> ... end)` runs the closure inside
+  # `Enum.each`, and only a try around that call catches what it raises.
 
   alias Argus.Extractor.Helpers
   alias Argus.Extractor.Resolve

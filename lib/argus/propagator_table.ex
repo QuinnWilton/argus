@@ -1,12 +1,12 @@
 defmodule Argus.PropagatorTable do
-  @moduledoc """
-  What host code asks of the tables of calls whose result is made of
-  their arguments (`Argus.Rules.Clientlib.PropagatorTables`): each
-  function answers the view of the facts one walk reads.
+  @moduledoc false
 
-  The views are computed from the tables' facts when argus is
-  compiled.
-  """
+  # What host code asks of the tables of calls whose result is made of
+  # their arguments (`Argus.Rules.Clientlib.PropagatorTables`): each
+  # function answers the view of the facts one walk reads.
+  #
+  # The views are computed from the tables' facts when argus is
+  # compiled.
 
   alias Argus.Tables
 

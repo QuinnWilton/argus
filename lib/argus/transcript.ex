@@ -1,27 +1,27 @@
 defmodule Argus.Transcript do
-  @moduledoc """
-  What a BEAM file says, restated and nothing decided: a module's
-  functions as instructions in a shape that does not depend on the rest
-  of the module, with its exports, attributes and imports.
+  @moduledoc false
 
-  Transcription is the step before any analysis. It makes two things
-  uniform, because they decide what every later row is named by:
-
-    * each function is *canonical* (`Argus.Transcript.Function`): its
-      labels are numbered from 1 inside it, its line markers are ranks
-      among its own lines, and a closure's target is the function it
-      names. Editing one function then changes no other function's
-      transcript;
-    * operands have positions that do not depend on the shape an
-      instruction was printed in (`Argus.Transcript.Layout`).
-
-  Which operand is a definition, which label a branch, what a call
-  calls: none of that is transcription.
-
-  The transcript is built in argus until `beam_spy` can carry it. Its
-  modules read nothing else of argus (a test holds that), so the move
-  is a move.
-  """
+  # What a BEAM file says, restated and nothing decided: a module's
+  # functions as instructions in a shape that does not depend on the rest
+  # of the module, with its exports, attributes and imports.
+  #
+  # Transcription is the step before any analysis. It makes two things
+  # uniform, because they decide what every later row is named by:
+  #
+  #   * each function is *canonical* (`Argus.Transcript.Function`): its
+  #     labels are numbered from 1 inside it, its line markers are ranks
+  #     among its own lines, and a closure's target is the function it
+  #     names. Editing one function then changes no other function's
+  #     transcript;
+  #   * operands have positions that do not depend on the shape an
+  #     instruction was printed in (`Argus.Transcript.Layout`).
+  #
+  # Which operand is a definition, which label a branch, what a call
+  # calls: none of that is transcription.
+  #
+  # The transcript is built in argus until `beam_spy` can carry it. Its
+  # modules read nothing else of argus (a test holds that), so the move
+  # is a move.
 
   alias Argus.Transcript.Function
 

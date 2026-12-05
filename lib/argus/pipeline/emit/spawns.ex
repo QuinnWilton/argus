@@ -1,38 +1,38 @@
 defmodule Argus.Pipeline.Emit.Spawns do
-  @moduledoc """
-  The `spawn_call` rows of one function: every call that starts a
-  process running a function it names in its arguments, and what that
-  function is.
+  @moduledoc false
 
-  A spawn names what the new process runs in one of two ways: a fun
-  (`spawn(fun)`, `:proc_lib.spawn_link(fun)`, `:erlang.spawn_opt(fun,
-  opts)`), or a module, function and argument list (`spawn(M, F, args)`,
-  `:proc_lib.start_link(M, F, args)`), either after a node for the
-  node-qualified forms. The row says, in `source`, how far the arguments
-  resolve:
-
-    * `"closure"` — the fun is a `make_fun3` lifted to `mod:func/arity`,
-      the arity counting the captured variables;
-    * `"fun"` — the fun is a literal external fun, `&Mod.f/0`;
-    * `"param"` — the fun is the calling function's parameter `param`,
-      which its callers choose;
-    * `"mfa"` — the module and function are literal; `arity` is the
-      argument list's length when its cons cells show it, -1 otherwise;
-    * `"dynamic"` — none of these. A literal module or function name
-      among the M, F arguments is still in `mod` or `func`.
-
-  `variant` is how the new process is tied to the caller: `"spawn"`,
-  `"spawn_link"` or `"spawn_monitor"`, read from the function's name or
-  from a literal options list (`:link`, `:monitor`, `{:monitor, opts}`;
-  a link is the stronger tie and wins), and `"spawn_opt"` when the
-  options are not literal. `proc_lib:start/3,4,5` is `"start"`: no link
-  and no monitor, but the caller waits for the new process's
-  `init_ack/1` and learns from it whether the start failed, and the
-  process, being proc_lib's, reports its own crash. `start_link` is a
-  linked start and `start_monitor` a monitored one. `api` is the
-  spawning function, `Mod.fun/n`; `args` is the register the argument
-  list arrives in for the module-function forms (-1 for a fun).
-  """
+  # The `spawn_call` rows of one function: every call that starts a
+  # process running a function it names in its arguments, and what that
+  # function is.
+  #
+  # A spawn names what the new process runs in one of two ways: a fun
+  # (`spawn(fun)`, `:proc_lib.spawn_link(fun)`, `:erlang.spawn_opt(fun,
+  # opts)`), or a module, function and argument list (`spawn(M, F, args)`,
+  # `:proc_lib.start_link(M, F, args)`), either after a node for the
+  # node-qualified forms. The row says, in `source`, how far the arguments
+  # resolve:
+  #
+  #   * `"closure"` — the fun is a `make_fun3` lifted to `mod:func/arity`,
+  #     the arity counting the captured variables;
+  #   * `"fun"` — the fun is a literal external fun, `&Mod.f/0`;
+  #   * `"param"` — the fun is the calling function's parameter `param`,
+  #     which its callers choose;
+  #   * `"mfa"` — the module and function are literal; `arity` is the
+  #     argument list's length when its cons cells show it, -1 otherwise;
+  #   * `"dynamic"` — none of these. A literal module or function name
+  #     among the M, F arguments is still in `mod` or `func`.
+  #
+  # `variant` is how the new process is tied to the caller: `"spawn"`,
+  # `"spawn_link"` or `"spawn_monitor"`, read from the function's name or
+  # from a literal options list (`:link`, `:monitor`, `{:monitor, opts}`;
+  # a link is the stronger tie and wins), and `"spawn_opt"` when the
+  # options are not literal. `proc_lib:start/3,4,5` is `"start"`: no link
+  # and no monitor, but the caller waits for the new process's
+  # `init_ack/1` and learns from it whether the start failed, and the
+  # process, being proc_lib's, reports its own crash. `start_link` is a
+  # linked start and `start_monitor` a monitored one. `api` is the
+  # spawning function, `Mod.fun/n`; `args` is the register the argument
+  # list arrives in for the module-function forms (-1 for a fun).
 
   alias Argus.Extractor.Helpers
   alias Argus.Extractor.Resolve

@@ -1,115 +1,115 @@
 defmodule Argus.Extractors.ParamFlow do
-  @moduledoc """
-  Which of a function's parameters each call argument is derived from.
+  @moduledoc false
 
-  `call_arg_forward` says an argument IS the caller's parameter; this says
-  it is *made from* one — destructured out of it, built into a tuple or a
-  binary with it, or returned by a call that hands its argument's data
-  through (`Propagators`). It is the per-function summary a taint query
-  chains: an entry point's request parameter reaches a sink when every hop
-  along the way hands data derived from its parameter to the next.
-
-  ## Emitted facts
-
-  - `call_arg_derived(caller, callee, arg_pos, param_pos)` — at some call
-    site in `caller`, argument `arg_pos` is data-dependent on `caller`'s
-    parameter `param_pos`. Closure construction counts as a call: the
-    environment slot `i` of a `make_fun3` is the closure's parameter
-    `arity - env_len + i`, so a captured variable flows into the closure
-    body the same way an argument flows into a callee.
-  - `sink_arg_derived(id, func, arg_pos, param_pos)` — the same, at a sink
-    call site (`Argus.Apis.sink?/1`), keyed on the site
-    because the finding anchors there.
-  - `call_arg_param(id, func, arg_pos, param_pos)` — the same provenance
-    at every concrete local or remote call site, preserving invocation
-    identity when two calls to one callee have different data or guards.
-  - `call_arg_runtime(id, func, arg_pos, source, source_func)` — data
-    returned by an unresolved direct fun invocation reaches this argument.
-    The invocation is an independent origin, not a claim that its arguments
-    become its result or that the caller controls the returned content.
-  - `sink_arg_bounded(id, func, arg_pos, bound)` — the sink's
-    argument is one of a set the program wrote, on every path to it:
-    compared equal to a literal, found in a literal list on the branch
-    where it holds, or an integer between two close ends, at most 1,024
-    values in all — or, at an atom sink, made of atoms that exist
-    (`Argus.Extractors.ParamFlow.Bounded`). `bound` is `by_values` for
-    the first; `of_atoms` for the second, which holds only where the rules
-    find the atoms are not the caller's choice (below); otherwise the
-    function's parameter that list is, which the callers must fill with a
-    literal list. `atom_name` is the narrowest of the second: on every path
-    the argument is exactly the name of an atom that exists
-    (`Atom.to_string/1` of one, read back in the same encoding), so the
-    conversion makes no atom at all, whoever chose it.
-  - `call_arg_chosen(caller, callee, arg_pos)` and `sink_arg_chosen(id,
-    func, arg_pos)` — the argument is made of an atom an existing-atom
-    lookup returned (`String.to_existing_atom/1`,
-    `:erlang.binary_to_existing_atom/2`, `List.to_existing_atom/1`): one
-    of the atoms that exist, of the caller's choosing. An atom made of it
-    grows the set it was chosen from, one per call — the next caller names
-    the atom the last one made — so it is no atoms-of-atoms bound.
-  - `call_arg_config(caller, callee, arg_pos)` and `sink_arg_config(id,
-    func, arg_pos)` — the argument is made of a value the application's
-    configuration answered (`Application.get_env/2,3`, `fetch_env/2`,
-    `fetch_env!/2`, `get_all_env/1`, and `:application`'s): what the host
-    configured, its code, not a caller's choice. It says what the
-    argument holds, not that it holds nothing else: the rules ask the
-    other sources (`Argus.Rules.Analyses.UnsafeInput`'s `config_reaches`).
-  - `call_arg_allowlist(caller, callee, arg_pos)` — every call the caller
-    makes to the callee passes a literal list at `arg_pos`.
-  - `command_fixed(id, func)` — the `System.cmd` call at `id` hands its
-    literal shell or interpreter arguments that are literal on every
-    path, or hands `mix` a literal task that runs no code, once the
-    module's local helpers and a private function's callers are read
-    (`Argus.Extractor.Commands.fixed_command?/3` over
-    `Argus.Extractor.Argv.module/1`), where the function's body alone,
-    all `code_execution` sees, could not show it.
-  - `command_data_args(id, func)` — the `System.cmd` call at `id` runs a
-    literal shell with `-c` and a literal script that hands the arguments
-    after it to its commands as data, never as code, on every path the
-    module's local helpers and a private function's callers show
-    (`Argus.Extractor.Commands.inert_script?/3`,
-    `Argus.Extractor.ShellScript`): `sh -c 'kill -0 "$1"' sh pid` runs
-    `kill`, whatever `pid` holds.
-  - `sink_copy(id, func, first)` — the sink call at `id` repeats `first`,
-    the earliest call of the same API in the function on the same source
-    line: code the compiler duplicated. A copy is made of what `first` is
-    made of (`sink_arg_derived` alike), or sits on a path that excludes
-    `first`'s; two calls one after the other on one line whose arguments
-    come from different places are two calls, not copies.
-
-  ## Reading the bytecode
-
-  Reaching definitions (`Argus.Dataflow.reaching_uses/2`) with the
-  parameters as sources give, for every register an instruction reads,
-  which writes — or which parameter — can have produced it. The extractor
-  then runs a union fixpoint over each function
-  (`Argus.Extractor.ValueFlow`): a structural instruction (`move`,
-  `get_tuple_element`, `get_map_elements`, `put_tuple2`, `bs_create_bin`,
-  ...) derives every register it writes from every one it reads. A known
-  external propagator derives its result from the positions the table
-  names; a BIF only from the listed structural operands. A same-module
-  call uses the callee's parameter-to-return summary, including tail calls
-  and recursive helpers. These summaries converge together from empty
-  sets, and keep each invocation's argument positions distinct. Unknown
-  external callees and unresolved dynamic calls derive no parameters; an
-  unresolved direct fun invocation supplies its own runtime-content origin.
-
-  A copy — `move`, `swap`, `trim` — derives each register it writes from
-  the one register it copied (`Helpers.copy_read/2`): a `trim` renumbers
-  the stack frame slot by slot, and a union over its reads would hand
-  every kept slot every other slot's parameters.
-
-  A higher-order call hands each element of its collection to the fun it
-  runs: a closure the caller builds and hands to `Enum.map/2`,
-  `Map.new/2`, `:lists.foldl/3` and the like takes the element as its
-  first parameter, derived from what the collection is. Supported mapping
-  and reduction calls also carry the closure's actual return data back,
-  including captured values as they were at closure construction. A
-  mapper returning a constant does not hand its element's data through.
-  The position counter `Enum.with_index/2` and its kin pair each element
-  with is derived from no parameter (`ParamFlow.Counters`).
-  Funs whose bodies are unavailable are not followed.
-  """
+  # Which of a function's parameters each call argument is derived from.
+  #
+  # `call_arg_forward` says an argument IS the caller's parameter; this says
+  # it is *made from* one — destructured out of it, built into a tuple or a
+  # binary with it, or returned by a call that hands its argument's data
+  # through (`Propagators`). It is the per-function summary a taint query
+  # chains: an entry point's request parameter reaches a sink when every hop
+  # along the way hands data derived from its parameter to the next.
+  #
+  # ## Emitted facts
+  #
+  # - `call_arg_derived(caller, callee, arg_pos, param_pos)` — at some call
+  #   site in `caller`, argument `arg_pos` is data-dependent on `caller`'s
+  #   parameter `param_pos`. Closure construction counts as a call: the
+  #   environment slot `i` of a `make_fun3` is the closure's parameter
+  #   `arity - env_len + i`, so a captured variable flows into the closure
+  #   body the same way an argument flows into a callee.
+  # - `sink_arg_derived(id, func, arg_pos, param_pos)` — the same, at a sink
+  #   call site (`Argus.Apis.sink?/1`), keyed on the site
+  #   because the finding anchors there.
+  # - `call_arg_param(id, func, arg_pos, param_pos)` — the same provenance
+  #   at every concrete local or remote call site, preserving invocation
+  #   identity when two calls to one callee have different data or guards.
+  # - `call_arg_runtime(id, func, arg_pos, source, source_func)` — data
+  #   returned by an unresolved direct fun invocation reaches this argument.
+  #   The invocation is an independent origin, not a claim that its arguments
+  #   become its result or that the caller controls the returned content.
+  # - `sink_arg_bounded(id, func, arg_pos, bound)` — the sink's
+  #   argument is one of a set the program wrote, on every path to it:
+  #   compared equal to a literal, found in a literal list on the branch
+  #   where it holds, or an integer between two close ends, at most 1,024
+  #   values in all — or, at an atom sink, made of atoms that exist
+  #   (`Argus.Extractors.ParamFlow.Bounded`). `bound` is `by_values` for
+  #   the first; `of_atoms` for the second, which holds only where the rules
+  #   find the atoms are not the caller's choice (below); otherwise the
+  #   function's parameter that list is, which the callers must fill with a
+  #   literal list. `atom_name` is the narrowest of the second: on every path
+  #   the argument is exactly the name of an atom that exists
+  #   (`Atom.to_string/1` of one, read back in the same encoding), so the
+  #   conversion makes no atom at all, whoever chose it.
+  # - `call_arg_chosen(caller, callee, arg_pos)` and `sink_arg_chosen(id,
+  #   func, arg_pos)` — the argument is made of an atom an existing-atom
+  #   lookup returned (`String.to_existing_atom/1`,
+  #   `:erlang.binary_to_existing_atom/2`, `List.to_existing_atom/1`): one
+  #   of the atoms that exist, of the caller's choosing. An atom made of it
+  #   grows the set it was chosen from, one per call — the next caller names
+  #   the atom the last one made — so it is no atoms-of-atoms bound.
+  # - `call_arg_config(caller, callee, arg_pos)` and `sink_arg_config(id,
+  #   func, arg_pos)` — the argument is made of a value the application's
+  #   configuration answered (`Application.get_env/2,3`, `fetch_env/2`,
+  #   `fetch_env!/2`, `get_all_env/1`, and `:application`'s): what the host
+  #   configured, its code, not a caller's choice. It says what the
+  #   argument holds, not that it holds nothing else: the rules ask the
+  #   other sources (`Argus.Rules.Analyses.UnsafeInput`'s `config_reaches`).
+  # - `call_arg_allowlist(caller, callee, arg_pos)` — every call the caller
+  #   makes to the callee passes a literal list at `arg_pos`.
+  # - `command_fixed(id, func)` — the `System.cmd` call at `id` hands its
+  #   literal shell or interpreter arguments that are literal on every
+  #   path, or hands `mix` a literal task that runs no code, once the
+  #   module's local helpers and a private function's callers are read
+  #   (`Argus.Extractor.Commands.fixed_command?/3` over
+  #   `Argus.Extractor.Argv.module/1`), where the function's body alone,
+  #   all `code_execution` sees, could not show it.
+  # - `command_data_args(id, func)` — the `System.cmd` call at `id` runs a
+  #   literal shell with `-c` and a literal script that hands the arguments
+  #   after it to its commands as data, never as code, on every path the
+  #   module's local helpers and a private function's callers show
+  #   (`Argus.Extractor.Commands.inert_script?/3`,
+  #   `Argus.Extractor.ShellScript`): `sh -c 'kill -0 "$1"' sh pid` runs
+  #   `kill`, whatever `pid` holds.
+  # - `sink_copy(id, func, first)` — the sink call at `id` repeats `first`,
+  #   the earliest call of the same API in the function on the same source
+  #   line: code the compiler duplicated. A copy is made of what `first` is
+  #   made of (`sink_arg_derived` alike), or sits on a path that excludes
+  #   `first`'s; two calls one after the other on one line whose arguments
+  #   come from different places are two calls, not copies.
+  #
+  # ## Reading the bytecode
+  #
+  # Reaching definitions (`Argus.Dataflow.reaching_uses/2`) with the
+  # parameters as sources give, for every register an instruction reads,
+  # which writes — or which parameter — can have produced it. The extractor
+  # then runs a union fixpoint over each function
+  # (`Argus.Extractor.ValueFlow`): a structural instruction (`move`,
+  # `get_tuple_element`, `get_map_elements`, `put_tuple2`, `bs_create_bin`,
+  # ...) derives every register it writes from every one it reads. A known
+  # external propagator derives its result from the positions the table
+  # names; a BIF only from the listed structural operands. A same-module
+  # call uses the callee's parameter-to-return summary, including tail calls
+  # and recursive helpers. These summaries converge together from empty
+  # sets, and keep each invocation's argument positions distinct. Unknown
+  # external callees and unresolved dynamic calls derive no parameters; an
+  # unresolved direct fun invocation supplies its own runtime-content origin.
+  #
+  # A copy — `move`, `swap`, `trim` — derives each register it writes from
+  # the one register it copied (`Helpers.copy_read/2`): a `trim` renumbers
+  # the stack frame slot by slot, and a union over its reads would hand
+  # every kept slot every other slot's parameters.
+  #
+  # A higher-order call hands each element of its collection to the fun it
+  # runs: a closure the caller builds and hands to `Enum.map/2`,
+  # `Map.new/2`, `:lists.foldl/3` and the like takes the element as its
+  # first parameter, derived from what the collection is. Supported mapping
+  # and reduction calls also carry the closure's actual return data back,
+  # including captured values as they were at closure construction. A
+  # mapper returning a constant does not hand its element's data through.
+  # The position counter `Enum.with_index/2` and its kin pair each element
+  # with is derived from no parameter (`ParamFlow.Counters`).
+  # Funs whose bodies are unavailable are not followed.
 
   @behaviour Argus.Extractor
 
@@ -182,7 +182,7 @@ defmodule Argus.Extractors.ParamFlow do
     ]
 
   @impl true
-  @spec extract(Argus.Extractor.module_data()) :: Argus.Pipeline.Emit.facts()
+  @spec extract(Argus.Extractor.module_data()) :: Argus.Facts.raw()
   def extract(module_data) do
     with typed when typed != nil <- Helpers.typed(module_data),
          reaching when reaching != nil <- Helpers.reaching(module_data) do

@@ -1,22 +1,22 @@
 defmodule Argus.Extractors.SqlInjection do
-  @moduledoc """
-  SQL byte construction and escaping tied to its lexical context.
+  @moduledoc false
 
-  A bounded symbolic walk keeps literal delimiters beside parameter-derived
-  fragments. It follows actual local helper returns and supported mapping
-  callbacks, so quoting a helper's returned value can be checked at its use.
-  Unknown operations do not establish an escaping proof. Alternative reaching
-  writers remain alternatives: one escaped branch cannot protect another.
-  A dynamically selected dollar delimiter needs a same-body exclusion proof and
-  a valid, inexhaustible tag sequence. That protects the enclosing delimiter;
-  identifier construction inside the body is still checked separately.
-
-  SQL API statement arguments, SQL-prefixed query callback tuples, and deferred
-  Postgrex.Stream options are execution boundaries. Bound values are separate.
-  The latter boundary uses body-derived validation summaries, never validator
-  names, to require rejection of null bytes and comment terminators for the
-  exact options value on every returning path before persistence.
-  """
+  # SQL byte construction and escaping tied to its lexical context.
+  #
+  # A bounded symbolic walk keeps literal delimiters beside parameter-derived
+  # fragments. It follows actual local helper returns and supported mapping
+  # callbacks, so quoting a helper's returned value can be checked at its use.
+  # Unknown operations do not establish an escaping proof. Alternative reaching
+  # writers remain alternatives: one escaped branch cannot protect another.
+  # A dynamically selected dollar delimiter needs a same-body exclusion proof and
+  # a valid, inexhaustible tag sequence. That protects the enclosing delimiter;
+  # identifier construction inside the body is still checked separately.
+  #
+  # SQL API statement arguments, SQL-prefixed query callback tuples, and deferred
+  # Postgrex.Stream options are execution boundaries. Bound values are separate.
+  # The latter boundary uses body-derived validation summaries, never validator
+  # names, to require rejection of null bytes and comment terminators for the
+  # exact options value on every returning path before persistence.
 
   @behaviour Argus.Extractor
 

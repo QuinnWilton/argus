@@ -1,17 +1,17 @@
 defmodule Argus.Graph.Captures do
-  @moduledoc """
-  What a function-local producer reads of the rest of its module, as an
-  explicit extraction dependency: captured parameter provenance
-  (`Argus.Extractors.Arguments`), counted closures
-  (`Argus.Extractors.Dependence`), where a function's returned values go
-  in its callers (`Argus.Extractors.ProcessRegistry`), and which of the
-  functions it calls never return (`Argus.Extractors.Handles`), and,
-  for every one of them, what the function's parameters are handed by
-  its callers (`Argus.Extractor.Handed`). Each is
-  computed over the module's canonical bodies and taken for one function,
-  so an edit elsewhere in the module re-extracts the function only when
-  what it reads changed.
-  """
+  @moduledoc false
+
+  # What a function-local producer reads of the rest of its module, as an
+  # explicit extraction dependency: captured parameter provenance
+  # (`Argus.Extractors.Arguments`), counted closures
+  # (`Argus.Extractors.Dependence`), where a function's returned values go
+  # in its callers (`Argus.Extractors.ProcessRegistry`), and which of the
+  # functions it calls never return (`Argus.Extractors.Handles`), and,
+  # for every one of them, what the function's parameters are handed by
+  # its callers (`Argus.Extractor.Handed`). Each is
+  # computed over the module's canonical bodies and taken for one function,
+  # so an edit elsewhere in the module re-extracts the function only when
+  # what it reads changed.
 
   use Roux.Query,
     code: [exclude: &Argus.Graph.Reads.schema_module?/1],

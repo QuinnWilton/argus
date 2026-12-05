@@ -1,24 +1,24 @@
 defmodule Argus.Pipeline.Emit.Applies do
-  @moduledoc """
-  The `resolved_apply` rows of one function: the applies whose target
-  the values reaching them name.
+  @moduledoc false
 
-  Every apply is a `dynamic_call` — at the instruction level its target
-  is computed — but the computation is often visible. The compiler turns
-  an apply whose module, function and argument count it can see into a
-  direct call, so what is left is what it could not fold:
-
-    * the `apply` instruction (`apply(m, f, [a, b])`, argument count
-      known): the module in `x(N)` and the function in `x(N+1)`, resolved
-      through the writes that reach them;
-    * `erlang:apply/3` (argument list of unknown shape): the module and
-      function in `x0` and `x1`, the arity the list's cons cells show;
-    * `erlang:apply/2`: the function a fun runs, when `x0` holds a
-      closure or a literal external fun (`Resolve.fun_origin/3`).
-
-  A resolved apply is a call: the call graph follows it, and the effect
-  model classifies its target instead of reporting the apply opaque.
-  """
+  # The `resolved_apply` rows of one function: the applies whose target
+  # the values reaching them name.
+  #
+  # Every apply is a `dynamic_call` — at the instruction level its target
+  # is computed — but the computation is often visible. The compiler turns
+  # an apply whose module, function and argument count it can see into a
+  # direct call, so what is left is what it could not fold:
+  #
+  #   * the `apply` instruction (`apply(m, f, [a, b])`, argument count
+  #     known): the module in `x(N)` and the function in `x(N+1)`, resolved
+  #     through the writes that reach them;
+  #   * `erlang:apply/3` (argument list of unknown shape): the module and
+  #     function in `x0` and `x1`, the arity the list's cons cells show;
+  #   * `erlang:apply/2`: the function a fun runs, when `x0` holds a
+  #     closure or a literal external fun (`Resolve.fun_origin/3`).
+  #
+  # A resolved apply is a call: the call graph follows it, and the effect
+  # model classifies its target instead of reporting the apply opaque.
 
   alias Argus.Extractor.Helpers
   alias Argus.Extractor.Resolve

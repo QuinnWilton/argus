@@ -1,15 +1,15 @@
 defmodule Argus.RawFile do
-  @moduledoc """
-  File reads that skip the VM's file server.
+  @moduledoc false
 
-  `File.read/1`, `File.stat/2`, `File.ls/1` and `Path.wildcard/2` each
-  send a request to one process, `:file_server_2`, which serves the VM's
-  requests one at a time. A run of argus stats its rules, programs and
-  facts on every solve, side by side, and they queue there: under a
-  test suite's load it held a queue three quarters of the time. These
-  read the file system directly, as `:file`'s `:raw` option does, for the
-  local files argus reads.
-  """
+  # File reads that skip the VM's file server.
+  #
+  # `File.read/1`, `File.stat/2`, `File.ls/1` and `Path.wildcard/2` each
+  # send a request to one process, `:file_server_2`, which serves the VM's
+  # requests one at a time. A run of argus stats its rules, programs and
+  # facts on every solve, side by side, and they queue there: under a
+  # test suite's load it held a queue three quarters of the time. These
+  # read the file system directly, as `:file`'s `:raw` option does, for the
+  # local files argus reads.
 
   @doc "`File.stat/2` with POSIX times, read directly."
   @spec stat(Path.t()) :: {:ok, File.Stat.t()} | {:error, File.posix()}

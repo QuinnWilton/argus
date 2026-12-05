@@ -1,34 +1,34 @@
 defmodule Argus.Extractors.OptionValues do
-  @moduledoc """
-  Atoms made of an option's value.
+  @moduledoc false
 
-  An option list is how a caller configures a library: `[{name, "srv"},
-  {encoding, "utf-8"}]`, or a map or keyword list under literal atom
-  keys. A string a function makes an atom of is an option's value when
-  it is, on every path that reaches the conversion, the value of such an
-  entry:
-
-  - the second element of a list's pair whose first element the
-    function compares to literal atoms: mochiweb's
-    `parse_options([{name, L} | Rest], State)`, a `select_val` or an
-    `is_eq_exact` on the pair's first element, or an `is_tagged_tuple`
-    on the pair; or
-  - what a lookup in an option list answers under a literal atom key:
-    `proplists:get_value(name, Opts)`, `Keyword.get(opts, :name)`. A map
-    lookup is not one: `Map.get(event, :type)` reads any map's field, a
-    decoded message's as much as an options map's.
-
-  The value is still the caller's, and a caller may fill an option from
-  anywhere. What the shape says is that the library takes it as
-  configuration, which its user sets when starting it, more often than
-  as data a request carries: a rule reads it as a reason to step a
-  finding down, not to drop it.
-
-  ## Emitted facts
-
-  - `option_value(id, func)` — the atom created at `id` is made of an
-    option's value
-  """
+  # Atoms made of an option's value.
+  #
+  # An option list is how a caller configures a library: `[{name, "srv"},
+  # {encoding, "utf-8"}]`, or a map or keyword list under literal atom
+  # keys. A string a function makes an atom of is an option's value when
+  # it is, on every path that reaches the conversion, the value of such an
+  # entry:
+  #
+  # - the second element of a list's pair whose first element the
+  #   function compares to literal atoms: mochiweb's
+  #   `parse_options([{name, L} | Rest], State)`, a `select_val` or an
+  #   `is_eq_exact` on the pair's first element, or an `is_tagged_tuple`
+  #   on the pair; or
+  # - what a lookup in an option list answers under a literal atom key:
+  #   `proplists:get_value(name, Opts)`, `Keyword.get(opts, :name)`. A map
+  #   lookup is not one: `Map.get(event, :type)` reads any map's field, a
+  #   decoded message's as much as an options map's.
+  #
+  # The value is still the caller's, and a caller may fill an option from
+  # anywhere. What the shape says is that the library takes it as
+  # configuration, which its user sets when starting it, more often than
+  # as data a request carries: a rule reads it as a reason to step a
+  # finding down, not to drop it.
+  #
+  # ## Emitted facts
+  #
+  # - `option_value(id, func)` — the atom created at `id` is made of an
+  #   option's value
 
   @behaviour Argus.Extractor
 
@@ -51,7 +51,7 @@ defmodule Argus.Extractors.OptionValues do
   def relations, do: [:option_value]
 
   @impl true
-  @spec extract(Argus.Extractor.module_data()) :: Argus.Pipeline.Emit.facts()
+  @spec extract(Argus.Extractor.module_data()) :: Argus.Facts.raw()
   def extract(%{module: mod, functions: functions}) do
     for {:function, name, arity, _entry, instrs} <- functions,
         {instr, idx} <- Enum.with_index(instrs),

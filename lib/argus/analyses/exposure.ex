@@ -1,29 +1,29 @@
 defmodule Argus.Analyses.Exposure do
-  @moduledoc """
-  Credentials printed, or sent unauthenticated.
+  @moduledoc false
 
-  - `unredacted_secret(mod, field, kind, aware, via, anchor)` — an Ecto schema
-    field that looks like a credential, password or token and that
-    `inspect/1` prints in full — neither `redact: true` nor left out of
-    the struct's `@derive {Inspect, ...}` — into Logger calls, changeset
-    errors, LiveView debug output, crash reports, and any error reporter
-    that serialises state. `aware` says whether the schema hides some
-    other field, which makes the omission an oversight rather than an
-    unfamiliar API; `via` says where the fix goes, `redact` or the
-    schema's own `derive` (which makes `redact: true` a no-op).
-  - `unredacted_secret_inferred(mod, field, kind, aware, via, permille, anchor)`
-    — the same finding for a field the sensitivity prior names a secret
-    and no name fragment does: a step down in severity, heuristic, with
-    the prior's probability.
-  - `disables_verification(func, id)` — `verify: :verify_none`: the
-    peer's certificate is not checked against any trust anchor and its
-    hostname is not matched. Encryption without authentication is the
-    same guarantee as an unencrypted connection to an unknown party.
-  - `relies_on_default_verification(func, id, api)` — a TLS connect whose
-    literal options never mention `:verify`, so whatever the library
-    defaults to applies; Erlang's `:ssl` client verified nothing before
-    OTP 26.
-  """
+  # Credentials printed, or sent unauthenticated.
+  #
+  # - `unredacted_secret(mod, field, kind, aware, via, anchor)` — an Ecto schema
+  #   field that looks like a credential, password or token and that
+  #   `inspect/1` prints in full — neither `redact: true` nor left out of
+  #   the struct's `@derive {Inspect, ...}` — into Logger calls, changeset
+  #   errors, LiveView debug output, crash reports, and any error reporter
+  #   that serialises state. `aware` says whether the schema hides some
+  #   other field, which makes the omission an oversight rather than an
+  #   unfamiliar API; `via` says where the fix goes, `redact` or the
+  #   schema's own `derive` (which makes `redact: true` a no-op).
+  # - `unredacted_secret_inferred(mod, field, kind, aware, via, permille, anchor)`
+  #   — the same finding for a field the sensitivity prior names a secret
+  #   and no name fragment does: a step down in severity, heuristic, with
+  #   the prior's probability.
+  # - `disables_verification(func, id)` — `verify: :verify_none`: the
+  #   peer's certificate is not checked against any trust anchor and its
+  #   hostname is not matched. Encryption without authentication is the
+  #   same guarantee as an unencrypted connection to an unknown party.
+  # - `relies_on_default_verification(func, id, api)` — a TLS connect whose
+  #   literal options never mention `:verify`, so whatever the library
+  #   defaults to applies; Erlang's `:ssl` client verified nothing before
+  #   OTP 26.
 
   @behaviour Argus.Analysis
 

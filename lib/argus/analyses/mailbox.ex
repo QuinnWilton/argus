@@ -1,69 +1,69 @@
 defmodule Argus.Analyses.Mailbox do
-  @moduledoc """
-  A message arrives and nothing takes it, or takes it wrongly.
+  @moduledoc false
 
-  A process's mailbox is written by more than its owner. Every finding
-  here is a message and the clause that is not there for it, or a reply
-  a caller waits for that never comes.
-
-  - `unhandled_timeout(mod, state, kind)` — a gen_statem timeout armed in
-    `state` (a state function's name, or `handle_event`) whose event type
-    (`event_timeout`, `generic_timeout`, `state_timeout`) no clause of the
-    machine takes.
-  - `task_result_defect(func, site, kind)` — a `Task.async`
-    `never_awaited`, `yield_linked` (a task that can fail, collected
-    with `Task.yield` in a process that does not trap exits) or
-    `linked_in_library` (started in library code that links it to an
-    unknown caller).
-  - `monitor_leak(mod, func, site, how)` — a monitor that code which runs
-    again takes again before the one before it is released: a `wait`
-    that returns with it live, a record the server drops while it keeps
-    the monitor (`ended`), a ref thrown away by a run that does not ask
-    its state first (`dropped`). See `docs/analyses/mailbox.md#repeated-live-monitors`.
-  - `timer_cancel_without_flush(mod, cancel, arm, key, message,
-    cancel_site, arm_site)` — a
-    cancelled timer's message may already be queued and is not told
-    apart from the next. The ref is kept under a state key, or (`key`
-    empty) in a local of the one function that arms and cancels it.
-  - `reply_defect(mod, func, site, kind, tag)` — a tag the module sends
-    its own server with no matching clause (`unhandled_call`,
-    `unhandled_cast`), a `handle_call` that defers a reply without keeping `from`
-    (`dropped_from`), or a `{:call, from}` clause that never answers
-    (`statem_unreplied`).
-  - `unreceived_message(mod, func, site, message, runs, starter, spawn, receive)` —
-    a send that points-to follows to a spawned process none of
-    whose receives (the spawned function's, and those of what it calls in
-    its own process) has a clause for `message`: it stays in that
-    mailbox, and every later receive scans past it.
-  - `unhandled_info(mod, func, site, message, source, server, handler, fallback)` —
-    a message a GenServer is sent (`source`: a `send` points-to
-    follows to it, a `timer` it arms for itself, the `:DOWN` of a
-    `monitor` it takes, the close of a `socket` it makes active —
-    `{:tcp_closed, …}` or `{:ssl_closed, …}` — the events of the `node`
-    monitoring it turns on, the output of a `port` it opens, the reply
-    and the `:DOWN` of a `task` it starts with async_nolink and does not
-    collect, what a `late` timed receive leaves behind: the reply of a
-    process it spawns, an event of a subscription it makes, the `exit`
-    of a process it links while it traps exits) that no clause of its
-    handle_info/2 takes:
-    `fallback` says what does instead — nothing (`crash`, a
-    FunctionClauseError), a `catch_all` that only logs or ignores it, or
-    GenServer's `default` handle_info/2, which logs it as an error; or,
-    sent to a gen_statem none of whose callbacks takes it, a state with no
-    `:info` catch-all (`state_crash`, `handler` is that state's function).
-  - `static_render_registration(mod, entry, func, site, kind)` — a
-    LiveView callback that also runs on the static render (`mount/3`,
-    `handle_params/3`, a LiveComponent's `mount/1` and `update/2`, an
-    `on_mount/4` hook) reaches, in its own process and with no
-    `connected?/1` test in the way, a registration for later messages
-    (`kind` `subscribe`, `timer` to self, `monitor`): on the static render
-    it registers the HTTP connection's process.
-  - `repeated_subscription(mod, entry, func, site)` — a callback that runs
-    again and again (a handler, `handle_params/3`, `handle_event/3`, a
-    channel's `handle_in/3`) reaches a subscription (PubSub, an
-    endpoint's, `:pg`), and nothing the module's callbacks run ever
-    unsubscribes: each run adds one more copy of every later broadcast.
-  """
+  # A message arrives and nothing takes it, or takes it wrongly.
+  #
+  # A process's mailbox is written by more than its owner. Every finding
+  # here is a message and the clause that is not there for it, or a reply
+  # a caller waits for that never comes.
+  #
+  # - `unhandled_timeout(mod, state, kind)` — a gen_statem timeout armed in
+  #   `state` (a state function's name, or `handle_event`) whose event type
+  #   (`event_timeout`, `generic_timeout`, `state_timeout`) no clause of the
+  #   machine takes.
+  # - `task_result_defect(func, site, kind)` — a `Task.async`
+  #   `never_awaited`, `yield_linked` (a task that can fail, collected
+  #   with `Task.yield` in a process that does not trap exits) or
+  #   `linked_in_library` (started in library code that links it to an
+  #   unknown caller).
+  # - `monitor_leak(mod, func, site, how)` — a monitor that code which runs
+  #   again takes again before the one before it is released: a `wait`
+  #   that returns with it live, a record the server drops while it keeps
+  #   the monitor (`ended`), a ref thrown away by a run that does not ask
+  #   its state first (`dropped`). See `docs/analyses/mailbox.md#repeated-live-monitors`.
+  # - `timer_cancel_without_flush(mod, cancel, arm, key, message,
+  #   cancel_site, arm_site)` — a
+  #   cancelled timer's message may already be queued and is not told
+  #   apart from the next. The ref is kept under a state key, or (`key`
+  #   empty) in a local of the one function that arms and cancels it.
+  # - `reply_defect(mod, func, site, kind, tag)` — a tag the module sends
+  #   its own server with no matching clause (`unhandled_call`,
+  #   `unhandled_cast`), a `handle_call` that defers a reply without keeping `from`
+  #   (`dropped_from`), or a `{:call, from}` clause that never answers
+  #   (`statem_unreplied`).
+  # - `unreceived_message(mod, func, site, message, runs, starter, spawn, receive)` —
+  #   a send that points-to follows to a spawned process none of
+  #   whose receives (the spawned function's, and those of what it calls in
+  #   its own process) has a clause for `message`: it stays in that
+  #   mailbox, and every later receive scans past it.
+  # - `unhandled_info(mod, func, site, message, source, server, handler, fallback)` —
+  #   a message a GenServer is sent (`source`: a `send` points-to
+  #   follows to it, a `timer` it arms for itself, the `:DOWN` of a
+  #   `monitor` it takes, the close of a `socket` it makes active —
+  #   `{:tcp_closed, …}` or `{:ssl_closed, …}` — the events of the `node`
+  #   monitoring it turns on, the output of a `port` it opens, the reply
+  #   and the `:DOWN` of a `task` it starts with async_nolink and does not
+  #   collect, what a `late` timed receive leaves behind: the reply of a
+  #   process it spawns, an event of a subscription it makes, the `exit`
+  #   of a process it links while it traps exits) that no clause of its
+  #   handle_info/2 takes:
+  #   `fallback` says what does instead — nothing (`crash`, a
+  #   FunctionClauseError), a `catch_all` that only logs or ignores it, or
+  #   GenServer's `default` handle_info/2, which logs it as an error; or,
+  #   sent to a gen_statem none of whose callbacks takes it, a state with no
+  #   `:info` catch-all (`state_crash`, `handler` is that state's function).
+  # - `static_render_registration(mod, entry, func, site, kind)` — a
+  #   LiveView callback that also runs on the static render (`mount/3`,
+  #   `handle_params/3`, a LiveComponent's `mount/1` and `update/2`, an
+  #   `on_mount/4` hook) reaches, in its own process and with no
+  #   `connected?/1` test in the way, a registration for later messages
+  #   (`kind` `subscribe`, `timer` to self, `monitor`): on the static render
+  #   it registers the HTTP connection's process.
+  # - `repeated_subscription(mod, entry, func, site)` — a callback that runs
+  #   again and again (a handler, `handle_params/3`, `handle_event/3`, a
+  #   channel's `handle_in/3`) reaches a subscription (PubSub, an
+  #   endpoint's, `:pg`), and nothing the module's callbacks run ever
+  #   unsubscribes: each run adds one more copy of every later broadcast.
 
   @behaviour Argus.Analysis
 

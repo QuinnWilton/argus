@@ -1,42 +1,42 @@
 defmodule Argus.Kernels.Arguments do
-  @moduledoc """
-  The arguments kernel: what each call of a function is handed, as rows
-  of the argument relations (`Argus.Schema.Arguments`).
+  @moduledoc false
 
-  For every local and remote call, and every `apply`, each argument is
-  asked the questions `Argus.Extractor.Resolve` answers from the writes
-  that reach it (`Argus.Kernels.Reaching`): whether it is one term on
-  every path, the function's own parameter, the result of one earlier
-  call, a list of a known number of cells. The answers are written as
-  they are, and a term with the tuples and lists it is made of. Nothing
-  here knows which call matters or what an argument means to it: that is
-  said by rules, which join these rows with tables of calls
-  (`Argus.Rules.Clientlib.ApiTables`).
-
-  A term is named by its spelling (`Argus.Extractor.Terms.spell/1`, cut
-  short with a digest of the whole term past a width), so one term has
-  one name in every function and every module, and a row that mentions
-  it joins with the rows that take it apart. A binary has no parts and
-  is its whole spelling, as an atom and a number are: the text every
-  other fact column holds for it.
-
-  An argument that is neither a parameter nor an atom, a number or a
-  binary is also asked what names it (`Argus.Extractor.Identity`): the
-  map key it was read from, the element of a parameter it is, and what
-  the first two elements of the tuple it is are.
-
-  That walk reads one table, and its rows are the one place a row here
-  rests on what a call means: a value matched out of a row a read found
-  is named by what the read was asked for, and which calls are such
-  reads is `row_read_api` (`Argus.Rules.Clientlib.RowReads`, `tables/0`).
-  `arg_row_key` is that verdict, and so is a row of `arg_field`,
-  `arg_element` or `arg_tuple` whose answer passes through such a read.
-
-  A part of a tuple or list that no path agrees on is an element of
-  kind `unknown`. `Resolve` spells that part as the atom `:dynamic`, so
-  a literal `:dynamic` inside a structure reads as unknown too, as it
-  does to every host walk.
-  """
+  # The arguments kernel: what each call of a function is handed, as rows
+  # of the argument relations (`Argus.Schema.Arguments`).
+  #
+  # For every local and remote call, and every `apply`, each argument is
+  # asked the questions `Argus.Extractor.Resolve` answers from the writes
+  # that reach it (`Argus.Kernels.Reaching`): whether it is one term on
+  # every path, the function's own parameter, the result of one earlier
+  # call, a list of a known number of cells. The answers are written as
+  # they are, and a term with the tuples and lists it is made of. Nothing
+  # here knows which call matters or what an argument means to it: that is
+  # said by rules, which join these rows with tables of calls
+  # (`Argus.Rules.Clientlib.ApiTables`).
+  #
+  # A term is named by its spelling (`Argus.Extractor.Terms.spell/1`, cut
+  # short with a digest of the whole term past a width), so one term has
+  # one name in every function and every module, and a row that mentions
+  # it joins with the rows that take it apart. A binary has no parts and
+  # is its whole spelling, as an atom and a number are: the text every
+  # other fact column holds for it.
+  #
+  # An argument that is neither a parameter nor an atom, a number or a
+  # binary is also asked what names it (`Argus.Extractor.Identity`): the
+  # map key it was read from, the element of a parameter it is, and what
+  # the first two elements of the tuple it is are.
+  #
+  # That walk reads one table, and its rows are the one place a row here
+  # rests on what a call means: a value matched out of a row a read found
+  # is named by what the read was asked for, and which calls are such
+  # reads is `row_read_api` (`Argus.Rules.Clientlib.RowReads`, `tables/0`).
+  # `arg_row_key` is that verdict, and so is a row of `arg_field`,
+  # `arg_element` or `arg_tuple` whose answer passes through such a read.
+  #
+  # A part of a tuple or list that no path agrees on is an element of
+  # kind `unknown`. `Resolve` spells that part as the atom `:dynamic`, so
+  # a literal `:dynamic` inside a structure reads as unknown too, as it
+  # does to every host walk.
 
   @behaviour Argus.Kernel
 

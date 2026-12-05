@@ -1,14 +1,14 @@
 defmodule Argus.MessageTable do
-  @moduledoc """
-  What host code asks of the tables of calls that write a mailbox
-  (`Argus.Rules.Clientlib.MessageTables`, with the task starts of
-  `Argus.Rules.Clientlib.StartTables` and
-  `Argus.Rules.Clientlib.RunsElsewhere`): each function answers the
-  view of the facts one walk reads.
+  @moduledoc false
 
-  The views are computed from the tables' facts when argus is
-  compiled.
-  """
+  # What host code asks of the tables of calls that write a mailbox
+  # (`Argus.Rules.Clientlib.MessageTables`, with the task starts of
+  # `Argus.Rules.Clientlib.StartTables` and
+  # `Argus.Rules.Clientlib.RunsElsewhere`): each function answers the
+  # view of the facts one walk reads.
+  #
+  # The views are computed from the tables' facts when argus is
+  # compiled.
 
   alias Argus.Rules.Clientlib
   alias Argus.Tables

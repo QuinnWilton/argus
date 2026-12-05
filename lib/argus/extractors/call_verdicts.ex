@@ -1,27 +1,27 @@
 defmodule Argus.Extractors.CallVerdicts do
-  @moduledoc """
-  The verdicts about a call's arguments that the rules of the arguments stage take
-  from host code, because the argument facts
-  (`Argus.Extractors.Arguments`) cannot say them.
+  @moduledoc false
 
-  Each is the answer to one question about one kind of call, so unlike
-  the argument facts they are not neutral: each names the calls it is
-  asked of, through the same tables the rules read (`Argus.Apis`).
-
-  ## Emitted facts
-
-  - `command_static(id, func)`: the `System.cmd/2,3` call at `id` runs a
-    program its arguments cannot turn into code, as far as its own
-    function shows (`Argus.Extractor.Commands.fixed_command?/3`). The
-    walk that decides it reads what a list holds on every path, a
-    program's name and a task's spelling.
-  - `node_list_arg(id, pos, nodes)`: which nodes the node list at
-    argument `pos` of a `:global` operation names
-    (`Argus.Extractor.Resolve.node_list/3`). The walk reads cons cells
-    whose heads are calls' results (`[node() | Node.list()]`) and keeps
-    an answer when the paths agree on the verdict, not on the value; the
-    argument facts hold a list's elements only where they are terms.
-  """
+  # The verdicts about a call's arguments that the rules of the arguments stage take
+  # from host code, because the argument facts
+  # (`Argus.Extractors.Arguments`) cannot say them.
+  #
+  # Each is the answer to one question about one kind of call, so unlike
+  # the argument facts they are not neutral: each names the calls it is
+  # asked of, through the same tables the rules read (`Argus.Apis`).
+  #
+  # ## Emitted facts
+  #
+  # - `command_static(id, func)`: the `System.cmd/2,3` call at `id` runs a
+  #   program its arguments cannot turn into code, as far as its own
+  #   function shows (`Argus.Extractor.Commands.fixed_command?/3`). The
+  #   walk that decides it reads what a list holds on every path, a
+  #   program's name and a task's spelling.
+  # - `node_list_arg(id, pos, nodes)`: which nodes the node list at
+  #   argument `pos` of a `:global` operation names
+  #   (`Argus.Extractor.Resolve.node_list/3`). The walk reads cons cells
+  #   whose heads are calls' results (`[node() | Node.list()]`) and keeps
+  #   an answer when the paths agree on the verdict, not on the value; the
+  #   argument facts hold a list's elements only where they are terms.
 
   @behaviour Argus.Extractor
 
@@ -52,7 +52,7 @@ defmodule Argus.Extractors.CallVerdicts do
   end
 
   @impl true
-  @spec extract(Argus.Extractor.module_data()) :: Argus.Pipeline.Emit.facts()
+  @spec extract(Argus.Extractor.module_data()) :: Argus.Facts.raw()
   def extract(module_data) do
     Helpers.each_remote_call(module_data, %{}, fn facts, ctx, mfa ->
       facts

@@ -1,64 +1,64 @@
 defmodule Argus.Extractors.GenStatem do
-  @moduledoc """
-  gen_statem extractor.
+  @moduledoc false
 
-  Detects `gen_statem` modules and extracts their state machine structure:
-  states, transitions, and timeouts. Supports `state_functions` callback
-  mode (function names = states) and `handle_event_function` mode (state
-  passed as argument).
-
-  ## Approach
-
-  For `state_functions` mode, each exported function whose name isn't a
-  standard gen_statem callback is treated as a state handler. Transitions
-  are detected by scanning return tuples for `{:next_state, target, ...}`
-  patterns.
-
-  For `handle_event_function` mode, the `handle_event/4` function is
-  analyzed for state argument patterns.
-
-  ## Emitted facts
-
-  - `statem_event_clause(mod, func, event_type)` — a clause head matches this event type
-  - `statem_call_unreplied(mod, func, site, tag)` — a `{:call, from}` clause
-    whose last pattern test is `site` (comparing against `tag`) returns
-    without replying, postponing, or keeping `from`
-  - `statem_enter_stops(mod, func)` — the machine runs state enter calls
-    and every one into this state stops it
-    (`Argus.Extractors.GenStatem.EnterClauses`)
-  - `statem_info_catchall(mod, func)` — some clause accepts `:info` with any content
-  - `statem_event_catchall(mod, func)` — some clause accepts any event
-  - `statem_info_tag(mod, func, tag)` — an atom the callback compares,
-    over-approximating the content tags it takes
-  - `statem_info_open(mod, func, shape)` — a clause takes the content by
-    its shape alone (`CallbackTag.MessageClauses.open_shapes/2` on `{x, 1}`)
-
-  The clause-head walk behind the last three lives in
-  `Argus.Extractors.GenStatem.EventClauses`.
-
-  - `statem_module(mod, callback_mode)` — gen_statem module identification
-  - `statem_state(mod, state, func)` — a state in the machine, and the
-    state function that handles it
-  - `statem_transition(mod, from, event, to)` — state transition
-  - `statem_helper_transition(mod, func, to)` — a transition a function
-    that is not a state function returns on a state's behalf
-  - `statem_target_param(mod, func, pos)` — a function that is not a state
-    function returns `{:next_state, target, ...}` with its parameter `pos`
-    as the target, directly or through a helper it hands that parameter on
-    to; what its callers hand it there is the values stage's `param_origin`
-  - `statem_returns_call(mod, func, callee)` — a function that may return
-    what a call returns (a tail call, a call's result, a throw): the local
-    callee, or `dynamic`
-  - `statem_timeout(mod, state, type, value)` — timeout set per state
-  - `statem_insert(id, func, clause, type, content)` — a `{:next_event,
-    type, content}` action built at `id`: an event the machine inserts
-    ahead of its mailbox, which only such an action can make of type
-    `:internal`
-  - `event_functions/1` names the functions gen_statem hands an event
-    (`handle_event/4`, the state functions), whose clauses
-    `Argus.Extractor.Dispatch.event_tags/3` tells apart by the event's
-    type and content together
-  """
+  # gen_statem extractor.
+  #
+  # Detects `gen_statem` modules and extracts their state machine structure:
+  # states, transitions, and timeouts. Supports `state_functions` callback
+  # mode (function names = states) and `handle_event_function` mode (state
+  # passed as argument).
+  #
+  # ## Approach
+  #
+  # For `state_functions` mode, each exported function whose name isn't a
+  # standard gen_statem callback is treated as a state handler. Transitions
+  # are detected by scanning return tuples for `{:next_state, target, ...}`
+  # patterns.
+  #
+  # For `handle_event_function` mode, the `handle_event/4` function is
+  # analyzed for state argument patterns.
+  #
+  # ## Emitted facts
+  #
+  # - `statem_event_clause(mod, func, event_type)` — a clause head matches this event type
+  # - `statem_call_unreplied(mod, func, site, tag)` — a `{:call, from}` clause
+  #   whose last pattern test is `site` (comparing against `tag`) returns
+  #   without replying, postponing, or keeping `from`
+  # - `statem_enter_stops(mod, func)` — the machine runs state enter calls
+  #   and every one into this state stops it
+  #   (`Argus.Extractors.GenStatem.EnterClauses`)
+  # - `statem_info_catchall(mod, func)` — some clause accepts `:info` with any content
+  # - `statem_event_catchall(mod, func)` — some clause accepts any event
+  # - `statem_info_tag(mod, func, tag)` — an atom the callback compares,
+  #   over-approximating the content tags it takes
+  # - `statem_info_open(mod, func, shape)` — a clause takes the content by
+  #   its shape alone (`CallbackTag.MessageClauses.open_shapes/2` on `{x, 1}`)
+  #
+  # The clause-head walk behind the last three lives in
+  # `Argus.Extractors.GenStatem.EventClauses`.
+  #
+  # - `statem_module(mod, callback_mode)` — gen_statem module identification
+  # - `statem_state(mod, state, func)` — a state in the machine, and the
+  #   state function that handles it
+  # - `statem_transition(mod, from, event, to)` — state transition
+  # - `statem_helper_transition(mod, func, to)` — a transition a function
+  #   that is not a state function returns on a state's behalf
+  # - `statem_target_param(mod, func, pos)` — a function that is not a state
+  #   function returns `{:next_state, target, ...}` with its parameter `pos`
+  #   as the target, directly or through a helper it hands that parameter on
+  #   to; what its callers hand it there is the values stage's `param_origin`
+  # - `statem_returns_call(mod, func, callee)` — a function that may return
+  #   what a call returns (a tail call, a call's result, a throw): the local
+  #   callee, or `dynamic`
+  # - `statem_timeout(mod, state, type, value)` — timeout set per state
+  # - `statem_insert(id, func, clause, type, content)` — a `{:next_event,
+  #   type, content}` action built at `id`: an event the machine inserts
+  #   ahead of its mailbox, which only such an action can make of type
+  #   `:internal`
+  # - `event_functions/1` names the functions gen_statem hands an event
+  #   (`handle_event/4`, the state functions), whose clauses
+  #   `Argus.Extractor.Dispatch.event_tags/3` tells apart by the event's
+  #   type and content together
 
   @behaviour Argus.Extractor
 
@@ -102,7 +102,7 @@ defmodule Argus.Extractors.GenStatem do
     ]
 
   @impl true
-  @spec extract(Argus.Extractor.module_data()) :: Argus.Pipeline.Emit.facts()
+  @spec extract(Argus.Extractor.module_data()) :: Argus.Facts.raw()
   def extract(module_data) do
     mod = module_data.module
     attrs = module_data.attributes

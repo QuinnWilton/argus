@@ -1,18 +1,18 @@
 defmodule Argus.Extractors.SecurityValues do
-  @moduledoc """
-  Exact local values and narrowly scoped safety proofs at call arguments.
+  @moduledoc false
 
-  Identity follows copies and map/tuple projections through reaching definitions.
-  A field retains its parent, and a call result retains its site. Unknown joins
-  never establish identity. Safety is a separate must-property: every reaching
-  writer must establish it. A sanitizer of another value has no effect.
-
-  Byte-size bounds require a comparison of this same value before the use, and
-  removal of the accepting CFG edge must make the use unreachable. This includes
-  rejecting branches and excludes checks after use or on only one incoming path.
-  The extractor deliberately does not infer path containment from normalization,
-  SQL safety from arbitrary replacement, or allocation bounds from byte limits.
-  """
+  # Exact local values and narrowly scoped safety proofs at call arguments.
+  #
+  # Identity follows copies and map/tuple projections through reaching definitions.
+  # A field retains its parent, and a call result retains its site. Unknown joins
+  # never establish identity. Safety is a separate must-property: every reaching
+  # writer must establish it. A sanitizer of another value has no effect.
+  #
+  # Byte-size bounds require a comparison of this same value before the use, and
+  # removal of the accepting CFG edge must make the use unreachable. This includes
+  # rejecting branches and excludes checks after use or on only one incoming path.
+  # The extractor deliberately does not infer path containment from normalization,
+  # SQL safety from arbitrary replacement, or allocation bounds from byte limits.
 
   @behaviour Argus.Extractor
 

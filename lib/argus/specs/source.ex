@@ -1,23 +1,23 @@
 defmodule Argus.Specs.Source do
-  @moduledoc """
-  Where the specs of the modules a program calls are read from: a
-  module's beam, found in the project's own ebins (its program's, then
-  its dependencies', in order), then in the installed OTP, then among
-  the runtime's own Elixir applications — never on the VM's code path.
+  @moduledoc false
 
-  The code path is the analyzing VM's, not the project's. An escript
-  carries its own dependencies (telemetry, among others), which a
-  project may depend on at another version; looked up on the code path,
-  a call into the project's telemetry would be read against the
-  escript's. And a project's ebins are never put on the code path,
-  where they would collide with those copies. So `new/1` indexes the
-  project's ebins and the installed OTP's by file name, once per run,
-  and a module found nowhere there is unknown.
-
-  `Argus.Specs.installed/2` reads through a source when the run's memo
-  carries one (`Argus.Pipeline`'s `specs_source:`); without one it reads
-  the code path, as an in-VM caller analyzing the VM's own code wants.
-  """
+  # Where the specs of the modules a program calls are read from: a
+  # module's beam, found in the project's own ebins (its program's, then
+  # its dependencies', in order), then in the installed OTP, then among
+  # the runtime's own Elixir applications — never on the VM's code path.
+  #
+  # The code path is the analyzing VM's, not the project's. An escript
+  # carries its own dependencies (telemetry, among others), which a
+  # project may depend on at another version; looked up on the code path,
+  # a call into the project's telemetry would be read against the
+  # escript's. And a project's ebins are never put on the code path,
+  # where they would collide with those copies. So `new/1` indexes the
+  # project's ebins and the installed OTP's by file name, once per run,
+  # and a module found nowhere there is unknown.
+  #
+  # `Argus.Specs.installed/2` reads through a source when the run's memo
+  # carries one (`Argus.Pipeline`'s `specs_source:`); without one it reads
+  # the code path, as an in-VM caller analyzing the VM's own code wants.
 
   @enforce_keys [:index]
   defstruct [:index]

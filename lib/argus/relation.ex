@@ -1,12 +1,12 @@
 defmodule Argus.Relation do
-  @moduledoc """
-  Select raw relation rows by column name, without converting values or IDs.
+  @moduledoc false
 
-  Both debug inspection and fixture assertions use this contract. Field names
-  may be strings or atoms; values remain the strings the engines read and write.
-  Selection preserves row order. Unknown columns and malformed rows raise
-  rather than silently selecting the wrong tuple.
-  """
+  # Select raw relation rows by column name, without converting values or IDs.
+  #
+  # Both debug inspection and fixture assertions use this contract. Field names
+  # may be strings or atoms; values remain the strings the engines read and write.
+  # Selection preserves row order. Unknown columns and malformed rows raise
+  # rather than silently selecting the wrong tuple.
 
   @doc "Select matching rows, optionally dropping named columns."
   @spec select(Enumerable.t(), [atom() | String.t()], keyword()) :: [[String.t()]]

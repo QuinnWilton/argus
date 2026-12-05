@@ -1,20 +1,20 @@
 defmodule Argus.Extractors.ParamFlow.Propagators do
-  @moduledoc """
-  The calls whose result carries their argument's data.
+  @moduledoc false
 
-  A call's result is derived from a parameter only when the callee is
-  known to hand the argument's data through: a decoder, an accessor, a
-  string or collection operation. Everything else — a database read, a
-  process call, a size, a boolean — yields a result the extractor treats
-  as fresh. Same-module helpers and supported callback returns use their
-  actual return summaries in `ParamFlow.Returns`, separately from this
-  table. Missing an entry therefore costs a finding, not a false one.
-
-  Callees are spelled as the bytecode spells them: `Kernel.to_string/1`
-  is `String.Chars.to_string/1`, `conn.params` outside a pattern is
-  `:elixir_erl_pass.no_parens_remote/2`, and `Map.get/2` in a pipeline is
-  often `:maps.get/2` after inlining.
-  """
+  # The calls whose result carries their argument's data.
+  #
+  # A call's result is derived from a parameter only when the callee is
+  # known to hand the argument's data through: a decoder, an accessor, a
+  # string or collection operation. Everything else — a database read, a
+  # process call, a size, a boolean — yields a result the extractor treats
+  # as fresh. Same-module helpers and supported callback returns use their
+  # actual return summaries in `ParamFlow.Returns`, separately from this
+  # table. Missing an entry therefore costs a finding, not a false one.
+  #
+  # Callees are spelled as the bytecode spells them: `Kernel.to_string/1`
+  # is `String.Chars.to_string/1`, `conn.params` outside a pattern is
+  # `:elixir_erl_pass.no_parens_remote/2`, and `Map.get/2` in a pipeline is
+  # often `:maps.get/2` after inlining.
 
   @typedoc "The argument positions whose data reaches the result."
   @type positions :: [non_neg_integer()]

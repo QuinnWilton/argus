@@ -1,36 +1,36 @@
 defmodule Argus.Staged do
-  @moduledoc """
-  What each stage publishes, computed from the stage's programs.
+  @moduledoc false
 
-  A stage (`Argus.Rules.stages/0`) hands relations to the programs that
-  run after it by writing them to `.facts` files, which those programs
-  read as inputs. Which relations those are is a fact about the stage's
-  program: its outputs written to a `.facts` file
-  (`Herbrand.Program.Manifest.published/1`). So nothing here is a list
-  kept by hand. The stage programs are linked when this module compiles,
-  and every caller that asks which stage a relation comes from, which
-  files a stage writes or whether an analysis reads a stage asks this
-  module: a facts directory's derivation (`Argus.Analysis.Extraction`),
-  the query graph's routing of a solve's inputs (`Argus.Graph.Solve`),
-  the debug tooling, the tests.
-
-  A stage's relations are those its first program publishes. Its other
-  programs run in the first one's place and must publish the same; the
-  build holds them to it, and holds every program's inputs to the
-  schema's fact relations and what an earlier stage publishes
-  (`Argus.Lints.Closure`).
-
-  Like `Argus.RuleTree.Embedded`, this module reads the rules as it compiles:
-  it waits for every rule module of the build and names each one's
-  source an external resource, so an edit to a rule compiles it again.
-
-  Everything it answers is a constant of the compiled module. No
-  function here calls into the rules or the linker, and that is on
-  purpose: the query graph versions a query by the code it can reach
-  (`Roux.Code`), and its solves ask this module. Code that reached the
-  linker from here would put the whole of it, and what it renders
-  diagnostics with, into every solve's version.
-  """
+  # What each stage publishes, computed from the stage's programs.
+  #
+  # A stage (`Argus.Rules.stages/0`) hands relations to the programs that
+  # run after it by writing them to `.facts` files, which those programs
+  # read as inputs. Which relations those are is a fact about the stage's
+  # program: its outputs written to a `.facts` file
+  # (`Herbrand.Program.Manifest.published/1`). So nothing here is a list
+  # kept by hand. The stage programs are linked when this module compiles,
+  # and every caller that asks which stage a relation comes from, which
+  # files a stage writes or whether an analysis reads a stage asks this
+  # module: a facts directory's derivation (`Argus.Analysis.Extraction`),
+  # the query graph's routing of a solve's inputs (`Argus.Graph.Solve`),
+  # the debug tooling, the tests.
+  #
+  # A stage's relations are those its first program publishes. Its other
+  # programs run in the first one's place and must publish the same; the
+  # build holds them to it, and holds every program's inputs to the
+  # schema's fact relations and what an earlier stage publishes
+  # (`Argus.Lints.Closure`).
+  #
+  # Like `Argus.RuleTree.Embedded`, this module reads the rules as it compiles:
+  # it waits for every rule module of the build and names each one's
+  # source an external resource, so an edit to a rule compiles it again.
+  #
+  # Everything it answers is a constant of the compiled module. No
+  # function here calls into the rules or the linker, and that is on
+  # purpose: the query graph versions a query by the code it can reach
+  # (`Roux.Code`), and its solves ask this module. Code that reached the
+  # linker from here would put the whole of it, and what it renders
+  # diagnostics with, into every solve's version.
 
   alias Herbrand.Program.Manifest
 

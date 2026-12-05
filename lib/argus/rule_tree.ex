@@ -1,32 +1,32 @@
 defmodule Argus.RuleTree do
-  @moduledoc """
-  Where argus's Datalog rules are on disk: `root/0` is the directory
-  every program and stage of argus's own is read from.
+  @moduledoc false
 
-  The rules are written as Elixir modules (`Argus.Rules`), and FlowLog
-  reads a program from a file. Each of argus's programs is written as
-  one file that holds it whole and includes no other
-  (`Argus.Rules.tree/0`). So the tree of
-  `.dl` files the modules are written as travels inside the code
-  (`Argus.RuleTree.Embedded`), in a Mix build and an escript alike, and is
-  unpacked, once per tree of rules, beside the engine toolchain
-  (`unpacked/0`): `<toolchain root>/dl/<digest of the tree>/`. The
-  unpacking is atomic (a directory of its own, renamed into place), so
-  runs racing to unpack the same tree agree, and a tree once unpacked is
-  never written again: another version of the rules is another
-  directory.
-
-  The tree is a product of argus's build, as the toolchain is, and no
-  run's: it is the same for every project and every store, so it is
-  kept with the toolchain (`ARGUS_FLOWLOG_DIR`) and not in a blob store.
-  A run that names its store (`store:`, `ARGUS_CACHE_DIR`) then reads
-  and writes no other store. A rule module of a caller's own is another
-  matter: its program is written under the store of the run that solves
-  it (`Argus.Analysis.Catalog.written/3`).
-
-  The files there are a build's output. A rule is edited in its module
-  under `lib/argus/rules/`, and the next compile ships another tree.
-  """
+  # Where argus's Datalog rules are on disk: `root/0` is the directory
+  # every program and stage of argus's own is read from.
+  #
+  # The rules are written as Elixir modules (`Argus.Rules`), and FlowLog
+  # reads a program from a file. Each of argus's programs is written as
+  # one file that holds it whole and includes no other
+  # (`Argus.Rules.tree/0`). So the tree of
+  # `.dl` files the modules are written as travels inside the code
+  # (`Argus.RuleTree.Embedded`), in a Mix build and an escript alike, and is
+  # unpacked, once per tree of rules, beside the engine toolchain
+  # (`unpacked/0`): `<toolchain root>/dl/<digest of the tree>/`. The
+  # unpacking is atomic (a directory of its own, renamed into place), so
+  # runs racing to unpack the same tree agree, and a tree once unpacked is
+  # never written again: another version of the rules is another
+  # directory.
+  #
+  # The tree is a product of argus's build, as the toolchain is, and no
+  # run's: it is the same for every project and every store, so it is
+  # kept with the toolchain (`ARGUS_FLOWLOG_DIR`) and not in a blob store.
+  # A run that names its store (`store:`, `ARGUS_CACHE_DIR`) then reads
+  # and writes no other store. A rule module of a caller's own is another
+  # matter: its program is written under the store of the run that solves
+  # it (`Argus.Analysis.Catalog.written/3`).
+  #
+  # The files there are a build's output. A rule is edited in its module
+  # under `lib/argus/rules/`, and the next compile ships another tree.
 
   alias Argus.FlowLog.Toolchain
   alias Argus.RuleTree.Embedded

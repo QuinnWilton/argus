@@ -1,46 +1,46 @@
 defmodule Argus.FlowLog.Prebuilt do
-  @moduledoc """
-  Engines built ahead of time for argus's own programs, published with
-  each release: one bundle per platform, holding the tool and the engine
-  of every built-in program, named in the package with its SHA-256
-  (`priv/flowlog/prebuilt.json`, compiled into this module so an escript
-  has it too). A machine without Rust runs the built-in analyses from a
-  bundle, and one with Rust skips building them; a program of a user's
-  own is always built (`Argus.FlowLog.Program`).
+  @moduledoc false
 
-  A bundle is used only when everything about it checks out:
-
-    * the package names one for this platform, built from these
-      toolchain sources (`Argus.FlowLog.Native.digest/0`);
-    * the file's SHA-256 is the one the package names, checked before
-      anything in it is unpacked;
-    * it holds only regular files where a bundle keeps them: its
-      `bundle.json`, the tool at `bin/`, and each engine and its manifest
-      at `engines/<digest>/`;
-    * its `bundle.json` names the same sources and platform;
-    * its tool runs on this machine (a cache on a filesystem mounted
-      `noexec` runs nothing).
-
-  An engine is found by its program's digest, which argus computes for
-  itself (`Argus.FlowLog.program_digest/2`): a bundle's engine for
-  another version of a program is never used, and `Argus.FlowLog.Engine`
-  refuses one that answers for another digest. When a bundle is
-  unavailable or fails a check, argus builds the engine with Rust, or
-  without it says why it cannot.
-
-  `ARGUS_FLOWLOG_PREBUILT=0` turns bundles off: argus downloads nothing.
-  A bundle is unpacked once per machine, under the cache root's
-  `prebuilt/<sha256>/`, and only once the root is the user's own, as
-  the toolchain's must be (`Argus.FlowLog.Toolchain.owned_dir/1`):
-  argus runs the bundle's tool from there. Offline (`Argus.Offline`),
-  argus uses a bundle already unpacked and downloads none.
-
-  A download that fails is not tried again for an hour: a machine
-  without Rust and without a network would otherwise try at every run,
-  and wait out the connection's timeout each time. The failure is kept
-  beside the bundles (`prebuilt/<sha256>.failed`); `mix argus.flowlog
-  build` forgets it and tries at once (`forget_failures/0`).
-  """
+  # Engines built ahead of time for argus's own programs, published with
+  # each release: one bundle per platform, holding the tool and the engine
+  # of every built-in program, named in the package with its SHA-256
+  # (`priv/flowlog/prebuilt.json`, compiled into this module so an escript
+  # has it too). A machine without Rust runs the built-in analyses from a
+  # bundle, and one with Rust skips building them; a program of a user's
+  # own is always built (`Argus.FlowLog.Program`).
+  #
+  # A bundle is used only when everything about it checks out:
+  #
+  #   * the package names one for this platform, built from these
+  #     toolchain sources (`Argus.FlowLog.Native.digest/0`);
+  #   * the file's SHA-256 is the one the package names, checked before
+  #     anything in it is unpacked;
+  #   * it holds only regular files where a bundle keeps them: its
+  #     `bundle.json`, the tool at `bin/`, and each engine and its manifest
+  #     at `engines/<digest>/`;
+  #   * its `bundle.json` names the same sources and platform;
+  #   * its tool runs on this machine (a cache on a filesystem mounted
+  #     `noexec` runs nothing).
+  #
+  # An engine is found by its program's digest, which argus computes for
+  # itself (`Argus.FlowLog.program_digest/2`): a bundle's engine for
+  # another version of a program is never used, and `Argus.FlowLog.Engine`
+  # refuses one that answers for another digest. When a bundle is
+  # unavailable or fails a check, argus builds the engine with Rust, or
+  # without it says why it cannot.
+  #
+  # `ARGUS_FLOWLOG_PREBUILT=0` turns bundles off: argus downloads nothing.
+  # A bundle is unpacked once per machine, under the cache root's
+  # `prebuilt/<sha256>/`, and only once the root is the user's own, as
+  # the toolchain's must be (`Argus.FlowLog.Toolchain.owned_dir/1`):
+  # argus runs the bundle's tool from there. Offline (`Argus.Offline`),
+  # argus uses a bundle already unpacked and downloads none.
+  #
+  # A download that fails is not tried again for an hour: a machine
+  # without Rust and without a network would otherwise try at every run,
+  # and wait out the connection's timeout each time. The failure is kept
+  # beside the bundles (`prebuilt/<sha256>.failed`); `mix argus.flowlog
+  # build` forgets it and tries at once (`forget_failures/0`).
 
   alias Argus.FlowLog.Native
   alias Argus.FlowLog.Toolchain

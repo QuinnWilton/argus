@@ -1,35 +1,35 @@
 defmodule Argus.Changes do
-  @moduledoc """
-  What argus's programs are, as a value to compare between two commits:
-  for each program (`Argus.Rules.entries/0`), a digest of the dataflow
-  FlowLog plans it as, and the relations it reads and writes with their
-  columns' types (`Argus.FlowLog.manifest/2`, after FlowLog prunes what
-  no output reaches).
+  @moduledoc false
 
-  `mix argus.changes` prints the difference between two such states for a
-  person to read. Nothing fails on a difference: a rule edited moves a
-  plan, a relation added widens an analysis's inputs, and both are what
-  the change meant. The report is for the other direction, a change that
-  means to move nothing, and for seeing how far one that means to move
-  something reached.
-
-  ## What the parts say
-
-  - A **plan** is the dataflow a program runs as. It does not move when a
-    rule is spelled another way (a variable renamed, a comment added, a
-    declaration moved), and it moves when a rule means something else or
-    FlowLog plans differently.
-  - A program's **inputs** are the unit of incremental work: a consumer
-    solves an analysis again when a relation it reads changes, so an
-    input gained is latency and an input lost is often the point.
-  - A relation is **reshaped** when its columns' types differ.
-
-  ## Where states are kept
-
-  One file per argus commit under `<cache>/argus/changes/` (`dir/0`),
-  written when the task runs in a tree with nothing uncommitted, shared
-  by every worktree, and never read as anything but a report's base.
-  """
+  # What argus's programs are, as a value to compare between two commits:
+  # for each program (`Argus.Rules.entries/0`), a digest of the dataflow
+  # FlowLog plans it as, and the relations it reads and writes with their
+  # columns' types (`Argus.FlowLog.manifest/2`, after FlowLog prunes what
+  # no output reaches).
+  #
+  # `mix argus.changes` prints the difference between two such states for a
+  # person to read. Nothing fails on a difference: a rule edited moves a
+  # plan, a relation added widens an analysis's inputs, and both are what
+  # the change meant. The report is for the other direction, a change that
+  # means to move nothing, and for seeing how far one that means to move
+  # something reached.
+  #
+  # ## What the parts say
+  #
+  # - A **plan** is the dataflow a program runs as. It does not move when a
+  #   rule is spelled another way (a variable renamed, a comment added, a
+  #   declaration moved), and it moves when a rule means something else or
+  #   FlowLog plans differently.
+  # - A program's **inputs** are the unit of incremental work: a consumer
+  #   solves an analysis again when a relation it reads changes, so an
+  #   input gained is latency and an input lost is often the point.
+  # - A relation is **reshaped** when its columns' types differ.
+  #
+  # ## Where states are kept
+  #
+  # One file per argus commit under `<cache>/argus/changes/` (`dir/0`),
+  # written when the task runs in a tree with nothing uncommitted, shared
+  # by every worktree, and never read as anything but a report's base.
 
   alias Argus.FlowLog
   alias Argus.FlowLog.Toolchain

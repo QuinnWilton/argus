@@ -118,6 +118,12 @@ branches; a scenario's `:helper_works` shape). `Argus.Pipeline.extract/2` reads 
 `inline_helpers: true` asks for the analyses' reading; the relation
 `inlined` records the difference.
 
+**Add a module.** It is internal unless a caller outside argus is meant
+to rest on it (`Argus`, "What is the API"): it says `@moduledoc false` and
+keeps its documentation as a comment under that line. A module that is API
+is listed in `test/argus/tiers_test.exs` and grouped in `mix.exs`, and what
+it documents names only types of documented modules.
+
 **Add a scenario class.** In the analysis's module under
 `test/support/scenarios/` (an `Argus.Test.Scenarios.Class`): the class in
 `classes/0`, its shape knobs in `shapes/1` (plainest first), `expectation/1`,

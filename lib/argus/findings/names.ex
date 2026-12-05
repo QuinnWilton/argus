@@ -1,20 +1,20 @@
 defmodule Argus.Findings.Names do
-  @moduledoc """
-  Names as a reader writes them, in a finding's prose.
+  @moduledoc false
 
-  The facts spell a function `Mod:fun/2` and a closure
-  `Mod:-fun/2-fun-0-/1`; a reader writes `Mod.fun/2`, and wants the
-  function a closure was written in. `render/1` rewrites every piece of
-  prose a built finding carries (title, detail, at_label, help, related
-  labels) once, as the last step of `Argus.Findings.build/2`, so no
-  builder has to remember. An instruction ID (`Mod:fun/2#7`) is left as
-  it is — it is not a name — and so is a raw column (`site=Mod:fun/2`)
-  in a generic finding.
-
-  `call_name/1`, `api_name/2`, `message_text/1`, `elsewhere/2` and `rpc_api/1` are for
-  builders that compose prose from a row's columns; analysis modules
-  reach them through `Argus.Findings`' delegates.
-  """
+  # Names as a reader writes them, in a finding's prose.
+  #
+  # The facts spell a function `Mod:fun/2` and a closure
+  # `Mod:-fun/2-fun-0-/1`; a reader writes `Mod.fun/2`, and wants the
+  # function a closure was written in. `render/1` rewrites every piece of
+  # prose a built finding carries (title, detail, at_label, help, related
+  # labels) once, as the last step of `Argus.Findings.build/2`, so no
+  # builder has to remember. An instruction ID (`Mod:fun/2#7`) is left as
+  # it is — it is not a name — and so is a raw column (`site=Mod:fun/2`)
+  # in a generic finding.
+  #
+  # `call_name/1`, `api_name/2`, `message_text/1`, `elsewhere/2` and `rpc_api/1` are for
+  # builders that compose prose from a row's columns; analysis modules
+  # reach them through `Argus.Findings`' delegates.
 
   alias Argus.InstrId
 
@@ -74,20 +74,8 @@ defmodule Argus.Findings.Names do
     end
   end
 
-  @typedoc """
-  A `message` value (`Argus.Schema.Types`) as a row holds it: the
-  constructor's name and its fields.
-  """
-  @type message ::
-          {:atom, String.t()}
-          | {:tagged, String.t()}
-          | {:literal, String.t()}
-          | {:pinned}
-          | {:port_data}
-          | {:map}
-          | {:any_tuple}
-          | {:any}
-          | {:dynamic}
+  @typedoc "A `message` value as a row holds it (`t:Argus.Findings.message/0`)."
+  @type message :: Argus.Findings.message()
 
   @doc """
   A message as a reader writes it, from the `message` value a row

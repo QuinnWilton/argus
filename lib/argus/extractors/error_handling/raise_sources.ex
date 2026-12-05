@@ -1,34 +1,34 @@
 defmodule Argus.Extractors.ErrorHandling.RaiseSources do
-  @moduledoc """
-  The ways a function can raise: through an instruction of its own, or
-  through a call whose callee raises.
+  @moduledoc false
 
-  A linked task whose body cannot fail never takes its caller down, so
-  a rule asking whether one can needs this per function and the call
-  graph to chain it: the extractor names what each function's own code
-  can raise through, and the rules decide the callees.
-
-  An instruction raises unless it cannot (`Boundary.inert?/1`: moves,
-  term construction, branches, guard BIFs with a fail label, total
-  BIFs) or it is one of the operations below that answer for every
-  operand: a return, a receive's instructions, a `wait_timeout` on a
-  literal timeout, and a send (the instruction, or a call of
-  `:erlang.send/2`) to anything but a name. A send to a pid never
-  raises; one to a name nobody registers raises badarg, so a send to a
-  destination that resolves to an atom or `{name, node}` raises. One
-  that does not resolve is taken to be a pid's: a name held in a
-  variable is the gap. A clause head that can fail, any test or select
-  that falls to the function's `func_info`, raises FunctionClauseError.
-  Anything else, including an instruction this list does not know,
-  raises: the sound answer for a rule that suppresses on "cannot fail".
-
-  A call raises through its callee (`Mod:fun/arity`), and a call
-  through a fun or an apply through whatever runs (`dynamic`). Code
-  inside a `try` whose handler takes every class whatever the reason
-  (`CatchClauses`' totals: `:error`, `:exit` and `:throw`, or no class
-  test), or an Erlang `catch`, raises nothing out of it; the handler's
-  own code is the function's, and a re-raise there counts.
-  """
+  # The ways a function can raise: through an instruction of its own, or
+  # through a call whose callee raises.
+  #
+  # A linked task whose body cannot fail never takes its caller down, so
+  # a rule asking whether one can needs this per function and the call
+  # graph to chain it: the extractor names what each function's own code
+  # can raise through, and the rules decide the callees.
+  #
+  # An instruction raises unless it cannot (`Boundary.inert?/1`: moves,
+  # term construction, branches, guard BIFs with a fail label, total
+  # BIFs) or it is one of the operations below that answer for every
+  # operand: a return, a receive's instructions, a `wait_timeout` on a
+  # literal timeout, and a send (the instruction, or a call of
+  # `:erlang.send/2`) to anything but a name. A send to a pid never
+  # raises; one to a name nobody registers raises badarg, so a send to a
+  # destination that resolves to an atom or `{name, node}` raises. One
+  # that does not resolve is taken to be a pid's: a name held in a
+  # variable is the gap. A clause head that can fail, any test or select
+  # that falls to the function's `func_info`, raises FunctionClauseError.
+  # Anything else, including an instruction this list does not know,
+  # raises: the sound answer for a rule that suppresses on "cannot fail".
+  #
+  # A call raises through its callee (`Mod:fun/arity`), and a call
+  # through a fun or an apply through whatever runs (`dynamic`). Code
+  # inside a `try` whose handler takes every class whatever the reason
+  # (`CatchClauses`' totals: `:error`, `:exit` and `:throw`, or no class
+  # test), or an Erlang `catch`, raises nothing out of it; the handler's
+  # own code is the function's, and a re-raise there counts.
 
   alias Argus.Cfg.Function
   alias Argus.Cfg.Walk

@@ -1,29 +1,29 @@
 defmodule Argus.Kernels.Cfg do
-  @moduledoc """
-  The control-flow kernel: a function's basic blocks, typed edges,
-  dominator and post-dominator trees, read from its instructions.
+  @moduledoc false
 
-  `graph/1` is what host code walks (an `Argus.Cfg.Function`), built
-  from the transcript with no fact written and read back in between.
-  `run/3` is the same graph as rows of `Argus.Relations.Cfg`, for rules.
-
-  Dominance is host code because as rules it is unaffordable: every pair
-  of blocks "reachable while avoiding" one another, to derive a tree.
-  Those rules are in the test suite (`Argus.Test.Twin.Dom`) and this
-  kernel is held to their rows.
-
-  ## Where control goes
-
-  `transfer/1` reads one instruction: a jump, a branch with its fail
-  label, a select with its arms, the fail label of a BIF or a binary
-  match, the handler of a `try`. `Argus.Pipeline.Emit` writes what it
-  answers as the `jump`, `branch`, `select_branch` and `bs_start` facts
-  (and reads the same operands for `bif_call` and `try_start`), which
-  `Argus.Cfg.build/1` builds the same graphs from. Its labels are the
-  ones the instruction table names (`Argus.Instr.targets/1`), which a
-  test holds it to over real modules, so an instruction the table
-  gains and this does not is found.
-  """
+  # The control-flow kernel: a function's basic blocks, typed edges,
+  # dominator and post-dominator trees, read from its instructions.
+  #
+  # `graph/1` is what host code walks (an `Argus.Cfg.Function`), built
+  # from the transcript with no fact written and read back in between.
+  # `run/3` is the same graph as rows of `Argus.Relations.Cfg`, for rules.
+  #
+  # Dominance is host code because as rules it is unaffordable: every pair
+  # of blocks "reachable while avoiding" one another, to derive a tree.
+  # Those rules are in the test suite (`Argus.Test.Twin.Dom`) and this
+  # kernel is held to their rows.
+  #
+  # ## Where control goes
+  #
+  # `transfer/1` reads one instruction: a jump, a branch with its fail
+  # label, a select with its arms, the fail label of a BIF or a binary
+  # match, the handler of a `try`. `Argus.Pipeline.Emit` writes what it
+  # answers as the `jump`, `branch`, `select_branch` and `bs_start` facts
+  # (and reads the same operands for `bif_call` and `try_start`), which
+  # `Argus.Cfg.build/1` builds the same graphs from. Its labels are the
+  # ones the instruction table names (`Argus.Instr.targets/1`), which a
+  # test holds it to over real modules, so an instruction the table
+  # gains and this does not is found.
 
   @behaviour Argus.Kernel
 

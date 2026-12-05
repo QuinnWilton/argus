@@ -1,52 +1,46 @@
 defmodule Argus.Analysis.Packaged do
-  @moduledoc """
-  An analysis of a package's own, as a run takes it: a module outside
-  argus that implements `Argus.Analysis` and names its program as a
-  rule module (`c:Argus.Analysis.rules/0`).
+  @moduledoc false
 
-  Wherever a run names its analyses (`Argus.run_analyses/2`'s
-  `:analyses`, a project's `analyses:`), such a module stands beside
-  argus's own names, alone, with rows for its program's inputs, or with
-  its user's options:
-
-      MyApp.Analyses.Wide
-      {MyApp.Analyses.Wide, inputs: %{at_least: [[3]]}}
-      {MyApp.Analyses.Tensors, options: [backend: :emlx]}
-
-  `load/2` makes one ready to run: its name and the names it reports
-  under (`declared!/1`), its program written as the query graph reads
-  it (`Argus.Analysis.Catalog.written/2`), and the extractors that are
-  its package's. From there it is solved, built and placed as a
-  built-in is (`key/1` is what the graph knows it by), and each of its
-  findings carries the name it was answered under.
-
-    * Its extractors (`c:Argus.Analysis.extractors/0`) that are none of
-      argus's run over every module beside argus's
-      (`Argus.Graph.extend/2`); argus's own run whatever is named.
-    * Its inputs are the rows `c:Argus.Analysis.inputs/0` answers, each
-      relation's replaced by the rows given with the module
-      (`inputs:`). A relation given by neither is a missing relation.
-    * Its options (`options:`) are what `c:Argus.Analysis.analyses/1`
-      is given: the user's own words, which a package hands each of its
-      modules with the rows they mean (`Argus.Package`).
-    * One module is one program, one solve and one build, whatever the
-      number of names it reports under: a run selects among the names
-      after the build.
-
-  The design is `docs/design/package-analyses.md`.
-  """
+  # An analysis of a package's own, as a run takes it: a module outside
+  # argus that implements `Argus.Analysis` and names its program as a
+  # rule module (`c:Argus.Analysis.rules/0`).
+  #
+  # Wherever a run names its analyses (`Argus.run_analyses/2`'s
+  # `:analyses`, a project's `analyses:`), such a module stands beside
+  # argus's own names, alone, with rows for its program's inputs, or with
+  # its user's options:
+  #
+  #     MyApp.Analyses.Wide
+  #     {MyApp.Analyses.Wide, inputs: %{at_least: [[3]]}}
+  #     {MyApp.Analyses.Tensors, options: [backend: :emlx]}
+  #
+  # `load/2` makes one ready to run: its name and the names it reports
+  # under (`declared!/1`), its program written as the query graph reads
+  # it (`Argus.Analysis.Catalog.written/2`), and the extractors that are
+  # its package's. From there it is solved, built and placed as a
+  # built-in is (`key/1` is what the graph knows it by), and each of its
+  # findings carries the name it was answered under.
+  #
+  #   * Its extractors (`c:Argus.Analysis.extractors/0`) that are none of
+  #     argus's run over every module beside argus's
+  #     (`Argus.Graph.extend/2`); argus's own run whatever is named.
+  #   * Its inputs are the rows `c:Argus.Analysis.inputs/0` answers, each
+  #     relation's replaced by the rows given with the module
+  #     (`inputs:`). A relation given by neither is a missing relation.
+  #   * Its options (`options:`) are what `c:Argus.Analysis.analyses/1`
+  #     is given: the user's own words, which a package hands each of its
+  #     modules with the rows they mean (`Argus.Package`).
+  #   * One module is one program, one solve and one build, whatever the
+  #     number of names it reports under: a run selects among the names
+  #     after the build.
+  #
+  # The design is `docs/design/package-analyses.md`.
 
   alias Argus.Analysis
   alias Argus.Analysis.Catalog
 
   @enforce_keys [:module, :name, :names, :program, :extractors]
   defstruct [:module, :name, :names, :program, :extractors, load_us: 0]
-
-  @typedoc """
-  An analysis module, alone or with rows for its program's inputs
-  (`inputs:`) and its user's options (`options:`, a keyword list).
-  """
-  @type spec :: module() | {module(), [inputs: Analysis.inputs(), options: keyword()]}
 
   @typedoc """
   A name a module reports under, with what `mix argus --list` shows
@@ -103,7 +97,7 @@ defmodule Argus.Analysis.Packaged do
   def package?(_other), do: false
 
   @doc "The module a spec names."
-  @spec module(spec()) :: module()
+  @spec module(Analysis.packaged()) :: module()
   def module({module, _opts}), do: module
   def module(module) when is_atom(module), do: module
 
@@ -124,7 +118,7 @@ defmodule Argus.Analysis.Packaged do
       iex> for name <- Argus.Analysis.Packaged.declared!(Argus.Test.Package.Kinds), do: name.name
       [:wide_shapes, :nullary_shapes]
   """
-  @spec declared!(spec()) :: [declared()]
+  @spec declared!(Analysis.packaged()) :: [declared()]
   def declared!(spec) do
     {module, options} = module_options!(spec)
     own = name!(module)
@@ -209,7 +203,8 @@ defmodule Argus.Analysis.Packaged do
   one): the program is written under it, and under the default store
   without one.
   """
-  @spec load(spec(), store: Roux.Blob.t() | Path.t()) :: {:ok, t()} | {:error, term()}
+  @spec load(Analysis.packaged(), store: Roux.Blob.t() | Path.t()) ::
+          {:ok, t()} | {:error, term()}
   def load(spec, run \\ []) when is_list(run) do
     [loaded] = load_each([spec], run)
     loaded
@@ -225,7 +220,9 @@ defmodule Argus.Analysis.Packaged do
   first's `load_us` counts it. (A warm run writes none:
   `Argus.Analysis.Catalog.written/3`.)
   """
-  @spec load_each([spec()], store: Roux.Blob.t() | Path.t()) :: [{:ok, t()} | {:error, term()}]
+  @spec load_each([Analysis.packaged()], store: Roux.Blob.t() | Path.t()) :: [
+          {:ok, t()} | {:error, term()}
+        ]
   def load_each(specs, run \\ []) when is_list(specs) and is_list(run) do
     checked = Enum.map(specs, &checked/1)
 
@@ -274,7 +271,7 @@ defmodule Argus.Analysis.Packaged do
 
   Raises `ArgumentError` as `load/2` does.
   """
-  @spec given(spec()) :: {Analysis.inputs() | nil, keyword()}
+  @spec given(Analysis.packaged()) :: {Analysis.inputs() | nil, keyword()}
   def given(spec) do
     {spec, _extractors, inputs} = checked(spec)
     {_module, options} = module_options!(spec)

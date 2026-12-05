@@ -1,61 +1,61 @@
 defmodule Argus.FlowLog.Values do
-  @moduledoc """
-  A program's union values at an engine's files: what stands between a
-  solve that holds each value as an id and the rows argus reads.
+  @moduledoc false
 
-  A Herbrand program with a union or list type is lowered to FlowLog
-  text in which a value is a 128-bit id and each constructor a relation
-  of the values built with it (`Herbrand.Pass.Constructors`). Two values
-  are taken never to share an id.
-  What reads such a solve back is written beside the program's text as
-  its *sidecar*: the file of the program's name with the extension
-  `.values` (`sidecar/1`), by whoever lowers the program
-  (`Argus.Rules.tree/0` for the shipped ones, `Argus.FlowLog.write/3`
-  for a caller's). A program with no sidecar holds no value, and nothing
-  here touches its rows.
-
-  The sidecar holds a *plan* (`t:plan/0`): plain data, made from the
-  program's boundary where the program is lowered
-  (`Argus.FlowLog.Hosted.plan/1`). So this module, which every solve's
-  code reaches, reads a solve back with no code of Herbrand's: a query
-  of the graph is versioned by the code it reaches, and Herbrand's is
-  not to be in it (`Herbrand.BoundaryTest`).
-
-  For a program that has a plan:
-
-    * `handed/2` says which outputs of one program's solve are the rows
-      another program is given for the ids it reads from it, so that the
-      query graph can route them (`Argus.Graph.Solve`);
-    * `stopped/2` reads an engine's stop at a relation the lowering
-      holds to a type's `bound:` as the type's;
-    * `refused/2` reads the bound output of a solve: a solve that
-      answers a row of it has no other answer, and the query graph
-      fails it (`Argus.Graph.Solve`) before any row of it is
-      read or handed on;
-    * `decode/2` reads a solve's outputs back as the program's as
-      written: each id as the value it stands for (a tuple of the
-      constructor's name, as an atom, and its fields; a list for a list;
-      a tuple of its fields for a record; a function's ID for a
-      function), a number as an integer, and text as the text the
-      engine wrote.
-
-  ## How a column is spelled
-
-  A row argus hands out holds, for each column, what `decode/2` reads
-  there, and nothing else in argus says so: text for text, an integer
-  for a number (`scalar/1`), a value for a union or a list, and for the
-  types host code holds as text (a function, a module, a `runs`, an
-  object) that text (`Argus.Values.spelling/2`). A column at the top of
-  a row is read as one inside a value is. A program with no sidecar
-  holds no value, and its rows are read by the types its text declares
-  (`plain/1`), by the same reader.
-  """
+  # A program's union values at an engine's files: what stands between a
+  # solve that holds each value as an id and the rows argus reads.
+  #
+  # A Herbrand program with a union or list type is lowered to FlowLog
+  # text in which a value is a 128-bit id and each constructor a relation
+  # of the values built with it (`Herbrand.Pass.Constructors`). Two values
+  # are taken never to share an id.
+  # What reads such a solve back is written beside the program's text as
+  # its *sidecar*: the file of the program's name with the extension
+  # `.values` (`sidecar/1`), by whoever lowers the program
+  # (`Argus.Rules.tree/0` for the shipped ones, `Argus.FlowLog.write/3`
+  # for a caller's). A program with no sidecar holds no value, and nothing
+  # here touches its rows.
+  #
+  # The sidecar holds a *plan* (`t:plan/0`): plain data, made from the
+  # program's boundary where the program is lowered
+  # (`Argus.FlowLog.Hosted.plan/1`). So this module, which every solve's
+  # code reaches, reads a solve back with no code of Herbrand's: a query
+  # of the graph is versioned by the code it reaches, and Herbrand's is
+  # not to be in it (`Herbrand.BoundaryTest`).
+  #
+  # For a program that has a plan:
+  #
+  #   * `handed/2` says which outputs of one program's solve are the rows
+  #     another program is given for the ids it reads from it, so that the
+  #     query graph can route them (`Argus.Graph.Solve`);
+  #   * `stopped/2` reads an engine's stop at a relation the lowering
+  #     holds to a type's `bound:` as the type's;
+  #   * `refused/2` reads the bound output of a solve: a solve that
+  #     answers a row of it has no other answer, and the query graph
+  #     fails it (`Argus.Graph.Solve`) before any row of it is
+  #     read or handed on;
+  #   * `decode/2` reads a solve's outputs back as the program's as
+  #     written: each id as the value it stands for (a tuple of the
+  #     constructor's name, as an atom, and its fields; a list for a list;
+  #     a tuple of its fields for a record; a function's ID for a
+  #     function), a number as an integer, and text as the text the
+  #     engine wrote.
+  #
+  # ## How a column is spelled
+  #
+  # A row argus hands out holds, for each column, what `decode/2` reads
+  # there, and nothing else in argus says so: text for text, an integer
+  # for a number (`scalar/1`), a value for a union or a list, and for the
+  # types host code holds as text (a function, a module, a `runs`, an
+  # object) that text (`Argus.Values.spelling/2`). A column at the top of
+  # a row is read as one inside a value is. A program with no sidecar
+  # holds no value, and its rows are read by the types its text declares
+  # (`plain/1`), by the same reader.
 
   @typedoc "A solve's rows of text by relation name."
   @type rows :: %{String.t() => [[String.t()]]}
 
   @typedoc "A value read back (see the moduledoc)."
-  @type value :: String.t() | integer() | boolean() | tuple() | [value()]
+  @type value :: Argus.FlowLog.value()
 
   @typedoc """
   What a column of a relation holds, and so what a row holds for it:

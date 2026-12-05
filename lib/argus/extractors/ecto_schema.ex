@@ -1,49 +1,49 @@
 defmodule Argus.Extractors.EctoSchema do
-  @moduledoc """
-  Ecto schema fields, and which of them are redacted.
+  @moduledoc false
 
-  `redact: true` excludes a field from `inspect/1`. It defaults to off, so a
-  struct holding a credential prints it in full — into logs, crash reports,
-  LiveView debug output and whatever error reporter is installed. Nothing at
-  the field's definition site suggests that.
-
-  Both lists are compiled into `__schema__/1`, which dispatches on its
-  argument with a `select_val` and returns a literal per key:
-
-      {:select_val, {:x, 0}, {:f, 12},
-        {:list, [atom: :fields, f: 20, atom: :redact_fields, f: 19, ...]}}
-      ...
-      {:label, 20}
-      {:move, {:literal, [:id, :smtp_password, ...]}, {:x, 0}}
-      :return
-
-  So this reads the module rather than calling it. Loading a project's
-  modules to ask them questions would run their `@on_load` and module bodies
-  in the analyzer, which is not a thing an analysis should do to code it was
-  pointed at.
-
-  Each field's type comes from `__schema__/2`, compiled the same way: a
-  `select_val` on the key, then one on the field for `:type`, then a
-  literal per field. A type is what a reader of the schema is told about
-  a field beyond its name — `Sequin.Encrypted.Field` says the value is a
-  secret someone thought worth encrypting, `{:embeds_one,
-  Sequin.Sinks.Gcp.Credentials}` what an opaque `credentials` holds — and
-  `Argus.Priors.Questions.Sensitivity` hands it to the model with the
-  name. It is spelled for that reader: a primitive by name (`string`), a
-  custom type by its module, an embed as `embeds_one Mod` or
-  `embeds_many Mod`, a collection as `array of string`; a type in any
-  other shape, or a schema whose `__schema__/2` is not that dispatch, is
-  `dynamic`.
-
-  ## Emitted facts
-
-  - `schema_field(mod, field, type)` — a persisted field and its type
-  - `redacted_field(mod, field)` — one excluded from `inspect/1`
-  - `lineless_schema(mod)` — a schema whose `__schema__/1` carries no
-    line: an `embeds_one :totp, TOTP do ... end` block compiles its
-    module with none, so a finding about its fields is anchored at the
-    schema that embeds it
-  """
+  # Ecto schema fields, and which of them are redacted.
+  #
+  # `redact: true` excludes a field from `inspect/1`. It defaults to off, so a
+  # struct holding a credential prints it in full — into logs, crash reports,
+  # LiveView debug output and whatever error reporter is installed. Nothing at
+  # the field's definition site suggests that.
+  #
+  # Both lists are compiled into `__schema__/1`, which dispatches on its
+  # argument with a `select_val` and returns a literal per key:
+  #
+  #     {:select_val, {:x, 0}, {:f, 12},
+  #       {:list, [atom: :fields, f: 20, atom: :redact_fields, f: 19, ...]}}
+  #     ...
+  #     {:label, 20}
+  #     {:move, {:literal, [:id, :smtp_password, ...]}, {:x, 0}}
+  #     :return
+  #
+  # So this reads the module rather than calling it. Loading a project's
+  # modules to ask them questions would run their `@on_load` and module bodies
+  # in the analyzer, which is not a thing an analysis should do to code it was
+  # pointed at.
+  #
+  # Each field's type comes from `__schema__/2`, compiled the same way: a
+  # `select_val` on the key, then one on the field for `:type`, then a
+  # literal per field. A type is what a reader of the schema is told about
+  # a field beyond its name — `Sequin.Encrypted.Field` says the value is a
+  # secret someone thought worth encrypting, `{:embeds_one,
+  # Sequin.Sinks.Gcp.Credentials}` what an opaque `credentials` holds — and
+  # `Argus.Priors.Questions.Sensitivity` hands it to the model with the
+  # name. It is spelled for that reader: a primitive by name (`string`), a
+  # custom type by its module, an embed as `embeds_one Mod` or
+  # `embeds_many Mod`, a collection as `array of string`; a type in any
+  # other shape, or a schema whose `__schema__/2` is not that dispatch, is
+  # `dynamic`.
+  #
+  # ## Emitted facts
+  #
+  # - `schema_field(mod, field, type)` — a persisted field and its type
+  # - `redacted_field(mod, field)` — one excluded from `inspect/1`
+  # - `lineless_schema(mod)` — a schema whose `__schema__/1` carries no
+  #   line: an `embeds_one :totp, TOTP do ... end` block compiles its
+  #   module with none, so a finding about its fields is anchored at the
+  #   schema that embeds it
 
   @behaviour Argus.Extractor
 

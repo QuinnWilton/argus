@@ -1,49 +1,49 @@
 defmodule Argus.Extractors.VerificationGate do
-  @moduledoc """
-  A deserialization reached only when a cryptographic verification the function
-  itself performs succeeds.
+  @moduledoc false
 
-  A decode behind such a gate is not wide open: the bytes that reach it carried a
-  signature or MAC the function checked against a server-held secret, so only a
-  party with that secret can supply bytes that pass. This is weaker than an
-  authenticated-payload API (`Argus.Rules.Analyses.UnsafeInput.Verification`), whose key management and
-  constant-time comparison the library guarantees; a hand-rolled gate leaves the
-  secret's strength, the comparison, and whether the gate covers these exact bytes
-  unproven. The finding is therefore re-ranked below an ungated decode, never
-  dropped (`Argus.Analyses.UnsafeInput`, `secret_gated_decode`).
-
-  ## What counts as a gate
-
-  A branch on the verdict of a recognised constant-time verification, where the
-  decode is reached only through the accepting edge (`SecurityValues.edge_covers?`:
-  the branch dominates the decode and removing the accepting edge makes the decode
-  unreachable). Two verdict shapes:
-
-  - a boolean a signature verify returned (`:crypto.verify/5,6`,
-    `:public_key.verify/4,5`), or a constant-time compare (`Plug.Crypto.secure_compare/2`,
-    `:crypto.hash_equals/2`) one of whose operands is a MAC or HMAC digest, directly or
-    through a `Base` encoding, tested against `true`/`false`; and
-  - a MAC or HMAC digest (`:crypto.mac/3,4`, `:crypto.hmac/3,4`) compared for exact
-    equality against another value (the supplied digest).
-
-  A constant-time compare of anything else is no gate: a checksum the sender
-  computes (`hash_equals(sha256(data), sum)`), or a token compared before decoding
-  some other value, says nothing of who wrote the bytes. Whether the MAC's key is
-  the server's, and whether it covers the decoded bytes, is not checked.
-
-  A verdict a `case` or an `if` selects on (`select_val`) gates through its truthy
-  arm, as a test does. A gate in a different function from the decode is not
-  recognised, nor a decode a higher-order call runs on each element
-  (`Enum.map(blobs, &:erlang.binary_to_term/1)`, whose site is the higher-order
-  call's): the decode keeps its ungated tier, which is sound (no gated decode is
-  wrongly dropped, only not yet re-ranked).
-
-  ## Emitted facts
-
-  - `verification_gated(id, func)` — the `binary_to_term` call at `id` in `func` is
-    reached only when a verification in `func` succeeds. `id` is the call's
-    instruction, as `unsafe_deserialization`'s is, so the two join.
-  """
+  # A deserialization reached only when a cryptographic verification the function
+  # itself performs succeeds.
+  #
+  # A decode behind such a gate is not wide open: the bytes that reach it carried a
+  # signature or MAC the function checked against a server-held secret, so only a
+  # party with that secret can supply bytes that pass. This is weaker than an
+  # authenticated-payload API (`Argus.Rules.Analyses.UnsafeInput.Verification`), whose key management and
+  # constant-time comparison the library guarantees; a hand-rolled gate leaves the
+  # secret's strength, the comparison, and whether the gate covers these exact bytes
+  # unproven. The finding is therefore re-ranked below an ungated decode, never
+  # dropped (`Argus.Analyses.UnsafeInput`, `secret_gated_decode`).
+  #
+  # ## What counts as a gate
+  #
+  # A branch on the verdict of a recognised constant-time verification, where the
+  # decode is reached only through the accepting edge (`SecurityValues.edge_covers?`:
+  # the branch dominates the decode and removing the accepting edge makes the decode
+  # unreachable). Two verdict shapes:
+  #
+  # - a boolean a signature verify returned (`:crypto.verify/5,6`,
+  #   `:public_key.verify/4,5`), or a constant-time compare (`Plug.Crypto.secure_compare/2`,
+  #   `:crypto.hash_equals/2`) one of whose operands is a MAC or HMAC digest, directly or
+  #   through a `Base` encoding, tested against `true`/`false`; and
+  # - a MAC or HMAC digest (`:crypto.mac/3,4`, `:crypto.hmac/3,4`) compared for exact
+  #   equality against another value (the supplied digest).
+  #
+  # A constant-time compare of anything else is no gate: a checksum the sender
+  # computes (`hash_equals(sha256(data), sum)`), or a token compared before decoding
+  # some other value, says nothing of who wrote the bytes. Whether the MAC's key is
+  # the server's, and whether it covers the decoded bytes, is not checked.
+  #
+  # A verdict a `case` or an `if` selects on (`select_val`) gates through its truthy
+  # arm, as a test does. A gate in a different function from the decode is not
+  # recognised, nor a decode a higher-order call runs on each element
+  # (`Enum.map(blobs, &:erlang.binary_to_term/1)`, whose site is the higher-order
+  # call's): the decode keeps its ungated tier, which is sound (no gated decode is
+  # wrongly dropped, only not yet re-ranked).
+  #
+  # ## Emitted facts
+  #
+  # - `verification_gated(id, func)` — the `binary_to_term` call at `id` in `func` is
+  #   reached only when a verification in `func` succeeds. `id` is the call's
+  #   instruction, as `unsafe_deserialization`'s is, so the two join.
 
   @behaviour Argus.Extractor
 

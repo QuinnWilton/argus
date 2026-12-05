@@ -1,9 +1,9 @@
 defmodule Argus.Corpus.SetsError do
-  @moduledoc """
-  An `ARGUS_CORPUS_SETS` file that cannot be used: it is missing, does
-  not evaluate, or is not a list of `{name, [beam path]}` with distinct
-  names that no checkout shares.
-  """
+  @moduledoc false
+
+  # An `ARGUS_CORPUS_SETS` file that cannot be used: it is missing, does
+  # not evaluate, or is not a list of `{name, [beam path]}` with distinct
+  # names that no checkout shares.
 
   defexception [:path, :reason]
 
@@ -17,84 +17,84 @@ defmodule Argus.Corpus.SetsError do
 end
 
 defmodule Argus.Corpus do
-  @moduledoc """
-  Real-world checkouts as a regression corpus: a repository at the commit
-  before a closed-issue fix, and at the fix, compiled once into a cache
-  and analyzed in this VM.
+  @moduledoc false
 
-  Every rule that came out of the 2026-09 issue-mining pass was verified
-  this way — the finding is present on the pre-fix tree and absent on the
-  fix — and `Argus.CorpusTest` keeps that true, as part of the ordinary
-  test suite. `mix argus.corpus` uses the same module to fetch the trees
-  ahead of time and to tally every title across them, which is the noise
-  check after a rule changes.
-
-  ## Layout
-
-  `test/corpus/pairs.exs` lists the pairs. Checkouts live under
-  `ARGUS_CORPUS_DIR` (default `~/.cache/argus/corpus`), one directory per
-  `<repo>-<sha7>`, compiled in `MIX_ENV=dev` with the project's own
-  dependencies; a marker file records a successful compile so a warm run
-  never compiles again. Nothing is added to the project's dependency
-  set: argus runs over its `ebin` from this VM.
-
-  On the query graph (the default), each checkout keeps its graph in a
-  manifest beside it, `.argus/manifest-<worktree>`, one per argus
-  worktree (`worktree/0`: the code that computed a manifest's entries is
-  that worktree's), its facts and solves in the shared blob store
-  (`Argus.Store.default/0`). A worktree with no manifest for a checkout
-  starts from the newest another worktree kept there: roux drops the
-  entries of every query whose code differs, and the rest hold. A warm
-  run executes nothing but its reads; after an edit to one extractor,
-  every module's facts run that extractor alone.
-
-  The blob store is collected by `argus gc` (and once a day by every
-  driver run); a checkout's manifest goes with the checkout.
-
-  `analyze_all/2` runs checkouts `jobs/0` at a time; the test gate and
-  `mix argus.corpus tally` both go through it.
-
-  The project's `elixir:` requirement is relaxed so an old tree builds on
-  the current toolchain; a pair may name an `elixir:` version instead,
-  exported as `ASDF_ELIXIR_VERSION` for the compile, and an `otp:`
-  version, whose asdf install's `bin` leads the compile's `PATH` (a
-  locked Erlang dependency that no longer builds on OTP 28, like an old
-  rabbit_common's `'street-address'` macro). The two go together: an
-  Elixir built for OTP 28 does not load on 27.
-
-  ## What a machine cannot check
-
-  A pair this machine cannot build is skipped, with the reason, by the
-  gate and by `mix argus.corpus fetch` (`ensure/2` answers `{:skip,
-  reason}`), and checked wherever it can be: its trees need an Erlang or
-  Elixir without an asdf install here and one is not compiled yet
-  (`unbuildable/1`), or its repository cannot be fetched (gone, private,
-  or no network) and a tree is not checked out yet (`unfetchable/1`: a
-  repository whose trees survive only in a cache still runs there).
-
-  A monorepo that builds many apps from its root names the one analyzed
-  with `app:`, and the variables its build reads with `env:` (EMQX
-  compiles with `PROFILE` and `MIX_ENV` set to `emqx-enterprise`, and
-  without its QUIC, RocksDB and jq NIFs). `env:` overrides the clean
-  environment's `MIX_ENV`; the beams are taken from whichever build
-  holds the app.
-
-  A tree that vendors a dependency as a git submodule names
-  `submodules: true`: the checkout initializes them at the commits the
-  tree records before it compiles.
-
-  ## Extra sets
-
-  `ARGUS_CORPUS_SETS` names a file of beam sets to analyze beside the
-  pairs' checkouts: an Elixir script evaluating to `[{name, [beam
-  path]}]`, a project built on this machine that no pair pins (an OTP
-  application, a local clone). Each set is treated as a checkout
-  (`sets/0`, `targets/0`): it is tallied, and it has a manifest and
-  baselines of its own under `<corpus root>/.sets/<name>`. Its beams are
-  not pinned by a commit as a pair's are, so a baseline remembers which
-  beams it was recorded from (`inputs/1`). The list is a machine's own:
-  none is kept in this repository.
-  """
+  # Real-world checkouts as a regression corpus: a repository at the commit
+  # before a closed-issue fix, and at the fix, compiled once into a cache
+  # and analyzed in this VM.
+  #
+  # Every rule that came out of the 2026-09 issue-mining pass was verified
+  # this way — the finding is present on the pre-fix tree and absent on the
+  # fix — and `Argus.CorpusTest` keeps that true, as part of the ordinary
+  # test suite. `mix argus.corpus` uses the same module to fetch the trees
+  # ahead of time and to tally every title across them, which is the noise
+  # check after a rule changes.
+  #
+  # ## Layout
+  #
+  # `test/corpus/pairs.exs` lists the pairs. Checkouts live under
+  # `ARGUS_CORPUS_DIR` (default `~/.cache/argus/corpus`), one directory per
+  # `<repo>-<sha7>`, compiled in `MIX_ENV=dev` with the project's own
+  # dependencies; a marker file records a successful compile so a warm run
+  # never compiles again. Nothing is added to the project's dependency
+  # set: argus runs over its `ebin` from this VM.
+  #
+  # On the query graph (the default), each checkout keeps its graph in a
+  # manifest beside it, `.argus/manifest-<worktree>`, one per argus
+  # worktree (`worktree/0`: the code that computed a manifest's entries is
+  # that worktree's), its facts and solves in the shared blob store
+  # (`Argus.Store.default/0`). A worktree with no manifest for a checkout
+  # starts from the newest another worktree kept there: roux drops the
+  # entries of every query whose code differs, and the rest hold. A warm
+  # run executes nothing but its reads; after an edit to one extractor,
+  # every module's facts run that extractor alone.
+  #
+  # The blob store is collected by `argus gc` (and once a day by every
+  # driver run); a checkout's manifest goes with the checkout.
+  #
+  # `analyze_all/2` runs checkouts `jobs/0` at a time; the test gate and
+  # `mix argus.corpus tally` both go through it.
+  #
+  # The project's `elixir:` requirement is relaxed so an old tree builds on
+  # the current toolchain; a pair may name an `elixir:` version instead,
+  # exported as `ASDF_ELIXIR_VERSION` for the compile, and an `otp:`
+  # version, whose asdf install's `bin` leads the compile's `PATH` (a
+  # locked Erlang dependency that no longer builds on OTP 28, like an old
+  # rabbit_common's `'street-address'` macro). The two go together: an
+  # Elixir built for OTP 28 does not load on 27.
+  #
+  # ## What a machine cannot check
+  #
+  # A pair this machine cannot build is skipped, with the reason, by the
+  # gate and by `mix argus.corpus fetch` (`ensure/2` answers `{:skip,
+  # reason}`), and checked wherever it can be: its trees need an Erlang or
+  # Elixir without an asdf install here and one is not compiled yet
+  # (`unbuildable/1`), or its repository cannot be fetched (gone, private,
+  # or no network) and a tree is not checked out yet (`unfetchable/1`: a
+  # repository whose trees survive only in a cache still runs there).
+  #
+  # A monorepo that builds many apps from its root names the one analyzed
+  # with `app:`, and the variables its build reads with `env:` (EMQX
+  # compiles with `PROFILE` and `MIX_ENV` set to `emqx-enterprise`, and
+  # without its QUIC, RocksDB and jq NIFs). `env:` overrides the clean
+  # environment's `MIX_ENV`; the beams are taken from whichever build
+  # holds the app.
+  #
+  # A tree that vendors a dependency as a git submodule names
+  # `submodules: true`: the checkout initializes them at the commits the
+  # tree records before it compiles.
+  #
+  # ## Extra sets
+  #
+  # `ARGUS_CORPUS_SETS` names a file of beam sets to analyze beside the
+  # pairs' checkouts: an Elixir script evaluating to `[{name, [beam
+  # path]}]`, a project built on this machine that no pair pins (an OTP
+  # application, a local clone). Each set is treated as a checkout
+  # (`sets/0`, `targets/0`): it is tallied, and it has a manifest and
+  # baselines of its own under `<corpus root>/.sets/<name>`. Its beams are
+  # not pinned by a commit as a pair's are, so a baseline remembers which
+  # beams it was recorded from (`inputs/1`). The list is a machine's own:
+  # none is kept in this repository.
 
   alias Argus.Corpus.SetsError
   alias Argus.Graph.Environment

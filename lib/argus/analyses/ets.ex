@@ -1,36 +1,36 @@
 defmodule Argus.Analyses.Ets do
-  @moduledoc """
-  ETS table ownership, concurrency options and lifecycle.
+  @moduledoc false
 
-  - `ets_unprotected_owner(name, mod, site)` — a process owns the table
-    with no heir and is not a permanent supervisor child or an
-    Application: one crash and the table is gone. `:warning`.
-  - `ets_read_outside_owner(name, owner, reader, site, created)` — a
-    table created in its owner's process is read from callers' processes,
-    with no heir and no rescue for the window while the owner restarts.
-    `:info`.
-  - `ets_missing_read_concurrency(name, mod, site)`,
-    `ets_missing_write_concurrency(name, mod, site)` — two modules read
-    (write) the table and it lacks the option. `:info`: performance
-    hints whose right setting depends on the access pattern.
-  - `ets_ordered_set_contention(name, mod1, mod2, site)` — an ordered_set
-    two modules write. `:info`.
-  - `ets_write_only_table(name, mod, site)` — a named table inserted into
-    outside init/1 and never deleted from. `:info`.
-  - `ets_unnamed_in_process(name, mod, site)` — an unnamed table created
-    in a process, reachable only through its reference. `:info`: often
-    deliberate.
-  - `ets_created_in_start(name, mod, site, start)` — a server's
-    `start_link` (`start`) creates a named table: it runs in the starting
-    process, the supervisor for a child, so the table outlives the
-    server's crash and the restart's `:ets.new` raises on the taken name.
-    `:warning`.
-
-  `site` is the `:ets.new` call, where every finding but the read outside
-  the owner anchors. Tables whose name is computed at runtime take part
-  only where a rule says so. The read-then-write race on an ETS key or a
-  Mnesia record is in `Argus.Analyses.Races`.
-  """
+  # ETS table ownership, concurrency options and lifecycle.
+  #
+  # - `ets_unprotected_owner(name, mod, site)` — a process owns the table
+  #   with no heir and is not a permanent supervisor child or an
+  #   Application: one crash and the table is gone. `:warning`.
+  # - `ets_read_outside_owner(name, owner, reader, site, created)` — a
+  #   table created in its owner's process is read from callers' processes,
+  #   with no heir and no rescue for the window while the owner restarts.
+  #   `:info`.
+  # - `ets_missing_read_concurrency(name, mod, site)`,
+  #   `ets_missing_write_concurrency(name, mod, site)` — two modules read
+  #   (write) the table and it lacks the option. `:info`: performance
+  #   hints whose right setting depends on the access pattern.
+  # - `ets_ordered_set_contention(name, mod1, mod2, site)` — an ordered_set
+  #   two modules write. `:info`.
+  # - `ets_write_only_table(name, mod, site)` — a named table inserted into
+  #   outside init/1 and never deleted from. `:info`.
+  # - `ets_unnamed_in_process(name, mod, site)` — an unnamed table created
+  #   in a process, reachable only through its reference. `:info`: often
+  #   deliberate.
+  # - `ets_created_in_start(name, mod, site, start)` — a server's
+  #   `start_link` (`start`) creates a named table: it runs in the starting
+  #   process, the supervisor for a child, so the table outlives the
+  #   server's crash and the restart's `:ets.new` raises on the taken name.
+  #   `:warning`.
+  #
+  # `site` is the `:ets.new` call, where every finding but the read outside
+  # the owner anchors. Tables whose name is computed at runtime take part
+  # only where a rule says so. The read-then-write race on an ETS key or a
+  # Mnesia record is in `Argus.Analyses.Races`.
 
   @behaviour Argus.Analysis
 

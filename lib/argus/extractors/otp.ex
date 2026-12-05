@@ -1,41 +1,41 @@
 defmodule Argus.Extractors.OTP do
-  @moduledoc """
-  OTP pattern extractor.
+  @moduledoc false
 
-  Detects OTP behaviour implementations and the init/handle_continue
-  handshake from module attributes and bytecode. The call facts
-  (`sync_call`, `async_cast`, `supervisor_call`) come from the rules of
-  the arguments stage (`Argus.Rules.Clientlib.ApiCalls`), as do the
-  behaviours a start names a module the callback module of
-  (`started_as`: `Argus.Rules.Clientlib.ProcessCalls`).
-
-  ## Emitted facts
-
-  - `implements_behaviour(mod, behaviour)` — module implements a behaviour
-  - `init_continues_to(mod, tag)` — module's init/1 returns `{:continue, tag}`
-  - `handle_continue_clause(mod, tag, func_id)` — handle_continue/2 clause matching `tag`
-  - `continue_return(id, func, clause, tag)` — the return at `id` hands the
-    process to handle_continue/2 with a term tagged `tag`, from the clause
-    of `func` for its first argument's tag `clause`
-  - `timeout_return(id, func, clause)` — the return at `id` arms the loop's
-    idle timeout, whose `:timeout` message comes if nothing else does
-  - `start_acked(id, func)` — the call or receive at `id` runs only after
-    `func` has acknowledged its start: every path from the function's
-    entry to it passes a `:proc_lib.init_ack/1,2`
-  - `last_send(id, func)` — the send at `id` is `func`'s last act: every
-    path on from it returns, with no call, send or receive between
-
-  ## After the start is acknowledged
-
-  A process started with `:proc_lib.start_link/3` holds its starter until
-  it calls `:proc_lib.init_ack/1`; an init/1 that enters its own loop
-  (`:gen_server.enter_loop/3`, OTP's logger_olp) acks first and waits
-  afterwards, and what it waits for then is its loop's business, not the
-  start's. Read on the function's graph: the instructions reached from
-  the entry along paths that have not yet passed an init_ack are the
-  start's; every other call and receive is `start_acked`. An ack made
-  in a helper the function calls is not seen.
-  """
+  # OTP pattern extractor.
+  #
+  # Detects OTP behaviour implementations and the init/handle_continue
+  # handshake from module attributes and bytecode. The call facts
+  # (`sync_call`, `async_cast`, `supervisor_call`) come from the rules of
+  # the arguments stage (`Argus.Rules.Clientlib.ApiCalls`), as do the
+  # behaviours a start names a module the callback module of
+  # (`started_as`: `Argus.Rules.Clientlib.ProcessCalls`).
+  #
+  # ## Emitted facts
+  #
+  # - `implements_behaviour(mod, behaviour)` — module implements a behaviour
+  # - `init_continues_to(mod, tag)` — module's init/1 returns `{:continue, tag}`
+  # - `handle_continue_clause(mod, tag, func_id)` — handle_continue/2 clause matching `tag`
+  # - `continue_return(id, func, clause, tag)` — the return at `id` hands the
+  #   process to handle_continue/2 with a term tagged `tag`, from the clause
+  #   of `func` for its first argument's tag `clause`
+  # - `timeout_return(id, func, clause)` — the return at `id` arms the loop's
+  #   idle timeout, whose `:timeout` message comes if nothing else does
+  # - `start_acked(id, func)` — the call or receive at `id` runs only after
+  #   `func` has acknowledged its start: every path from the function's
+  #   entry to it passes a `:proc_lib.init_ack/1,2`
+  # - `last_send(id, func)` — the send at `id` is `func`'s last act: every
+  #   path on from it returns, with no call, send or receive between
+  #
+  # ## After the start is acknowledged
+  #
+  # A process started with `:proc_lib.start_link/3` holds its starter until
+  # it calls `:proc_lib.init_ack/1`; an init/1 that enters its own loop
+  # (`:gen_server.enter_loop/3`, OTP's logger_olp) acks first and waits
+  # afterwards, and what it waits for then is its loop's business, not the
+  # start's. Read on the function's graph: the instructions reached from
+  # the entry along paths that have not yet passed an init_ack are the
+  # start's; every other call and receive is `start_acked`. An ack made
+  # in a helper the function calls is not seen.
 
   @behaviour Argus.Extractor
 
@@ -65,7 +65,7 @@ defmodule Argus.Extractors.OTP do
     ]
 
   @impl true
-  @spec extract(Argus.Extractor.module_data()) :: Argus.Pipeline.Emit.facts()
+  @spec extract(Argus.Extractor.module_data()) :: Argus.Facts.raw()
   def extract(module_data) do
     mod = module_data.module
     mod_str = inspect(mod)

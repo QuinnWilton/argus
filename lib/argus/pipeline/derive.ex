@@ -1,19 +1,19 @@
 defmodule Argus.Pipeline.Derive do
-  @moduledoc """
-  Base facts derived from one module's control-flow and reaching definitions.
+  @moduledoc false
 
-  The pipeline owns scheduling, prepared data and failure reporting. This module
-  owns the three derivations: `def_use`, `conditional_call`, and the
-  `site_block`/`block_flow` representation read by Datalog ordering rules.
-  They reuse `Argus.Instr.Reaching` and `Argus.Cfg` semantics; no separate
-  instruction model or whole-program fixpoint is introduced here.
-  """
+  # Base facts derived from one module's control-flow and reaching definitions.
+  #
+  # The pipeline owns scheduling, prepared data and failure reporting. This module
+  # owns the three derivations: `def_use`, `conditional_call`, and the
+  # `site_block`/`block_flow` representation read by Datalog ordering rules.
+  # They reuse `Argus.Instr.Reaching` and `Argus.Cfg` semantics; no separate
+  # instruction model or whole-program fixpoint is introduced here.
 
   alias Argus.Cfg
   alias Argus.InstrId
 
   @doc "Instruction-to-instruction reaching definitions, with deterministic row order."
-  @spec def_use(MapSet.t() | nil) :: Argus.Pipeline.Emit.facts()
+  @spec def_use(MapSet.t() | nil) :: Argus.Facts.raw()
   def def_use(nil), do: %{}
 
   # Sorted: `reaching` is a set of terms holding atoms, and a VM iterates
@@ -40,7 +40,7 @@ defmodule Argus.Pipeline.Derive do
   # for the same reason: the graphs exist in Argus.Cfg, and the
   # alternative is reconstructing them in Datalog on every solve.
   @doc "Calls absent from some completing path; raising paths do not count as completion."
-  @spec conditional_calls(Argus.Pipeline.Emit.facts(), map()) :: Argus.Pipeline.Emit.facts()
+  @spec conditional_calls(Argus.Facts.raw(), map()) :: Argus.Facts.raw()
   def conditional_calls(base_facts, cfgs) do
     call_ids =
       for relation <- [:local_call, :remote_call, :bif_call],
@@ -111,8 +111,8 @@ defmodule Argus.Pipeline.Derive do
   written only for a caller that asks for them, so they are not read
   from `base_facts`.
   """
-  @spec block_order(Argus.Pipeline.Emit.facts(), map(), [String.t()]) ::
-          Argus.Pipeline.Emit.facts()
+  @spec block_order(Argus.Facts.raw(), map(), [String.t()]) ::
+          Argus.Facts.raw()
   def block_order(base_facts, cfgs, branches) do
     sites =
       for(

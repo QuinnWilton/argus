@@ -1,17 +1,17 @@
 defmodule Argus.Findings.Rows do
-  @moduledoc """
-  An output relation's rows as findings see them: which rows are one
-  finding, and where a column sits.
+  @moduledoc false
 
-  A relation with witness columns yields one row per witnessing site;
-  its `:key` (`t:Argus.Analysis.row_key/0`) names the columns that make
-  a row one finding, and `dedupe/2` keeps one row per key. Every
-  consumer that turns rows into findings goes through it — `run/2`,
-  `Argus.Findings.build/2`, and embedders that count rows themselves —
-  so a finding count is the same whoever counts.
-
-  `Argus.Findings.dedupe_rows/2` delegates to `dedupe/2`.
-  """
+  # An output relation's rows as findings see them: which rows are one
+  # finding, and where a column sits.
+  #
+  # A relation with witness columns yields one row per witnessing site;
+  # its `:key` (`t:Argus.Analysis.row_key/0`) names the columns that make
+  # a row one finding, and `dedupe/2` keeps one row per key. Every
+  # consumer that turns rows into findings goes through it — `run/2`,
+  # `Argus.Findings.build/2`, and embedders that count rows themselves —
+  # so a finding count is the same whoever counts.
+  #
+  # `Argus.Findings.dedupe_rows/2` delegates to `dedupe/2`.
 
   alias Argus.Analysis
   alias Argus.Findings.Names

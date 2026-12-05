@@ -1,5 +1,7 @@
 defmodule Argus.Analyses.UnsafeInput.EtfAllocation do
-  @moduledoc "Findings for compressed ETF allocation independent of executable-term safety."
+  @moduledoc false
+
+  # Findings for compressed ETF allocation independent of executable-term safety.
 
   alias Argus.Findings
 

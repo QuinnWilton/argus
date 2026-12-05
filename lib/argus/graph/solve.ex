@@ -1,80 +1,80 @@
 defmodule Argus.Graph.Solve do
-  @moduledoc """
-  The solves: the shared stages, and one per analysis.
+  @moduledoc false
 
-    * `stage({program, :stage0})` — the call graph (`Argus.Rules.Stage0`),
-      derived once for every analysis that reads it.
-    * `stage({program, :arguments})` — what the argument facts say of
-      each call (`Argus.Rules.Arguments`): the calls argus knows by
-      name, what a call hands its callee, what it does. It reads none of
-      stage 0's outputs, and stage 0 none of its inputs but the calls
-      themselves: an edit that moves the inputs of one of the two alone
-      solves that one alone.
-    * `stage({program, :points_to})` — points-to, the full
-      program or, when it outgrows its budget, the selective one, or the
-      field-insensitive one when that does too (`Argus.StageFallback`), over stage 0's
-      call graph.
-    * `stage({program, :values})` — which literals each parameter may
-      hold (`Argus.Rules.Values`), or, past its budget, the program that
-      knows none, over stage 0's call graph.
-    * `stage({program, {:dl, path}})` — a program of the session's
-      extension solved as a stage (`Argus.Graph.Extension`), over the
-      facts and what the extension's stages before it publish.
-    * `stage_values({program, stage})` — what a stage hands its readers
-      of the union values in what it publishes: the plan of the program
-      that ran (`Argus.FlowLog.Values`) and the file of each of its
-      outputs, or `nil` for a stage whose program holds no value.
-    * `stage_output({program, stage, file})` — the digest of one file a
-      stage wrote: the second and third cutoff seams. An edit that moves
-      instructions but no call leaves the call graph byte-identical, and
-      one that moves no process leaves points-to so, and one that moves
-      no literal passed between functions leaves the values so; every
-      solve reading only those outputs is then valid without running.
-    * `analysis_inputs({program, analysis})` — the digest of each file
-      the analysis's program reads: a stage's output from the stage (and
-      only the stages it reads are demanded: an analysis that reads
-      neither never waits for one, nor degrades with it), a relation
-      of the schema from `relation` (`Argus.Graph.Relations`). An input
-      that is neither is an `Argus.MissingRelationError`, as its missing
-      file is to a solve over a facts directory, never an empty relation;
-      and so is `line_info`, the one relation of the schema the graph
-      hands to no solve (`Argus.Graph.Relations.left_out/0`).
-      An input that is given a constructor's rows (a program that holds
-      union values, `Argus.FlowLog.Values`) is the facts' given relation
-      of that constructor together with the rows each stage the program
-      reads wrote of it (`Argus.FlowLog.Values.handed/2`): one source as
-      it is, several as one file of all their rows, none as the empty
-      relation.
-    * `solve({program, analysis})` — the analysis's outputs, each file
-      by its digest in the blob store (a constructor's rows held to
-      those the outputs name, `Argus.Graph.Named`, so that a function
-      added elsewhere moves nothing here): one `Argus.FlowLog.Solve`, keyed
-      by the program's digest and its inputs', and committed (on a
-      miss) to the engine this database keeps for the program and the
-      analysis, which takes only the inputs whose digests moved. The
-      engines stop when the database does (`Roux.Database.shutdown/1`,
-      or the exit of the process that opened it).
-
-  A solve the program's own limits refuse — a relation past its
-  `.limitsize`, a list built past its type's `max:`
-  (`Argus.FlowLog.Values.refused/2`), more values of a type than its
-  `bound:` — is a value, `{:refused, refusal}`
-  (`Argus.FlowLog.Refusal`), and is kept as an answer is: the same facts
-  are refused the same way. A stage that is refused, and that no
-  smaller program stands in for, has failed (`{:error, {:refused,
-  refusal}}`).
-
-  A solve that fails — the engine's error or timeout, a stage it reads
-  failing, an output the engine did not write, values declared
-  otherwise than the program declares them (`{:value_declared, type,
-  stage}`) — is a value too, `{:error, reason}`, and a transient one: it
-  is not kept in a manifest, and neither is anything that read it, so
-  the next run solves again. A
-  failed call graph degrades every analysis with the stage's reason, a
-  failed points-to stage the analyses reading it with
-  `{:points_to, reason}`, and a failed values stage with `{:values,
-  reason}` (`Argus.Findings.Degradation`).
-  """
+  # The solves: the shared stages, and one per analysis.
+  #
+  #   * `stage({program, :stage0})` — the call graph (`Argus.Rules.Stage0`),
+  #     derived once for every analysis that reads it.
+  #   * `stage({program, :arguments})` — what the argument facts say of
+  #     each call (`Argus.Rules.Arguments`): the calls argus knows by
+  #     name, what a call hands its callee, what it does. It reads none of
+  #     stage 0's outputs, and stage 0 none of its inputs but the calls
+  #     themselves: an edit that moves the inputs of one of the two alone
+  #     solves that one alone.
+  #   * `stage({program, :points_to})` — points-to, the full
+  #     program or, when it outgrows its budget, the selective one, or the
+  #     field-insensitive one when that does too (`Argus.StageFallback`), over stage 0's
+  #     call graph.
+  #   * `stage({program, :values})` — which literals each parameter may
+  #     hold (`Argus.Rules.Values`), or, past its budget, the program that
+  #     knows none, over stage 0's call graph.
+  #   * `stage({program, {:dl, path}})` — a program of the session's
+  #     extension solved as a stage (`Argus.Graph.Extension`), over the
+  #     facts and what the extension's stages before it publish.
+  #   * `stage_values({program, stage})` — what a stage hands its readers
+  #     of the union values in what it publishes: the plan of the program
+  #     that ran (`Argus.FlowLog.Values`) and the file of each of its
+  #     outputs, or `nil` for a stage whose program holds no value.
+  #   * `stage_output({program, stage, file})` — the digest of one file a
+  #     stage wrote: the second and third cutoff seams. An edit that moves
+  #     instructions but no call leaves the call graph byte-identical, and
+  #     one that moves no process leaves points-to so, and one that moves
+  #     no literal passed between functions leaves the values so; every
+  #     solve reading only those outputs is then valid without running.
+  #   * `analysis_inputs({program, analysis})` — the digest of each file
+  #     the analysis's program reads: a stage's output from the stage (and
+  #     only the stages it reads are demanded: an analysis that reads
+  #     neither never waits for one, nor degrades with it), a relation
+  #     of the schema from `relation` (`Argus.Graph.Relations`). An input
+  #     that is neither is an `Argus.MissingRelationError`, as its missing
+  #     file is to a solve over a facts directory, never an empty relation;
+  #     and so is `line_info`, the one relation of the schema the graph
+  #     hands to no solve (`Argus.Graph.Relations.left_out/0`).
+  #     An input that is given a constructor's rows (a program that holds
+  #     union values, `Argus.FlowLog.Values`) is the facts' given relation
+  #     of that constructor together with the rows each stage the program
+  #     reads wrote of it (`Argus.FlowLog.Values.handed/2`): one source as
+  #     it is, several as one file of all their rows, none as the empty
+  #     relation.
+  #   * `solve({program, analysis})` — the analysis's outputs, each file
+  #     by its digest in the blob store (a constructor's rows held to
+  #     those the outputs name, `Argus.Graph.Named`, so that a function
+  #     added elsewhere moves nothing here): one `Argus.FlowLog.Solve`, keyed
+  #     by the program's digest and its inputs', and committed (on a
+  #     miss) to the engine this database keeps for the program and the
+  #     analysis, which takes only the inputs whose digests moved. The
+  #     engines stop when the database does (`Roux.Database.shutdown/1`,
+  #     or the exit of the process that opened it).
+  #
+  # A solve the program's own limits refuse — a relation past its
+  # `.limitsize`, a list built past its type's `max:`
+  # (`Argus.FlowLog.Values.refused/2`), more values of a type than its
+  # `bound:` — is a value, `{:refused, refusal}`
+  # (`Argus.FlowLog.Refusal`), and is kept as an answer is: the same facts
+  # are refused the same way. A stage that is refused, and that no
+  # smaller program stands in for, has failed (`{:error, {:refused,
+  # refusal}}`).
+  #
+  # A solve that fails — the engine's error or timeout, a stage it reads
+  # failing, an output the engine did not write, values declared
+  # otherwise than the program declares them (`{:value_declared, type,
+  # stage}`) — is a value too, `{:error, reason}`, and a transient one: it
+  # is not kept in a manifest, and neither is anything that read it, so
+  # the next run solves again. A
+  # failed call graph degrades every analysis with the stage's reason, a
+  # failed points-to stage the analyses reading it with
+  # `{:points_to, reason}`, and a failed values stage with `{:values,
+  # reason}` (`Argus.Findings.Degradation`).
 
   use Roux.Query,
     code: [exclude: &Argus.Graph.Reads.schema_module?/1],

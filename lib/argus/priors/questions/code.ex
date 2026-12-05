@@ -1,17 +1,17 @@
 defmodule Argus.Priors.Questions.Code do
-  @moduledoc """
-  The names a question shows the model about a program's functions: what
-  each calls, the literals it holds, who calls it, and how a reader
-  spells it.
+  @moduledoc false
 
-  A question hands the model names only — modules, functions, literals —
-  never instruction ids, labels or lines, which it reads as noise. The
-  index here is built once per question from the typed facts and read
-  by each subject's state. A closure's calls and literals count as its
-  parent's, the way a reader sees `Enum.map(xs, &Repo.get/1)` as one
-  function reading storage, and a closure holding the subject is shown
-  as the function it is written in.
-  """
+  # The names a question shows the model about a program's functions: what
+  # each calls, the literals it holds, who calls it, and how a reader
+  # spells it.
+  #
+  # A question hands the model names only — modules, functions, literals —
+  # never instruction ids, labels or lines, which it reads as noise. The
+  # index here is built once per question from the typed facts and read
+  # by each subject's state. A closure's calls and literals count as its
+  # parent's, the way a reader sees `Enum.map(xs, &Repo.get/1)` as one
+  # function reading storage, and a closure holding the subject is shown
+  # as the function it is written in.
 
   alias Argus.InstrId
 

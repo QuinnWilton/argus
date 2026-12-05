@@ -1,10 +1,10 @@
 defmodule Argus.Findings.Degradation do
-  @moduledoc """
-  What an analysis that did not run as planned is reported with: a
-  `degraded` entry of `Argus.Findings` (`t:Argus.Findings.degradation/0`),
-  the reason as it came and a sentence saying what it means for the
-  findings (`Argus.Run`).
-  """
+  @moduledoc false
+
+  # What an analysis that did not run as planned is reported with: a
+  # `degraded` entry of `Argus.Findings` (`t:Argus.Findings.degradation/0`),
+  # the reason as it came and a sentence saying what it means for the
+  # findings (`Argus.Run`).
 
   @doc """
   The `degraded` entry for a finding builder that raised on some of an

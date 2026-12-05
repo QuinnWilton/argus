@@ -1,45 +1,45 @@
 defmodule Argus.Extractors.Generated do
-  @moduledoc """
-  Functions another module's macro wrote into this one.
+  @moduledoc false
 
-  `use Ecto.Repo` defines `stop/1`, `all/2` and some sixty others in the
-  repo module, every one on the `use` line. Their call sites are the
-  library's, not the program's: a rule that compares how the program's
-  own sites handle a callee (`failure.inconsistent_handling`) must not
-  count them, or report them, as the program's choice.
-
-  Elixir records, in each definition's metadata in the debug info, the
-  module whose `quote` produced it (`context:`), and `generated: true`
-  where the macro asked for it. A definition whose context is another
-  module, or that is marked generated, is emitted here. Erlang's macros
-  are the preprocessor's and leave no trace to read, but a function an
-  included file defines does: the abstract code places it after a
-  `-file` attribute naming that file. A parser yecc or leex generated
-  carries its runtime from OTP's templates (`yeccpre.hrl`,
-  `leexinc.hrl`), and a header of an installed OTP application
-  (`.../lib/<app>-<vsn>/include/x.hrl`) is OTP's too: their functions
-  are emitted with the header's name as `by`. A header of the program's
-  own is the program's code. A parser compiled without debug info
-  (ejabberd's) still shows yecc's output by name: a module defining
-  `yeccpars0/5` has its `yecc*` functions from yecc (`yeccpre.hrl`'s
-  runtime and the parse tables yecc writes beside it), emitted with
-  `yecc` as `by`. Other beams without debug info yield nothing.
-
-  A definition's own metadata is its first clause's: a `use` that
-  injects a clause ahead of the module's own (`use Sequin.ProcessMetrics`
-  before SlotMessageStore's handle_info/2 clauses) marks the whole
-  definition. Each clause carries its metadata too, and `macro_written`
-  asks every one.
-
-  ## Emitted facts
-
-  - `macro_generated(func, by)` — `func` was defined by a macro of module
-    `by` (inspected), or `generated` when only the `generated: true`
-    marker says so.
-  - `macro_written(func)` — every clause of `func` was written by another
-    module's macro (or marked generated): the module wrote none of it,
-    as `use Cachex.Warmer`'s handle_info/2
-  """
+  # Functions another module's macro wrote into this one.
+  #
+  # `use Ecto.Repo` defines `stop/1`, `all/2` and some sixty others in the
+  # repo module, every one on the `use` line. Their call sites are the
+  # library's, not the program's: a rule that compares how the program's
+  # own sites handle a callee (`failure.inconsistent_handling`) must not
+  # count them, or report them, as the program's choice.
+  #
+  # Elixir records, in each definition's metadata in the debug info, the
+  # module whose `quote` produced it (`context:`), and `generated: true`
+  # where the macro asked for it. A definition whose context is another
+  # module, or that is marked generated, is emitted here. Erlang's macros
+  # are the preprocessor's and leave no trace to read, but a function an
+  # included file defines does: the abstract code places it after a
+  # `-file` attribute naming that file. A parser yecc or leex generated
+  # carries its runtime from OTP's templates (`yeccpre.hrl`,
+  # `leexinc.hrl`), and a header of an installed OTP application
+  # (`.../lib/<app>-<vsn>/include/x.hrl`) is OTP's too: their functions
+  # are emitted with the header's name as `by`. A header of the program's
+  # own is the program's code. A parser compiled without debug info
+  # (ejabberd's) still shows yecc's output by name: a module defining
+  # `yeccpars0/5` has its `yecc*` functions from yecc (`yeccpre.hrl`'s
+  # runtime and the parse tables yecc writes beside it), emitted with
+  # `yecc` as `by`. Other beams without debug info yield nothing.
+  #
+  # A definition's own metadata is its first clause's: a `use` that
+  # injects a clause ahead of the module's own (`use Sequin.ProcessMetrics`
+  # before SlotMessageStore's handle_info/2 clauses) marks the whole
+  # definition. Each clause carries its metadata too, and `macro_written`
+  # asks every one.
+  #
+  # ## Emitted facts
+  #
+  # - `macro_generated(func, by)` — `func` was defined by a macro of module
+  #   `by` (inspected), or `generated` when only the `generated: true`
+  #   marker says so.
+  # - `macro_written(func)` — every clause of `func` was written by another
+  #   module's macro (or marked generated): the module wrote none of it,
+  #   as `use Cachex.Warmer`'s handle_info/2
 
   @behaviour Argus.Extractor
 
@@ -51,7 +51,7 @@ defmodule Argus.Extractors.Generated do
   def relations, do: [:macro_generated, :macro_written]
 
   @impl true
-  @spec extract(Argus.Extractor.module_data()) :: Argus.Pipeline.Emit.facts()
+  @spec extract(Argus.Extractor.module_data()) :: Argus.Facts.raw()
   def extract(module_data) do
     mod = module_data.module
 

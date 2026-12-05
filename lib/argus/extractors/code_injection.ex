@@ -1,11 +1,12 @@
 defmodule Argus.Extractors.CodeInjection do
-  @moduledoc """
-  Template compiler sites and exact conditions on same-module call invocations.
+  @moduledoc false
 
-  Conditions are necessary equalities established on every path to the operation.
-  The rules substitute literal flags at each caller, preserving the difference
-  between evaluating a configured template and forwarding runtime content verbatim.
-  """
+  # Template compiler sites and exact conditions on same-module call invocations.
+  #
+  # Conditions are necessary equalities established on every path to the operation.
+  # The rules substitute literal flags at each caller, preserving the difference
+  # between evaluating a configured template and forwarding runtime content verbatim.
+
   @behaviour Argus.Extractor
 
   alias Argus.Extractor.CallSites

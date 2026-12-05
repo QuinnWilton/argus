@@ -1,27 +1,27 @@
 defmodule Argus.Graph.Frontend do
-  @moduledoc """
-  The frontend contract of the query graph: what the rest of it asks of
-  a program's beams, answered from the `beam` input (`Argus.Graph.Inputs`).
+  @moduledoc false
 
-    * `module_beam(beam_key)` — `{:ok, beam}`: the key's file and the
-      digest the frontend set for it (`%{path:, hash:}`), or the bytes
-      of a beam held in memory (`%{data:, hash:}`); `:external` for a key
-      no beam is set for. What extraction reads (`read/1`). The file is
-      read when the key's input moved, never before: the tracked signal
-      is the digest, and extraction reads the bytes it names.
-    * `module_name(beam_key)` — the module the beam defines, from its
-      header alone; nil for a beam that cannot be read.
-    * `module_source(beam_key)` — the source file the beam was compiled
-      from, per its compile info (relocated under `project_root` when
-      the recorded path belongs to another machine), else the beam's own
-      path; `:external` for a beam held in memory with none.
-    * `program_modules(program)` — the program's modules and the beam
-      each is analyzed from: the first key in the program's order that
-      defines it.
-
-  A frontend that compiles in memory (planchette's) registers its own
-  module answering these queries by name in place of this one.
-  """
+  # The frontend contract of the query graph: what the rest of it asks of
+  # a program's beams, answered from the `beam` input (`Argus.Graph.Inputs`).
+  #
+  #   * `module_beam(beam_key)` — `{:ok, beam}`: the key's file and the
+  #     digest the frontend set for it (`%{path:, hash:}`), or the bytes
+  #     of a beam held in memory (`%{data:, hash:}`); `:external` for a key
+  #     no beam is set for. What extraction reads (`read/1`). The file is
+  #     read when the key's input moved, never before: the tracked signal
+  #     is the digest, and extraction reads the bytes it names.
+  #   * `module_name(beam_key)` — the module the beam defines, from its
+  #     header alone; nil for a beam that cannot be read.
+  #   * `module_source(beam_key)` — the source file the beam was compiled
+  #     from, per its compile info (relocated under `project_root` when
+  #     the recorded path belongs to another machine), else the beam's own
+  #     path; `:external` for a beam held in memory with none.
+  #   * `program_modules(program)` — the program's modules and the beam
+  #     each is analyzed from: the first key in the program's order that
+  #     defines it.
+  #
+  # A frontend that compiles in memory (planchette's) registers its own
+  # module answering these queries by name in place of this one.
 
   use Roux.Query,
     code: [exclude: &Argus.Graph.Reads.schema_module?/1],

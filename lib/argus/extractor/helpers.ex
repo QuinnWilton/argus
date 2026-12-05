@@ -55,9 +55,9 @@ defmodule Argus.Extractor.Helpers do
   @spec scan_functions(
           module(),
           [tuple()],
-          Argus.Pipeline.Emit.facts(),
-          (Argus.Pipeline.Emit.facts(), instr_ctx(), tuple() -> Argus.Pipeline.Emit.facts())
-        ) :: Argus.Pipeline.Emit.facts()
+          Argus.Facts.raw(),
+          (Argus.Facts.raw(), instr_ctx(), tuple() -> Argus.Facts.raw())
+        ) :: Argus.Facts.raw()
   def scan_functions(mod, functions, facts, handler) do
     Enum.reduce(functions, facts, fn {:function, name, arity, _entry, instrs}, acc ->
       func_id = InstrId.func_id(mod, name, arity)
@@ -225,10 +225,10 @@ defmodule Argus.Extractor.Helpers do
   """
   @spec each_remote_call(
           map(),
-          Argus.Pipeline.Emit.facts(),
-          (Argus.Pipeline.Emit.facts(), instr_ctx(), {module(), atom(), arity()} ->
-             Argus.Pipeline.Emit.facts())
-        ) :: Argus.Pipeline.Emit.facts()
+          Argus.Facts.raw(),
+          (Argus.Facts.raw(), instr_ctx(), {module(), atom(), arity()} ->
+             Argus.Facts.raw())
+        ) :: Argus.Facts.raw()
   def each_remote_call(module_data, facts, handler) do
     module_data
     |> CallSites.for_module()
@@ -244,10 +244,10 @@ defmodule Argus.Extractor.Helpers do
   @doc "Like `each_remote_call/3`, for remote and local calls alike."
   @spec each_call(
           map(),
-          Argus.Pipeline.Emit.facts(),
-          (Argus.Pipeline.Emit.facts(), instr_ctx(), {module(), atom(), arity()} ->
-             Argus.Pipeline.Emit.facts())
-        ) :: Argus.Pipeline.Emit.facts()
+          Argus.Facts.raw(),
+          (Argus.Facts.raw(), instr_ctx(), {module(), atom(), arity()} ->
+             Argus.Facts.raw())
+        ) :: Argus.Facts.raw()
   def each_call(module_data, facts, handler) do
     module_data
     |> CallSites.for_module()
@@ -277,7 +277,7 @@ defmodule Argus.Extractor.Helpers do
   them), or computed on the spot for bare disassembly
   (`Argus.Instr.Reaching.uses/2`).
   """
-  @spec reaching(map()) :: MapSet.t(Argus.Dataflow.reaching_use()) | nil
+  @spec reaching(map()) :: MapSet.t(Argus.Extractor.reaching_use()) | nil
   def reaching(%{reaching: reaching}), do: reaching
 
   def reaching(%{module: mod, functions: functions}),

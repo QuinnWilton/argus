@@ -1,49 +1,49 @@
 defmodule Argus.Extractors.Handles do
-  @moduledoc """
-  A file, a socket or a port a function opens and then loses on some
-  path, without closing it or handing it on.
+  @moduledoc false
 
-  The process that opens one owns it until it closes it or exits: an
-  open file (a raw descriptor, or the io server `:file.open/2` links to
-  its caller), a socket (`:gen_tcp`, `:ssl`, `:gen_udp`, `:socket`) or a
-  port. A long-lived process that opens one per request, per reconnect
-  or per retry and drops it on an error path holds one more descriptor
-  each time, until the node runs out (thousand_island's `sendfile/4`
-  opened a raw fd per call and never closed it; mint's HTTP/1 transport
-  errors left the socket open).
-
-  ## Reading the bytecode
-
-  From each opening call, a walk of every path forward that carries the
-  registers holding what the call answered (`{:ok, handle}`, or the
-  handle itself) and, once a path takes the handle out of the tuple, the
-  registers holding the handle (`Argus.Instr.carry/2`, and what an
-  instruction builds from them). On a path the handle is:
-
-  - handed on, and the path is done: returned, sent as data, built into
-    a term (a state, a reply), or given to any call other than the few
-    below — `:file.close/1`, `:gen_tcp.controlling_process/2`, a helper
-    of the program, all alike;
-  - used, and the path goes on: read, written, sent on, its options
-    set, tested — the operations that leave it open (`@leave_open`),
-    with the handle as their first argument;
-  - dropped: no register holds it any more (a call the compiler did not
-    keep it across, the frame deallocated), the function returns or
-    tail-calls without it, or tail-calls one of those operations, whose
-    result it returns and the handle not.
-
-  A path on which the tuple was never taken apart — the `{:error, _}`
-  arm — owns no handle. A path that raises drops nothing here: the
-  process exits or a handler up the stack decides. A call to a function
-  of the module that never returns (`Argus.Extractor.NeverReturns`: a
-  `with`'s raising `else`, a `fail!/1` helper) raises too. The first drop in
-  instruction order names the path (`handle_dropped`).
-
-  ## Emitted facts
-
-  - `handle_dropped(id, func, api, drop)` — the handle the call at `id`
-    (`api`) opens is dropped at `drop`, on some path from it.
-  """
+  # A file, a socket or a port a function opens and then loses on some
+  # path, without closing it or handing it on.
+  #
+  # The process that opens one owns it until it closes it or exits: an
+  # open file (a raw descriptor, or the io server `:file.open/2` links to
+  # its caller), a socket (`:gen_tcp`, `:ssl`, `:gen_udp`, `:socket`) or a
+  # port. A long-lived process that opens one per request, per reconnect
+  # or per retry and drops it on an error path holds one more descriptor
+  # each time, until the node runs out (thousand_island's `sendfile/4`
+  # opened a raw fd per call and never closed it; mint's HTTP/1 transport
+  # errors left the socket open).
+  #
+  # ## Reading the bytecode
+  #
+  # From each opening call, a walk of every path forward that carries the
+  # registers holding what the call answered (`{:ok, handle}`, or the
+  # handle itself) and, once a path takes the handle out of the tuple, the
+  # registers holding the handle (`Argus.Instr.carry/2`, and what an
+  # instruction builds from them). On a path the handle is:
+  #
+  # - handed on, and the path is done: returned, sent as data, built into
+  #   a term (a state, a reply), or given to any call other than the few
+  #   below — `:file.close/1`, `:gen_tcp.controlling_process/2`, a helper
+  #   of the program, all alike;
+  # - used, and the path goes on: read, written, sent on, its options
+  #   set, tested — the operations that leave it open (`@leave_open`),
+  #   with the handle as their first argument;
+  # - dropped: no register holds it any more (a call the compiler did not
+  #   keep it across, the frame deallocated), the function returns or
+  #   tail-calls without it, or tail-calls one of those operations, whose
+  #   result it returns and the handle not.
+  #
+  # A path on which the tuple was never taken apart — the `{:error, _}`
+  # arm — owns no handle. A path that raises drops nothing here: the
+  # process exits or a handler up the stack decides. A call to a function
+  # of the module that never returns (`Argus.Extractor.NeverReturns`: a
+  # `with`'s raising `else`, a `fail!/1` helper) raises too. The first drop in
+  # instruction order names the path (`handle_dropped`).
+  #
+  # ## Emitted facts
+  #
+  # - `handle_dropped(id, func, api, drop)` — the handle the call at `id`
+  #   (`api`) opens is dropped at `drop`, on some path from it.
 
   @behaviour Argus.Extractor
 
@@ -90,7 +90,7 @@ defmodule Argus.Extractors.Handles do
   def relations, do: [:handle_dropped]
 
   @impl true
-  @spec extract(Argus.Extractor.module_data()) :: Argus.Pipeline.Emit.facts()
+  @spec extract(Argus.Extractor.module_data()) :: Argus.Facts.raw()
   def extract(module_data) do
     module_data
     |> CallSites.for_module()

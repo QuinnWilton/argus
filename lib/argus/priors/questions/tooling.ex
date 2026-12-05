@@ -1,55 +1,55 @@
 defmodule Argus.Priors.Questions.Tooling do
-  @moduledoc """
-  Whether a module is part of the product the deployed system runs, or
-  tooling: a developer's tool or support for tests.
+  @moduledoc false
 
-  Every analysis reports what it finds wherever it finds it, and a
-  build compiles more than the product: blockster's `DevSetup` seeding a
-  development database from iex, Phoenix's code reloader, sequin's
-  `Havoc` killing processes on purpose, hexpm's fake-data generator. A
-  defect there costs a developer's command or a test run, not the
-  running system, and every analysis steps such a finding down
-  (`Argus.Findings.Tooling`). The bytecode says so only in part — a
-  module under `Mix.` or compiled from a test-support directory is
-  decided structurally (`tooling_module`) and is not asked — and a
-  reader tells the rest from names: the module's own, its functions',
-  and those of the modules it calls and that call it. So, calibrated
-  below, does the model.
-
-  Asked about every module the structure leaves undecided but a
-  protocol's implementation (it defines `__impl__/1`, and is the
-  struct's) and a module with no exported function of its own (a struct
-  or an exception, which only its name would describe). Each module is
-  one request, so its answer does not move with its neighbours and an
-  edit asks again only about the module it touched. The question asks
-  what the module *is* — product, a developer's tool or test support —
-  as one `choice`; the row carries the likeliest kind and its
-  probability, and last the probability that the module is tooling: the
-  mass of `development` and `test`, which the rules read.
-
-  ## Calibration
-
-  The modules holding a finding over the fifteen evaluation programs
-  (four apps, the Phoenix stack, OTP's kernel, stdlib and mnesia,
-  ejabberd, rabbitmq, akkoma, mongooseim and vernemq), read by hand: 858
-  after the 18 the structure decides (34 findings) and 16 a reader
-  cannot call either way (the Erlang shell and its line editor, the
-  compiler's front end in stdlib, `peer`, rabbit's chaos server,
-  sequin's benchmark statistics), of which 13 are tooling (27
-  findings). At 0.9 version 2 re-tiers 9 of them (19 findings) and 8
-  rightly; the one it gets wrong is rabbit's `code_version`, which
-  patches modules for the running release and reads, by its name and
-  calls, as a build tool. At 0.95 it re-tiers 6, 5 rightly. The five it
-  leaves are a load tester (`vmq_churney`), a dump helper only a test
-  calls, a documentation generator, erlc's compile server and sequin's
-  `Havoc` (0.85 and 0.86). Version 1 asked ten modules of a namespace
-  per request and did as well at 0.9 (8 of 9, the same `code_version`),
-  but a module's answer moved with the neighbours its batch gave it:
-  `erl_lint` scored 0.83 in one batch and 0.99 in another. Wording that
-  named a compiler among the developer's tools, or code that compiles
-  and migrates at run time among the product's, raised the compiler's
-  front end without moving `code_version`.
-  """
+  # Whether a module is part of the product the deployed system runs, or
+  # tooling: a developer's tool or support for tests.
+  #
+  # Every analysis reports what it finds wherever it finds it, and a
+  # build compiles more than the product: blockster's `DevSetup` seeding a
+  # development database from iex, Phoenix's code reloader, sequin's
+  # `Havoc` killing processes on purpose, hexpm's fake-data generator. A
+  # defect there costs a developer's command or a test run, not the
+  # running system, and every analysis steps such a finding down
+  # (`Argus.Findings.Tooling`). The bytecode says so only in part — a
+  # module under `Mix.` or compiled from a test-support directory is
+  # decided structurally (`tooling_module`) and is not asked — and a
+  # reader tells the rest from names: the module's own, its functions',
+  # and those of the modules it calls and that call it. So, calibrated
+  # below, does the model.
+  #
+  # Asked about every module the structure leaves undecided but a
+  # protocol's implementation (it defines `__impl__/1`, and is the
+  # struct's) and a module with no exported function of its own (a struct
+  # or an exception, which only its name would describe). Each module is
+  # one request, so its answer does not move with its neighbours and an
+  # edit asks again only about the module it touched. The question asks
+  # what the module *is* — product, a developer's tool or test support —
+  # as one `choice`; the row carries the likeliest kind and its
+  # probability, and last the probability that the module is tooling: the
+  # mass of `development` and `test`, which the rules read.
+  #
+  # ## Calibration
+  #
+  # The modules holding a finding over the fifteen evaluation programs
+  # (four apps, the Phoenix stack, OTP's kernel, stdlib and mnesia,
+  # ejabberd, rabbitmq, akkoma, mongooseim and vernemq), read by hand: 858
+  # after the 18 the structure decides (34 findings) and 16 a reader
+  # cannot call either way (the Erlang shell and its line editor, the
+  # compiler's front end in stdlib, `peer`, rabbit's chaos server,
+  # sequin's benchmark statistics), of which 13 are tooling (27
+  # findings). At 0.9 version 2 re-tiers 9 of them (19 findings) and 8
+  # rightly; the one it gets wrong is rabbit's `code_version`, which
+  # patches modules for the running release and reads, by its name and
+  # calls, as a build tool. At 0.95 it re-tiers 6, 5 rightly. The five it
+  # leaves are a load tester (`vmq_churney`), a dump helper only a test
+  # calls, a documentation generator, erlc's compile server and sequin's
+  # `Havoc` (0.85 and 0.86). Version 1 asked ten modules of a namespace
+  # per request and did as well at 0.9 (8 of 9, the same `code_version`),
+  # but a module's answer moved with the neighbours its batch gave it:
+  # `erl_lint` scored 0.83 in one batch and 0.99 in another. Wording that
+  # named a compiler among the developer's tools, or code that compiles
+  # and migrates at run time among the product's, raised the compiler's
+  # front end without moving `code_version`.
 
   @behaviour Argus.Priors.Question
 

@@ -57,6 +57,12 @@ defmodule Argus.Facts do
   @type row :: %{atom() => term()}
   @type t :: %{atom() => [row()]}
 
+  @typedoc """
+  The raw facts: each relation's rows as lists of text, as an extractor
+  emits them and a `.facts` file holds them.
+  """
+  @type raw :: %{atom() => [[String.t()]]}
+
   @doc """
   Decode a raw facts map (`relation => [[String.t()]]`) into typed rows.
 

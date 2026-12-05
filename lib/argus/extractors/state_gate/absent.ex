@@ -1,34 +1,34 @@
 defmodule Argus.Extractors.StateGate.Absent do
-  @moduledoc """
-  Where a function acquires something only when the store it keeps it in
-  lacks the key: `case :maps.is_key(pid, state.monitors) of true -> ...;
-  false -> monitor(pid) end`, `if not MapSet.member?(s.subs, topic), do:
-  subscribe(topic)`, `[] = :ets.lookup(:owners, pid)` before a link.
+  @moduledoc false
 
-  An *ask* is a membership test or a lookup of a key in a store: a field
-  of one of the function's parameters (a map key, a record's position, as
-  `returned_update` spells it) or a named ETS table. The asks read:
-
-  - membership, absent when it answers `false`: `:maps.is_key/2`,
-    `:erlang.is_map_key/2` (`Map.has_key?/2`), `MapSet.member?/2`,
-    `:sets.is_element/2`, `:ordsets.is_element/2`, `:gb_sets.is_element/2`
-    and `is_member/2`, `:lists.member/2`, `:lists.keymember/3`,
-    `Enum.member?/2`, `Keyword.has_key?/2`, `:ets.member/2`;
-  - lookups, absent when they answer the missing value: `Map.get/2`,
-    `Keyword.get/2` (`nil`), `Map.get/3` and `:maps.get/3` (their default,
-    when it is a literal atom), `:proplists.get_value/2` (`undefined`),
-    `Map.fetch/2` and `:maps.find/2` (`:error`), `:lists.keyfind/3`
-    (`false`), `:ets.lookup/2` (`[]`).
-
-  A call (or send) is taken only when the store lacks the key when the
-  walk that fixes the ask's answer at *absent* reaches it and the walk
-  that fixes it at *present* does not: each test of the answer takes only
-  the edges that value can take. The row names which of the site's
-  arguments the ask's key is (the same writes reach both), so a rule can
-  tell "monitors the pid it looked up" from "monitors something while
-  some key is missing"; a site whose arguments are not the key has no
-  row.
-  """
+  # Where a function acquires something only when the store it keeps it in
+  # lacks the key: `case :maps.is_key(pid, state.monitors) of true -> ...;
+  # false -> monitor(pid) end`, `if not MapSet.member?(s.subs, topic), do:
+  # subscribe(topic)`, `[] = :ets.lookup(:owners, pid)` before a link.
+  #
+  # An *ask* is a membership test or a lookup of a key in a store: a field
+  # of one of the function's parameters (a map key, a record's position, as
+  # `returned_update` spells it) or a named ETS table. The asks read:
+  #
+  # - membership, absent when it answers `false`: `:maps.is_key/2`,
+  #   `:erlang.is_map_key/2` (`Map.has_key?/2`), `MapSet.member?/2`,
+  #   `:sets.is_element/2`, `:ordsets.is_element/2`, `:gb_sets.is_element/2`
+  #   and `is_member/2`, `:lists.member/2`, `:lists.keymember/3`,
+  #   `Enum.member?/2`, `Keyword.has_key?/2`, `:ets.member/2`;
+  # - lookups, absent when they answer the missing value: `Map.get/2`,
+  #   `Keyword.get/2` (`nil`), `Map.get/3` and `:maps.get/3` (their default,
+  #   when it is a literal atom), `:proplists.get_value/2` (`undefined`),
+  #   `Map.fetch/2` and `:maps.find/2` (`:error`), `:lists.keyfind/3`
+  #   (`false`), `:ets.lookup/2` (`[]`).
+  #
+  # A call (or send) is taken only when the store lacks the key when the
+  # walk that fixes the ask's answer at *absent* reaches it and the walk
+  # that fixes it at *present* does not: each test of the answer takes only
+  # the edges that value can take. The row names which of the site's
+  # arguments the ask's key is (the same writes reach both), so a rule can
+  # tell "monitors the pid it looked up" from "monitors something while
+  # some key is missing"; a site whose arguments are not the key has no
+  # row.
 
   alias Argus.Extractor.Dispatch
   alias Argus.Extractor.Resolve

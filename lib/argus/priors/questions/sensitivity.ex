@@ -1,42 +1,42 @@
 defmodule Argus.Priors.Questions.Sensitivity do
-  @moduledoc """
-  What an Ecto field holds, from its name, its type and the schema
-  around it.
+  @moduledoc false
 
-  `exposure` knows thirteen substrings (`api_key`, `password`, ...). A
-  field the table cannot name — `totp_seed`, `teams_key`, `nkey_seed`,
-  a `secret_first` beside a `secret_second` — is one the model can, and a
-  field the table over-matches (`api_key_count`) is one it can doubt.
-
-  Every field of a schema is asked in one request. The shared state is
-  the schema: its module, every field with its Ecto type (a
-  `Sequin.Encrypted.Field`, an `embeds_one Sequin.Sinks.Gcp.Credentials`
-  says what a bare name does not) and the fields already redacted. The
-  answer per field is a `choice` over kinds, and two of them exist
-  to say what a secret-sounding name holds when it is not the secret: a
-  `secret_reference` (a key's id or name, a handle to credentials kept
-  elsewhere) and a `public_key` (the public half of a pair). Version 1
-  had neither, so the probability that a field was *about* a secret had
-  nowhere to go but `credential`: on 32 corpus checkouts four of its six
-  warnings were a public key, two public key ids and a
-  `credentials_ref`. Version 2 answers those `none` or below 0.9 while
-  the real ones (`nkey_seed`, `jwt`, an embedded GCP credential) stay
-  at 0.95 and above.
-
-  The row carries the coarse kind a rule reads (`secret | personal |
-  none`), the likeliest fine kind within it and that kind's probability,
-  and last the coarse kind's own probability: the sum over its fine
-  kinds. A rule gates on the sum. `jwt` at 0.89 token and 0.11
-  credential is a secret at 1.00 — the model is sure it is one and
-  unsure only which — where the chosen kind's 0.89 alone falls under
-  `exposure`'s 0.9. A reference and a public key are details of `none`,
-  so their mass counts against a secret, never for it.
-
-  The coarse kind is the one with the most mass, which is the chosen
-  kind's class unless the rest outweigh it (`none` at 0.4 against token
-  and credential at 0.3 each is a secret at 0.6); a tie goes to the
-  chosen kind's class.
-  """
+  # What an Ecto field holds, from its name, its type and the schema
+  # around it.
+  #
+  # `exposure` knows thirteen substrings (`api_key`, `password`, ...). A
+  # field the table cannot name — `totp_seed`, `teams_key`, `nkey_seed`,
+  # a `secret_first` beside a `secret_second` — is one the model can, and a
+  # field the table over-matches (`api_key_count`) is one it can doubt.
+  #
+  # Every field of a schema is asked in one request. The shared state is
+  # the schema: its module, every field with its Ecto type (a
+  # `Sequin.Encrypted.Field`, an `embeds_one Sequin.Sinks.Gcp.Credentials`
+  # says what a bare name does not) and the fields already redacted. The
+  # answer per field is a `choice` over kinds, and two of them exist
+  # to say what a secret-sounding name holds when it is not the secret: a
+  # `secret_reference` (a key's id or name, a handle to credentials kept
+  # elsewhere) and a `public_key` (the public half of a pair). Version 1
+  # had neither, so the probability that a field was *about* a secret had
+  # nowhere to go but `credential`: on 32 corpus checkouts four of its six
+  # warnings were a public key, two public key ids and a
+  # `credentials_ref`. Version 2 answers those `none` or below 0.9 while
+  # the real ones (`nkey_seed`, `jwt`, an embedded GCP credential) stay
+  # at 0.95 and above.
+  #
+  # The row carries the coarse kind a rule reads (`secret | personal |
+  # none`), the likeliest fine kind within it and that kind's probability,
+  # and last the coarse kind's own probability: the sum over its fine
+  # kinds. A rule gates on the sum. `jwt` at 0.89 token and 0.11
+  # credential is a secret at 1.00 — the model is sure it is one and
+  # unsure only which — where the chosen kind's 0.89 alone falls under
+  # `exposure`'s 0.9. A reference and a public key are details of `none`,
+  # so their mass counts against a secret, never for it.
+  #
+  # The coarse kind is the one with the most mass, which is the chosen
+  # kind's class unless the rest outweigh it (`none` at 0.4 against token
+  # and credential at 0.3 each is a secret at 0.6); a tie goes to the
+  # chosen kind's class.
 
   @behaviour Argus.Priors.Question
 

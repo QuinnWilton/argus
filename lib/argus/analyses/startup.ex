@@ -1,39 +1,39 @@
 defmodule Argus.Analyses.Startup do
-  @moduledoc """
-  Work in a phase whose invariants do not hold yet.
+  @moduledoc false
 
-  `init/1` runs inside the supervisor's start sequence and
-  `handle_continue/2` runs before any message, so what either waits on
-  decides whether the tree boots.
-
-  - `blocks_on_peer(mod, phase, dependency, kind, ordering, supervisor, site, detail)`
-    — `init/1` or `handle_continue/2` waits on a peer the tree has not
-    made ready: a synchronous `call` (to a sibling that starts `later`,
-    a deadlock by construction; or one whose place is `unknown`, with
-    `detail` saying whether every init takes the path), a `cast` to a
-    later sibling or a `window_call` to one that does not hold the start
-    (after init/1's ack, or in a task init/1 starts: a race with the
-    supervisor's start of it), a `sup` management call, a
-    `blocking_server` whose handler blocks without bound, the `parent`
-    supervisor mid-start (from handle_continue, or from init/1 after its
-    ack: phase `acked`), a
-    `global` lock that retries (`dep` says whether it waits on the
-    `cluster`, only the `local` node, or an `unknown` node list) or a
-    `remote` operation on the boot path.
-  - `unbounded_effect_in_init(mod, kind, api, site)` — init/1, in its own
-    process, reaches a socket `recv` with `:infinity`, a `receive` with no
-    `after` (`down` when only the exit of the process it waits on ends
-    it), a server loop it enters before acknowledging its start
-    (`enter_loop`), or a `connect` nothing in the module can retry.
-  - `deferral_defect(mod, kind, site, detail)` — the `{:ok, state, 0}`
-    idiom any earlier message cancels (`init_timeout`), or a defensive
-    catch in handle_continue that turns a deadlock into a restart loop
-    (`continue_catch`). A mutual handle_continue cycle is blocking's
-    `call_cycle` in the `continue` phase.
-  - `post_start_initialization(func, site, callee, start)` — shared state
-    written after `Supervisor.start_link` returned.
-  - `ignored_start_result(func, callee)` — a start result discarded.
-  """
+  # Work in a phase whose invariants do not hold yet.
+  #
+  # `init/1` runs inside the supervisor's start sequence and
+  # `handle_continue/2` runs before any message, so what either waits on
+  # decides whether the tree boots.
+  #
+  # - `blocks_on_peer(mod, phase, dependency, kind, ordering, supervisor, site, detail)`
+  #   — `init/1` or `handle_continue/2` waits on a peer the tree has not
+  #   made ready: a synchronous `call` (to a sibling that starts `later`,
+  #   a deadlock by construction; or one whose place is `unknown`, with
+  #   `detail` saying whether every init takes the path), a `cast` to a
+  #   later sibling or a `window_call` to one that does not hold the start
+  #   (after init/1's ack, or in a task init/1 starts: a race with the
+  #   supervisor's start of it), a `sup` management call, a
+  #   `blocking_server` whose handler blocks without bound, the `parent`
+  #   supervisor mid-start (from handle_continue, or from init/1 after its
+  #   ack: phase `acked`), a
+  #   `global` lock that retries (`dep` says whether it waits on the
+  #   `cluster`, only the `local` node, or an `unknown` node list) or a
+  #   `remote` operation on the boot path.
+  # - `unbounded_effect_in_init(mod, kind, api, site)` — init/1, in its own
+  #   process, reaches a socket `recv` with `:infinity`, a `receive` with no
+  #   `after` (`down` when only the exit of the process it waits on ends
+  #   it), a server loop it enters before acknowledging its start
+  #   (`enter_loop`), or a `connect` nothing in the module can retry.
+  # - `deferral_defect(mod, kind, site, detail)` — the `{:ok, state, 0}`
+  #   idiom any earlier message cancels (`init_timeout`), or a defensive
+  #   catch in handle_continue that turns a deadlock into a restart loop
+  #   (`continue_catch`). A mutual handle_continue cycle is blocking's
+  #   `call_cycle` in the `continue` phase.
+  # - `post_start_initialization(func, site, callee, start)` — shared state
+  #   written after `Supervisor.start_link` returned.
+  # - `ignored_start_result(func, callee)` — a start result discarded.
 
   @behaviour Argus.Analysis
 

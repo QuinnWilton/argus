@@ -1,13 +1,13 @@
 defmodule Argus.Relations.Cfg do
-  @moduledoc """
-  What the control-flow kernel (`Argus.Kernels.Cfg`) writes of a
-  function: its basic blocks, the edges between them, and its dominator
-  and post-dominator trees.
+  @moduledoc false
 
-  A block is named by its first instruction. The kernel writes the
-  trees, not every pair: a rule that asks whether one block dominates
-  another walks `idom` up from the block it asks about.
-  """
+  # What the control-flow kernel (`Argus.Kernels.Cfg`) writes of a
+  # function: its basic blocks, the edges between them, and its dominator
+  # and post-dominator trees.
+  #
+  # A block is named by its first instruction. The kernel writes the
+  # trees, not every pair: a rule that asks whether one block dominates
+  # another walks `idom` up from the block it asks about.
 
   use Herbrand.Rules, library: true
 

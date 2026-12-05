@@ -1,75 +1,75 @@
 defmodule Argus.Analyses.Failure do
-  @moduledoc """
-  An error path swallowed, half-caught or ignored.
+  @moduledoc false
 
-  - `unhandled_failure(func, site, kind, shape)` — a failure nothing
-    takes. `kind` is `rescue` (a catch-all rescue discards the exception:
-    the failure surfaces later, far from its cause), `erpc_transport` (a
-    rescue around `:erpc.call` unwraps remote exceptions and has no
-    clause for transport failures), or the rpc variant `rpc`,
-    `multicall` or `erpc` whose result is matched by `shape` `case` with
-    no `{:badrpc, _}` clause, or used as a `boolean` where the tuple is
-    truthy (for `:erpc`, with no rescue for `{:erpc, :noconnection}`).
-  - `unchecked_result(func, site, call, name)` — a result used without
-    its failure case: `Task.Supervisor.start_child` discarded where the
-    supervisor it names may have a `max_children` cap, or a
-    `Process.whereis` of `name` used without its nil case.
-  - `orphan_process(func, site, kind, target, callback)` — a process nothing
-    supervises: a bare `spawn` nothing links to or monitors afterwards,
-    a `start` (`:proc_lib.start`) whose process lives on past its ack,
-    or an `exit` signal sent to `target` from a callback, past the
-    supervisor that owns it. An exit to a process the sending module
-    started itself is not one; an exit points-to resolves to a
-    supervisor's child is kind `exit_supervised` (`:warning`, where an
-    exit to a process known only as a value is `:info`), names the child
-    as `target`, and its supervisor (`exit_target_owner`) is a related
-    frame.
-  - `remote_pid_probe(func, anchor, site, bif, giver, kind)` — a BIF that
-    acts on a local process only (`Process.alive?/1`, `Process.info/1,2`
-    and their Erlang forms, `garbage_collect/1,2`, `suspend_process`,
-    `resume_process`) handed a pid that may be another node's: one a
-    cluster-wide registry or process group answered (`kind` `lookup`,
-    `:warning`), or one `:global` or syn hands a conflict resolver, one
-    of two holders of a name on two nodes (`resolver`, `:error`). It
-    raises badarg there. A test of `node(pid)` that decides every path to
-    the BIF, or a try around it (or around the call into its helper) that
-    takes the ArgumentError, clears it (`Argus.Rules.Clientlib.RemotePids`).
-  - `rpc_undefined(func, anchor, site, callee, why)` — an rpc to a
-    function of one of the program's modules that the module does not
-    export (`why` `missing` or `private`): its literal module, name and
-    argument list, or those a caller hands a wrapper around the rpc
-    (`Argus.Rules.Clientlib.RpcTargets`). Every call raises undef on the remote
-    node (`:error`).
-  - `resource_dropped(func, site, api, drop)` — a file, socket or port
-    the call at `site` opens and some path that returns loses at `drop`,
-    having only read, written or sent on it: never closed, returned,
-    stored or handed to another function (`Argus.Extractors.Handles`).
-    The opening process keeps it until it exits (`:warning`).
-  - `inconsistent_handling(func, site, callee, belief, agree, deviate, target, raises, cover, caught)` —
-    a call site that breaks with the program's own convention for its
-    callee: `belief` is `result_checked` (a clear majority of the sites
-    match the result; this one discards it) or `exception_guarded` (a
-    clear majority wrap the call in a `try` that takes what it raises;
-    this one does not). The title names neither the callee nor the
-    counts, which the detail says. For
-    `exception_guarded`, `raises` is the class the call raises and `cover`
-    says how the site stands: `none` (no try around it, here or on some
-    way in: "made bare"), `try` (inside a try whose handler takes
-    `caught`, other classes or nothing) or `callers` (every way in passes
-    a try, not always one that takes the class). `agree` and
-    `deviate` are the counts, and the severity is how unlikely the
-    deviation is by chance. The population is the callee's sites on the
-    same literal `target` (a table, a name), or, for a process call on
-    the pid a GenServer's or gen_statem's own client function is handed,
-    that module's processes (`processes of M`), or, for one on a name a
-    local helper builds, what that helper returns (`what M:via/1
-    returns`); a site whose target is not known takes no part. Nor does a
-    site its arguments say cannot fail: a send to anything but a local
-    name, an ETS call that fails only on a missing table made in the
-    process that creates it on every path through its init/1 and never
-    deletes it, a `lookup_element` of a row that init/1 always seeds and
-    nothing removes.
-  """
+  # An error path swallowed, half-caught or ignored.
+  #
+  # - `unhandled_failure(func, site, kind, shape)` — a failure nothing
+  #   takes. `kind` is `rescue` (a catch-all rescue discards the exception:
+  #   the failure surfaces later, far from its cause), `erpc_transport` (a
+  #   rescue around `:erpc.call` unwraps remote exceptions and has no
+  #   clause for transport failures), or the rpc variant `rpc`,
+  #   `multicall` or `erpc` whose result is matched by `shape` `case` with
+  #   no `{:badrpc, _}` clause, or used as a `boolean` where the tuple is
+  #   truthy (for `:erpc`, with no rescue for `{:erpc, :noconnection}`).
+  # - `unchecked_result(func, site, call, name)` — a result used without
+  #   its failure case: `Task.Supervisor.start_child` discarded where the
+  #   supervisor it names may have a `max_children` cap, or a
+  #   `Process.whereis` of `name` used without its nil case.
+  # - `orphan_process(func, site, kind, target, callback)` — a process nothing
+  #   supervises: a bare `spawn` nothing links to or monitors afterwards,
+  #   a `start` (`:proc_lib.start`) whose process lives on past its ack,
+  #   or an `exit` signal sent to `target` from a callback, past the
+  #   supervisor that owns it. An exit to a process the sending module
+  #   started itself is not one; an exit points-to resolves to a
+  #   supervisor's child is kind `exit_supervised` (`:warning`, where an
+  #   exit to a process known only as a value is `:info`), names the child
+  #   as `target`, and its supervisor (`exit_target_owner`) is a related
+  #   frame.
+  # - `remote_pid_probe(func, anchor, site, bif, giver, kind)` — a BIF that
+  #   acts on a local process only (`Process.alive?/1`, `Process.info/1,2`
+  #   and their Erlang forms, `garbage_collect/1,2`, `suspend_process`,
+  #   `resume_process`) handed a pid that may be another node's: one a
+  #   cluster-wide registry or process group answered (`kind` `lookup`,
+  #   `:warning`), or one `:global` or syn hands a conflict resolver, one
+  #   of two holders of a name on two nodes (`resolver`, `:error`). It
+  #   raises badarg there. A test of `node(pid)` that decides every path to
+  #   the BIF, or a try around it (or around the call into its helper) that
+  #   takes the ArgumentError, clears it (`Argus.Rules.Clientlib.RemotePids`).
+  # - `rpc_undefined(func, anchor, site, callee, why)` — an rpc to a
+  #   function of one of the program's modules that the module does not
+  #   export (`why` `missing` or `private`): its literal module, name and
+  #   argument list, or those a caller hands a wrapper around the rpc
+  #   (`Argus.Rules.Clientlib.RpcTargets`). Every call raises undef on the remote
+  #   node (`:error`).
+  # - `resource_dropped(func, site, api, drop)` — a file, socket or port
+  #   the call at `site` opens and some path that returns loses at `drop`,
+  #   having only read, written or sent on it: never closed, returned,
+  #   stored or handed to another function (`Argus.Extractors.Handles`).
+  #   The opening process keeps it until it exits (`:warning`).
+  # - `inconsistent_handling(func, site, callee, belief, agree, deviate, target, raises, cover, caught)` —
+  #   a call site that breaks with the program's own convention for its
+  #   callee: `belief` is `result_checked` (a clear majority of the sites
+  #   match the result; this one discards it) or `exception_guarded` (a
+  #   clear majority wrap the call in a `try` that takes what it raises;
+  #   this one does not). The title names neither the callee nor the
+  #   counts, which the detail says. For
+  #   `exception_guarded`, `raises` is the class the call raises and `cover`
+  #   says how the site stands: `none` (no try around it, here or on some
+  #   way in: "made bare"), `try` (inside a try whose handler takes
+  #   `caught`, other classes or nothing) or `callers` (every way in passes
+  #   a try, not always one that takes the class). `agree` and
+  #   `deviate` are the counts, and the severity is how unlikely the
+  #   deviation is by chance. The population is the callee's sites on the
+  #   same literal `target` (a table, a name), or, for a process call on
+  #   the pid a GenServer's or gen_statem's own client function is handed,
+  #   that module's processes (`processes of M`), or, for one on a name a
+  #   local helper builds, what that helper returns (`what M:via/1
+  #   returns`); a site whose target is not known takes no part. Nor does a
+  #   site its arguments say cannot fail: a send to anything but a local
+  #   name, an ETS call that fails only on a missing table made in the
+  #   process that creates it on every path through its init/1 and never
+  #   deletes it, a `lookup_element` of a row that init/1 always seeds and
+  #   nothing removes.
 
   @behaviour Argus.Analysis
 

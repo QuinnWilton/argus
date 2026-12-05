@@ -73,6 +73,28 @@ defmodule Argus.Pipeline do
   """
   @type producer :: :base | module()
 
+  @typedoc """
+  A module to read: its name (found on the code path), the path of its
+  `.beam` file, or the bytes of one.
+  """
+  @type module_input :: atom() | String.t() | binary()
+
+  @typedoc """
+  A module as disassembled: what its BEAM file says, with the imports
+  and the Line table an emitter needs beside the functions.
+  """
+  @type module_data :: %{
+          required(:module) => atom(),
+          required(:exports) => list(),
+          required(:attributes) => keyword(),
+          required(:functions) => list(),
+          required(:imports) => list(),
+          required(:line_table) => %{pos_integer() => pos_integer()},
+          optional(any()) => any()
+        }
+
+  # `specs_source` is where a run reads the specs of the modules a
+  # program calls (`Argus.Specs.Source`), which the driver alone makes.
   @type extract_opts :: [
           concurrency: pos_integer(),
           extractors: [module()],
@@ -80,11 +102,11 @@ defmodule Argus.Pipeline do
           trace_imprecision: boolean(),
           format: :raw | :typed,
           inline_helpers: boolean(),
-          specs_source: Argus.Specs.Source.t()
+          specs_source: term()
         ]
 
   @type run_opts :: [
-          specs_source: Argus.Specs.Source.t(),
+          specs_source: term(),
           concurrency: pos_integer(),
           extractors: [module()],
           timeout: timeout(),
@@ -165,7 +187,7 @@ defmodule Argus.Pipeline do
   own always does.
   """
   @spec run(
-          modules :: [Disassemble.module_input()],
+          modules :: [module_input()],
           output_dir :: Path.t(),
           run_opts()
         ) ::
@@ -265,8 +287,8 @@ defmodule Argus.Pipeline do
   those the analyses read (see "A module as compiled, and as the analyses
   read it").
   """
-  @spec extract(modules :: [Disassemble.module_input()], extract_opts()) ::
-          {:ok, Emit.facts() | Argus.Facts.t()} | {:error, term()}
+  @spec extract(modules :: [module_input()], extract_opts()) ::
+          {:ok, Argus.Facts.raw() | Argus.Facts.t()} | {:error, term()}
   def extract(modules, opts \\ []) do
     format = Keyword.get(opts, :format, :raw)
 
@@ -343,7 +365,7 @@ defmodule Argus.Pipeline do
   Returns `{:ok, extraction}` (`t:module_extraction/0`), or
   `{:error, reason}` when the input cannot be read at all.
   """
-  @spec extract_module(Disassemble.module_input(), keyword()) ::
+  @spec extract_module(module_input(), keyword()) ::
           {:ok, module_extraction()} | {:error, term()}
   def extract_module(input, opts) do
     producers = opts |> Keyword.fetch!(:producers) |> Enum.uniq()
@@ -403,7 +425,7 @@ defmodule Argus.Pipeline do
   without immediately decoding the binary. The callback never receives the
   installed-spec memo, and its result does not enter the extraction value.
   """
-  @spec extract_data(Disassemble.module_data(), keyword()) ::
+  @spec extract_data(module_data(), keyword()) ::
           {:ok, module_extraction()} | {:error, term()}
   def extract_data(data, opts) do
     producers = opts |> Keyword.fetch!(:producers) |> Enum.uniq()
@@ -511,7 +533,7 @@ defmodule Argus.Pipeline do
   stands for are not among these: every function they name is one the
   module defines, whose row the base's own rows hold.
   """
-  @spec in_process_rows(Disassemble.module_data()) :: %{atom() => binary()}
+  @spec in_process_rows(module_data()) :: %{atom() => binary()}
   def in_process_rows(%{module: _, functions: _} = data) do
     in_process = Argus.Schema.in_process_only()
 
@@ -1066,7 +1088,7 @@ defmodule Argus.Pipeline do
   Expects raw-format facts (string rows, as returned by `extract/2` with
   the default `format: :raw`). The directory must already exist.
   """
-  @spec write_facts(Emit.facts(), Path.t()) :: :ok | {:error, term()}
+  @spec write_facts(Argus.Facts.raw(), Path.t()) :: :ok | {:error, term()}
   def write_facts(facts, output_dir) do
     Enum.reduce_while(facts, :ok, fn {relation, rows}, :ok ->
       path = Path.join(output_dir, "#{relation}.facts")

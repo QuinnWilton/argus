@@ -1,5 +1,7 @@
 defmodule Argus.Extractors.SecurityValues.Binary do
-  @moduledoc "Must-binary registers, including the compiler's guarded to_string fast path."
+  @moduledoc false
+
+  # Must-binary registers, including the compiler's guarded to_string fast path.
 
   alias Argus.Extractor.Helpers
   alias Argus.Extractors.SecurityValues

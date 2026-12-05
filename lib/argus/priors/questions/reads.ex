@@ -1,26 +1,26 @@
 defmodule Argus.Priors.Questions.Reads do
-  @moduledoc """
-  What a function itself reads: the request, storage, configuration, the
-  running system, or nothing beyond its arguments.
+  @moduledoc false
 
-  `unsafe_input` proves a flow from a request parameter to a sink where
-  the summaries can follow it, and otherwise reports a call path — real
-  as a path, unproven as a data flow. On the sequin corpus every such
-  path led to a sink converting a record loaded from Postgres or Redis.
-  A reader tells `convert(Store.load(id))` from `convert(params["kind"])`
-  by what the function calls; so, it turns out, does the model: the
-  calibration spike measured 95% precision at a probability of 0.7 on
-  functions read from beams, once the question asked what the function
-  *reads* and stopped showing it who calls it (shown the callers, it
-  answered the question it was asked instead — a helper called from
-  `handle_event` does return request data).
-
-  Asked only about the functions that hold a sink and are not themselves
-  request entries: the few places the answer changes a finding. The
-  functions of one module ride in one request; the state is names —
-  the module, its behaviours and functions, each function's calls,
-  literals and message tags — and never instruction ids or line numbers.
-  """
+  # What a function itself reads: the request, storage, configuration, the
+  # running system, or nothing beyond its arguments.
+  #
+  # `unsafe_input` proves a flow from a request parameter to a sink where
+  # the summaries can follow it, and otherwise reports a call path — real
+  # as a path, unproven as a data flow. On the sequin corpus every such
+  # path led to a sink converting a record loaded from Postgres or Redis.
+  # A reader tells `convert(Store.load(id))` from `convert(params["kind"])`
+  # by what the function calls; so, it turns out, does the model: the
+  # calibration spike measured 95% precision at a probability of 0.7 on
+  # functions read from beams, once the question asked what the function
+  # *reads* and stopped showing it who calls it (shown the callers, it
+  # answered the question it was asked instead — a helper called from
+  # `handle_event` does return request data).
+  #
+  # Asked only about the functions that hold a sink and are not themselves
+  # request entries: the few places the answer changes a finding. The
+  # functions of one module ride in one request; the state is names —
+  # the module, its behaviours and functions, each function's calls,
+  # literals and message tags — and never instruction ids or line numbers.
 
   @behaviour Argus.Priors.Question
 

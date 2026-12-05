@@ -1,42 +1,42 @@
 defmodule Argus.Instr.Reaching do
-  @moduledoc """
-  Reaching definitions over one function's instruction list: which
-  instructions' writes can be the value a register holds at a point.
+  @moduledoc false
 
-  This is what the extractors' register walks stand on. A walk that
-  steps backwards through the instruction stream reads the instruction
-  laid out before a label as its predecessor, which it seldom is — the
-  code before a label is another clause, or an arm that jumped away —
-  and misses writes it has no clause for; either way it answers with a
-  value from another path. Reaching definitions follow the real edges
-  (`Argus.Instr.targets/1` and fall-through), know every write
-  (`Argus.Instr.defs/1`), and say when several writes can reach, which
-  a walk then either agrees across or gives up on.
-
-  The solver is `Argus.Dataflow`'s, run over instruction indexes instead
-  of facts, so `sources/3` agrees with `Argus.Dataflow.reaching_uses/2`
-  on every read the facts record; the test suite checks that on real
-  modules. The parameters reach from the entry (the instruction after
-  `func_info`) as `{:param, k}` in `xk`.
-
-  Each function's solution is computed once and kept in the process
-  dictionary for the module being read, so the walks that query one
-  function many times pay for it once, and the emitter's normalized list
-  and the extractors' raw one share it. A different module replaces it.
-  `uses/2` reads a whole module's reaching definitions off the same
-  solutions: the pipeline's `module_data.reaching`. `export/1` and
-  `restore/2` carry a module's solutions to another process, so the
-  walks over a module's kept base (`Argus.Pipeline.Base`) find its
-  functions solved.
-
-  A kept solution is found by the very list it was made of, not by a
-  list equal to it: the lookup asks whether the two are one term, which
-  takes the same time whatever the function's size. A walk that builds
-  a list of its own for each query therefore finds nothing kept and
-  solves again, and `solved/0` counts it by function; comparing the lists instead
-  made every query of such a walk cost the length of the function,
-  unseen. Hold on to the list a function was first asked with.
-  """
+  # Reaching definitions over one function's instruction list: which
+  # instructions' writes can be the value a register holds at a point.
+  #
+  # This is what the extractors' register walks stand on. A walk that
+  # steps backwards through the instruction stream reads the instruction
+  # laid out before a label as its predecessor, which it seldom is — the
+  # code before a label is another clause, or an arm that jumped away —
+  # and misses writes it has no clause for; either way it answers with a
+  # value from another path. Reaching definitions follow the real edges
+  # (`Argus.Instr.targets/1` and fall-through), know every write
+  # (`Argus.Instr.defs/1`), and say when several writes can reach, which
+  # a walk then either agrees across or gives up on.
+  #
+  # The solver is `Argus.Dataflow`'s, run over instruction indexes instead
+  # of facts, so `sources/3` agrees with `Argus.Dataflow.reaching_uses/2`
+  # on every read the facts record; the test suite checks that on real
+  # modules. The parameters reach from the entry (the instruction after
+  # `func_info`) as `{:param, k}` in `xk`.
+  #
+  # Each function's solution is computed once and kept in the process
+  # dictionary for the module being read, so the walks that query one
+  # function many times pay for it once, and the emitter's normalized list
+  # and the extractors' raw one share it. A different module replaces it.
+  # `uses/2` reads a whole module's reaching definitions off the same
+  # solutions: the pipeline's `module_data.reaching`. `export/1` and
+  # `restore/2` carry a module's solutions to another process, so the
+  # walks over a module's kept base (`Argus.Pipeline.Base`) find its
+  # functions solved.
+  #
+  # A kept solution is found by the very list it was made of, not by a
+  # list equal to it: the lookup asks whether the two are one term, which
+  # takes the same time whatever the function's size. A walk that builds
+  # a list of its own for each query therefore finds nothing kept and
+  # solves again, and `solved/0` counts it by function; comparing the lists instead
+  # made every query of such a walk cost the length of the function,
+  # unseen. Hold on to the list a function was first asked with.
 
   alias Argus.Dataflow
   alias Argus.Instr

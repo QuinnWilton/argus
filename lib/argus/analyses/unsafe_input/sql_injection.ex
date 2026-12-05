@@ -1,5 +1,7 @@
 defmodule Argus.Analyses.UnsafeInput.SqlInjection do
-  @moduledoc "SQL injection findings with construction-specific escaping evidence."
+  @moduledoc false
+
+  # SQL injection findings with construction-specific escaping evidence.
 
   alias Argus.Findings
 

@@ -1,61 +1,61 @@
 defmodule Argus.Extractors.CallbackTag.MessageClauses do
-  @moduledoc """
-  Questions about a callback's message clauses, and a receive's, that
-  the tags a function compares cannot answer.
+  @moduledoc false
 
-  - Which clauses take a message by its shape alone (`open_shapes/2`)?
-    `handle_info(event, state) when is_atom(event)` takes every atom, and
-    `handle_info({ref, result}, state) when is_reference(ref)` every
-    2-tuple whose first element is a reference: neither compares the
-    message to a literal, so `callback_tag` names nothing they take. A
-    clause is open when some path through the heads reaches its body
-    having tested the message (a type test, a tuple's arity, an element
-    other than the tag) but never compared the message or its tag to a
-    value. It is open to `:tuple`s when the path established the message
-    is a tuple, and to `:any` message otherwise.
-  - Does the catch-all do anything with the message (`catch_all_drops?/2`)?
-    GenServer's own handle_info/2, and a `handle_info(_msg, state), do:
-    {:noreply, state}`, drop it: a message no other clause takes goes
-    nowhere. One that hands it to a helper, keeps it in the state, sends
-    it on or tests it in a `case` may take it there. The walk goes
-    forward from the catch-all's body carrying the registers the message,
-    or anything made from it, is in; the message is dropped when it only
-    ever reaches a reporter — Logger, `:logger`, IO, `inspect/2` and the
-    string conversion an interpolation makes — and taken by anything
-    else that reads it: another call, a return, a send, a test.
-  - What shape does each tag a clause head compares take the message in
-    (`tag_shapes/2`)? `handle_info(:tick, s)` takes the atom, arity 0;
-    `handle_info({:tick, n}, s)` a 2-tuple tagged `:tick`. A timer armed
-    with `{:tick, 1, :slow}` is a 3-tuple no clause takes, whatever its
-    tag. The shape is what the path through the heads established: the
-    tuple's arity (`test_arity`, `is_tagged_tuple`, a `select_tuple_arity`
-    arm) when its tag was compared, 0 when the message itself was;
-    `any_arity()` when a tag was compared on a tuple of no known arity.
-  - Which monitors' `:DOWN` does some clause take whatever its reason
-    (`takes_down/2`)? A monitor's `:DOWN` is `{:DOWN, ref, type, object,
-    reason}`: the program chose the ref and the object when it took the
-    monitor, the monitor's type (`:process`, `:port`) says which kind it
-    was, and the runtime chooses the reason. A clause that pins the ref
-    to the state, or compares a field of the state, takes the `:DOWN`s
-    of the monitors the program keeps there; one that guards the reason
-    (`when reason != :normal`) leaves the runtime's other reasons to no
-    clause, and one that compares the type with `:process` takes no
-    port monitor's. Clauses that split the reasons between them take
-    every reason together: the path into a later clause is the earlier
-    one's failed test, which touches nothing. `takes_exit?/2` asks the
-    same of a trapped `{:EXIT, from, reason}`.
-  - What shapes does a receive wait for (`receive_shapes/2`)? The same
-    walk from a receive's `loop_rec`, whose failure exits are the next
-    message and the wait: an atom, a tagged tuple, a tuple whose first
-    element is compared with a value the function holds (a ref it made),
-    a map, a tuple, or anything.
-
-  The head walk is `Argus.Extractor.Dispatch.total_on?/2`'s, with more
-  carried along the path: which tracked register is the message, which
-  its tag (element 0) and which another part of it (and at which index),
-  whether the path has compared the message or its tag to a value, and
-  which elements of the message it has tested.
-  """
+  # Questions about a callback's message clauses, and a receive's, that
+  # the tags a function compares cannot answer.
+  #
+  # - Which clauses take a message by its shape alone (`open_shapes/2`)?
+  #   `handle_info(event, state) when is_atom(event)` takes every atom, and
+  #   `handle_info({ref, result}, state) when is_reference(ref)` every
+  #   2-tuple whose first element is a reference: neither compares the
+  #   message to a literal, so `callback_tag` names nothing they take. A
+  #   clause is open when some path through the heads reaches its body
+  #   having tested the message (a type test, a tuple's arity, an element
+  #   other than the tag) but never compared the message or its tag to a
+  #   value. It is open to `:tuple`s when the path established the message
+  #   is a tuple, and to `:any` message otherwise.
+  # - Does the catch-all do anything with the message (`catch_all_drops?/2`)?
+  #   GenServer's own handle_info/2, and a `handle_info(_msg, state), do:
+  #   {:noreply, state}`, drop it: a message no other clause takes goes
+  #   nowhere. One that hands it to a helper, keeps it in the state, sends
+  #   it on or tests it in a `case` may take it there. The walk goes
+  #   forward from the catch-all's body carrying the registers the message,
+  #   or anything made from it, is in; the message is dropped when it only
+  #   ever reaches a reporter — Logger, `:logger`, IO, `inspect/2` and the
+  #   string conversion an interpolation makes — and taken by anything
+  #   else that reads it: another call, a return, a send, a test.
+  # - What shape does each tag a clause head compares take the message in
+  #   (`tag_shapes/2`)? `handle_info(:tick, s)` takes the atom, arity 0;
+  #   `handle_info({:tick, n}, s)` a 2-tuple tagged `:tick`. A timer armed
+  #   with `{:tick, 1, :slow}` is a 3-tuple no clause takes, whatever its
+  #   tag. The shape is what the path through the heads established: the
+  #   tuple's arity (`test_arity`, `is_tagged_tuple`, a `select_tuple_arity`
+  #   arm) when its tag was compared, 0 when the message itself was;
+  #   `any_arity()` when a tag was compared on a tuple of no known arity.
+  # - Which monitors' `:DOWN` does some clause take whatever its reason
+  #   (`takes_down/2`)? A monitor's `:DOWN` is `{:DOWN, ref, type, object,
+  #   reason}`: the program chose the ref and the object when it took the
+  #   monitor, the monitor's type (`:process`, `:port`) says which kind it
+  #   was, and the runtime chooses the reason. A clause that pins the ref
+  #   to the state, or compares a field of the state, takes the `:DOWN`s
+  #   of the monitors the program keeps there; one that guards the reason
+  #   (`when reason != :normal`) leaves the runtime's other reasons to no
+  #   clause, and one that compares the type with `:process` takes no
+  #   port monitor's. Clauses that split the reasons between them take
+  #   every reason together: the path into a later clause is the earlier
+  #   one's failed test, which touches nothing. `takes_exit?/2` asks the
+  #   same of a trapped `{:EXIT, from, reason}`.
+  # - What shapes does a receive wait for (`receive_shapes/2`)? The same
+  #   walk from a receive's `loop_rec`, whose failure exits are the next
+  #   message and the wait: an atom, a tagged tuple, a tuple whose first
+  #   element is compared with a value the function holds (a ref it made),
+  #   a map, a tuple, or anything.
+  #
+  # The head walk is `Argus.Extractor.Dispatch.total_on?/2`'s, with more
+  # carried along the path: which tracked register is the message, which
+  # its tag (element 0) and which another part of it (and at which index),
+  # whether the path has compared the message or its tag to a value, and
+  # which elements of the message it has tested.
 
   alias Argus.Extractor.Dispatch
   alias Argus.Instr

@@ -1,18 +1,18 @@
 defmodule Argus.Extractors.ParamFlow.SequenceBounds do
-  @moduledoc """
-  Finite character vocabularies at successful list-to-atom calls.
+  @moduledoc false
 
-  A sequence keeps an integer-character alphabet separately from its length;
-  neither property by itself proves a finite vocabulary. Numeric guards bound
-  only the possible integer characters. Other values (including floats) remain
-  possible until list_to_atom's successful-input contract excludes them.
-
-  Private parameters and partial tuple returns are solved together from bottom.
-  Exported and captured functions start with unknown parameters. Recursive list
-  growth widens the maximum length to infinity, preserving its alphabet. No
-  answer is published until both the module and each CFG reach a fixed point.
-  Unsupported operations lose their results; budget exhaustion loses every proof.
-  """
+  # Finite character vocabularies at successful list-to-atom calls.
+  #
+  # A sequence keeps an integer-character alphabet separately from its length;
+  # neither property by itself proves a finite vocabulary. Numeric guards bound
+  # only the possible integer characters. Other values (including floats) remain
+  # possible until list_to_atom's successful-input contract excludes them.
+  #
+  # Private parameters and partial tuple returns are solved together from bottom.
+  # Exported and captured functions start with unknown parameters. Recursive list
+  # growth widens the maximum length to infinity, preserving its alphabet. No
+  # answer is published until both the module and each CFG reach a fixed point.
+  # Unsupported operations lose their results; budget exhaustion loses every proof.
 
   alias Argus.Extractor.CallSites
   alias Argus.Extractor.Helpers

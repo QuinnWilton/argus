@@ -1,27 +1,27 @@
 defmodule Argus.Extractors.HtmlInjection do
-  @moduledoc """
-  Raw HTML outputs with same-value, all-path escaping proofs.
+  @moduledoc false
 
-  Proofs follow actual same-module helper returns and every direct caller of a
-  private helper. Escaped closures and exported functions retain unknown callers.
-  HTML text escaping applies only in text contexts. JavaScript string escaping
-  additionally requires the matching quote, backslash and newline escaping in
-  the correct order, and protection against closing the surrounding script tag.
-  Unsupported HTML/JavaScript syntax and external rendering helpers remain
-  unknown. Library and helper names alone never establish markup safety.
-
-  Known limits: response recognition requires a literal HTML MIME type at a
-  content-type setter on the same connection. A MIME type computed by a helper
-  is not yet modeled. Parameter provenance follows actual same-module helper
-  returns but not arbitrary returns from another module. Missing flow or missing
-  escaping facts do not establish that such code is safe.
-
-  Render assigns may contain safe generated SVG, finite messages, or intentional
-  developer documentation. Proving one writer safe does not prove the complete
-  update-to-render contract: caller-provided assigns, other writers and unknown
-  configuration fields remain possible input. No helper name or assign key alone
-  establishes trust.
-  """
+  # Raw HTML outputs with same-value, all-path escaping proofs.
+  #
+  # Proofs follow actual same-module helper returns and every direct caller of a
+  # private helper. Escaped closures and exported functions retain unknown callers.
+  # HTML text escaping applies only in text contexts. JavaScript string escaping
+  # additionally requires the matching quote, backslash and newline escaping in
+  # the correct order, and protection against closing the surrounding script tag.
+  # Unsupported HTML/JavaScript syntax and external rendering helpers remain
+  # unknown. Library and helper names alone never establish markup safety.
+  #
+  # Known limits: response recognition requires a literal HTML MIME type at a
+  # content-type setter on the same connection. A MIME type computed by a helper
+  # is not yet modeled. Parameter provenance follows actual same-module helper
+  # returns but not arbitrary returns from another module. Missing flow or missing
+  # escaping facts do not establish that such code is safe.
+  #
+  # Render assigns may contain safe generated SVG, finite messages, or intentional
+  # developer documentation. Proving one writer safe does not prove the complete
+  # update-to-render contract: caller-provided assigns, other writers and unknown
+  # configuration fields remain possible input. No helper name or assign key alone
+  # establishes trust.
 
   @behaviour Argus.Extractor
 

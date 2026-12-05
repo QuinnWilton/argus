@@ -1,26 +1,26 @@
 defmodule Argus.Pipeline.Normalize do
-  @moduledoc """
-  Thin normalization pass over disassembled BEAM instructions.
+  @moduledoc false
 
-  Assigns globally-unique instruction IDs, canonicalizes allocation variants,
-  and strips typed register annotations. The goal is to simplify downstream
-  pattern matching in `Argus.Pipeline.Emit` without losing information.
-
-  ## Instruction ID format
-
-  Each instruction gets an ID of the form `"mod:func/arity#idx"` where `idx`
-  is the zero-based index within the function body. The format itself is
-  owned by `Argus.InstrId` — see `Argus.InstrId.mint/2`.
-
-  ## Normalization rules
-
-  - **Typed registers**: `{:tr, reg, _type}` → `reg`. The type info from the
-    compiler is stripped since we derive types from the instruction stream.
-  - **Allocation variants**: `allocate_heap`, `allocate_zero`, etc. are
-    canonicalized — the heap hint is preserved in a uniform tuple shape.
-  - **test_heap**: canonicalized to extract the raw word count from `{:alloc, ...}`.
-  - Everything else passes through unchanged with its ID attached.
-  """
+  # Thin normalization pass over disassembled BEAM instructions.
+  #
+  # Assigns globally-unique instruction IDs, canonicalizes allocation variants,
+  # and strips typed register annotations. The goal is to simplify downstream
+  # pattern matching in `Argus.Pipeline.Emit` without losing information.
+  #
+  # ## Instruction ID format
+  #
+  # Each instruction gets an ID of the form `"mod:func/arity#idx"` where `idx`
+  # is the zero-based index within the function body. The format itself is
+  # owned by `Argus.InstrId` — see `Argus.InstrId.mint/2`.
+  #
+  # ## Normalization rules
+  #
+  # - **Typed registers**: `{:tr, reg, _type}` → `reg`. The type info from the
+  #   compiler is stripped since we derive types from the instruction stream.
+  # - **Allocation variants**: `allocate_heap`, `allocate_zero`, etc. are
+  #   canonicalized — the heap hint is preserved in a uniform tuple shape.
+  # - **test_heap**: canonicalized to extract the raw word count from `{:alloc, ...}`.
+  # - Everything else passes through unchanged with its ID attached.
 
   alias Argus.InstrId
 

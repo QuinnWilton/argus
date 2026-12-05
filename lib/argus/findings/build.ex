@@ -1,35 +1,35 @@
 defmodule Argus.Findings.Build do
-  @moduledoc """
-  An analysis's solved rows, made findings.
+  @moduledoc false
 
-  For each output relation the analysis declares, in name order: rows
-  are deduplicated by the relation's key (`Argus.Findings.Rows`), each
-  row goes through the analysis's `finding/2` callback (or, without one,
-  a generic `:info` rendering of the relation's doc and the row's
-  columns), the frames of its evidence rows are appended to its
-  `related` (`Argus.Findings.Evidence`), it steps down a level when its
-  module is one the analysis's `tooling` rows name (`retier: :tooling`,
-  `Argus.Findings.Tooling`), it is stamped with the analysis's name, and
-  its prose is put in plain names (`Argus.Findings.Names`).
-
-  A finding is stamped with the name its builder answers it under: the
-  module's own (`c:Argus.Analysis.name/0`) for a finding answered
-  alone, and the name beside it for `{name, finding}`, which is how one
-  module reports its program's rows in several categories
-  (`c:Argus.Analysis.analyses/1`). The names a module may report under
-  are the ones it declares. A finding for any other name is the
-  builder's fault and costs its row as a raise does: a category the
-  module did not declare has no severity, no entry in a run and nobody
-  to select it, so the row is never dropped and never reported twice.
-
-  A builder that raises on a row costs that row only: the row is
-  reported with its raw columns (a generic finding under the module's
-  own name, or a generic frame for an evidence row) under a help line
-  that says so, and the failure is returned beside the findings for a
-  run to report (`Argus.Run.Core`).
-
-  `Argus.Findings.build/2` is the public entry; it drops the failures.
-  """
+  # An analysis's solved rows, made findings.
+  #
+  # For each output relation the analysis declares, in name order: rows
+  # are deduplicated by the relation's key (`Argus.Findings.Rows`), each
+  # row goes through the analysis's `finding/2` callback (or, without one,
+  # a generic `:info` rendering of the relation's doc and the row's
+  # columns), the frames of its evidence rows are appended to its
+  # `related` (`Argus.Findings.Evidence`), it steps down a level when its
+  # module is one the analysis's `tooling` rows name (`retier: :tooling`,
+  # `Argus.Findings.Tooling`), it is stamped with the analysis's name, and
+  # its prose is put in plain names (`Argus.Findings.Names`).
+  #
+  # A finding is stamped with the name its builder answers it under: the
+  # module's own (`c:Argus.Analysis.name/0`) for a finding answered
+  # alone, and the name beside it for `{name, finding}`, which is how one
+  # module reports its program's rows in several categories
+  # (`c:Argus.Analysis.analyses/1`). The names a module may report under
+  # are the ones it declares. A finding for any other name is the
+  # builder's fault and costs its row as a raise does: a category the
+  # module did not declare has no severity, no entry in a run and nobody
+  # to select it, so the row is never dropped and never reported twice.
+  #
+  # A builder that raises on a row costs that row only: the row is
+  # reported with its raw columns (a generic finding under the module's
+  # own name, or a generic frame for an evidence row) under a help line
+  # that says so, and the failure is returned beside the findings for a
+  # run to report (`Argus.Run.Core`).
+  #
+  # `Argus.Findings.build/2` is the public entry; it drops the failures.
 
   alias Argus.Analysis
   alias Argus.Findings
@@ -41,8 +41,8 @@ defmodule Argus.Findings.Build do
   alias Argus.Findings.Tooling
   alias Argus.Sites
 
-  @typedoc "A row whose builder raised: its relation, the row, and the exception."
-  @type failure :: %{relation: atom(), row: Analysis.row(), exception: Exception.t()}
+  @typedoc "A row whose builder raised (`t:Argus.Findings.failure/0`)."
+  @type failure :: Argus.Findings.failure()
 
   @doc """
   The findings of `mod` from `results` (relation name strings to rows),

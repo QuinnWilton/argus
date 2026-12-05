@@ -1,29 +1,29 @@
 defmodule Argus.Extractors.Monitor.Flush do
-  @moduledoc """
-  Whether a receive runs only where a `cancel_timer` earlier in its
-  function returned `false`.
+  @moduledoc false
 
-  `:erlang.cancel_timer/1,2` returns `false` when the timer had already
-  fired: its message is in the mailbox, and a receive that takes it
-  cannot wait. The idiom tests the result and receives on the `false`
-  side (Livebook's session, gen_server's `mc_cancel_timer/2`):
-
-      case erlang:cancel_timer(Ref) of
-          false -> receive {timeout, Ref, _} -> ok end;
-          _ -> ok
-      end
-
-  A cancel whose result nothing tests, and a receive the other side of
-  the test also reaches, are no flush: when the cancel succeeded, the
-  message never comes. Read on the function's graph. The result is
-  followed from the call, through moves, to the first test that compares
-  it with `false` (`is_eq_exact`, `is_ne_exact`, `is_eq`, `is_ne`,
-  `select_val`); anything else first — another call, a write over the
-  register — and the cancel has no `false` side here. A receive is the
-  flush when the `false` edge reaches it, and neither the test's other
-  edges nor a path from the entry that skips the test do. A receive in a
-  helper the `false` side calls is not seen.
-  """
+  # Whether a receive runs only where a `cancel_timer` earlier in its
+  # function returned `false`.
+  #
+  # `:erlang.cancel_timer/1,2` returns `false` when the timer had already
+  # fired: its message is in the mailbox, and a receive that takes it
+  # cannot wait. The idiom tests the result and receives on the `false`
+  # side (Livebook's session, gen_server's `mc_cancel_timer/2`):
+  #
+  #     case erlang:cancel_timer(Ref) of
+  #         false -> receive {timeout, Ref, _} -> ok end;
+  #         _ -> ok
+  #     end
+  #
+  # A cancel whose result nothing tests, and a receive the other side of
+  # the test also reaches, are no flush: when the cancel succeeded, the
+  # message never comes. Read on the function's graph. The result is
+  # followed from the call, through moves, to the first test that compares
+  # it with `false` (`is_eq_exact`, `is_ne_exact`, `is_eq`, `is_ne`,
+  # `select_val`); anything else first — another call, a write over the
+  # register — and the cancel has no `false` side here. A receive is the
+  # flush when the `false` edge reaches it, and neither the test's other
+  # edges nor a path from the entry that skips the test do. A receive in a
+  # helper the `false` side calls is not seen.
 
   alias Argus.Cfg.Function
   alias Argus.Cfg.Walk

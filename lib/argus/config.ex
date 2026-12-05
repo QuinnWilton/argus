@@ -150,12 +150,24 @@ defmodule Argus.Config do
   """
   @type priors :: %{mode: :off | :cached_only | :live, opts: keyword()}
 
+  @typedoc """
+  The analysis modules of packages' own a configuration knows, each by
+  its own name (`c:Argus.Analysis.name/0`): how a run takes it, and the
+  names it reports under with what `mix argus --list` shows beside each.
+  """
+  @type packaged :: %{
+          optional(atom()) => %{
+            spec: Argus.Analysis.packaged(),
+            names: [%{name: atom(), doc: String.t(), default: boolean()}]
+          }
+        }
+
   @type t :: %__MODULE__{
           analyses: [atom()],
           # Every analysis module of a package's own the configuration
           # knows, with the names it reports under: those the
           # configuration runs (`analyses`) and those offered besides.
-          packaged: Selection.packaged(),
+          packaged: packaged(),
           severity: %{optional(atom()) => :error | :warning | :info},
           ignore_modules: [Regex.t() | module()],
           ignore_files: [String.t()],
@@ -342,7 +354,7 @@ defmodule Argus.Config do
   modules of packages' own a configuration names (`t:t/0`'s
   `packaged`), each selectable by the names it reports under.
   """
-  @spec analyses([atom()], origin(), Selection.packaged()) :: [atom()]
+  @spec analyses([atom()], origin(), packaged()) :: [atom()]
   def analyses(names, origin \\ :cli, packaged \\ %{}),
     do: select!(ConfigError.context(origin), names, packaged).analyses
 

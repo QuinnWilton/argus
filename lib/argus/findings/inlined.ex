@@ -1,21 +1,21 @@
 defmodule Argus.Findings.Inlined do
-  @moduledoc """
-  One finding for one written instruction.
+  @moduledoc false
 
-  The analyses read a straight-line private helper where it is called
-  (`Argus.Pipeline.Forwarders`), so a call written once in a helper is
-  an instruction of each caller, and what turns on its place is decided
-  caller by caller. Where several callers are reported alike for it,
-  that is one flaw in one line of source, not one for each caller:
-  `once/2` keeps the first such finding and makes each other caller a
-  related frame of it.
-
-  Two findings are of one written instruction when their instructions
-  are the same instruction of the same helper, by the relation
-  `inlined` at depth 0, and alike when their analysis, kind, severity
-  and title are the same. A finding at a caller's own instruction, or
-  one with no instruction, is left as it is.
-  """
+  # One finding for one written instruction.
+  #
+  # The analyses read a straight-line private helper where it is called
+  # (`Argus.Pipeline.Forwarders`), so a call written once in a helper is
+  # an instruction of each caller, and what turns on its place is decided
+  # caller by caller. Where several callers are reported alike for it,
+  # that is one flaw in one line of source, not one for each caller:
+  # `once/2` keeps the first such finding and makes each other caller a
+  # related frame of it.
+  #
+  # Two findings are of one written instruction when their instructions
+  # are the same instruction of the same helper, by the relation
+  # `inlined` at depth 0, and alike when their analysis, kind, severity
+  # and title are the same. A finding at a caller's own instruction, or
+  # one with no instruction, is left as it is.
 
   alias Argus.Findings
   alias Argus.InstrId

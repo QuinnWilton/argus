@@ -1,8 +1,8 @@
 defmodule Argus.Graph.Extraction do
-  @moduledoc """
-  The producers used by the extraction graph. Query entry points delegate to
-  `Argus.Graph.FunctionPack`, which assembles cached function and producer facts.
-  """
+  @moduledoc false
+
+  # The producers used by the extraction graph. Query entry points delegate to
+  # `Argus.Graph.FunctionPack`, which assembles cached function and producer facts.
 
   @doc "Every producer the graph extracts: `:base` and `extractors/0`, in that order."
   @spec producers() :: [Argus.Pipeline.producer()]

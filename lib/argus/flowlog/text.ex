@@ -1,21 +1,21 @@
 defmodule Argus.FlowLog.Text do
-  @moduledoc """
-  A Datalog program as a solve reads it: its files (the program and
-  every file it `.include`s, transitively, resolved as FlowLog resolves
-  an include, relative to the including file), and digests of them
-  that name what decides a solve's outputs. A program argus ships is
-  one file that includes nothing (`Argus.Rules`); the includes are
-  followed for a caller's own `.dl` text (`{:dl, path}`).
+  @moduledoc false
 
-  `declared_digest/2` counts the declaration of an input relation only
-  when the program loads the relation. A program argus ships is one
-  file that declares every fact relation of the schema and loads the
-  few its rules read, and FlowLog prunes an input no rule that reaches
-  an output reads before it plans anything: so a relation added to the
-  schema, or another relation's columns, moves no program's digest, and
-  builds no engine again. The query graph keys each program on it
-  (`Argus.Graph.Programs`, `Argus.FlowLog.program_digest/2`).
-  """
+  # A Datalog program as a solve reads it: its files (the program and
+  # every file it `.include`s, transitively, resolved as FlowLog resolves
+  # an include, relative to the including file), and digests of them
+  # that name what decides a solve's outputs. A program argus ships is
+  # one file that includes nothing (`Argus.Rules`); the includes are
+  # followed for a caller's own `.dl` text (`{:dl, path}`).
+  #
+  # `declared_digest/2` counts the declaration of an input relation only
+  # when the program loads the relation. A program argus ships is one
+  # file that declares every fact relation of the schema and loads the
+  # few its rules read, and FlowLog prunes an input no rule that reaches
+  # an output reads before it plans anything: so a relation added to the
+  # schema, or another relation's columns, moves no program's digest, and
+  # builds no engine again. The query graph keys each program on it
+  # (`Argus.Graph.Programs`, `Argus.FlowLog.program_digest/2`).
 
   # How long `stamped/2` trusts its files without a look, and the size
   # below which it looks at their content, not only their stat.

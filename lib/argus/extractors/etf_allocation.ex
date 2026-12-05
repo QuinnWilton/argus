@@ -1,13 +1,13 @@
 defmodule Argus.Extractors.EtfAllocation do
-  @moduledoc """
-  ETF decoder sites and operation-specific compressed-prefix exclusions.
+  @moduledoc false
 
-  The decoder API includes wrappers which reject executable terms: that rejection
-  occurs after ETF materialization and does not bound decompression. Local pure
-  delegates are followed so a guard before the delegate remains tied to its bytes.
-  A checked local predicate proves exclusion only if, assuming compressed input,
-  every reachable completion returns a different known literal or does not return.
-  """
+  # ETF decoder sites and operation-specific compressed-prefix exclusions.
+  #
+  # The decoder API includes wrappers which reject executable terms: that rejection
+  # occurs after ETF materialization and does not bound decompression. Local pure
+  # delegates are followed so a guard before the delegate remains tied to its bytes.
+  # A checked local predicate proves exclusion only if, assuming compressed input,
+  # every reachable completion returns a different known literal or does not return.
 
   @behaviour Argus.Extractor
 

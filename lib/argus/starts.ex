@@ -1,14 +1,14 @@
 defmodule Argus.Starts do
-  @moduledoc """
-  What host code asks of the tables of calls that start a process
-  (`Argus.Rules.Clientlib.StartTables`, and `start_api` of
-  `Argus.Rules.Clientlib.ApiTables`): each function answers the view of
-  the facts one walk reads.
+  @moduledoc false
 
-  The views are computed from the tables' facts when argus is compiled,
-  so a walk that follows a start and a rule that joins one read one
-  list of calls.
-  """
+  # What host code asks of the tables of calls that start a process
+  # (`Argus.Rules.Clientlib.StartTables`, and `start_api` of
+  # `Argus.Rules.Clientlib.ApiTables`): each function answers the view of
+  # the facts one walk reads.
+  #
+  # The views are computed from the tables' facts when argus is compiled,
+  # so a walk that follows a start and a rule that joins one read one
+  # list of calls.
 
   alias Argus.Tables
 

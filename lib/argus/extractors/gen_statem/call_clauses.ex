@@ -1,51 +1,51 @@
 defmodule Argus.Extractors.GenStatem.CallClauses do
-  @moduledoc """
-  `{:call, from}` clauses that return without answering the caller.
+  @moduledoc false
 
-  A gen_statem answers a call with a `{:reply, from, value}` action, by
-  postponing the event, or by keeping `from` in its data to reply later.
-  A clause that does none of those and returns `:keep_state_and_data` (or
-  a state tuple without actions) leaves the caller blocked — for the
-  default `:infinity` of `:gen_statem.call/2`, forever. Finch's HTTP/2
-  pool did exactly that for a cancel while disconnected (sneako/finch#213).
-
-  ## Reading the bytecode
-
-  The event type is `{x, 0}`; a call clause's head tests
-  `is_tagged_tuple {x,0} 2 :call`. From the success edge of that test the
-  walk follows every path to a return, path-sensitively: it carries
-  whether the path has replied (a `:reply` action built, `:postpone`
-  named, `:gen_statem.reply/2` called) and whether `from` — read with
-  `get_tuple_element {x,0} 1` — has been handed to anything else (put
-  into a map, tuple or list, passed to a call), which counts as kept. A
-  test on `{x,0}` other than the call tag is another event type's clause
-  and ends the path. A return of the bare atom `:keep_state_and_data`, or
-  of a `{:keep_state, data}` / `{:next_state, state, data}` /
-  `{:repeat_state, data}` tuple with no actions element, on a path that
-  neither replied nor kept `from`, is an unreplied call.
-
-  The site reported is the last pattern test the path passed on its way
-  in, not the return: the compiler shares one `:keep_state_and_data`
-  return block between clauses, and its line is whatever preceded it.
-  The Line chunk cannot name the clause either — pattern tests carry the
-  previous clause's line — so the literal that test compares against
-  (`:cancel` in `{:cancel, _ref}`) rides along, for a consumer with the
-  source to find the clause head by.
-
-  A test that fails before the clause's body begins (its first call,
-  allocation or term built: a head calls and builds nothing) sends the
-  path on to a later clause, which keeps of the tests passed only those
-  every way into it passes (the passed edge dominates it): two clauses
-  sharing `{:call, from}, {:get, k}` and parting on the data keep the
-  `:get` test, and a catch-all keeps none. A path that keeps no test, and
-  passes none of its own after that, reaches a clause taking the call by
-  `_`, such as a state's last
-  `state(_type, _event, _data)`. A line marker that clause's body passes
-  places it (a log call's, Supavisor's `handle_event(type, content, state,
-  data)`), and is its site; a body that calls nothing has none, and the
-  bytecode cannot place it: its tag is `"_"`, and its site the first such
-  return.
-  """
+  # `{:call, from}` clauses that return without answering the caller.
+  #
+  # A gen_statem answers a call with a `{:reply, from, value}` action, by
+  # postponing the event, or by keeping `from` in its data to reply later.
+  # A clause that does none of those and returns `:keep_state_and_data` (or
+  # a state tuple without actions) leaves the caller blocked — for the
+  # default `:infinity` of `:gen_statem.call/2`, forever. Finch's HTTP/2
+  # pool did exactly that for a cancel while disconnected (sneako/finch#213).
+  #
+  # ## Reading the bytecode
+  #
+  # The event type is `{x, 0}`; a call clause's head tests
+  # `is_tagged_tuple {x,0} 2 :call`. From the success edge of that test the
+  # walk follows every path to a return, path-sensitively: it carries
+  # whether the path has replied (a `:reply` action built, `:postpone`
+  # named, `:gen_statem.reply/2` called) and whether `from` — read with
+  # `get_tuple_element {x,0} 1` — has been handed to anything else (put
+  # into a map, tuple or list, passed to a call), which counts as kept. A
+  # test on `{x,0}` other than the call tag is another event type's clause
+  # and ends the path. A return of the bare atom `:keep_state_and_data`, or
+  # of a `{:keep_state, data}` / `{:next_state, state, data}` /
+  # `{:repeat_state, data}` tuple with no actions element, on a path that
+  # neither replied nor kept `from`, is an unreplied call.
+  #
+  # The site reported is the last pattern test the path passed on its way
+  # in, not the return: the compiler shares one `:keep_state_and_data`
+  # return block between clauses, and its line is whatever preceded it.
+  # The Line chunk cannot name the clause either — pattern tests carry the
+  # previous clause's line — so the literal that test compares against
+  # (`:cancel` in `{:cancel, _ref}`) rides along, for a consumer with the
+  # source to find the clause head by.
+  #
+  # A test that fails before the clause's body begins (its first call,
+  # allocation or term built: a head calls and builds nothing) sends the
+  # path on to a later clause, which keeps of the tests passed only those
+  # every way into it passes (the passed edge dominates it): two clauses
+  # sharing `{:call, from}, {:get, k}` and parting on the data keep the
+  # `:get` test, and a catch-all keeps none. A path that keeps no test, and
+  # passes none of its own after that, reaches a clause taking the call by
+  # `_`, such as a state's last
+  # `state(_type, _event, _data)`. A line marker that clause's body passes
+  # places it (a log call's, Supavisor's `handle_event(type, content, state,
+  # data)`), and is its site; a body that calls nothing has none, and the
+  # bytecode cannot place it: its tag is `"_"`, and its site the first such
+  # return.
 
   alias Argus.Cfg.{Block, Function}
   alias Argus.Instr

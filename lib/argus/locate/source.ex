@@ -1,28 +1,28 @@
 defmodule Argus.Locate.Source do
-  @moduledoc """
-  The last step of placing a finding, taken in its source file.
+  @moduledoc false
 
-  A finding is placed by its bytecode (`Argus.Located`): the line of its
-  instruction, of its function, or of its module. What the bytecode
-  cannot say, the source can, when there is one to read:
-
-    * `refine/3` — the line of a fragment the finding names
-      (`at_source`: the field of a schema, whose generated functions all
-      carry the `schema` line), at or after the bytecode's line;
-    * `block_end/3` — the last line of the block the finding says its
-      anchor sits in (`to_block`), for a span the bytecode left open;
-    * `guard_keyword/2` — the keyword of the guard the anchor sits in,
-      for the `{guard}` in a finding's prose (bytecode cannot tell a
-      `rescue` from a `catch`).
-
-  Each language reads its own source: `for/1` picks the rules by the
-  file's extension — `Argus.Locate.Source.Elixir` for `.ex` and `.exs`,
-  `Argus.Locate.Source.Erlang` for `.erl` and `.hrl` — and
-  `Argus.Locate.Source.Opaque` for everything else (a beam path, the
-  anchor of a module that recorded no source), which keeps the
-  bytecode's place. Every rule fails closed: a shape it does not find,
-  or a file it cannot read, leaves the place as the bytecode put it.
-  """
+  # The last step of placing a finding, taken in its source file.
+  #
+  # A finding is placed by its bytecode (`Argus.Located`): the line of its
+  # instruction, of its function, or of its module. What the bytecode
+  # cannot say, the source can, when there is one to read:
+  #
+  #   * `refine/3` — the line of a fragment the finding names
+  #     (`at_source`: the field of a schema, whose generated functions all
+  #     carry the `schema` line), at or after the bytecode's line;
+  #   * `block_end/3` — the last line of the block the finding says its
+  #     anchor sits in (`to_block`), for a span the bytecode left open;
+  #   * `guard_keyword/2` — the keyword of the guard the anchor sits in,
+  #     for the `{guard}` in a finding's prose (bytecode cannot tell a
+  #     `rescue` from a `catch`).
+  #
+  # Each language reads its own source: `for/1` picks the rules by the
+  # file's extension — `Argus.Locate.Source.Elixir` for `.ex` and `.exs`,
+  # `Argus.Locate.Source.Erlang` for `.erl` and `.hrl` — and
+  # `Argus.Locate.Source.Opaque` for everything else (a beam path, the
+  # anchor of a module that recorded no source), which keeps the
+  # bytecode's place. Every rule fails closed: a shape it does not find,
+  # or a file it cannot read, leaves the place as the bytecode put it.
 
   @doc "The line of the file as it stands that the bytecode's `line` names."
   @callback line(path :: String.t(), line :: pos_integer()) :: pos_integer()

@@ -1,32 +1,32 @@
 defmodule Argus.FlowLog.Pool do
-  @moduledoc """
-  The engines a VM keeps between solves, so that a solve over facts
-  that changed little costs little: the engine that solved the program
-  last still holds its dataflow, and takes only the rows that moved.
+  @moduledoc false
 
-  An engine is kept by a key (the graph's: a project, a program and its
-  digest) for an owner: a process whose life the engine's is part of,
-  the graph's database (`Roux.Database`'s supervisor). When the owner
-  exits, every engine kept for it stops, mid-commit or not: an editor's
-  session keeps its engines for as long as it is open, and a test's stop
-  with the test.
-
-  Engines are processes linked to this one, which starts on first use
-  (`with_engine/4`): argus has no application to supervise it, and runs
-  inside Mix tasks, an escript and other projects' VMs alike. When this
-  process stops, every engine stops with it, and every engine's OS
-  process with its port.
-
-  A session that ends with its run (a compile, `mix argus`, an escript)
-  solves each program once, so it keeps none (`keep/2`): its engines
-  stop as each solve returns, rather than every one of the run's being
-  held until it ends.
-
-  A VM keeps at most `:max_engines` engines (default 32, or
-  `ARGUS_FLOWLOG_ENGINES`); starting one more stops the least recently
-  used one that is not in use, so an engine in use is never stopped for
-  room, and the pool may briefly hold more than its cap.
-  """
+  # The engines a VM keeps between solves, so that a solve over facts
+  # that changed little costs little: the engine that solved the program
+  # last still holds its dataflow, and takes only the rows that moved.
+  #
+  # An engine is kept by a key (the graph's: a project, a program and its
+  # digest) for an owner: a process whose life the engine's is part of,
+  # the graph's database (`Roux.Database`'s supervisor). When the owner
+  # exits, every engine kept for it stops, mid-commit or not: an editor's
+  # session keeps its engines for as long as it is open, and a test's stop
+  # with the test.
+  #
+  # Engines are processes linked to this one, which starts on first use
+  # (`with_engine/4`): argus has no application to supervise it, and runs
+  # inside Mix tasks, an escript and other projects' VMs alike. When this
+  # process stops, every engine stops with it, and every engine's OS
+  # process with its port.
+  #
+  # A session that ends with its run (a compile, `mix argus`, an escript)
+  # solves each program once, so it keeps none (`keep/2`): its engines
+  # stop as each solve returns, rather than every one of the run's being
+  # held until it ends.
+  #
+  # A VM keeps at most `:max_engines` engines (default 32, or
+  # `ARGUS_FLOWLOG_ENGINES`); starting one more stops the least recently
+  # used one that is not in use, so an engine in use is never stopped for
+  # room, and the pool may briefly hold more than its cap.
 
   use GenServer
 

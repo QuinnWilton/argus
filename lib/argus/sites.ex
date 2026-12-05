@@ -1,34 +1,34 @@
 defmodule Argus.Sites do
-  @moduledoc """
-  Where an instruction is, looked up and never read out of its ID.
+  @moduledoc false
 
-  An instruction ID is an opaque value: `Argus.InstrId.mint/2` makes one
-  for a function and an index, and nothing past the extractors may
-  depend on how it is spelled. Whoever needs an instruction's module,
-  function or index asks a table of the rows the host wrote when it
-  minted the IDs:
-
-    * `table/2` is one module's table, made from its functions and how
-      many instructions each holds (`Argus.Graph.Sites` keeps one per
-      module, beside the facts). It holds no ID: an instruction's ID is
-      what `mint/2` answers for its function and index, so the table
-      finds an ID by minting the candidates and comparing, and a change
-      to the spelling moves no code here.
-    * `routed/2` is a program's: each module's `fence/1` (the least and
-      the greatest of its IDs, as text) chooses the tables an ID can be
-      in, and only those are loaded. With IDs spelled as they are today
-      that is one table; with any other spelling it is still every table
-      that could hold the ID.
-    * `spelled/0` answers from the ID's own text (`Argus.InstrId.parse/1`).
-      It is for rows that have no program behind them: an embedder that
-      builds findings from rows it solved itself, a `.facts` directory
-      read back, a test that writes a row by hand. The query graph never
-      uses it.
-
-  `fetch/2` gives the instruction as an `Argus.InstrId` (module and
-  function as the facts spell them, arity and index); `func_of/2` the ID
-  of its function.
-  """
+  # Where an instruction is, looked up and never read out of its ID.
+  #
+  # An instruction ID is an opaque value: `Argus.InstrId.mint/2` makes one
+  # for a function and an index, and nothing past the extractors may
+  # depend on how it is spelled. Whoever needs an instruction's module,
+  # function or index asks a table of the rows the host wrote when it
+  # minted the IDs:
+  #
+  #   * `table/2` is one module's table, made from its functions and how
+  #     many instructions each holds (`Argus.Graph.Sites` keeps one per
+  #     module, beside the facts). It holds no ID: an instruction's ID is
+  #     what `mint/2` answers for its function and index, so the table
+  #     finds an ID by minting the candidates and comparing, and a change
+  #     to the spelling moves no code here.
+  #   * `routed/2` is a program's: each module's `fence/1` (the least and
+  #     the greatest of its IDs, as text) chooses the tables an ID can be
+  #     in, and only those are loaded. With IDs spelled as they are today
+  #     that is one table; with any other spelling it is still every table
+  #     that could hold the ID.
+  #   * `spelled/0` answers from the ID's own text (`Argus.InstrId.parse/1`).
+  #     It is for rows that have no program behind them: an embedder that
+  #     builds findings from rows it solved itself, a `.facts` directory
+  #     read back, a test that writes a row by hand. The query graph never
+  #     uses it.
+  #
+  # `fetch/2` gives the instruction as an `Argus.InstrId` (module and
+  # function as the facts spell them, arity and index); `func_of/2` the ID
+  # of its function.
 
   alias Argus.InstrId
 
