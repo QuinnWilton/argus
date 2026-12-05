@@ -27,7 +27,10 @@ defmodule Mix.Tasks.Compile.Argus do
   Configuration lives under the `argus:` project key — see
   `Argus.Config`. A finding's severity is its analysis's unless the
   configuration overrides it; a finding at or above `fail_on` (`:error`
-  by default; `:warning` for CI) fails the build, and `engine:
+  by default; `:warning` for CI) fails the build. So does an analysis
+  that degraded (a solve that failed or ran out of time) or whose
+  finding builder raised on a row: its diagnostic is an error, since a
+  build that passed would say the analysis found nothing. `engine:
   :require` makes a machine that cannot build the FlowLog engines (no
   Rust) an error instead of a notice. The first run on a machine builds
   the engines its analyses need (`Argus.FlowLog.Toolchain`); `mix

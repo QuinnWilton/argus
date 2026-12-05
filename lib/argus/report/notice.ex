@@ -129,22 +129,29 @@ defmodule Argus.Report.Notice do
     )
   end
 
-  @doc "An analysis that failed and reported nothing."
+  @doc """
+  An analysis that failed and reported nothing. An error: a run that
+  says nothing of an analysis it was asked for has not passed, so the
+  escript and `mix argus` exit 3 for it and the `:argus` compiler fails
+  the build.
+  """
   @spec degraded(%{analysis: atom(), reason: term()}) :: t()
   def degraded(%{analysis: analysis, reason: reason}) do
     notice(
       :degraded,
-      :warning,
+      :error,
       "the #{analysis} analysis degraded and reported nothing: " <> describe(reason)
     )
   end
 
   @doc """
   An analysis whose finding builder raised on some of its rows: it
-  reported, those rows with their raw columns.
+  reported, those rows with their raw columns. An error, as an analysis
+  that degraded is (`degraded/1`): the report is not what the analysis
+  would say.
   """
   @spec builder_crashed(Argus.Findings.degradation()) :: t()
-  def builder_crashed(%{detail: detail}), do: notice(:builder_crashed, :warning, detail)
+  def builder_crashed(%{detail: detail}), do: notice(:builder_crashed, :error, detail)
 
   @doc """
   What extraction could not do on a module: the analyses ran on partial

@@ -27,7 +27,9 @@ defmodule Mix.Tasks.Argus do
 
   A finding at or above the compiler's `fail_on` fails `mix compile`, not
   this task: it is reported here like any other, and `--fail-above` and
-  `--fail-on` are the gates. A project that does not compile is an
+  `--fail-on` are the gates. An analysis that degraded, or whose finding
+  builder raised on a row, ends the task with exit status 3, as it does
+  the escript: the report says which. A project that does not compile is an
   error, and so is a machine that cannot build the FlowLog engines (no
   Rust): a one-shot run without them has nothing to say (the compiler
   degrades with a notice instead).
@@ -101,20 +103,32 @@ defmodule Mix.Tasks.Argus do
     notices = Argus.Report.Notice.from_result(result, config, cwd)
     # An umbrella child's report, under its `==> app` header; JSON stays JSON.
     if options.format == :text, do: Mix.shell().print_app()
-    %{entries: entries} = Argus.CLI.report(result, notices, config, options, cwd, cwd)
 
+    %{entries: entries, status: status} =
+      Argus.CLI.report(result, notices, config, options, cwd, cwd)
+
+    case status do
+      0 ->
+        :ok
+
+      1 ->
+        gate!(entries, options)
+
+      # An analysis degraded, or its finding builder raised on a row: the
+      # report said so, and the task ends as the escript does.
+      3 ->
+        exit({:shutdown, 3})
+    end
+  end
+
+  # Status 1 is one of the two gates, and says which.
+  @spec gate!([Argus.Report.Entry.t()], Options.t()) :: no_return()
+  defp gate!(entries, options) do
     if options.fail_above && length(entries) > options.fail_above do
       Mix.raise("argus: #{length(entries)} findings exceed --fail-above #{options.fail_above}")
     end
 
-    case Argus.CLI.failing(entries, options.fail_on) do
-      [] ->
-        :ok
-
-      failing ->
-        Mix.raise("argus: #{length(failing)} findings at --fail-on #{options.fail_on} or above")
-    end
-
-    :ok
+    failing = Argus.CLI.failing(entries, options.fail_on)
+    Mix.raise("argus: #{length(failing)} findings at --fail-on #{options.fail_on} or above")
   end
 end

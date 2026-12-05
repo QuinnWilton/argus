@@ -1163,7 +1163,7 @@ defmodule Argus.Analysis.PackageTest do
 
       notices = Argus.Report.Notice.from_result(result, config, root)
       assert [notice] = Enum.filter(notices, &(&1.kind == :builder_crashed))
-      assert notice.severity == :warning
+      assert notice.severity == :error
       assert notice.message =~ "raises"
 
       # And the command does not exit as a run that went well does.

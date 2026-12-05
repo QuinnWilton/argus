@@ -103,12 +103,32 @@ defmodule Mix.Tasks.Compile.ArgusEngineGateTest do
 
       in_project(peer, project, fn log ->
         with_failing_engine("analyses/mailbox.dl", fn ->
-          {:ok, diagnostics} = compile!()
+          # An analysis that said nothing fails the build: a build that
+          # passed would say it found nothing.
+          {:error, diagnostics} = compile!()
           diags = Enum.filter(diagnostics, &(&1.compiler_name == "argus"))
 
           assert [degraded] = Enum.filter(diags, &(&1.message =~ "degraded"))
           assert degraded.message =~ "the mailbox analysis degraded"
+          assert degraded.severity == :error
           assert codes(diags) == ["coupling"]
+
+          # `mix argus` reports the same and ends as the escript does.
+          Mix.Task.clear()
+
+          {status, report} =
+            ExUnit.CaptureIO.with_io(:stderr, fn ->
+              ExUnit.CaptureIO.capture_io(fn ->
+                send(self(), {:exit, catch_exit(Mix.Task.rerun("argus", []))})
+              end)
+
+              receive do
+                {:exit, status} -> status
+              end
+            end)
+
+          assert status == {:shutdown, 3}
+          assert report =~ "the mailbox analysis degraded"
         end)
 
         # The failure never reached the manifest...
@@ -137,7 +157,7 @@ defmodule Mix.Tasks.Compile.ArgusEngineGateTest do
 
       in_project(peer, project, fn log ->
         with_failing_engine("stage0.dl", fn ->
-          {:ok, diagnostics} = compile!()
+          {:error, diagnostics} = compile!()
           diags = Enum.filter(diagnostics, &(&1.compiler_name == "argus"))
 
           # Every analysis reading the call graph degrades with the

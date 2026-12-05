@@ -22,9 +22,9 @@ since 0.22.
 ### Upgrading
 
 A project that only runs argus (`mix argus`, the `:argus` compiler, the
-`argus` escript, `rebar3_argus`) changes nothing: the configuration and
-the flags are as they were, the JSON report gains `"kind"`, and what is
-reported moves as "Fixed" says. The rest of this section is for code
+`argus` escript, `rebar3_argus`) changes nothing but what "Every
+upgrade" says: the configuration and the flags are as they were, the
+JSON report gains `"kind"`, and what is reported moves as "Fixed" says. The rest of this section is for code
 that reads argus's rows or facts, brings rules or an analysis of its
 own, or calls into `Argus.*`.
 
@@ -42,6 +42,13 @@ own, or calls into `Argus.*`.
   facts directory now writes `facts.format` beside the relations
   (`Argus.Facts.Format`); a directory made by hand with ids from
   `Argus.Values.encode/2` is marked with `Argus.Facts.Format.mark/1`.
+- An analysis that degraded (a solve that failed or ran out of time) or
+  whose finding builder raised on a row is an error wherever argus
+  runs, where only the escript said so. Its notice is of error
+  severity; `mix argus` exits with status 3, as the escript does, where
+  it exited 0; and the `:argus` compiler fails the build, where it
+  passed with a warning. A build that must pass while an analysis
+  cannot run leaves that analysis out of its configuration.
 
 #### A Datalog program of your own
 
