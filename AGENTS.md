@@ -91,7 +91,7 @@ escript, so an edit that breaks an analysis cannot hide its own findings.
 What only work on argus needs is under `dev/`, compiled here in `:dev` and
 `:test` and never in a project that depends on argus: the corpus
 (`Argus.Corpus`, `mix argus.corpus`), `mix argus.changes`, `mix
-argus.gen.rules` and the gate (`dev/gate.sh`). A module under `lib/` names nothing there: `MIX_ENV=prod mix
+argus.coverage`, `mix argus.gen.rules` and the gate (`dev/gate.sh`). A module under `lib/` names nothing there: `MIX_ENV=prod mix
 compile --warnings-as-errors` is the build a dependent project makes.
 
 Nothing argus keeps is removed by a run: `mix argus.gc` collects the store
@@ -159,7 +159,10 @@ differ is a finding about your change: read it before you list it.
 **See what a rule change reaches.** `mix argus.changes` names the programs
 whose plan, inputs or outputs moved since a commit; a rule respelled without
 changing its meaning moves none. `ARGUS_MUTATE=<analysis> mix test --only
-mutation` says which rules and literals no test holds.
+mutation` says which rules and literals no test holds, and `mix
+argus.coverage DIR` reads the run's directory (`ARGUS_MUTATE_OUT`) back as
+each analysis's whole rules: held by a scenario, by fixtures alone, or by
+nothing, which is a rule to delete or a scenario to write.
 
 **Reproduce a property's failure.** It prints the knobs that reproduce it.
 `ARGUS_RECORD_REGRESSIONS=1` writes them to the regressions file beside the

@@ -255,6 +255,7 @@ defmodule Argus.MixProject do
       "Working on argus": [
         Mix.Tasks.Argus.Corpus,
         Mix.Tasks.Argus.Changes,
+        Mix.Tasks.Argus.Coverage,
         Mix.Tasks.Argus.Gen.Rules
       ]
     ]

@@ -79,7 +79,12 @@ defmodule Argus.TiersTest do
 
   # The tasks of work on argus itself: compiled from `dev/`, and what
   # `mix help` prints for them is their documentation.
-  @working [Mix.Tasks.Argus.Changes, Mix.Tasks.Argus.Corpus, Mix.Tasks.Argus.Gen.Rules]
+  @working [
+    Mix.Tasks.Argus.Changes,
+    Mix.Tasks.Argus.Corpus,
+    Mix.Tasks.Argus.Coverage,
+    Mix.Tasks.Argus.Gen.Rules
+  ]
 
   # Namespaces documented whole: a rule author reads every rule module
   # and every schema module, and an extractor calls every helper.
