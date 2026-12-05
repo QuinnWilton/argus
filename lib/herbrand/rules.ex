@@ -2307,12 +2307,7 @@ defmodule Herbrand.Rules do
     end
   end
 
-  # A float as FlowLog's text spells one: every digit written out, with
-  # no exponent, and the shortest that reads back as the same float.
-  defp decimal(value) do
-    text = Herbrand.Reference.Value.float_to_text(value, :f64)
-    if String.contains?(text, "."), do: text, else: text <> ".0"
-  end
+  defp decimal(value), do: Herbrand.Reference.Value.float_constant(value)
 
   defp element(ast, env), do: if(blank?(ast), do: %IR.Wildcard{}, else: expr(ast, env))
 

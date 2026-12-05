@@ -8,6 +8,7 @@ defmodule Herbrand.Program.Given do
   import Herbrand.Name, only: [key: 1]
 
   alias Herbrand.IR
+  alias Herbrand.Reference.Value
   alias Herbrand.Values.Closed
   alias Herbrand.Values.Schema
 
@@ -139,11 +140,14 @@ defmodule Herbrand.Program.Given do
 
   defp given_value({:scalar, float}, number, _type, _schema, _place)
        when float in [:f32, :f64] and is_float(number),
-       do: %IR.Float{text: :erlang.float_to_binary(number, [:short])}
+       # As a rule's own literal is spelled: Erlang's short form writes
+       # an exponent for a large or a small float, which is no constant
+       # of the text an engine reads.
+       do: %IR.Float{text: Value.float_constant(number)}
 
   defp given_value({:scalar, integer}, number, _type, _schema, place)
        when integer not in [:symbol, :bool, :f32, :f64] and is_integer(number) do
-    if not Herbrand.Reference.Value.fits?(number, integer) do
+    if not Value.fits?(number, integer) do
       raise ArgumentError,
             "#{number} is outside the width of the type `#{integer}`, which #{place} holds"
     end

@@ -514,6 +514,18 @@ defmodule Herbrand.Reference.Value do
   end
 
   @doc """
+  A float as a constant of a program's text: every digit written out
+  with no exponent, which FlowLog's text has no word for, the shortest
+  that reads back as the same float, and a fraction, which is what
+  tells a float from an integer there (`20000000000.0`, `0.0025`).
+  """
+  @spec float_constant(float()) :: String.t()
+  def float_constant(value) when is_float(value) do
+    text = float_to_text(value, :f64)
+    if String.contains?(text, "."), do: text, else: text <> ".0"
+  end
+
+  @doc """
   A float as text: the shortest decimal that reads back as the same
   float of `type`, written out in full with no exponent (`0.1`, `100`,
   `0.0000001`), and `inf`, `-inf` or `NaN` for what is no number. Among

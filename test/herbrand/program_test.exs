@@ -1,5 +1,6 @@
 defmodule Herbrand.ProgramTest do
   use ExUnit.Case, async: true
+  use ExUnitProperties
 
   alias Herbrand.Dl.Parser
   alias Herbrand.IR
@@ -1089,6 +1090,44 @@ defmodule Herbrand.ProgramTest do
 
       assert Herbrand.Reference.solve(Herbrand.TestCheck.check!(given), %{}) ==
                {:ok, %{"out" => [[255]]}}
+    end
+
+    property "a float given is the constant a rule would write for it: no exponent, the same float" do
+      [{module, _binary}] =
+        Code.compile_string("""
+        defmodule Herbrand.ProgramTest.GivenFloats#{System.unique_integer([:positive])} do
+          use Herbrand.Rules
+          input measured(wide: f64, narrow: f32)
+          relation out(wide: f64)
+          output out
+          rule out(w), do: measured(w, _)
+        end
+        """)
+
+      program = Herbrand.Link.link!(module)
+
+      check all(
+              # Every magnitude: Erlang's short form of a large or a small
+              # float holds an exponent.
+              mantissa <- StreamData.float(min: -10.0, max: 10.0),
+              exponent <- StreamData.integer(-300..300),
+              max_runs: Herbrand.Test.Property.runs(200)
+            ) do
+        float = mantissa * :math.pow(10, exponent)
+        given = Program.given(program, %{measured: [[float, 1.5]]})
+
+        assert [%IR.Fact{args: [%IR.Float{text: text}, %IR.Float{text: "1.5"}]}] =
+                 for(%IR.Fact{relation: "measured"} = fact <- given.statements, do: fact)
+
+        assert text =~ ~r/\A-?[0-9]+\.[0-9]+\z/
+        assert Herbrand.Reference.Value.float_of_decimal(text, :f64) == {:ok, float}
+
+        # And the text an engine is given spells that program.
+        {:ok, prepared} = Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(given))
+        text = IO.iodata_to_binary(prepared.text)
+        assert Parser.parse_string!(text).program.statements != []
+        refute text =~ ~r/[0-9]e[-+]?[0-9]/
+      end
     end
   end
 end
