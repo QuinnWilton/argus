@@ -81,7 +81,10 @@ defmodule Argus.FlowLog.Solve do
       `Argus.FlowLog.default_timeout/0`).
 
   A commit a limit stopped is `{:refused, refusal}`
-  (`Argus.FlowLog.Refusal`), and nothing of it is kept in the store.
+  (`Argus.FlowLog.Refusal`). It wrote no output, and the refusal is kept
+  as the solve's answer: the same program over the same inputs is
+  refused the same way, so a run that falls back to a smaller program
+  does not solve the larger one up to its limit again.
   """
   @spec run(
           Blob.t(),
@@ -99,24 +102,43 @@ defmodule Argus.FlowLog.Solve do
       {:ok, kept} ->
         {:ok, kept}
 
+      {:refused, refusal} ->
+        {:refused, refusal}
+
       :miss ->
         with {:ok, spec} <- engine.(),
-             {:ok, inputs} <- given(inputs),
-             {:ok, solved} <- solve(store, spec, inputs, outputs, opts) do
-          _ = Blob.remember(store, cache_key, solved)
-          {:ok, solved}
+             {:ok, inputs} <- given(inputs) do
+          case solve(store, spec, inputs, outputs, opts) do
+            {:ok, solved} ->
+              _ = Blob.remember(store, cache_key, solved)
+              {:ok, solved}
+
+            {:refused, refusal} ->
+              _ = Blob.remember(store, cache_key, {:refused, refusal})
+              {:refused, refusal}
+
+            {:error, _reason} = error ->
+              error
+          end
         end
     end
   end
 
-  # A remembered solve whose every output is still in the store; one
-  # that lost an entry to a collection is solved again.
+  # A remembered solve whose every output is still in the store, or the
+  # refusal it met, which holds no output; a solve that lost an entry to
+  # a collection is solved again.
   defp recall(store, cache_key) do
-    with {:ok, kept} when is_map(kept) <- Blob.recall(store, cache_key),
-         true <- Enum.all?(kept, fn {_file, digest} -> Blob.member?(store, digest) end) do
-      {:ok, kept}
-    else
-      _ -> :miss
+    case Blob.recall(store, cache_key) do
+      {:ok, {:refused, refusal}} ->
+        {:refused, refusal}
+
+      {:ok, kept} when is_map(kept) ->
+        if Enum.all?(kept, fn {_file, digest} -> Blob.member?(store, digest) end),
+          do: {:ok, kept},
+          else: :miss
+
+      _missing ->
+        :miss
     end
   end
 

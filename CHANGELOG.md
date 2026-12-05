@@ -653,7 +653,9 @@ key, as any other. Configuration under scry's name (`scry:`, the
 `bound:` (`{:value_limit, type, rows, limit}`), a list built past its
 `max:` (`{:value_bound, type}`). `Argus.FlowLog.Refusal` has the type.
 A refusal is an answer about the facts, and a run keeps it as one; an
-error is a solve that failed, and is tried again.
+error is a solve that failed, and is tried again. A stage that falls
+back to a smaller program keeps its larger program's refusal too, so a
+warm run of a project that falls back solves neither.
 
 ```elixir
 # before

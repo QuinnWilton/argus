@@ -380,7 +380,7 @@ defmodule Argus.Analysis.PointsToBudgetTest do
       end
     end
 
-    test "the stage's mode is kept with its outputs, and a warm run solves no selective stage",
+    test "the stage's mode is kept with its outputs, and a warm run solves neither stage",
          %{tmp_dir: tmp} do
       store = Path.join(tmp, "store")
 
@@ -414,11 +414,10 @@ defmodule Argus.Analysis.PointsToBudgetTest do
         assert_received {[["selective"]], ^full}
         assert cold =~ "ran it selective"
 
-        # The selective stage's engine cannot run now: a warm run reads
-        # its outputs back. The full program is refused again each run:
-        # a solve a limit stops keeps nothing (`Argus.FlowLog.Solve`), so
-        # its engine runs until the limit refuses it.
-        Argus.Test.FailingEngine.with(["points_to_selective.dl"], fn ->
+        # Neither stage's engine can run now: a warm run reads the full
+        # program's refusal and the selective one's outputs back
+        # (`Argus.FlowLog.Solve` keeps both).
+        Argus.Test.FailingEngine.with(["points_to.dl", "points_to_selective.dl"], fn ->
           warm = capture_log(fn -> send(self(), extract.()) end)
           assert_received {[["selective"]], ^full}
           assert warm =~ "ran it selective"
