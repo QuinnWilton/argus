@@ -508,7 +508,7 @@ defmodule Argus.FactsDir do
 
     case result do
       :ok -> :ok
-      {:error, reason} -> StageFallback.failed(reason)
+      {:error, reason} -> StageFallback.failed(:points_to, reason)
     end
   end
 
@@ -582,7 +582,7 @@ defmodule Argus.FactsDir do
 
     case result do
       :ok -> :ok
-      {:error, reason} -> StageFallback.values_failed(reason)
+      {:error, reason} -> StageFallback.failed(:values, reason)
     end
   end
 

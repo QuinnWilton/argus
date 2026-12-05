@@ -77,7 +77,7 @@ defmodule Argus.StageFallbackTest do
 
       log =
         capture_log(fn ->
-          assert StageFallback.failed({:refused, stop}) ==
+          assert StageFallback.failed(:points_to, {:refused, stop}) ==
                    {:error, {:points_to, {:refused, stop}}}
         end)
 
@@ -109,7 +109,7 @@ defmodule Argus.StageFallbackTest do
 
       log =
         capture_log(fn ->
-          assert StageFallback.values_failed({:refused, stop}) ==
+          assert StageFallback.failed(:values, {:refused, stop}) ==
                    {:error, {:values, {:refused, stop}}}
         end)
 

@@ -54,47 +54,35 @@ defmodule Argus.StageFallback do
   what the last solve returned (or `acc`), for the caller to clean up
   after. A selective or field-insensitive run is reported with a
   warning naming the hub objects it resolved field-insensitively; a
-  failure is the caller's to report (`failed/1`).
+  failure is the caller's to report (`failed/2`).
   """
   @spec points_to(solve(acc), acc, Path.t(), Path.t(), Path.t()) ::
           {:ok, acc, mode()} | {:error, term(), acc}
         when acc: var
   def points_to(solve, acc, full_path, selective_path, field_insensitive_path) do
-    case attempt(solve, full_path, acc) do
-      {:ok, solved, _results} ->
+    steps = [
+      full: full_path,
+      selective: selective_path,
+      # Its own pass has no row budget (`Argus.FactsDir`), so a program
+      # it outgrows fails at the solve's timeout rather than over budget.
+      field_insensitive: field_insensitive_path
+    ]
+
+    case first_within(solve, acc, steps) do
+      {:ok, solved, :full, _results, []} ->
         {:ok, solved, :full}
 
-      {:over, full_over, acc} ->
-        case attempt(solve, selective_path, acc) do
-          {:ok, solved, results} ->
-            hubs = hub_objects(results)
+      {:ok, solved, :selective, results, [full_over]} ->
+        hubs = hub_objects(results)
 
-            Logger.warning(
-              "points-to: the full stage outgrew its budget (#{budget_summary(full_over)}); " <>
-                "ran it selective, " <> hub_summary(hubs)
-            )
+        Logger.warning(
+          "points-to: the full stage outgrew its budget (#{budget_summary(full_over)}); " <>
+            "ran it selective, " <> hub_summary(hubs)
+        )
 
-            {:ok, solved, {:selective, hubs}}
+        {:ok, solved, {:selective, hubs}}
 
-          {:over, selective_over, acc} ->
-            field_insensitive(solve, acc, field_insensitive_path, full_over, selective_over)
-
-          {:error, reason, acc} ->
-            {:error, reason, acc}
-        end
-
-      {:error, reason, acc} ->
-        {:error, reason, acc}
-    end
-  end
-
-  # The field-insensitive stage, when even the selective one outgrew
-  # the budget: it resolves every object field-insensitively. Its own
-  # pass has no row budget (Argus.FactsDir), so a program it
-  # outgrows fails at the solve's timeout rather than over budget.
-  defp field_insensitive(solve, acc, path, full_over, selective_over) do
-    case attempt(solve, path, acc) do
-      {:ok, solved, results} ->
+      {:ok, solved, :field_insensitive, results, [full_over, selective_over]} ->
         objects = hub_objects(results)
 
         Logger.warning(
@@ -105,11 +93,25 @@ defmodule Argus.StageFallback do
 
         {:ok, solved, {:field_insensitive, objects}}
 
-      {:over, over, acc} ->
-        {:error, {:over_budget, over}, acc}
-
       {:error, reason, acc} ->
         {:error, reason, acc}
+    end
+  end
+
+  # A stage's programs in order, each solved over what the last one
+  # returned, until one fits its budget: `{:ok, solved, step, results,
+  # overs}` with the step that fit, its outputs, and what each step
+  # before it outgrew, in the steps' order. The last step past its own
+  # budget is `{:error, {:over_budget, over}, acc}`, and a failure of
+  # any step is the stage's: no later program is tried.
+  defp first_within(solve, acc, steps, overs \\ [])
+
+  defp first_within(solve, acc, [{step, path} | rest], overs) do
+    case attempt(solve, path, acc) do
+      {:ok, solved, results} -> {:ok, solved, step, results, Enum.reverse(overs)}
+      {:over, over, acc} when rest == [] -> {:error, {:over_budget, over}, acc}
+      {:over, over, acc} -> first_within(solve, acc, rest, [over | overs])
+      {:error, reason, acc} -> {:error, reason, acc}
     end
   end
 
@@ -151,26 +153,17 @@ defmodule Argus.StageFallback do
           {:ok, acc, :full | :unknown} | {:error, term(), acc}
         when acc: var
   def values(solve, acc, full_path, unknown_path) do
-    case attempt(solve, full_path, acc) do
-      {:ok, solved, _results} ->
+    case first_within(solve, acc, full: full_path, unknown: unknown_path) do
+      {:ok, solved, :full, _results, []} ->
         {:ok, solved, :full}
 
-      {:over, over, acc} ->
-        case attempt(solve, unknown_path, acc) do
-          {:ok, solved, _results} ->
-            Logger.warning(
-              "values: the stage outgrew its budget (#{budget_summary(over)}); " <>
-                "every parameter's values are unknown"
-            )
+      {:ok, solved, :unknown, _results, [over]} ->
+        Logger.warning(
+          "values: the stage outgrew its budget (#{budget_summary(over)}); " <>
+            "every parameter's values are unknown"
+        )
 
-            {:ok, solved, :unknown}
-
-          {:over, unknown_over, acc} ->
-            {:error, {:over_budget, unknown_over}, acc}
-
-          {:error, reason, acc} ->
-            {:error, reason, acc}
-        end
+        {:ok, solved, :unknown}
 
       {:error, reason, acc} ->
         {:error, reason, acc}
@@ -179,46 +172,33 @@ defmodule Argus.StageFallback do
 
   @doc """
   A failed stage degrades every analysis that reads it: said once here,
-  whichever caller runs it. Returns `{:error, {:points_to, reason}}`.
+  whichever caller runs it. Returns `{:error, {stage, reason}}`.
   """
-  @spec failed(term()) :: {:error, {:points_to, term()}}
-  def failed(reason) do
+  @spec failed(:points_to | :values, term()) :: {:error, {:points_to | :values, term()}}
+  def failed(stage, reason) when stage in [:points_to, :values] do
     Logger.warning(
-      "points-to: " <> failure_summary(reason) <> "; the analyses reading it degrade"
+      label(stage) <>
+        ": " <> failure_summary(stage, reason) <> "; the analyses reading it degrade"
     )
 
-    {:error, {:points_to, reason}}
+    {:error, {stage, reason}}
   end
 
-  @doc """
-  A failed values stage degrades every analysis that reads it, as
-  `failed/1` says of points-to. Returns `{:error, {:values, reason}}`.
-  """
-  @spec values_failed(term()) :: {:error, {:values, term()}}
-  def values_failed(reason) do
-    Logger.warning(
-      "values: " <> values_failure_summary(reason) <> "; the analyses reading it degrade"
-    )
+  defp label(:points_to), do: "points-to"
+  defp label(:values), do: "values"
 
-    {:error, {:values, reason}}
-  end
-
-  defp values_failure_summary({:over_budget, over}),
-    do: "the stage outgrew its budget even knowing no value (#{budget_summary(over)})"
-
-  defp values_failure_summary(:flowlog_timeout),
-    do: "the stage did not finish within the solve's timeout (:timeout)"
-
-  defp values_failure_summary(reason),
-    do: "the stage failed: " <> Argus.FlowLog.describe_error(reason)
-
-  defp failure_summary({:over_budget, over}),
+  # What the last program of a stage is, said of one it outgrew too.
+  defp failure_summary(:points_to, {:over_budget, over}),
     do: "the stage outgrew its budget even field-insensitive (#{budget_summary(over)})"
 
-  defp failure_summary(:flowlog_timeout),
+  defp failure_summary(:values, {:over_budget, over}),
+    do: "the stage outgrew its budget even knowing no value (#{budget_summary(over)})"
+
+  defp failure_summary(_stage, :flowlog_timeout),
     do: "the stage did not finish within the solve's timeout (:timeout)"
 
-  defp failure_summary(reason), do: "the stage failed: " <> Argus.FlowLog.describe_error(reason)
+  defp failure_summary(_stage, reason),
+    do: "the stage failed: " <> Argus.FlowLog.describe_error(reason)
 
   defp budget_summary(over) do
     Enum.map_join(over, ", ", fn {relation, rows, budget} ->

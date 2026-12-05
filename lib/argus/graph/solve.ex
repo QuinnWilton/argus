@@ -142,7 +142,7 @@ defmodule Argus.Graph.Solve do
 
     case StageFallback.values(solve, nil, full, unknown) do
       {:ok, {ran, outputs}, mode} -> staged(db, ran, outputs, mode)
-      {:error, reason, _outputs} -> StageFallback.values_failed(reason)
+      {:error, reason, _outputs} -> StageFallback.failed(:values, reason)
     end
   end
 
@@ -172,7 +172,7 @@ defmodule Argus.Graph.Solve do
 
     case StageFallback.points_to(solve, nil, full, selective, field_insensitive) do
       {:ok, {ran, outputs}, mode} -> staged(db, ran, outputs, mode)
-      {:error, reason, _outputs} -> StageFallback.failed(reason)
+      {:error, reason, _outputs} -> StageFallback.failed(:points_to, reason)
     end
   end
 
