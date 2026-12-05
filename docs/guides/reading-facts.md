@@ -119,12 +119,16 @@ true
 ## Facts, through the graph
 
 `Argus.facts/3` answers one fact relation of some modules through the query
-graph (`Argus.Graph`), with every value read: a function is its ID, any other
-union value a tuple, and no column holds an id.
+graph (`Argus.Graph`), each fact a list of its columns, spelled as every row
+argus hands out is (`Argus.Analysis`, "What a row holds"): text is the text, a
+number an integer, a function its ID, any other union value a tuple, and no
+column holds an id.
 
 ```elixir
 iex> {:ok, facts} = Argus.facts([Lobby.Board], :function_def, store: Roux.Blob.temporary())
 iex> "Lobby.Board:stamp/1" in for([func | _rest] <- facts, do: func)
+true
+iex> Enum.all?(facts, fn [_func, _mod, _name, arity | _rest] -> is_integer(arity) end)
 true
 ```
 

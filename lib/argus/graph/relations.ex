@@ -334,46 +334,80 @@ defmodule Argus.Graph.Relations do
   @doc """
   One relation of `program` as rows, through the graph: what a caller
   outside it reads a relation as (a frontend, a test). A row is its
-  columns in order, each the text the facts hold, and a column of a
-  union type the value (`t:Argus.Values.value/0`: a function is its ID,
-  `"Mod:name/arity"`), as an analysis's rows are answered
-  (`Argus.Graph.Findings.results/3`). No row holds an id.
+  columns in order, each spelled as an analysis's rows spell it
+  (`Argus.Graph.Findings.results/3`, "What a row holds" in
+  `Argus.Analysis`): text the text the facts hold, a number an integer,
+  and a column of a union type the value (`t:Argus.Values.value/0`: a
+  function is its ID, `"Mod:name/arity"`). No row holds an id.
 
   The values are read from the given relations of the types the
   relation's columns hold (`Argus.Facts.given/2`), through the graph
   too. Called in a query, the query depends on the relation's digest
   and on theirs.
 
-  Raises `ArgumentError` for an id no given row holds.
+  Raises `ArgumentError` for an id no given row holds, and for a number
+  column that holds no number.
   """
-  @spec rows(Roux.Database.t(), term(), atom()) :: [[String.t() | Argus.Values.value()]]
+  @spec rows(Roux.Database.t(), term(), atom()) :: [
+          [String.t() | integer() | Argus.Values.value()]
+        ]
   def rows(db, program, relation) do
     raw = raw_rows(db, program, relation)
     declared = Extension.declared(db)
 
     with [_ | _] <- raw,
-         {:ok, fields} <- Argus.Values.columns(declared, relation),
-         [_ | _] = given <- Argus.Facts.given(declared, fields) do
-      tables = Argus.Values.tables(Map.new(given, &{&1, raw_rows(db, program, &1)}), declared)
+         {:ok, fields} <- fields(declared, relation) do
+      tables =
+        case Argus.Facts.given(declared, fields) do
+          [] -> %{}
+          given -> Argus.Values.tables(Map.new(given, &{&1, raw_rows(db, program, &1)}), declared)
+        end
+
       Enum.map(raw, &read_row(relation, &1, fields, tables))
     else
-      # No row, or no column that holds a value.
-      _text -> raw
+      # No row to read.
+      _none -> raw
     end
+  end
+
+  # A relation's columns: those of one that holds a value or that an
+  # extractor declares, with a function's column as the type it is
+  # (`Argus.Values.columns/2`), else the schema's or a stage's.
+  defp fields(declared, relation) do
+    with :error <- Argus.Values.columns(declared, relation),
+         :error <- Argus.Schema.columns(relation),
+         do: Argus.Staged.columns(relation)
   end
 
   # A row of another width is no row of the relation as it is declared:
   # read column by column it would read one column as another's.
-  defp read_row(_relation, row, fields, tables) when length(row) == length(fields) do
+  defp read_row(relation, row, fields, tables) when length(row) == length(fields) do
     Enum.zip_with(row, fields, fn
-      column, {_name, {:value, type}} -> Argus.Values.value(column, type, tables)
-      column, _text -> column
+      column, {_name, {:value, type}} ->
+        Argus.Values.value(column, type, tables)
+
+      column, {name, kind} when kind in [:number, :int64, :label] ->
+        number!(relation, name, column)
+
+      column, _text ->
+        column
     end)
   end
 
   defp read_row(relation, row, fields, _tables) do
     raise ArgumentError,
           "relation #{relation} expects #{length(fields)} fields, got row #{inspect(row)}"
+  end
+
+  defp number!(relation, name, text) do
+    case Integer.parse(text) do
+      {integer, ""} ->
+        integer
+
+      _other ->
+        raise ArgumentError,
+              "the column #{name} of the relation #{relation} holds a number, got #{inspect(text)}"
+    end
   end
 
   @doc """

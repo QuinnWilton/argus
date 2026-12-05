@@ -28,7 +28,25 @@ defmodule Argus.Graph.RowsTest do
 
   defp given?(relation), do: relation |> Atom.to_string() |> String.ends_with?("__given")
 
-  test "every relation's rows are the facts' with each id read back as its value", %{paths: paths} do
+  # A reader's rows with each number an integer: a fact file holds one
+  # as its digits, and `Argus.Values.decode/2` leaves it so.
+  defp numbered(relation, rows, declared) do
+    {:ok, fields} =
+      with :error <- Argus.Values.columns(declared, relation),
+           :error <- Argus.Schema.columns(relation),
+           do: Argus.Staged.columns(relation)
+
+    for row <- rows do
+      Enum.zip_with(row, fields, fn
+        column, {_name, kind} when kind in [:number, :int64, :label] -> String.to_integer(column)
+        column, _field -> column
+      end)
+    end
+  end
+
+  test "every relation's rows are the facts' with each id read back as its value and each " <>
+         "number as an integer",
+       %{paths: paths} do
     db = Graph.new_db(paths)
     declared = Argus.Values.declared()
     relations = db |> Runtime.query(:program_relations, :test) |> Map.keys() |> Enum.sort()
@@ -40,7 +58,9 @@ defmodule Argus.Graph.RowsTest do
     valued =
       for relation <- relations, not given?(relation) do
         rows = Relations.rows(db, :test, relation)
-        assert rows == Map.fetch!(decoded, relation), "#{relation} differs"
+
+        assert rows == numbered(relation, Map.fetch!(decoded, relation), declared),
+               "#{relation} differs"
 
         case Argus.Values.columns(declared, relation) do
           {:ok, _fields} when rows != [] -> relation

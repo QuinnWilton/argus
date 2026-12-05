@@ -22,7 +22,7 @@ defmodule Argus.Graph.PriorsTest do
 
     assert Relations.rows(db, :unset, :prior_sensitive) == []
 
-    row = ["Mod:f/1", "sensitive", "name", "0", "x", "950"]
+    row = ["schema_field", "Mod", ":name", "secret", "token", "900", "950"]
 
     :ok =
       Input.set(
@@ -32,7 +32,9 @@ defmodule Argus.Graph.PriorsTest do
         IO.iodata_to_binary(Argus.Tsv.encode([row]))
       )
 
-    assert Relations.rows(db, :unset, :prior_sensitive) == [row]
+    # The rows as the host spells them: a number is an integer.
+    assert Relations.rows(db, :unset, :prior_sensitive) ==
+             [["schema_field", "Mod", ":name", "secret", "token", 900, 950]]
 
     :ok = Priors.sync(db, :unset, :off)
     assert Relations.rows(db, :unset, :prior_sensitive) == []
