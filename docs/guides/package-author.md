@@ -142,6 +142,16 @@ defmodule Chrono.Analyses.WallClock do
 end
 ```
 
+A row is a list with an element for each column, and a column is spelled by
+its type wherever argus hands a row out or takes one in: the text for text, an
+integer for a number, a function's ID (`"Till.Drawer:open/1"`) for a function,
+and for any other union the value, a tuple that starts with the constructor's
+name (`{:at, "Till.Drawer:open/1#3"}`). `Argus.Analysis`, "What a row holds",
+has the table. `finding/2`, `evidence/2` and `kind/2` are handed rows spelled
+so, `Argus.analyze/3` answers them, and the rows `inputs/0` and `inputs:` give
+are spelled the same way, so a row read out of one program is a row another
+can be given.
+
 The package names its analysis modules and turns its user's options into rows
 of its rules' inputs. It raises `ArgumentError` for an option it does not take,
 which a configuration reports at the entry.

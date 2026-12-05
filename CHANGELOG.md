@@ -133,11 +133,28 @@ that is no finding is one the rules do not write to an output relation.
 
 #### Rows: `Argus.analyze/3`, `finding/2`, `Argus.Graph.Relations.rows/3`
 
-A row was a list of strings. A column of a union type now holds the
-value: a tuple that starts with the constructor's name. A function, a
-module, what a process runs and a points-to object are still the text
-they were (`"Mod:name/arity"`, `"Mod"`, `"dynamic"`), and so is every
-other column. `Argus.Analysis`, "What a row holds", has the table.
+A row was a list of strings. A column is now spelled by its type, one
+way wherever argus hands a row out or takes one in (`Argus.analyze/3`,
+`Argus.Analysis.run_rules/3`, the row `finding/2`, `evidence/2` and
+`kind/2` are handed, `Argus.facts/3`, and the rows `inputs:` gives a
+program): a number is an integer, at the top of a row as inside a
+value, and a column of a union type holds the value, a tuple that
+starts with the constructor's name. A function, a module, what a
+process runs and a points-to object are still the text they were
+(`"Mod:name/arity"`, `"Mod"`, `"dynamic"`), and so is every column of
+text. `Argus.Analysis`, "What a row holds", has the table.
+
+```elixir
+# before: a number was its digits
+def finding(:sync_call_fan_in, [target, count, _waits]),
+  do: fan_in(target, String.to_integer(count))
+
+# after
+def finding(:sync_call_fan_in, [target, count, _waits]), do: fan_in(target, count)
+```
+
+A clause that matched a number's digits (`[_, "0"]`) matches the
+integer (`[_, 0]`), and a row interpolated into prose reads as it did.
 
 | Type | A row holds | Was |
 |---|---|---|
@@ -189,6 +206,14 @@ anchor =
 `Argus.Findings.at_site/2` and `at_site_in_func/3` take a `where` beside
 the text they took; `at_where/1` and `at_end/1` anchor a `where` and a
 `span_end`.
+
+The number columns of the built-in analyses' outputs, each an integer
+now: `permille` wherever a relation has one (`tooling` in every
+analysis among them), `call_chain.depth`, `caller_ms` and
+`downstream_ms` and `sync_call_fan_in.count` (`blocking`),
+`rest_for_one_orphaned_children.owner_pos` and `holder_pos`
+(`coupling`), `inconsistent_handling.agree` and `deviate` (`failure`)
+and `supervisor_registered_as_worker.position` (`structure`).
 
 `Argus.Graph.Relations.rows/3` answers a program's facts the same way,
 and the new `Argus.facts/3` answers them in one call, with no session to
@@ -793,7 +818,10 @@ there was no entry.
 - **`Argus.analyze/3` and its kin take a rule module, its extractors and
   its inputs**: `Argus.analyze(modules, {:rules, M}, extractors: [E],
   inputs: %{threshold: [[200]]})`. `Argus.Analysis.run_rules/3` and
-  `extract_facts/3` take the same.
+  `extract_facts/3` take the same. A row given is spelled as a row
+  answered is ("Rows" above): an integer for a number, a function's ID
+  for a function, a tuple for any other union's value, so a row one
+  program answers is a row another is given.
 - **`Argus.locate/3`** places findings a caller built from rows it
   solved itself (`Argus.Findings.build/2`): the file, the line and the
   line a span ends on, for each finding and each related frame
@@ -866,6 +894,9 @@ there was no entry.
   - `Argus.FlowLog.solve/3`, which runs a Herbrand program on FlowLog
     in one call over rows or a facts directory, and
     `Argus.FlowLog.write/3`, which writes its text where you name it.
+    `solve/3` answers and takes Herbrand's values, as
+    `Herbrand.Reference.solve/3` does; rows as argus spells them are
+    what `Argus.analyze/3` answers.
 
   `docs/herbrand/reference.md` is the reference,
   `docs/herbrand/semantics.md` says what a program means row for row,
