@@ -13,6 +13,9 @@ defmodule Argus.Report.Notice do
     * `:degraded` — an analysis failed and reported nothing (its engine
       failed or timed out, a stage it reads failed, its rules and argus's
       code are out of step);
+    * `:builder_crashed` — an analysis reported, but its finding builder
+      raised on some of its rows, which are shown with their raw
+      columns;
     * `:extraction_error` — a step of extraction failed on a module, and
       the analyses ran without those facts;
     * `:duplicate` — a module more than one ebin defines, and which beam
@@ -40,6 +43,7 @@ defmodule Argus.Report.Notice do
   @type kind ::
           :engine_unavailable
           | :degraded
+          | :builder_crashed
           | :extraction_error
           | :duplicate
           | :points_to_selective
@@ -57,7 +61,8 @@ defmodule Argus.Report.Notice do
 
   @doc """
   The notices of a driver run: its own (`Argus.Driver.Result` notices),
-  one for each analysis that degraded, and one for each `ignore:
+  one for each analysis that degraded, one for each whose finding
+  builder raised on a row, and one for each `ignore:
   [findings: ...]` entry that left out none of its analysis's findings,
   in that order. An entry whose analysis did not report (not run, or
   degraded) is not judged. `config`
@@ -71,6 +76,7 @@ defmodule Argus.Report.Notice do
 
     Enum.map(unavailable, fn :engine_unavailable -> engine_unavailable(config.engine) end) ++
       Enum.map(Result.degraded(result), &degraded/1) ++
+      Enum.map(Result.builder_failures(result), &builder_crashed/1) ++
       Enum.map(rest, &of(&1, cwd)) ++
       Enum.map(unused_ignores(result, config), &unused_ignore(config, &1))
   end
@@ -132,6 +138,13 @@ defmodule Argus.Report.Notice do
       "the #{analysis} analysis degraded and reported nothing: " <> describe(reason)
     )
   end
+
+  @doc """
+  An analysis whose finding builder raised on some of its rows: it
+  reported, those rows with their raw columns.
+  """
+  @spec builder_crashed(Argus.Findings.degradation()) :: t()
+  def builder_crashed(%{detail: detail}), do: notice(:builder_crashed, :warning, detail)
 
   @doc """
   What extraction could not do on a module: the analyses ran on partial

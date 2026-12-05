@@ -10,23 +10,20 @@ defmodule Argus.Findings.Degradation do
   The `degraded` entry for a finding builder that raised on some of an
   analysis's rows (`Argus.Findings.Build`'s failures): none when none did.
   """
-  @spec rows(atom(), [Argus.Findings.Build.failure()]) :: [
-          {:degraded, Argus.Findings.degradation()}
-        ]
+  @spec rows(atom(), [Argus.Findings.Build.failure()]) :: [Argus.Findings.degradation()]
   def rows(_name, []), do: []
 
   def rows(name, [first | _] = failures) do
     [
-      {:degraded,
-       %{
-         analysis: name,
-         reason: {:finding_builder_crashed, first.exception},
-         detail:
-           "The #{name} analysis ran, but its finding builder crashed on " <>
-             "#{length(failures)} row(s), first a #{first.relation} row: " <>
-             "#{Exception.message(first.exception)}. Those rows are reported with " <>
-             "their raw columns; every other finding is as usual. This is a bug in Argus."
-       }}
+      %{
+        analysis: name,
+        reason: {:finding_builder_crashed, first.exception},
+        detail:
+          "The #{name} analysis ran, but its finding builder crashed on " <>
+            "#{length(failures)} row(s), first a #{first.relation} row: " <>
+            "#{Exception.message(first.exception)}. Those rows are reported with " <>
+            "their raw columns; every other finding is as usual. This is a bug in the analysis."
+      }
     ]
   end
 

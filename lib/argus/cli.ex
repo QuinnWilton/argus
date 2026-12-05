@@ -12,11 +12,13 @@ defmodule Argus.CLI do
 
   Exit status: 0 done; 1 more findings than `--fail-above`; 2 a usage,
   project or configuration error; 3 the analyses could not run or did
-  not finish (no engines, an analysis that degraded, a crash).
+  not finish (no engines, an analysis that degraded or whose finding
+  builder raised, a crash).
   """
 
   alias Argus.CLI.Options
   alias Argus.Config.Source
+  alias Argus.Driver.Result
   alias Argus.FlowLog.Toolchain
   alias Argus.Report
   alias Argus.Report.Notice
@@ -262,7 +264,7 @@ defmodule Argus.CLI do
   ask (`--format`, `--color`), and says how it went: the entries, and
   the exit status (1 when there are more findings than `--fail-above`,
   or one at `--fail-on`'s severity or above, 3 when an analysis
-  degraded, else 0). Ignored files are matched
+  degraded or its finding builder raised on a row, else 0). Ignored files are matched
   relative to `root`; paths are shown relative to `cwd`. With
   `--timings`, what each analysis took follows on stderr
   (`Argus.Report.Text.timings/1`). Shared by the escript and `mix
@@ -293,7 +295,8 @@ defmodule Argus.CLI do
 
     status =
       cond do
-        Argus.Driver.Result.degraded(result) != [] -> 3
+        Result.degraded(result) != [] -> 3
+        Result.builder_failures(result) != [] -> 3
         over?(entries, options.fail_above) -> 1
         failing(entries, options.fail_on) != [] -> 1
         true -> 0

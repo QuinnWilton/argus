@@ -137,6 +137,36 @@ defmodule Argus.Analysis.PackageTest.Unwritten do
   def finding(_relation, _row), do: :skip
 end
 
+defmodule Argus.Analysis.PackageTest.Raises do
+  @moduledoc "An analysis whose builder raises on the rows of one kind."
+
+  @behaviour Argus.Analysis
+
+  alias Argus.Test.Package
+
+  @impl true
+  def name, do: :raises
+
+  @impl true
+  def description, do: "raises on a nullary function"
+
+  @impl true
+  defdelegate rules, to: Package.Shapes
+
+  @impl true
+  defdelegate extractors, to: Package.Shapes
+
+  @impl true
+  defdelegate inputs, to: Package.Shapes
+
+  @impl true
+  defdelegate output_relations, to: Package.Shapes
+
+  @impl true
+  def finding(:shape, [_func, "nullary", _arity]), do: raise("no prose for a nullary function")
+  def finding(:shape, row), do: Package.Shapes.finding(:shape, row)
+end
+
 defmodule Argus.Analysis.PackageTest.Named do
   @moduledoc "An analysis that takes the name of one of argus's own."
 
@@ -979,6 +1009,56 @@ defmodule Argus.Analysis.PackageTest do
       {plain, entries} = drive(root, analyses: [:failure])
       assert Map.keys(plain.located) == [:failure]
       assert Enum.all?(entries, &(&1.analysis == :failure))
+    end
+  end
+
+  describe "an analysis whose builder raises on a row" do
+    @describetag timeout: 300_000
+
+    import ExUnit.CaptureIO
+
+    test "is said by a project's run as by a library call", %{tmp_dir: dir} do
+      selection = [:failure, __MODULE__.Raises]
+      store = Path.join(dir, "store")
+
+      assert {:ok, found} = Argus.run_analyses(@modules, analyses: selection, store: store)
+      assert [%{analysis: :raises, reason: reason}] = found.degraded
+      assert {:finding_builder_crashed, %RuntimeError{}} = reason
+      assert Enum.sort(Enum.map(found.ran, & &1.analysis)) == [:failure, :raises]
+
+      root = Projects.synthesize!(:rebar3_app, Path.join(dir, "app"))
+      {:ok, project} = Argus.Project.load(:rebar3, root)
+      config = Argus.Config.load(analyses: selection, store: store)
+      result = Argus.Driver.run(config, project: project)
+
+      # It reported, the rows it raised on among its findings, and the
+      # run says which analysis and why.
+      assert %{failure: {:ok, _}, raises: {:ok, [_ | _]}} = result.located
+      assert %{raises: [%{relation: :shape, exception: %RuntimeError{}} | _]} = result.failures
+      refute is_map_key(result.failures, :failure)
+
+      assert [%{analysis: :raises, reason: ^reason}] =
+               Argus.Driver.Result.builder_failures(result)
+
+      notices = Argus.Report.Notice.from_result(result, config, root)
+      assert [notice] = Enum.filter(notices, &(&1.kind == :builder_crashed))
+      assert notice.severity == :warning
+      assert notice.message =~ "raises"
+
+      # And the command does not exit as a run that went well does.
+      options = %Argus.CLI.Options{format: :json}
+
+      {status, _printed} =
+        with_io(:stderr, fn ->
+          {status, _json} =
+            with_io(fn ->
+              Argus.CLI.report(result, notices, config, options, root, root).status
+            end)
+
+          status
+        end)
+
+      assert status == 3
     end
   end
 

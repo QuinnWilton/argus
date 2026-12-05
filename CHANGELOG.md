@@ -634,6 +634,7 @@ a related frame of it.
 | `mix argus.changes`, `mix argus.corpus`, `mix argus.gen.rules`, `Argus.Corpus`, `Argus.Changes` in a project that depends on argus | gone from such a build: they are argus's own tools, compiled in argus's repository alone. `mix argus.flowlog facts --checkout` says so there |
 | `Mix.Tasks.Argus.Gen.Rules.targets/0` | `Argus.Rules.generated/0` |
 | `Argus.FlowLog.Toolchain.stale/1`, `Argus.FlowLog.Prebuilt.stale/0` | `stale/2` and `stale/1`, each given the toolchain root it reads |
+| `Argus.Graph.located/4`, `located_timed/4`, `stage_notices/3` | `Argus.Run.Core.run/4`: a session's analyses run, built and placed, with the rows a builder raised on, what each cost and what the stages ran as, in one answer |
 
 An option a call does not take (`Argus.run_analyses/2`, `analyze/3`,
 `locate/3`, `facts/3`, `Argus.Analysis.extract_facts/3`) raises
@@ -1138,6 +1139,13 @@ and by relations between the fixtures, and each has a fixture pair.
 - Under `ARGUS_NO_CACHE`, `mix argus`, the `:argus` compiler and the
   escript read and write no manifest; they wrote one that named entries
   of a temporary store the run had removed.
+- `mix argus`, the `:argus` compiler and the escript say when an
+  analysis's finding builder raised on a row: a `builder_crashed` notice
+  names the analysis and the first row, and the command exits 3. The
+  row was shown with its raw columns and nothing said why;
+  `Argus.run_analyses/2` already answered it in `degraded`. Both now
+  make one run (`Argus.Run.Core`), and `Argus.Driver.Result` carries
+  the rows as `failures`.
 - `Argus.Analysis.extract_facts/3` leaves no half-written directory
   behind when a stage fails.
 - `mix argus.flowlog facts` refuses a directory that holds more than

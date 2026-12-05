@@ -147,7 +147,7 @@ defmodule Argus.Graph.FreshVmTest do
       :ok = Roux.Input.set(db, :program, :fresh, beams)
       _moved = Argus.Graph.set_environment(db, stamps: false)
       :ok = Argus.Graph.set_priors(db, :fresh, :off)
-      %{mailbox: {:ok, located}} = Argus.Graph.located(db, :fresh, [:mailbox])
+      %{located: %{mailbox: {:ok, located}}} = Argus.Run.Core.run(db, :fresh, [:mailbox])
       {_status, _session} = Roux.Session.commit(session, meta)
 
       %{

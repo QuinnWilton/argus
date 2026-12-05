@@ -33,9 +33,9 @@ defmodule Argus.Driver do
   tries it again.
   """
 
-  alias Argus.Analysis.Packaged
   alias Argus.Driver.Result
   alias Argus.Graph
+  alias Argus.Run.Core
   alias Roux.Input
 
   @program :project
@@ -155,19 +155,19 @@ defmodule Argus.Driver do
 
       solver? = Argus.FlowLog.available?()
 
-      {located, timings, notices} =
+      # The run itself is `Argus.Run.Core`'s, which `Argus.run_analyses/2`
+      # shares: a session without the engines demands nothing, and sets
+      # no extension (clearing a kept one would only cost the next run
+      # what it kept).
+      {located, failures, timings, notices} =
         if solver? do
           :ok = Graph.set_priors(db, @program, config.priors)
-          {entries, unwritten, loads} = packaged(db, config)
-          {located, took} = Graph.located_timed(db, @program, entries)
+          run = Core.run(db, @program, entries(config))
 
-          # Of the stages the analyses that reported read.
-          reported = Enum.filter(entries, &match?({:ok, _}, located[entry_name(&1)]))
-
-          {Map.merge(located, unwritten), timings(config.analyses, located, took, loads),
-           extraction_notices(db, discovered) ++ Graph.stage_notices(db, @program, reported)}
+          {run.located, run.failures, run.timings,
+           extraction_notices(run.extraction_errors, discovered) ++ run.notices}
         else
-          {%{}, [], [:engine_unavailable]}
+          {%{}, %{}, [], [:engine_unavailable]}
         end
 
       changed? = force? or moved?(session)
@@ -175,6 +175,7 @@ defmodule Argus.Driver do
 
       %Result{
         located: located,
+        failures: failures,
         notices: notices ++ Enum.map(duplicates, &{:duplicate, &1}) ++ uncollected(session.blob),
         changed?: changed?,
         timings: timings
@@ -184,70 +185,19 @@ defmodule Argus.Driver do
     end
   end
 
-  # What each analysis that reported cost the run, in the run's order:
-  # the time to write its program (a package's, written before anything
-  # is solved) and then to solve, build and place.
-  defp timings(names, located, took, loads) do
-    for name <- names, match?(%{^name => {:ok, _}}, located) do
-      {:ok, findings} = Map.fetch!(located, name)
-      load = Map.get(loads, name, 0)
-
-      %{
-        analysis: name,
-        duration_ms: div(load + Map.fetch!(took, name), 1000),
-        load_ms: div(load, 1000),
-        finding_count: length(findings)
-      }
-    end
-  end
-
-  defp entry_name({name, _key}), do: name
-  defp entry_name(name) when is_atom(name), do: name
-
   defp configured_store(%Argus.Config{store: nil}, _project), do: nil
   defp configured_store(%Argus.Config{store: dir}, project), do: Path.expand(dir, project.root)
 
-  # The run's analyses as the graph is asked for them: argus's own by
-  # name, and each of a package's own (`config.packaged`,
-  # `Argus.Analysis.Packaged`) by its name and its key, its program
-  # written and the session extended with its extractors and its
-  # module. One whose program cannot be written degrades with the
-  # reason, as one whose solve fails does, and the others still report.
-  # Beside them, the microseconds each program took to write.
-  #
-  # A kept session may hold the extension of a run before, which a
-  # configuration that names no package's analysis any more clears
-  # (`Argus.Graph.run_extension/3`, as `Argus.Run` sets its own). A run
-  # without the engines sets none: it demands nothing that reads one,
-  # and clearing a kept one would only cost the next run what it kept.
-  defp packaged(db, config) do
-    named = for name <- config.analyses, spec = config.packaged[name], do: {name, spec}
-    loaded = Packaged.load_each(Enum.map(named, &elem(&1, 1)), store: db.blob)
-
-    {packages, unwritten} =
-      for {{name, _spec}, loaded} <- Enum.zip(named, loaded), reduce: {[], %{}} do
-        {packages, unwritten} ->
-          case loaded do
-            {:ok, package} -> {[package | packages], unwritten}
-            {:error, reason} -> {packages, Map.put(unwritten, name, {:error, reason})}
-          end
+  # The run's analyses as `Argus.Run.Core` takes them: argus's own by
+  # name, and each of a package's own (`config.packaged`) by its name
+  # and its spec.
+  defp entries(%Argus.Config{analyses: analyses, packaged: packaged}) do
+    Enum.map(analyses, fn name ->
+      case packaged do
+        %{^name => spec} -> {name, spec}
+        _ -> name
       end
-
-    packages = Enum.reverse(packages)
-    {producers, analyses} = Packaged.extension(packages)
-    _moved = Graph.run_extension(db, producers, analyses)
-
-    keys = Map.new(packages, &{&1.name, Packaged.key(&1)})
-
-    entries =
-      for name <- config.analyses, not is_map_key(unwritten, name) do
-        case keys do
-          %{^name => key} -> {name, key}
-          _ -> name
-        end
-      end
-
-    {entries, unwritten, Map.new(packages, &{&1.name, &1.load_us})}
+    end)
   end
 
   # Whether the run moved an input or computed an entry the manifest
@@ -264,10 +214,10 @@ defmodule Argus.Driver do
   # What extraction could not do: each module it could not read at all
   # (named as the scan found its beam: nothing in it says which module it
   # is), and each step it recorded as failing on a module.
-  defp extraction_notices(db, discovered) do
+  defp extraction_notices(errors, discovered) do
     by_path = Map.new(discovered, fn {module, path} -> {Path.expand(path), module} end)
 
-    for error <- Graph.Findings.extraction_errors(db, @program) do
+    for error <- errors do
       module = error.module || Map.get(by_path, error.source)
       name = if error.module == nil and module != nil, do: inspect(module), else: error.source
 

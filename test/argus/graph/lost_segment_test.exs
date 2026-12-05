@@ -122,7 +122,7 @@ defmodule Argus.Graph.LostSegmentTest do
     db = Graph.new_db(Map.new(@modules, &{&1, path(&1)}), store: Blob.open!(store))
 
     try do
-      %{mailbox: {:ok, located}} = Argus.Graph.located(db, :test, [:mailbox])
+      %{located: %{mailbox: {:ok, located}}} = Argus.Run.Core.run(db, :test, [:mailbox])
       located |> Enum.map(&{Path.basename(&1.file), &1.line}) |> Enum.sort()
     after
       Roux.Database.shutdown(db)

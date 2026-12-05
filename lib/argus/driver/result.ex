@@ -7,6 +7,10 @@ defmodule Argus.Driver.Result do
       engine failed or timed out, a stage it reads failed, its rules
       and argus's code are out of step). An analysis the run did not
       solve (no engines here, `engine: :warn`) is not there.
+    * `failures` — by analysis, the rows its finding builder raised on
+      (`t:Argus.Findings.Build.failure/0`): the analysis reported, each
+      such row among its findings with its raw columns, and a notice
+      says so. Only the analyses that have any.
     * `notices` — what a reader of the findings should know about the
       run that is not a finding (`t:notice/0`). An analysis that
       degraded is not among them: `located` says so.
@@ -46,7 +50,7 @@ defmodule Argus.Driver.Result do
   """
 
   @enforce_keys [:located, :notices, :changed?]
-  defstruct [:located, :notices, :changed?, timings: []]
+  defstruct [:located, :notices, :changed?, failures: %{}, timings: []]
 
   @typedoc "A module extraction could not fully read."
   @type extraction_error :: %{
@@ -68,6 +72,7 @@ defmodule Argus.Driver.Result do
 
   @type t :: %__MODULE__{
           located: %{optional(atom()) => {:ok, [Argus.Located.t()]} | {:error, term()}},
+          failures: %{optional(atom()) => [Argus.Findings.Build.failure()]},
           notices: [notice()],
           changed?: boolean(),
           timings: [Argus.Findings.ran_entry()]
@@ -78,6 +83,18 @@ defmodule Argus.Driver.Result do
   def degraded(%__MODULE__{located: located}) do
     for {analysis, {:error, reason}} <- Enum.sort(located),
         do: %{analysis: analysis, reason: reason}
+  end
+
+  @doc """
+  The analyses whose finding builder raised on some of their rows, with
+  what a reader is told of it (`t:Argus.Findings.degradation/0`, as
+  `Argus.run_analyses/2`'s `degraded` holds them).
+  """
+  @spec builder_failures(t()) :: [Argus.Findings.degradation()]
+  def builder_failures(%__MODULE__{failures: failures}) do
+    for {analysis, rows} <- Enum.sort(failures),
+        entry <- Argus.Findings.Degradation.rows(analysis, rows),
+        do: entry
   end
 
   @doc "Whether the run could not solve: the engines are unavailable here."

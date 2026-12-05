@@ -98,6 +98,7 @@ defmodule Argus.Run do
   alias Argus.Graph
   alias Argus.Located
   alias Argus.Pipeline.Disassemble
+  alias Argus.Run.Core
 
   @program :batch
 
@@ -121,41 +122,16 @@ defmodule Argus.Run do
     end
   end
 
-  # `own` is the analyses of packages' own, each by its name. One whose
-  # program cannot be written degrades with the reason, as one whose
-  # solve fails does, and the others still report: what a project's run
-  # does too (`Argus.Driver`).
+  # `own` is the analyses of packages' own, each by its name and its
+  # spec. The run itself is `Argus.Run.Core`'s, which a project's run
+  # shares (`Argus.Driver`).
   defp run_selected(modules, builtin, own, opts) do
-    with_store(opts, fn store, opts ->
+    with_store(opts, fn _store, opts ->
       with {:ok, requests} <- Sets.resolve(builtin),
            :ok <- ensure_engine() do
-        loaded = Packaged.load_each(Enum.map(own, &elem(&1, 1)), store: store)
-        packages = for {:ok, package} <- loaded, do: package
-
-        unwritten =
-          for {{name, _spec}, {:error, reason}} <- Enum.zip(own, loaded) do
-            %{analysis: name, reason: reason, detail: Degradation.detail(name, reason)}
-          end
-
-        # Each analysis by its name, what the graph knows it by, and
-        # the time its program took to write.
-        entries =
-          Enum.map(requests, &{&1.name(), &1.name(), 0}) ++
-            Enum.map(packages, &{&1.name, Packaged.key(&1), &1.load_us})
-
-        found =
-          if entries == [] do
-            {:ok, %Findings{}}
-          else
-            programs = Enum.map(packages, & &1.program)
-
-            in_session(modules, programs, packages, opts, fn db ->
-              findings(db, entries, opts)
-            end)
-          end
-
-        with {:ok, %Findings{degraded: degraded} = found} <- found do
-          {:ok, %{found | degraded: unwritten ++ degraded}}
+        case Enum.map(requests, & &1.name()) ++ own do
+          [] -> {:ok, %Findings{}}
+          entries -> in_session(modules, [], :by_run, opts, &findings(&1, entries, opts))
         end
       end
     end)
@@ -452,11 +428,10 @@ defmodule Argus.Run do
   # session is restored from it and kept in it after `fun`.
   #
   # `extension` is what the session runs beyond argus's own: the
-  # extractors of a caller's own, or the package analyses a run names
-  # (their extractors, and their modules: `Argus.Graph.extend/2`).
+  # extractors of a caller's own, or the package analyses a call names
+  # (their extractors, and their modules: `Argus.Graph.extend/2`), or
+  # `:by_run` for a session whose run sets it (`Argus.Run.Core`).
   defp in_session(modules, analyses, extension, opts, fun) do
-    {extractors, own} = extension(extension)
-
     with {:ok, beams} <- Disassemble.resolve_paths(modules) do
       manifest = Keyword.get(opts, :manifest)
       session = Graph.open(store: Keyword.get(opts, :store), manifest: manifest)
@@ -490,7 +465,7 @@ defmodule Argus.Run do
           )
 
         # A kept session may hold the extension of the call before.
-        _moved = Graph.run_extension(db, extractors, own)
+        _moved = extend(db, extension)
 
         :ok = Graph.set_priors(db, @program, priors(opts))
         :ok = Graph.set_dependencies(db, @program, Keyword.get(opts, :dependencies, []))
@@ -503,8 +478,14 @@ defmodule Argus.Run do
     end
   end
 
-  defp extension([%Packaged{} | _] = packages), do: Packaged.extension(packages)
-  defp extension(extractors), do: {extractors, []}
+  defp extend(_db, :by_run), do: false
+
+  defp extend(db, [%Packaged{} | _] = packages) do
+    {extractors, own} = Packaged.extension(packages)
+    Graph.run_extension(db, extractors, own)
+  end
+
+  defp extend(db, extractors), do: Graph.run_extension(db, extractors, [])
 
   defp priors(opts) do
     case Keyword.get(opts, :priors, :off) do
@@ -513,97 +494,47 @@ defmodule Argus.Run do
     end
   end
 
+  # What the run found (`Argus.Run.Core`), as `Argus.Findings`: each
+  # finding refined by its source, the analyses that reported with what
+  # they cost, and a degradation for each that reported nothing or whose
+  # builder raised on a row.
   defp findings(db, entries, opts) do
-    outcomes =
-      entries
-      |> Task.async_stream(&run_one(db, &1),
-        max_concurrency: Keyword.get(opts, :concurrency, min(System.schedulers_online(), 4)),
-        ordered: true,
-        timeout: :infinity
-      )
-      |> Enum.flat_map(fn {:ok, outcomes} -> outcomes end)
+    concurrency = Keyword.get(opts, :concurrency, min(System.schedulers_online(), 4))
+    run = Core.run(db, @program, entries, concurrency: concurrency)
 
-    # Every analysis's findings refined by their sources in one pass, each
-    # file read once for all of them (`Argus.Locate.Source.within/1`).
-    outcomes =
-      Argus.Locate.Source.within(fn ->
-        Enum.map(outcomes, fn
-          {:ran, entry, located} ->
-            {:ran, entry, Enum.map(located, &(&1 |> Located.refine() |> Located.to_finding()))}
-
-          degraded ->
-            degraded
-        end)
-      end)
-
-    errors = Graph.Findings.extraction_errors(db, @program)
-
-    # Of the stages the analyses that reported read.
-    reported =
-      for {:ran, %{analysis: name}, _findings} <- outcomes,
-          {^name, key, _load_us} <- entries,
-          uniq: true,
-          do: {name, key}
-
-    notices = Graph.stage_notices(db, @program, reported)
-    {:ok, %{collect(outcomes) | extraction_errors: errors, notices: notices}}
-  end
-
-  # One analysis, by its name and what the graph knows it by: a
-  # built-in's name, a package's module and program.
-  #
-  # Its duration is what it cost the run: writing its program (a
-  # package's, which is written before the session opens) and then
-  # solving, building and placing.
-  defp run_one(db, {name, key, load_us}) do
-    {elapsed_us, result} =
-      :timer.tc(fn ->
-        {Graph.Locate.located(db, {@program, key}), findings_of(db, key)}
-      end)
-
-    case result do
-      {{:ok, located}, {:ok, _findings, failures}} ->
-        # Placed; refined by the caller (`findings/3`).
-        entry = %{
-          analysis: name,
-          duration_ms: div(load_us + elapsed_us, 1000),
-          load_ms: div(load_us, 1000),
-          finding_count: length(located)
-        }
-
-        ran = {:ran, entry, located}
-
-        [ran | Degradation.rows(name, failures)]
-
-      {{:error, reason}, _} ->
-        [{:degraded, %{analysis: name, reason: reason, detail: Degradation.detail(name, reason)}}]
-    end
-  rescue
-    exception ->
-      reason = {:crashed, Exception.format_banner(:error, exception, __STACKTRACE__)}
-      [{:degraded, %{analysis: name, reason: reason, detail: Degradation.detail(name, reason)}}]
-  end
-
-  # The findings `located` placed, read again for the rows a builder
-  # raised on: a hit, the query having just run.
-  defp findings_of(db, key), do: Graph.Findings.findings(db, {@program, key})
-
-  defp collect(outcomes) do
+    # Every analysis's findings refined in one pass, each file read once
+    # for all of them (`Argus.Locate.Source.within/1`).
     findings =
-      outcomes
-      |> Enum.flat_map(fn
-        {:ran, _entry, findings} -> findings
-        {:degraded, _note} -> []
+      Argus.Locate.Source.within(fn ->
+        for name <- run.names,
+            {:ok, located} <- [Map.fetch!(run.located, name)],
+            one <- located,
+            do: one |> Located.refine() |> Located.to_finding()
       end)
       |> Enum.sort_by(fn finding ->
         {Findings.severity_rank(finding.severity), finding.analysis, finding.title,
          finding.detail}
       end)
 
-    ran = for {:ran, entry, _findings} <- outcomes, do: entry
-    degraded = for {:degraded, note} <- outcomes, do: note
+    degraded =
+      Enum.flat_map(run.names, fn name ->
+        case Map.fetch!(run.located, name) do
+          {:ok, _located} ->
+            Degradation.rows(name, Map.get(run.failures, name, []))
 
-    %Findings{findings: findings, ran: ran, degraded: degraded}
+          {:error, reason} ->
+            [%{analysis: name, reason: reason, detail: Degradation.detail(name, reason)}]
+        end
+      end)
+
+    {:ok,
+     %Findings{
+       findings: findings,
+       ran: run.timings,
+       degraded: degraded,
+       extraction_errors: run.extraction_errors,
+       notices: run.notices
+     }}
   end
 
   defp ensure_engine do

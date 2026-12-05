@@ -330,7 +330,7 @@ defmodule Argus.Graph do
       other program reads what they publish;
     * `:analyses` — analysis modules of a package's own
       (`Argus.Analysis.Packaged`), each held by the digest of its code:
-      what `located/4` builds a package's findings with.
+      what a run builds a package's findings with (`Argus.Run.Core`).
 
   Also sets each stage's `dl_tree`. Returns whether anything moved.
   Raises `ArgumentError` for declarations that cannot stand beside the
@@ -356,26 +356,6 @@ defmodule Argus.Graph do
       | Enum.map(trees, &set(db, :dl_tree, &1, Programs.tree_digests(&1)))
     ]
     |> Enum.any?()
-  end
-
-  @doc """
-  What the stages the analyses read ran as, where one did not run in
-  full (`Argus.Graph.Solve.stage_notices/3`). `analyses` are named as
-  `located/4` takes them: a built-in's name, or a package's analysis by
-  its name and its key.
-  """
-  @spec stage_notices(Roux.Database.t(), term(), [
-          atom() | {atom(), Argus.Analysis.Packaged.key()}
-        ]) :: [Argus.Findings.notice()]
-  def stage_notices(db, program, analyses) do
-    programs =
-      Enum.map(analyses, fn
-        {_name, {_module, analysis}} -> analysis
-        {_name, name} when is_atom(name) -> name
-        name when is_atom(name) -> name
-      end)
-
-    Argus.Graph.Solve.stage_notices(db, program, Enum.uniq(programs))
   end
 
   @doc """
@@ -414,75 +394,6 @@ defmodule Argus.Graph do
       {program, :dependency_module},
       IO.iodata_to_binary(Argus.Tsv.encode(rows))
     )
-  end
-
-  @doc """
-  Each of `analyses` placed (`Argus.Graph.Locate`'s `located`), solved
-  side by side: `{:ok, [Argus.Located]}` or why the analysis degraded.
-  An analysis that raises — rules and code out of step, a bug — is
-  degraded with `{:crashed, banner}`, and the others still report.
-
-  An analysis is a built-in's name, or `{name, key}` for one of a
-  package's own (`Argus.Analysis.Packaged.key/1`), which the session's
-  extension names (`extend/2`); the answer is by name.
-
-  `:concurrency` bounds how many analyses solve at once (default: the
-  schedulers).
-  """
-  @spec located(
-          Roux.Database.t(),
-          term(),
-          [atom() | {atom(), Argus.Analysis.Packaged.key()}],
-          keyword()
-        ) ::
-          %{optional(atom()) => {:ok, [Argus.Located.t()]} | {:error, term()}}
-  def located(db, program, analyses, opts \\ []) do
-    {located, _microseconds} = located_timed(db, program, analyses, opts)
-    located
-  end
-
-  @doc """
-  `located/4`, and beside its answer the microseconds each analysis
-  took of the run, by name: solving, building and placing, or finding
-  again what a run before kept. The analyses run side by side, so one
-  may wait on a solve another started, and the times do not add up to
-  the run's.
-  """
-  @spec located_timed(
-          Roux.Database.t(),
-          term(),
-          [atom() | {atom(), Argus.Analysis.Packaged.key()}],
-          keyword()
-        ) ::
-          {%{optional(atom()) => {:ok, [Argus.Located.t()]} | {:error, term()}},
-           %{optional(atom()) => non_neg_integer()}}
-  def located_timed(db, program, analyses, opts \\ []) do
-    timed =
-      analyses
-      |> Enum.map(fn
-        {name, key} -> {name, key}
-        name -> {name, name}
-      end)
-      |> Task.async_stream(
-        fn {name, key} ->
-          {microseconds, located} = :timer.tc(fn -> located_one(db, program, key) end)
-          {name, located, microseconds}
-        end,
-        max_concurrency: Keyword.get(opts, :concurrency, System.schedulers_online()),
-        ordered: true,
-        # Each solve is bounded by the solver's own timeout.
-        timeout: :infinity
-      )
-      |> Enum.map(fn {:ok, result} -> result end)
-
-    {Map.new(timed, fn {name, located, _microseconds} -> {name, located} end),
-     Map.new(timed, fn {name, _located, microseconds} -> {name, microseconds} end)}
-  end
-
-  defp located_one(db, program, analysis) do
-    Argus.Graph.Locate.located(db, {program, analysis})
-  rescue
-    exception -> {:error, {:crashed, Exception.format_banner(:error, exception, __STACKTRACE__)}}
   end
 
   # Sets an input; true when its value moved.

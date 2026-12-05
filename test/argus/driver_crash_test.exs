@@ -23,7 +23,7 @@ defmodule Argus.DriverCrashTest do
     bogus = {:ok, :not_outputs}
     :ok = Memo.put(db, key, %{entry | value: bogus, hash: :erlang.phash2(bogus)})
 
-    located = Argus.Graph.located(db, :test, [:coupling, :mailbox])
+    %{located: located} = Argus.Run.Core.run(db, :test, [:coupling, :mailbox])
 
     assert %{mailbox: {:error, {:crashed, banner}}, coupling: {:ok, coupling}} = located
     assert is_binary(banner)
