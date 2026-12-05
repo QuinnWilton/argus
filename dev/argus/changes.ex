@@ -18,8 +18,8 @@ defmodule Argus.Changes do
   #
   # - A **plan** is the dataflow a program runs as. It does not move when a
   #   rule is spelled another way (a variable renamed, a comment added, a
-  #   declaration moved), and it moves when a rule means something else or
-  #   FlowLog plans differently.
+  #   statement moved, a module split into files), and it moves when a rule
+  #   means something else or FlowLog plans differently.
   # - A program's **inputs** are the unit of incremental work: a consumer
   #   solves an analysis again when a relation it reads changes, so an
   #   input gained is latency and an input lost is often the point.
@@ -39,10 +39,11 @@ defmodule Argus.Changes do
   # is what hangs.
   @plan_timeout 180_000
 
-  # The shape of a recorded state (`t:state/0`), counted from 1. A
-  # record of another shape is no record: read as this one, every
-  # program of it would seem to have moved.
-  @format 1
+  # The shape of a recorded state (`t:state/0`) and what a plan's digest
+  # is of, counted from 1. A record of another format is no record: read
+  # as this one, every program of it would seem to have moved. Format 2
+  # digests a plan without the order its statements are declared in.
+  @format 2
 
   @typedoc "A relation's columns' types, in order."
   @type columns :: [String.t()]
@@ -171,11 +172,11 @@ defmodule Argus.Changes do
 
   @doc """
   A plan as one digest: the SHA-256, in hex, of the decoded plan written
-  again as JSON with every object's keys in order and no space, its
-  inputs and outputs in a fixed order (`ordered/1`). Two plans have one
-  digest exactly when they are equal as values up to the order the
-  program declares its inputs and outputs in, whatever order the engine
-  wrote their keys in.
+  again as JSON with every object's keys in order and no space, with
+  nothing in it that depends on the order the program's statements are
+  declared in (`ordered/1`). Two plans have one digest exactly when they
+  are one dataflow over the same relations, whatever order the program
+  states it in and whatever order the engine wrote their keys in.
   """
   @spec digest(term()) :: String.t()
   def digest(plan) do
@@ -183,10 +184,8 @@ defmodule Argus.Changes do
   end
 
   @doc """
-  A plan with its inputs and outputs in an order of their own, not the
-  one the program declares them in: the plan's by their relations'
-  fingerprints, the host's by name, and the two lists of positions that
-  tie a host relation to the plan's rewritten to say the same thing.
+  A plan with everything in an order of its own, not the one the program
+  declares its statements in.
 
   FlowLog lists a program's inputs and outputs in the order they are
   declared, and the engine keeps them so, but no row depends on it.
@@ -195,12 +194,31 @@ defmodule Argus.Changes do
   `output_order`, each host relation's position among the plan's. Those
   two are the only positions into the lists: a step of the plan names a
   collection by its fingerprint, and the host names an input by its
-  name. So a program whose declarations were moved about has the plan
-  it had, in another order, and this is the same value for both.
+  name. So the plan's are put by their relations' fingerprints, the
+  host's by name, and the two lists of positions rewritten to say the
+  same thing.
+
+  Inside the plan the order of statements shows three ways, and each is
+  taken out (`dataflow/1`). A stratum lists its steps in the order the
+  rules that need them are written, a head its parts, a relation of
+  facts its rows, and the plan its strata among those that do not read
+  each other: each list is sorted, since a step names what it reads and
+  any order that puts a step after the steps it reads is one dataflow.
+  And a collection a step computes is named by a fingerprint that
+  differs with the rule FlowLog first planned it for: it is named here
+  by a digest of the step itself, with what it reads named the same
+  way, down to the relations it starts from, which FlowLog names by
+  their names. The labels, which only describe a collection for a
+  person, are kept for the relations alone.
+
+  What is left is what is computed: every step with what it reads, how
+  it keys, maps and filters, the relations each stratum binds and of
+  which parts, the loops, the limits and the facts. A step written twice
+  stays two.
 
   Anything that is not such a plan is left as it is. One that is, and
-  whose positions do not fit its lists, raises: it is not a plan this
-  knows how to read.
+  whose positions do not fit its lists or whose strata are not the
+  engine's, raises: it is not a plan this knows how to read.
   """
   @spec ordered(term()) :: term()
   def ordered(
@@ -221,11 +239,125 @@ defmodule Argus.Changes do
         "outputs" => outputs,
         "input_index" => input_index,
         "output_order" => output_order,
-        "plan" => %{plan | "inputs" => planned_inputs, "outputs" => planned_outputs}
+        "plan" => dataflow(%{plan | "inputs" => planned_inputs, "outputs" => planned_outputs})
     }
   end
 
   def ordered(other), do: other
+
+  # The fields of a step that name a collection it reads
+  # (`Step` in `native/flowlog/tool/src/generic.rs`).
+  @reads ~w(input left right matches)
+
+  # A plan's strata, facts, limits and labels with nothing of the order
+  # the program's statements are declared in (`ordered/1`).
+  defp dataflow(%{"strata" => strata} = plan) when is_list(strata) do
+    steps =
+      for stratum <- strata, step <- steps(stratum), into: %{} do
+        [{kind, %{"output" => output} = fields}] = Map.to_list(step)
+        {output, {kind, fields}}
+      end
+
+    names = Enum.reduce(Map.keys(steps), %{}, &elem(name(&1, steps, &2), 1))
+    named = &Map.get(names, &1, &1)
+
+    plan
+    |> Map.put("strata", strata |> Enum.map(&stratum(&1, named)) |> Enum.sort())
+    |> Map.update("inputs", [], fn inputs -> Enum.map(inputs, &facts_in_order/1) end)
+    |> Map.update("limits", [], &Enum.sort/1)
+    |> Map.update("labels", %{}, fn labels ->
+      Map.reject(labels, fn {fingerprint, _label} ->
+        Map.has_key?(steps, String.to_integer(fingerprint))
+      end)
+    end)
+  end
+
+  defp dataflow(plan), do: plan
+
+  defp steps(%{"prelude" => prelude, "recursion" => recursion}) when is_list(prelude) do
+    case recursion do
+      %{"body" => body} when is_list(body) -> prelude ++ body
+      :null -> prelude
+    end
+  end
+
+  # The name of the collection `fingerprint` is of: a computed one's is a
+  # digest of its step, a relation's its fingerprint. The names found on
+  # the way are kept, so each step is read once.
+  defp name(fingerprint, steps, names) do
+    case {names, steps} do
+      {%{^fingerprint => name}, _steps} ->
+        {name, names}
+
+      {_names, %{^fingerprint => {kind, fields}}} ->
+        {fields, names} = read_named(fields, steps, names)
+        text = canonical(%{kind => Map.delete(fields, "output")})
+        name = :sha256 |> :crypto.hash(text) |> Base.encode16(case: :lower)
+        {name, Map.put(names, fingerprint, name)}
+
+      {_names, _steps} ->
+        {fingerprint, names}
+    end
+  end
+
+  # A step's fields with each collection it reads under its name.
+  defp read_named(fields, steps, names) do
+    Enum.reduce(fields, {fields, names}, fn
+      {key, fingerprint}, {fields, names} when key in @reads ->
+        {name, names} = name(fingerprint, steps, names)
+        {Map.put(fields, key, name), names}
+
+      {"groups", %{"Of" => fingerprint}}, {fields, names} ->
+        {name, names} = name(fingerprint, steps, names)
+        {Map.put(fields, "groups", %{"Of" => name}), names}
+
+      _other, acc ->
+        acc
+    end)
+  end
+
+  defp stratum(%{"prelude" => prelude, "recursion" => recursion, "heads" => heads}, named) do
+    %{
+      "prelude" => prelude |> Enum.map(&step(&1, named)) |> Enum.sort(),
+      "heads" =>
+        heads
+        |> Enum.map(fn %{"parts" => parts} = head ->
+          %{head | "parts" => parts |> Enum.map(named) |> Enum.sort()}
+        end)
+        |> Enum.sort(),
+      "recursion" =>
+        case recursion do
+          :null ->
+            :null
+
+          %{"enter" => enter, "feedback" => feedback, "leave" => leave, "body" => body} ->
+            %{
+              "enter" => enter |> Enum.map(named) |> Enum.sort(),
+              "feedback" => feedback |> Enum.map(named) |> Enum.sort(),
+              "leave" => leave |> Enum.map(named) |> Enum.sort(),
+              "body" => body |> Enum.map(&step(&1, named)) |> Enum.sort()
+            }
+        end
+    }
+  end
+
+  defp step(step, named) do
+    [{kind, fields}] = Map.to_list(step)
+
+    fields =
+      Map.new(fields, fn
+        {key, fingerprint} when key in @reads or key == "output" -> {key, named.(fingerprint)}
+        {"groups", %{"Of" => fingerprint}} -> {"groups", %{"Of" => named.(fingerprint)}}
+        other -> other
+      end)
+
+    %{kind => fields}
+  end
+
+  defp facts_in_order(%{"facts" => facts} = input) when is_list(facts),
+    do: %{input | "facts" => Enum.sort(facts)}
+
+  defp facts_in_order(input), do: input
 
   # The plan's relations by fingerprint and the host's by name, with
   # each host relation's position among the plan's as they now stand.
@@ -358,17 +490,15 @@ defmodule Argus.Changes do
   end
 
   @doc """
-  The state recorded for the commit `sha`, if one was, in the shape
-  this version reads: a record a later version wrote in another shape
-  is none.
+  The state recorded for the commit `sha`, if one was, in the format
+  this version reads: a record another version wrote in another format
+  is none, and so is one from before records said their format.
   """
   @spec recorded(String.t()) :: {:ok, state()} | :error
   def recorded(sha) do
     with {:ok, binary} <- File.read(Path.join(dir(), sha)) do
       case decode(binary) do
         {:argus_changes, @format, state} when is_map(state) -> {:ok, state}
-        # A record from before records said their shape, which was this one.
-        state when is_map(state) -> {:ok, state}
         _other -> :error
       end
     else

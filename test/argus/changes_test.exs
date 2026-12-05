@@ -1,7 +1,9 @@
 defmodule Argus.ChangesTest do
   @moduledoc """
   The changes report (`Argus.Changes`, `mix argus.changes`): what a
-  plan's digest is of, and what a difference between two states says.
+  plan's digest is of (what the program computes, and not the order its
+  statements are declared in), and what a difference between two states
+  says.
   The report itself asserts nothing about argus's programs.
   """
 
@@ -76,6 +78,207 @@ defmodule Argus.ChangesTest do
     test "refuses a plan whose positions do not fit its lists" do
       assert_raise KeyError, fn ->
         Changes.digest(prepared(["a"], [11], [1], ["x"], [44], [0]))
+      end
+    end
+  end
+
+  describe "a plan's digest, of what its strata hold" do
+    # A step of the engine's: a map of `input` under the fingerprint
+    # `output`, keeping the rows that `pred` says.
+    defp map_step(input, output, pred \\ "any"),
+      do: %{"Map" => %{"input" => input, "output" => output, "preds" => [pred]}}
+
+    defp join_step(left, right, output),
+      do: %{"Join" => %{"left" => left, "right" => right, "output" => output, "preds" => []}}
+
+    defp head(relation, parts),
+      do: %{"relation" => relation, "earlier" => false, "lattice" => :null, "parts" => parts}
+
+    defp stratum(prelude, heads, recursion \\ :null),
+      do: %{"prelude" => prelude, "heads" => heads, "recursion" => recursion}
+
+    # A prepared program of one input (collection 1) and one output
+    # (collection 9), with these strata, facts and labels.
+    defp planned(strata, facts, labels \\ %{}) do
+      io = fn name -> %{"name" => name, "file" => name <> ".facts", "columns" => ["symbol"]} end
+
+      %{
+        "inputs" => [io.("a")],
+        "outputs" => [io.("x")],
+        "input_index" => [0],
+        "output_order" => [0],
+        "plan" => %{
+          "inputs" => [%{"relation" => 1, "facts" => []}, %{"relation" => 2, "facts" => facts}],
+          "outputs" => [%{"relation" => 9}],
+          "strata" => strata,
+          "limits" => [],
+          "labels" => labels
+        }
+      }
+    end
+
+    # Two arrangements of the inputs (101 and 102), their join (103), and
+    # the output's two parts: the join and a filter of the first input (104).
+    defp two_strata(names \\ %{}) do
+      n = &Map.get(names, &1, &1)
+
+      [
+        stratum(
+          [map_step(1, n.(101)), map_step(2, n.(102)), join_step(n.(101), n.(102), n.(103))],
+          [head(8, [n.(103)])]
+        ),
+        stratum([map_step(1, n.(104), "some")], [head(9, [n.(104), 8])])
+      ]
+    end
+
+    test "is not of the order of a stratum's steps, a head's parts, the strata or the facts" do
+      [first, second] = two_strata()
+      one = Changes.digest(planned([first, second], [["a"], ["b"]]))
+
+      steps_moved = %{first | "prelude" => Enum.reverse(first["prelude"])}
+      assert Changes.digest(planned([steps_moved, second], [["a"], ["b"]])) == one
+
+      parts_moved = %{second | "heads" => [head(9, [8, 104])]}
+      assert Changes.digest(planned([first, parts_moved], [["a"], ["b"]])) == one
+
+      assert Changes.digest(planned([second, first], [["a"], ["b"]])) == one
+      assert Changes.digest(planned([first, second], [["b"], ["a"]])) == one
+    end
+
+    test "is not of the fingerprint a computed collection is known by" do
+      one = Changes.digest(planned(two_strata(), [], %{"101" => "σ(a)", "1" => "a"}))
+      renamed = two_strata(%{101 => 201, 103 => 203, 104 => 204})
+
+      assert Changes.digest(planned(renamed, [], %{"201" => "σ(a)", "1" => "a"})) == one
+    end
+
+    test "is of each step, of what it reads, of each head's parts and of the facts" do
+      [first, second] = two_strata()
+      one = Changes.digest(planned([first, second], [["a"]]))
+
+      # A step that keeps other rows.
+      filtered = stratum([map_step(1, 104, "others")], second["heads"])
+      # A step that reads the other input.
+      reads_other = stratum([map_step(2, 104, "some")], second["heads"])
+      # The join with its sides the other way about.
+      [left, right, _join] = first["prelude"]
+      crossed = %{first | "prelude" => [left, right, join_step(102, 101, 103)]}
+      # A part the output no longer has, and a step written twice.
+      part_lost = %{second | "heads" => [head(9, [104])]}
+      twice = %{second | "prelude" => second["prelude"] ++ [map_step(1, 105, "some")]}
+      # A relation bound in a loop, not once.
+      looped = %{
+        first
+        | "recursion" => %{"enter" => [], "feedback" => [8], "leave" => [8], "body" => []}
+      }
+
+      for strata <- [
+            [first, filtered],
+            [first, reads_other],
+            [crossed, second],
+            [first, part_lost],
+            [first, twice],
+            [looped, second]
+          ] do
+        assert Changes.digest(planned(strata, [["a"]])) != one
+      end
+
+      assert Changes.digest(planned([first, second], [["b"]])) != one
+      # The name of a relation, which a label holds.
+      assert Changes.digest(planned([first, second], [["a"]], %{"1" => "a"})) !=
+               Changes.digest(planned([first, second], [["a"]], %{"1" => "b"}))
+    end
+  end
+
+  describe "a program's plan, as FlowLog plans it" do
+    @describetag :flowlog
+    @describetag :tmp_dir
+
+    @declarations [
+      ".decl edge(x: symbol, y: symbol) mutable\n.input edge",
+      ".decl node(x: symbol) mutable\n.input node",
+      ".decl blocked(x: symbol) mutable\n.input blocked",
+      ".decl kind(k: symbol)",
+      ".decl reach(x: symbol, y: symbol)",
+      ".decl far(x: symbol, y: symbol)",
+      ".decl lonely(x: symbol)\n.output lonely",
+      ".decl open(x: symbol, y: symbol)\n.output open",
+      ".decl hub(x: symbol)\n.output hub"
+    ]
+
+    @rules [
+      ~s|kind("a").|,
+      ~s|kind("b").|,
+      "reach(x, y) :- edge(x, y).",
+      "reach(x, z) :- reach(x, y), edge(y, z).",
+      "far(x, z) :- reach(x, y), reach(y, z), x != z.",
+      "lonely(x) :- node(x), !reach(x, _).",
+      "lonely(x) :- node(x), blocked(x).",
+      "open(x, y) :- far(x, y), !blocked(x).",
+      "open(x, y) :- reach(x, y), !blocked(y), kind(x).",
+      "hub(x) :- reach(x, y), reach(x, z), y != z.",
+      "hub(x) :- far(x, _), kind(x)."
+    ]
+
+    setup do
+      {:ok, toolchain} = Argus.FlowLog.toolchain()
+      %{tool: Argus.FlowLog.Toolchain.tool(toolchain)}
+    end
+
+    defp digest(%{tool: tool, tmp_dir: dir}, statements) do
+      name = "p#{System.unique_integer([:positive])}"
+      path = Path.join(dir, name <> ".dl")
+      File.write!(path, Enum.join(statements, "\n") <> "\n")
+      assert {:ok, plan} = Changes.plan(tool, path, Path.join(dir, name <> ".plan"))
+      Changes.digest(plan)
+    end
+
+    # The same lists in other orders: each list backwards, each turned by
+    # some places, and the rules written the other way from the middle.
+    defp turned(list, by), do: Enum.drop(list, by) ++ Enum.take(list, by)
+
+    test "does not move when its statements are declared in another order", context do
+      written = digest(context, @declarations ++ @rules)
+
+      for {declarations, rules} <- [
+            {@declarations, Enum.reverse(@rules)},
+            {Enum.reverse(@declarations), @rules},
+            {turned(@declarations, 4), turned(@rules, 5)},
+            {turned(Enum.reverse(@declarations), 2), turned(Enum.reverse(@rules), 7)}
+          ] do
+        assert digest(context, declarations ++ rules) == written
+      end
+
+      # A rule beside its relation's declaration, as a module split into files has it.
+      mixed = Enum.reverse(@rules) ++ Enum.reverse(@declarations)
+      assert digest(context, mixed) == written
+    end
+
+    test "moves when a rule, or a fact, says something else", context do
+      written = digest(context, @declarations ++ @rules)
+
+      changed = fn from, to ->
+        assert from in @rules
+        Enum.map(@rules, &if(&1 == from, do: to, else: &1))
+      end
+
+      for rules <- [
+            # A filter dropped, a join on the other column, a negation lost, a fact changed.
+            changed.(
+              "far(x, z) :- reach(x, y), reach(y, z), x != z.",
+              "far(x, z) :- reach(x, y), reach(y, z)."
+            ),
+            changed.(
+              "hub(x) :- reach(x, y), reach(x, z), y != z.",
+              "hub(x) :- reach(y, x), reach(z, x), y != z."
+            ),
+            changed.("open(x, y) :- far(x, y), !blocked(x).", "open(x, y) :- far(x, y)."),
+            changed.(~s|kind("b").|, ~s|kind("c").|),
+            # A rule more, and a rule fewer.
+            @rules ++ ["hub(x) :- blocked(x)."],
+            @rules -- ["lonely(x) :- node(x), blocked(x)."]
+          ] do
+        assert digest(context, @declarations ++ rules) != written
       end
     end
   end
