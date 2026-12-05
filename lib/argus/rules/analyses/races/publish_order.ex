@@ -34,10 +34,14 @@ defmodule Argus.Rules.Analyses.Races.PublishOrder do
          reader: reader,
          reader_func: reader_func
        ) do
-    publishes_early(writer, publish, complete)
-    fails_if_row_missing(reader, reader_func)
-    looks_up_row_of(reader, complete)
-    finds_published_value(reader, publish)
+    gap_read(
+      writer: writer,
+      publish: publish,
+      complete: complete,
+      reader: reader,
+      reader_func: reader_func
+    )
+
     can_read_in_the_gap(writer, reader_func)
   end
 
@@ -60,7 +64,6 @@ defmodule Argus.Rules.Analyses.Races.PublishOrder do
 
   rule finds_published_value(r, w1) do
     ets_table(w1, a)
-    handed_out_from(a)
     key_may_come_from(r, a)
   end
 
@@ -68,7 +71,6 @@ defmodule Argus.Rules.Analyses.Races.PublishOrder do
   relation handed_out_from(table: table_ident), private: true
 
   rule handed_out_from(a) do
-    ets_operation(id: ra, kind: "read")
     ets_table(ra, a)
     hands_out(ra)
   end
@@ -121,7 +123,6 @@ defmodule Argus.Rules.Analyses.Races.PublishOrder do
 
   rule insert_at(f, c, w) do
     same_stack_site(c, f, g)
-    reaches_insert(g)
     insert_at(func: g, w: w)
   end
 
@@ -138,15 +139,11 @@ defmodule Argus.Rules.Analyses.Races.PublishOrder do
 
   rule key_in(func: f, at: c, w: w, key: {:literal, k}) do
     insert_at(f, c, w)
-    c != w
-    same_stack_site(c, f, g)
-    key_in(func: g, w: w, key: {:literal, k})
+    ets_key(w, {:literal, k})
   end
 
   rule key_in(func: f, at: c, w: w, key: k) do
     insert_at(f, c, w)
-    c != w
-    same_stack_site(c, f, g)
     key_in(func: g, w: w, key: {:param, p})
     ets_call_arg(id: c, callee: g, pos: p, value: k)
   end
@@ -161,15 +158,11 @@ defmodule Argus.Rules.Analyses.Races.PublishOrder do
 
   rule value_in(func: f, at: c, w: w, pos: pos, value: {:literal, v}) do
     insert_at(f, c, w)
-    c != w
-    same_stack_site(c, f, g)
-    value_in(func: g, w: w, pos: pos, value: {:literal, v})
+    ets_value(id: w, pos: pos, value: {:literal, v})
   end
 
   rule value_in(func: f, at: c, w: w, pos: pos, value: v) do
     insert_at(f, c, w)
-    c != w
-    same_stack_site(c, f, g)
     value_in(func: g, w: w, pos: pos, value: {:param, p})
     ets_call_arg(id: c, callee: g, pos: p, value: v)
   end
@@ -182,8 +175,6 @@ defmodule Argus.Rules.Analyses.Races.PublishOrder do
 
   rule publish_candidate(f, w1, w2) do
     ets_effect_order(f, a1, a2)
-    insert_at(f, a1, w1)
-    insert_at(f, a2, w2)
     w1 != w2
     value_in(func: f, at: a1, w: w1, value: v)
     v != {:literal, _}
@@ -199,9 +190,6 @@ defmodule Argus.Rules.Analyses.Races.PublishOrder do
 
   rule publishes_early(f, w1, w2) do
     publish_candidate(f, w1, w2)
-    ets_table(id: w1)
-    ets_table(id: w2)
-    insert_at(f, a1, w1)
     value_in(func: f, at: a1, w: w1, value: v)
     key_in(func: f, at: a1, w: w1, key: k)
     key_in(func: f, w: w2, key: v)
@@ -396,9 +384,22 @@ defmodule Argus.Rules.Analyses.Races.PublishOrder do
   The writers and readers whose processes are asked about: the race
   but for the processes.
   """
-  relation gap_read(writer: func_id, reader_func: func_id), private: true
+  relation gap_read(
+             writer: func_id,
+             publish: instr_id,
+             complete: instr_id,
+             reader: instr_id,
+             reader_func: func_id
+           ),
+           private: true
 
-  rule gap_read(writer, reader_func) do
+  rule gap_read(
+         writer: writer,
+         publish: publish,
+         complete: complete,
+         reader: reader,
+         reader_func: reader_func
+       ) do
     publishes_early(writer, publish, complete)
     fails_if_row_missing(reader, reader_func)
     looks_up_row_of(reader, complete)
@@ -415,17 +416,17 @@ defmodule Argus.Rules.Analyses.Races.PublishOrder do
   relation can_read_in_the_gap(writer: func_id, reader_func: func_id), private: true
 
   rule can_read_in_the_gap(f, g) do
-    gap_read(f, g)
+    gap_read(writer: f, reader_func: g)
     not runs.single_process(f)
   end
 
   rule can_read_in_the_gap(f, g) do
-    gap_read(f, g)
+    gap_read(writer: f, reader_func: g)
     not runs.single_process(g)
   end
 
   rule can_read_in_the_gap(f, g) do
-    gap_read(f, g)
+    gap_read(writer: f, reader_func: g)
     runs.beside_single_process(f, g)
   end
 
