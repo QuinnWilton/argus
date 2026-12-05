@@ -1114,6 +1114,10 @@ and by relations between the fixtures, and each has a fixture pair.
     clause of the server's handler registers again.
 - `effects`: `effect_in_context` follows a transaction's body through a
   wrapper that hands its own parameter to `transaction/1,2`.
+- `exposure`: a socket upgraded with `:ssl.connect/2` is a TLS connect:
+  its `verify: :verify_none` is reported (`disables_verification`)
+  whatever another connection of the module verifies, and its options
+  are read as the longer arities' are.
 - `failure`:
   - `unchecked_result` is reported at every arity of the calls whose
     result is to be checked (`Agent.start/3,4`, `GenServer.stop/2`,

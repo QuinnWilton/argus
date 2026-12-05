@@ -189,7 +189,6 @@
       "spawn_api: :timer.apply_interval/3",
       "spawn_api: :timer.apply_repeatedly/2",
       "spawn_api: :timer.apply_repeatedly/3",
-      "tls_api: :ssl.connect/2",
       "tls_api: :ssl.handshake/1",
       "option_merge_api: :lists.append/1",
       "option_merge_api: Enum.concat/1",
@@ -198,8 +197,7 @@
       "inspect_renderer_api: Inspect.Any.inspect/2",
       "inspect_renderer_api: Inspect.Map.inspect/2",
       "fun_sink: :application.set_env/1",
-      "fun_sink: :application.set_env/2",
-      "client_connect_api: :ssl.connect/2"
+      "fun_sink: :application.set_env/2"
     ]
   },
   %{

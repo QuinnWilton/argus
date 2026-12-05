@@ -23,6 +23,7 @@ defmodule Argus.Rules.Clientlib.TlsTables do
   relation tls_api(mod: symbol, name: symbol, arity: number, options: number, side: symbol)
 
   facts tls_api: [
+          {":ssl", "connect", 2, 1, "connect"},
           {":ssl", "connect", 3, 2, "connect"},
           {":ssl", "connect", 4, 2, "connect"},
           {":ssl", "handshake", 2, 1, "connect"},

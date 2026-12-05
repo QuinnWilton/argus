@@ -439,7 +439,7 @@ defmodule Argus.Rules.Analyses.Exposure do
   rule server_setting(setting, func), do: tls_server_side(setting, func)
 
   @doc """
-  A client :ssl.connect/3,4 with literal options. Its verify_none is checked
+  A client :ssl.connect/2,3,4 with literal options. Its verify_none is checked
   independently of other verified connections in the module.
   """
   relation literal_client_connect(connect: instr_id, func: func_id)
@@ -451,7 +451,11 @@ defmodule Argus.Rules.Analyses.Exposure do
 
   relation client_connect_api(api: func_id)
 
-  facts client_connect_api: [{{:mfa, ":ssl", "connect", 3}}, {{:mfa, ":ssl", "connect", 4}}]
+  facts client_connect_api: [
+          {{:mfa, ":ssl", "connect", 2}},
+          {{:mfa, ":ssl", "connect", 3}},
+          {{:mfa, ":ssl", "connect", 4}}
+        ]
 
   @doc "A TLS connect through `api` whose options are a literal list in the call."
   relation literal_connect(connect: instr_id, func: func_id, api: func_id), inline: true
