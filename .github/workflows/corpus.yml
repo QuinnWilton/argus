@@ -31,9 +31,11 @@ jobs:
 
       - name: Install Rust
         # argus compiles its FlowLog engines with Rust (`Argus.FlowLog.Toolchain`).
+        id: rust
         run: |
           rustup toolchain install stable --profile minimal
           rustup default stable
+          echo "version=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
 
       - name: Restore the FlowLog engines
         # Built once per version of argus's native sources and rules; the
@@ -44,8 +46,8 @@ jobs:
             ~/.cache/argus/flowlog
             ~/.cargo/registry
             ~/.cargo/git
-          key: ${{ runner.os }}-flowlog-${{ hashFiles('native/flowlog/**', 'lib/argus/rules/**', 'lib/herbrand/**', 'test/**/*.exs', 'test/**/*.ex') }}
-          restore-keys: ${{ runner.os }}-flowlog-
+          key: ${{ runner.os }}-flowlog-${{ steps.rust.outputs.version }}-${{ hashFiles('native/flowlog/**') }}-${{ hashFiles('lib/argus/flowlog/**', 'lib/argus/rules/**', 'lib/herbrand/**', 'test/**/*.exs', 'test/**/*.ex') }}
+          restore-keys: ${{ runner.os }}-flowlog-${{ steps.rust.outputs.version }}-${{ hashFiles('native/flowlog/**') }}-
 
       - name: Restore dependencies cache
         uses: actions/cache@v4

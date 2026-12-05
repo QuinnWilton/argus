@@ -13,56 +13,61 @@ env:
   # kept outside a developer's working tree (`Argus.Test.Store`).
   ARGUS_TEST_STORE: _build/test/argus/store
 
+  # A gate step's log is printed as it is written (dev/gate.sh), beside
+  # the file the step keeps.
+  ARGUS_GATE_ECHO: "1"
+
+# The steps the gate runs at the tip of a branch (dev/gate.sh) run here
+# through the same script, so that a desk and CI cannot come to mean
+# different commands: the fast check, the suite on the floor and the
+# current toolchain, Herbrand's exported suite and parity. The gate
+# refuses a tree that differs from its commit, which a checkout here is
+# not: everything a job writes is ignored by the repository or outside
+# it, the gate's own directory under the runner's temporary one. What the
+# gate also runs and a push cannot afford is elsewhere: the export's
+# suite at its seeds nightly (seeds.yml), the corpus nightly (corpus.yml),
+# and on a desk alone the scenarios' whole product, the other toolchain's
+# fixtures, the faults and the milestone report.
 jobs:
-  format:
-    name: Format
+  # The fast check, as it is run before every commit, with the generated
+  # rules and the documentation: format, compile (dev and prod, every
+  # file, warnings as errors), credo, dialyzer, `mix argus.gen.rules
+  # --check` and `mix docs` with no warning. On the current toolchain,
+  # which is the one the gate runs these on.
+  fast:
+    name: Fast check (format, compile, credo, dialyzer, generated rules, docs)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
       - name: Set up Elixir
         uses: erlef/setup-beam@v1
+        id: beam
         with:
-          elixir-version: "1.19.4"
-          otp-version: "28.3"
+          elixir-version: "1.20.4"
+          otp-version: "29.1"
 
-      - name: Restore dependencies cache
+      # The dependencies as compiled for dev and prod, and the PLT, which
+      # holds Erlang, Elixir and the dependencies and none of argus: all
+      # three change with the lock and the toolchain. argus itself is
+      # compiled by every run (`--force`), so a restored build hides no
+      # warning.
+      - name: Restore the dependencies, their builds and the PLT
         uses: actions/cache@v4
         with:
-          path: deps
-          key: ${{ runner.os }}-mix-${{ hashFiles('mix.lock') }}
-          restore-keys: ${{ runner.os }}-mix-
+          path: |
+            deps
+            _build/dev
+            _build/prod
+            priv/plts
+          key: ${{ runner.os }}-fast-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock') }}
+          restore-keys: ${{ runner.os }}-fast-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-
 
       - name: Install dependencies
         run: mix deps.get
 
-      - name: Check formatting
-        run: mix format --check-formatted
-
-  credo:
-    name: Credo
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Elixir
-        uses: erlef/setup-beam@v1
-        with:
-          elixir-version: "1.19.4"
-          otp-version: "28.3"
-
-      - name: Restore dependencies cache
-        uses: actions/cache@v4
-        with:
-          path: deps
-          key: ${{ runner.os }}-mix-${{ hashFiles('mix.lock') }}
-          restore-keys: ${{ runner.os }}-mix-
-
-      - name: Install dependencies
-        run: mix deps.get
-
-      - name: Run credo
-        run: mix credo --strict
+      - name: Run the gate's fast steps
+        run: dev/gate.sh --fast "$RUNNER_TEMP/gate"
 
   test:
     name: Test / Elixir ${{ matrix.elixir }} / OTP ${{ matrix.otp }}
@@ -70,7 +75,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # OTP 29 needs Elixir 1.20: Elixir 1.19 has no OTP 29 build.
+        # The floor and the current toolchain. OTP 29 needs Elixir 1.20:
+        # Elixir 1.19 has no OTP 29 build. The gate's floor step is this
+        # suite under asdf; here the floor is an entry of its own.
         include:
           - elixir: "1.19.4"
             otp: "28.3"
@@ -89,15 +96,21 @@ jobs:
         # argus compiles its FlowLog engines with Rust (`Argus.FlowLog.Toolchain`);
         # the suite checks the toolchain's own sources with rustfmt and
         # clippy (`Argus.FlowLog.NativeTest`).
+        id: rust
         run: |
           rustup toolchain install stable --profile minimal --component rustfmt,clippy
           rustup default stable
+          echo "version=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
 
       - name: Restore the FlowLog engines
-        # Built once per version of argus's native sources and rules; the
-        # test helper builds whatever is missing before any test runs. The
-        # tool crate's target/ is where the suite builds its unit tests
-        # and clippy's check.
+        # The toolchain is built once per version of its sources
+        # (native/flowlog, its Cargo.lock files among them), of Rust and
+        # of the runner's system, and only a build of those is restored:
+        # the test helper builds it where it is missing before any test
+        # runs. The key's last part is what the programs' own engines are
+        # built from, so that a run that built one saves it. The tool
+        # crate's target/ is where the suite builds its unit tests and
+        # clippy's check; it is not there when the key is computed.
         uses: actions/cache@v4
         with:
           path: |
@@ -105,8 +118,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             native/flowlog/tool/target
-          key: ${{ runner.os }}-flowlog-${{ hashFiles('native/flowlog/**', 'lib/argus/rules/**', 'lib/herbrand/**', 'test/**/*.exs', 'test/**/*.ex') }}
-          restore-keys: ${{ runner.os }}-flowlog-
+          key: ${{ runner.os }}-flowlog-${{ steps.rust.outputs.version }}-${{ hashFiles('native/flowlog/**') }}-${{ hashFiles('lib/argus/flowlog/**', 'lib/argus/rules/**', 'lib/herbrand/**', 'test/**/*.exs', 'test/**/*.ex') }}
+          restore-keys: ${{ runner.os }}-flowlog-${{ steps.rust.outputs.version }}-${{ hashFiles('native/flowlog/**') }}-
 
       - name: Restore dependencies cache
         uses: actions/cache@v4
@@ -118,15 +131,6 @@ jobs:
       - name: Install dependencies
         run: mix deps.get
 
-      # Compiled in :dev so the check covers the library alone: the test
-      # fixtures deliberately declare behaviours from packages argus does
-      # not depend on (Plug, Ecto.Repo, Oban.Worker) — they are what the
-      # analyses detect — and would fail the check by design.
-      - name: Compile
-        run: mix compile --warnings-as-errors
-        env:
-          MIX_ENV: dev
-
       # What the suite built and solved, kept for the next run of this
       # matrix entry: the compiled dependencies and fixtures, and the
       # suite's blob store (_build/test/argus/store), whose entries are
@@ -134,8 +138,8 @@ jobs:
       # a restored store serves only what this commit would compute, and
       # a rule or code edit misses where it should. A new cache per run,
       # the newest restored; the store is collected down to this run's
-      # entries before it is saved. _build/dev is not kept: the compile
-      # above checks every file for warnings.
+      # entries before it is saved. _build/dev is not kept: the gate's
+      # compile step checks every file for warnings.
       - name: Restore the test build and store
         uses: actions/cache/restore@v4
         with:
@@ -143,19 +147,31 @@ jobs:
           key: ${{ runner.os }}-test-build-${{ matrix.elixir }}-${{ matrix.otp }}-${{ hashFiles('mix.lock') }}-${{ github.run_id }}
           restore-keys: ${{ runner.os }}-test-build-${{ matrix.elixir }}-${{ matrix.otp }}-${{ hashFiles('mix.lock') }}-
 
-      # The peer and Mix-project tests (`:project`) run here too; they
-      # have a job of their own below only to be rerun alone. The corpus
-      # runs nightly, in corpus.yml: cold, it compiles every tree it
-      # checks.
+      # The gate's compile step, on this entry's toolchain: in :dev, so
+      # that the check covers the library alone. The test fixtures
+      # deliberately declare behaviours from packages argus does not
+      # depend on (Plug, Ecto.Repo, Oban.Worker), which are what the
+      # analyses detect, and would fail the check by design.
+      #
+      # Then the gate's suite. The peer and Mix-project tests (`:project`)
+      # run here too; they have a job of their own below only to be rerun
+      # alone. The corpus runs nightly, in corpus.yml: cold, it compiles
+      # every tree it checks.
       #
       # One test module per core, not ExUnit's two: a cold solve and an
       # extraction each hold a core, and a test module solves and
       # extracts in parallel on its own, so twice the cores left each test
       # half of one. The 25 slowest tests are printed as they ran
       # (`Argus.Test.Timings`), beside the others.
-      - name: Run tests
-        run: mix test --include identity_verify --max-cases "$(nproc)"
+      #
+      # The seed is the run's number, where the gate's is fixed: a push
+      # is then checked at a slice of the scenarios no push before it
+      # was, and `ARGUS_GATE_SEED=<number> dev/gate.sh DIR suite`
+      # reproduces a run.
+      - name: Run the gate's compile and suite steps
+        run: ARGUS_GATE_SUITE_ARGS="--max-cases $(nproc)" dev/gate.sh "$RUNNER_TEMP/gate" compile suite
         env:
+          ARGUS_GATE_SEED: ${{ github.run_number }}
           ARGUS_TEST_TIMINGS: "25"
 
       # Down to the entries this run used: a collection keeps whatever
@@ -174,6 +190,41 @@ jobs:
           path: _build/test
           key: ${{ runner.os }}-test-build-${{ matrix.elixir }}-${{ matrix.otp }}-${{ hashFiles('mix.lock') }}-${{ github.run_id }}
 
+  # Herbrand exported from this commit as a package of its own
+  # (pkg/herbrand/export.sh) into a directory made anew, and its suite
+  # there, on the floor and the current toolchain: the gate's export
+  # step. It needs no Rust and nothing of argus's dependencies; its own
+  # are few and fetched each run, the export's directory being new.
+  export:
+    name: Herbrand export / Elixir ${{ matrix.elixir }} / OTP ${{ matrix.otp }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - elixir: "1.19.4"
+            otp: "28.3"
+          - elixir: "1.20.4"
+            otp: "29.1"
+    env:
+      # The export commits what it wrote in the package's own repository
+      # (never in this one), and a runner has no identity to commit as.
+      GIT_AUTHOR_NAME: argus CI
+      GIT_AUTHOR_EMAIL: ci@argus.invalid
+      GIT_COMMITTER_NAME: argus CI
+      GIT_COMMITTER_EMAIL: ci@argus.invalid
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Elixir
+        uses: erlef/setup-beam@v1
+        with:
+          elixir-version: ${{ matrix.elixir }}
+          otp-version: ${{ matrix.otp }}
+
+      - name: Run the gate's export step
+        run: dev/gate.sh "$RUNNER_TEMP/gate" export
+
   project:
     name: Project tests (Mix compiler, driver, peers)
     runs-on: ubuntu-22.04
@@ -188,21 +239,27 @@ jobs:
 
       - name: Install Rust
         # argus compiles its FlowLog engines with Rust (`Argus.FlowLog.Toolchain`).
+        id: rust
         run: |
           rustup toolchain install stable --profile minimal
           rustup default stable
+          echo "version=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
 
       - name: Restore the FlowLog engines
-        # Built once per version of argus's native sources and rules; the
-        # test helper builds whatever is missing before any test runs.
+        # The toolchain is built once per version of its sources
+        # (native/flowlog, its Cargo.lock files among them), of Rust and
+        # of the runner's system, and only a build of those is restored:
+        # the test helper builds it where it is missing before any test
+        # runs. The key's last part is what the programs' own engines are
+        # built from, so that a run that built one saves it.
         uses: actions/cache@v4
         with:
           path: |
             ~/.cache/argus/flowlog
             ~/.cargo/registry
             ~/.cargo/git
-          key: ${{ runner.os }}-flowlog-${{ hashFiles('native/flowlog/**', 'lib/argus/rules/**', 'lib/herbrand/**', 'test/**/*.exs', 'test/**/*.ex') }}
-          restore-keys: ${{ runner.os }}-flowlog-
+          key: ${{ runner.os }}-flowlog-${{ steps.rust.outputs.version }}-${{ hashFiles('native/flowlog/**') }}-${{ hashFiles('lib/argus/flowlog/**', 'lib/argus/rules/**', 'lib/herbrand/**', 'test/**/*.exs', 'test/**/*.ex') }}
+          restore-keys: ${{ runner.os }}-flowlog-${{ steps.rust.outputs.version }}-${{ hashFiles('native/flowlog/**') }}-
 
       - name: Restore dependencies cache
         uses: actions/cache@v4
@@ -255,21 +312,27 @@ jobs:
 
       - name: Install Rust
         # argus compiles its FlowLog engines with Rust (`Argus.FlowLog.Toolchain`).
+        id: rust
         run: |
           rustup toolchain install stable --profile minimal
           rustup default stable
+          echo "version=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
 
       - name: Restore the FlowLog engines
-        # Built once per version of argus's native sources and rules; the
-        # test helper builds whatever is missing before any test runs.
+        # The toolchain is built once per version of its sources
+        # (native/flowlog, its Cargo.lock files among them), of Rust and
+        # of the runner's system, and only a build of those is restored:
+        # the test helper builds it where it is missing before any test
+        # runs. The key's last part is what the programs' own engines are
+        # built from, so that a run that built one saves it.
         uses: actions/cache@v4
         with:
           path: |
             ~/.cache/argus/flowlog
             ~/.cargo/registry
             ~/.cargo/git
-          key: ${{ runner.os }}-flowlog-${{ hashFiles('native/flowlog/**', 'lib/argus/rules/**', 'lib/herbrand/**', 'test/**/*.exs', 'test/**/*.ex') }}
-          restore-keys: ${{ runner.os }}-flowlog-
+          key: ${{ runner.os }}-flowlog-${{ steps.rust.outputs.version }}-${{ hashFiles('native/flowlog/**') }}-${{ hashFiles('lib/argus/flowlog/**', 'lib/argus/rules/**', 'lib/herbrand/**', 'test/**/*.exs', 'test/**/*.ex') }}
+          restore-keys: ${{ runner.os }}-flowlog-${{ steps.rust.outputs.version }}-${{ hashFiles('native/flowlog/**') }}-
 
       - name: Restore dependencies cache
         uses: actions/cache@v4
@@ -283,47 +346,8 @@ jobs:
 
       # The incremental≡fresh gate over argus's own fixtures, cold and
       # across cross-module edits (the corpus runs nightly, corpus.yml).
-      - name: Run the parity gate
-        run: mix test --only parity
-
-  dialyzer:
-    name: Dialyzer
-    runs-on: ubuntu-latest
-    env:
-      MIX_ENV: dev
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Elixir
-        uses: erlef/setup-beam@v1
-        with:
-          elixir-version: "1.19.4"
-          otp-version: "28.3"
-
-      - name: Restore dependencies cache
-        uses: actions/cache@v4
-        with:
-          path: deps
-          key: ${{ runner.os }}-mix-${{ hashFiles('mix.lock') }}
-          restore-keys: ${{ runner.os }}-mix-
-
-      - name: Restore PLT cache
-        uses: actions/cache@v4
-        id: plt-cache
-        with:
-          path: priv/plts
-          key: ${{ runner.os }}-plt-${{ hashFiles('mix.lock') }}
-          restore-keys: ${{ runner.os }}-plt-
-
-      - name: Install dependencies
-        run: mix deps.get
-
-      - name: Create PLTs directory
-        if: steps.plt-cache.outputs.cache-hit != 'true'
-        run: mkdir -p priv/plts
-
-      - name: Run dialyzer
-        run: mix dialyzer
+      - name: Run the gate's parity step
+        run: dev/gate.sh "$RUNNER_TEMP/gate" parity
 
   # The argus escript and the rebar3 plugin, built from this commit and
   # run as users run them: the escript from outside the repository over
@@ -345,21 +369,27 @@ jobs:
 
       - name: Install Rust
         # argus compiles its FlowLog engines with Rust (`Argus.FlowLog.Toolchain`).
+        id: rust
         run: |
           rustup toolchain install stable --profile minimal
           rustup default stable
+          echo "version=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
 
       - name: Restore the FlowLog engines
-        # Built once per version of argus's native sources and rules; the
-        # test helper builds whatever is missing before any test runs.
+        # The toolchain is built once per version of its sources
+        # (native/flowlog, its Cargo.lock files among them), of Rust and
+        # of the runner's system, and only a build of those is restored:
+        # the test helper builds it where it is missing before any test
+        # runs. The key's last part is what the programs' own engines are
+        # built from, so that a run that built one saves it.
         uses: actions/cache@v4
         with:
           path: |
             ~/.cache/argus/flowlog
             ~/.cargo/registry
             ~/.cargo/git
-          key: ${{ runner.os }}-flowlog-${{ hashFiles('native/flowlog/**', 'lib/argus/rules/**', 'lib/herbrand/**', 'test/**/*.exs', 'test/**/*.ex') }}
-          restore-keys: ${{ runner.os }}-flowlog-
+          key: ${{ runner.os }}-flowlog-${{ steps.rust.outputs.version }}-${{ hashFiles('native/flowlog/**') }}-${{ hashFiles('lib/argus/flowlog/**', 'lib/argus/rules/**', 'lib/herbrand/**', 'test/**/*.exs', 'test/**/*.ex') }}
+          restore-keys: ${{ runner.os }}-flowlog-${{ steps.rust.outputs.version }}-${{ hashFiles('native/flowlog/**') }}-
 
       - name: Restore dependencies cache
         uses: actions/cache@v4

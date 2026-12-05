@@ -36,7 +36,17 @@ one).
 
 ## The gates
 
-Three, in order of how often they run.
+Three, in order of how often they run. `dev/gate.sh` runs all of them for a
+commit: `dev/gate.sh --fast DIR` is the fast check with the generated rules
+and the documentation, and `dev/gate.sh DIR` the whole gate (the suite, the
+scenarios' whole product, parity, Herbrand's exported suite at its seeds
+and under its faults, the milestone report, the floor toolchain's suite
+last). It refuses a tree that differs from its tip, changes nothing in it,
+and writes each step's log and a `summary` line (the step, its exit status,
+its seconds, the commit) to `DIR`, which is outside the checkout. A step
+that failed is fixed, committed and run alone: `dev/gate.sh DIR suite`. CI
+runs the same script (`.github/workflows`). What a machine needs set is
+read from the environment, which the script's head lists.
 
 **The fast check, before every commit**: well under a minute once the PLT is
 built, with the test files the change touches.
@@ -80,8 +90,8 @@ escript, so an edit that breaks an analysis cannot hide its own findings.
 
 What only work on argus needs is under `dev/`, compiled here in `:dev` and
 `:test` and never in a project that depends on argus: the corpus
-(`Argus.Corpus`, `mix argus.corpus`), `mix argus.changes` and `mix
-argus.gen.rules`. A module under `lib/` names nothing there: `MIX_ENV=prod mix
+(`Argus.Corpus`, `mix argus.corpus`), `mix argus.changes`, `mix
+argus.gen.rules` and the gate (`dev/gate.sh`). A module under `lib/` names nothing there: `MIX_ENV=prod mix
 compile --warnings-as-errors` is the build a dependent project makes.
 
 Nothing argus keeps is removed by a run: `mix argus.gc` collects the store

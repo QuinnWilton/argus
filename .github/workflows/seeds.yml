@@ -1,0 +1,63 @@
+name: Seeds
+
+# Herbrand's exported suite at each of the gate's seeds (dev/gate.sh, the
+# export and seeds steps): its properties generate programs, and a seed
+# decides which, so one run of the suite says little about the next.
+# Nightly and on request rather than on every push: the sweep is the
+# suite some forty times over, and CI's export job covers a push at one
+# seed. A seed that fails keeps its log, which the run uploads.
+on:
+  schedule:
+    - cron: "43 3 * * *"
+  workflow_dispatch:
+    inputs:
+      seeds:
+        description: "The seeds, separated by spaces (empty: the gate's own list)"
+        required: false
+        default: ""
+
+env:
+  MIX_ENV: test
+  # A gate step's log is printed as it is written, beside the file the
+  # step keeps.
+  ARGUS_GATE_ECHO: "1"
+
+jobs:
+  seeds:
+    name: Herbrand's suite at the gate's seeds
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      # The export commits what it wrote in the package's own repository
+      # (never in this one), and a runner has no identity to commit as.
+      GIT_AUTHOR_NAME: argus CI
+      GIT_AUTHOR_EMAIL: ci@argus.invalid
+      GIT_COMMITTER_NAME: argus CI
+      GIT_COMMITTER_EMAIL: ci@argus.invalid
+      # Empty on a schedule and when no seed is given, which the gate
+      # reads as its own list.
+      ARGUS_GATE_SEEDS: ${{ inputs.seeds }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Elixir
+        uses: erlef/setup-beam@v1
+        with:
+          elixir-version: "1.20.4"
+          otp-version: "29.1"
+
+      # The export first: the seeds step runs in the package it makes.
+      # Neither needs Rust nor argus's dependencies.
+      - name: Run the gate's export and seeds steps
+        run: dev/gate.sh "$RUNNER_TEMP/gate" export seeds
+
+      - name: Keep the failing seeds' logs
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: seeds
+          path: |
+            ${{ runner.temp }}/gate/summary
+            ${{ runner.temp }}/gate/seeds.log
+            ${{ runner.temp }}/gate/seed-*.log
+          if-no-files-found: ignore
