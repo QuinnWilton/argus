@@ -17,8 +17,8 @@ defmodule Argus.Soundness.MailboxTest do
   # these review-2 shapes as a wait that returns with its monitor live and, with the ref
   # thrown away, as a monitor taken again with nothing to release it:
   # test/soundness/monitors_test.exs holds each narrowing's neighbours.
-  @ref_dropped "Monitor taken again with its ref thrown away"
-  @wait "Monitor left live each time a wait returns"
+  @ref_dropped "monitor_leak/dropped"
+  @wait "monitor_leak/wait"
 
   describe "a :DOWN wait is the clause that takes it, not the receive (review 2, item 5)" do
     test "a reply-or-:DOWN wait leaves the dropped ref live on the reply path" do
@@ -60,8 +60,8 @@ defmodule Argus.Soundness.MailboxTest do
     end
   end
 
-  @unflushed "Timer cancelled without flushing its message"
-  @loop "Periodic timer loop armed again while it runs"
+  @unflushed "timer_cancel_without_flush"
+  @loop "timer_loop_rearmed"
 
   describe "a flush is its own caller's (review 2, item 19)" do
     test "a helper's cancel two callers make, one of which flushes" do
@@ -96,8 +96,10 @@ defmodule Argus.Soundness.MailboxTest do
 
   describe "review 2, items 23, 25, 26, 33 and 34" do
     test "the program's own async_nolink under a library's handle_info/2 (item 23)" do
-      assert {:warning, "No handle_info/2 clause for a message the server is sent",
-              {M.NolinkWarmer, :execute, 1}} in fired([M.NolinkWarmer], :mailbox)
+      assert {:warning, "unhandled_info/sent/crash", {M.NolinkWarmer, :execute, 1}} in fired(
+               [M.NolinkWarmer],
+               :mailbox
+             )
     end
 
     test "a monitor on what a lookup-or-start wrapper returns is no owned worker (item 25)" do
@@ -122,20 +124,24 @@ defmodule Argus.Soundness.MailboxTest do
     end
 
     test "a {:system, x} 2-tuple is a message, not :sys's envelope (item 33)" do
-      assert {:error, "No handle_info/2 clause for a message the server is sent",
-              {M.EnvelopeSystem2, :reload, 1}} in fired([M.EnvelopeSystem2], :mailbox)
+      assert {:error, "unhandled_info/sent/crash", {M.EnvelopeSystem2, :reload, 1}} in fired(
+               [M.EnvelopeSystem2],
+               :mailbox
+             )
     end
 
     test "one state's :info clause is no catch-all for the machine (item 34)" do
-      assert {:error, "No clause for a message a gen_statem is sent",
-              {M.TwoStateInfo, :handle_event, 4}} in fired([M.TwoStateInfo], :mailbox)
+      assert {:error, "unhandled_info/sent/state_crash", {M.TwoStateInfo, :handle_event, 4}} in fired(
+               [M.TwoStateInfo],
+               :mailbox
+             )
     end
   end
 
   describe "a monitor's :DOWN, whatever reason the runtime gives it (partial_handler retired)" do
     alias Argus.Test.Soundness.Witness, as: W
 
-    @crash "No handle_info/2 clause for a message the server is sent"
+    @crash "unhandled_info/sent/crash"
 
     test "a clause for the :normal reason alone" do
       assert {:warning, @crash, {W.DownOnlyNormal, :handle_call, 3}} in fired(
@@ -169,7 +175,7 @@ defmodule Argus.Soundness.MailboxTest do
   describe "what the runtime writes a server that asks (partial_handler retired)" do
     alias Argus.Test.Soundness.Witness, as: W
 
-    @crash "No handle_info/2 clause for a message the server is sent"
+    @crash "unhandled_info/sent/crash"
 
     test "every node's events, with a clause for :nodedown alone" do
       assert {:warning, @crash, {W.NodesDownOnly, :init, 1}} in fired([W.NodesDownOnly], :mailbox)
@@ -243,7 +249,7 @@ defmodule Argus.Soundness.MailboxTest do
     alias Argus.Test.Fixtures.Hypothesized, as: H
     alias Argus.Test.Soundness.Witness, as: W
 
-    @crash "No handle_info/2 clause for a message the server is sent"
+    @crash "unhandled_info/sent/crash"
 
     test "neither message has a clause" do
       assert {:warning, @crash, {H.NolinkPartialInfo, :handle_cast, 2}} in fired(
@@ -274,7 +280,7 @@ defmodule Argus.Soundness.MailboxTest do
   describe "what a timed receive leaves behind (partial_handler's late message, constructive)" do
     alias Argus.Test.Soundness.Witness, as: W
 
-    @late "No handle_info/2 clause for a message a timed receive leaves behind"
+    @late "unhandled_info/late"
 
     test "a spawned worker's reply, waited for by its ref and killed on the timeout" do
       assert {:warning, @late, {W.LateSpawnReply, :handle_info, 2}} in fired(
@@ -313,7 +319,7 @@ defmodule Argus.Soundness.MailboxTest do
     alias Argus.Test.Fixtures.PartialInfoStage
     alias Argus.Test.Soundness.Witness, as: W
 
-    @crash "No handle_info/2 clause for a message the server is sent"
+    @crash "unhandled_info/sent/crash"
 
     test "a timer a producer arms for itself (the gen_stage#238 fixture's stage)" do
       assert {:error, @crash, {PartialInfoStage, :init, 1}} in fired([PartialInfoStage], :mailbox)
@@ -335,7 +341,7 @@ defmodule Argus.Soundness.MailboxTest do
   describe "a linked process's exit, in a server that traps exits (partial_handler retired)" do
     alias Argus.Test.Soundness.Witness, as: W
 
-    @crash "No handle_info/2 clause for a message the server is sent"
+    @crash "unhandled_info/sent/crash"
 
     test "a worker start_link'd from a callback, only its :normal exit taken" do
       assert {:warning, @crash, {W.ExitNormalOnly, :handle_call, 3}} in fired(
@@ -378,8 +384,10 @@ defmodule Argus.Soundness.MailboxTest do
   end
 
   test "a 3-tuple tagged :\"$gen_cast\" is a message (item 33)" do
-    assert {:error, "No handle_info/2 clause for a message the server is sent",
-            {M.EnvelopeCast3, :run, 0}} in fired([M.EnvelopeCast3], :mailbox)
+    assert {:error, "unhandled_info/sent/crash", {M.EnvelopeCast3, :run, 0}} in fired(
+             [M.EnvelopeCast3],
+             :mailbox
+           )
   end
 
   test "a helper that reads state.interval re-arms on every path (suspected, confirmed)" do
@@ -414,14 +422,14 @@ defmodule Argus.Soundness.MailboxTest do
     C.FlushedWatchdog
   ]
 
-  defp census_quiet?(title, mod),
-    do: not Enum.any?(fired(@census, :mailbox), &match?({_, ^title, {^mod, _, _}}, &1))
+  defp census_quiet?(kind, mod),
+    do: not Enum.any?(fired(@census, :mailbox), &match?({_, ^kind, {^mod, _, _}}, &1))
 
   # census: task-reply
-  # "Async task never awaited" was excused by any handle_info/2, and `use
+  # "task_result_defect/never_awaited" was excused by any handle_info/2, and `use
   # GenServer` injects one.
   describe "census hole: a task nobody collects in a GenServer" do
-    @never "Async task never awaited"
+    @never "task_result_defect/never_awaited"
 
     for mod <- [C.TickRefresher, C.DefaultRefresher, C.CatchAllRefresher] do
       test "#{inspect(mod)}: no callback takes the task's reply" do
@@ -439,7 +447,7 @@ defmodule Argus.Soundness.MailboxTest do
   # out (answers_call); one it hands back on some ways only, beside
   # another, or by its pid, is nobody's.
   describe "a task factory hands back the task on every way out" do
-    @never "Async task never awaited"
+    @never "task_result_defect/never_awaited"
 
     for fun <- [:maybe, :two, :pid_only] do
       test "#{fun}: the task is not what every way out hands back" do
@@ -454,7 +462,7 @@ defmodule Argus.Soundness.MailboxTest do
   # census: self-tag
   # A self-sent tag was excused once its function also cast elsewhere.
   describe "census hole: a self-sent tag beside a cast to another server" do
-    @self_tag "Server sends itself a tag it cannot handle"
+    @self_tag "reply_defect/unhandled_tag"
 
     for mfa <- [
           {C.AuditedCounter, :bump, 1},
@@ -474,7 +482,7 @@ defmodule Argus.Soundness.MailboxTest do
   # census: init-watchdog
   # A timer init/1 arms and cancels was excused: init/1 runs once.
   describe "census hole: an init/1 watchdog's leftover" do
-    @stale "Timer cancelled without flushing its message"
+    @stale "timer_cancel_without_flush"
 
     for mod <- [C.HandshakeConn, C.RetryConn] do
       test "#{inspect(mod)}: a clause acts on the timer init/1 cancelled" do

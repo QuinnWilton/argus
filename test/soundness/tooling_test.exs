@@ -19,10 +19,10 @@ defmodule Argus.Soundness.ToolingTest do
   test "a Mix task product code calls is the product" do
     sev = severities(modules("tooling_fixture.ex"), [:races, :ets])
     task = "Mix.Tasks.Soundness.G9.Quota"
-    assert severity(sev, task, :run, "Read-then-write race") == :warning
+    assert severity(sev, task, :run, "check_then_act/write") == :warning
     # :info is the class's own severity, which the step cannot lower: the
     # race above is the row that tells a stepped finding from its parent.
-    assert severity(sev, task, :run, "read while its owner may be restarting") == :info
+    assert severity(sev, task, :run, "ets_read_outside_owner") == :info
   end
 
   test "a lib/**/test/ module a controller calls is the product" do
@@ -32,8 +32,14 @@ defmodule Argus.Soundness.ToolingTest do
         [:unsafe_input]
       )
 
-    assert severity(sev, "G9.Exam.Test.Grader", :grade, "code execution") == :error
-    assert severity(sev, "G9.Exam.Test.Grader", :tag, "atom creation") == :error
+    assert severity(
+             sev,
+             "G9.Exam.Test.Grader",
+             :grade,
+             ~r"(^|/)code"
+           ) == :error
+
+    assert severity(sev, "G9.Exam.Test.Grader", :tag, "/atom") == :error
   end
 
   test "a floor bounds the step and never lifts" do

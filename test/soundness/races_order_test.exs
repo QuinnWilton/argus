@@ -13,13 +13,13 @@ defmodule Argus.Soundness.RacesOrderTest do
 
   alias Argus.Test.Soundness.RacesOrder, as: O
 
-  @ets {:warning, "Read-then-write race on an ETS key"}
+  @ets {:warning, "ets_check_then_act/write"}
 
-  defp assert_fires(modules, {severity, title}, mfa) do
+  defp assert_fires(modules, {severity, kind}, mfa) do
     found = fired(modules, :races)
 
-    assert {severity, title, mfa} in found,
-           "expected #{inspect({severity, title, mfa})} in:\n" <>
+    assert {severity, kind, mfa} in found,
+           "expected #{inspect({severity, kind, mfa})} in:\n" <>
              Enum.map_join(found, "\n", &inspect/1)
   end
 

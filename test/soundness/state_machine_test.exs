@@ -13,15 +13,14 @@ defmodule Argus.Soundness.StateMachineTest do
 
   describe "review 2, item 27 (6aff4d81)" do
     test "a dead state re-entered only through its own helper" do
-      assert {:warning, "Unreachable gen_statem state", {S.SelfHelperStatem, :legacy, 3}} in fired(
+      assert {:warning, "unreachable_state", {S.SelfHelperStatem, :legacy, 3}} in fired(
                [S.SelfHelperStatem],
                :state_machine
              )
     end
 
     test "a terminal state that hands every event to another module's handler" do
-      assert {:info, "Terminal gen_statem state that never stops",
-              {S.RemoteTerminalStatem, :closed, 3}} in fired(
+      assert {:info, "terminal_without_stop", {S.RemoteTerminalStatem, :closed, 3}} in fired(
                [S.RemoteTerminalStatem, S.RemoteTerminalCommon],
                :state_machine
              )

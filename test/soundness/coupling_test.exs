@@ -47,7 +47,7 @@ defmodule Argus.Soundness.CouplingTest do
   alias Argus.Test.Fixtures.Restart
   alias Argus.Test.Memo
 
-  @title "Coupled children under one_for_one"
+  @kind "sibling_dependency/restart_isolation"
   @source Path.expand("../fixtures/soundness/coupling_soundness.ex", __DIR__)
   @erl_cont Path.expand("../fixtures/erl/restart_cast_cont_user.erl", __DIR__)
   @erl_info Path.expand("../fixtures/erl/restart_cast_info_user.erl", __DIR__)
@@ -135,7 +135,7 @@ defmodule Argus.Soundness.CouplingTest do
     %{fired: fired(@fixtures, :coupling)}
   end
 
-  defp coupled(fired, sup), do: for({sev, @title, {^sup, :init, 1}} <- fired, do: sev)
+  defp coupled(fired, sup), do: for({sev, @kind, {^sup, :init, 1}} <- fired, do: sev)
 
   for sup <- [
         Restart.CastSup,
@@ -240,7 +240,7 @@ defmodule Argus.Soundness.CouplingTest do
                  Memo.run_analyses(@fixtures, analyses: [:coupling])
 
         assert [finding] =
-                 Enum.filter(findings, &(&1.title == @title and &1.mfa == {sup, :init, 1}))
+                 Enum.filter(findings, &(&1.kind == @kind and &1.mfa == {sup, :init, 1}))
 
         frame =
           Enum.find(finding.related, &(&1.label == "registers with the sibling here")) ||
@@ -284,7 +284,7 @@ defmodule Argus.Soundness.CouplingTest do
       C.TemporaryMapManager
     ]
 
-    @dual "Two restart authorities for the same child"
+    @dual "dual_restart_authority"
 
     for mod <- [C.MapManager, C.HelperSpecManager, C.PermanentMapManager] do
       test "#{inspect(mod)}: a permanent spec over a temporary module has two authorities" do

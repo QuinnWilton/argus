@@ -54,7 +54,7 @@ defmodule Argus.Soundness.UnreadTest do
   describe "a computed restart in OTP's tuple form" do
     test "is unknown, and no excuse for a table that dies with its owner" do
       found =
-        for {_, "ETS table dies with its owner", {mod, _, _}} <-
+        for {_, "ets_unprotected_owner", {mod, _, _}} <-
               fired([U.TupleSup, U.TupleOwner, U.PermanentTupleOwner], :ets),
             do: mod
 
@@ -92,7 +92,7 @@ defmodule Argus.Soundness.UnreadTest do
   describe "a trap_exit flag the extractor cannot read" do
     test "may trap: no finding that the process never traps; no flag, false or a spawned flag still do" do
       found =
-        for {_, "Cleanup in terminate/2 of a process that never traps exits", {mod, _, _}} <-
+        for {_, "cleanup_defect/never_runs", {mod, _, _}} <-
               fired(
                 [U.Traps.NoFlag, U.Traps.FalseFlag, U.Traps.SpawnedFlag, U.Traps.UnreadFlag],
                 :shutdown

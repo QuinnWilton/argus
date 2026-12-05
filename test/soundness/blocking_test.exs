@@ -22,26 +22,23 @@ defmodule Argus.Soundness.BlockingTest do
 
   setup_all do
     {:ok, res} = Memo.run_analyses(@modules, analyses: [:blocking])
-    %{found: MapSet.new(res.findings, &{&1.severity, &1.title, &1.mfa})}
+    %{found: MapSet.new(res.findings, &{&1.severity, &1.kind, &1.mfa})}
   end
 
   @fires [
-    {:warning, "Peer call catches :noproc but not :shutdown",
-     {Probe.R2.G5.NoprocAndReexit, :sync_with_parent, 1}},
-    {:warning, "Peer call catches :noproc but not :shutdown",
+    {:warning, "partial_noproc_catch", {Probe.R2.G5.NoprocAndReexit, :sync_with_parent, 1}},
+    {:warning, "partial_noproc_catch",
      {Probe.R2.G5.NoprocAndAllButShutdown, :sync_with_parent, 1}},
-    {:warning, "Peer call catches :noproc but not :shutdown",
-     {S2c.Catch.ReraiseErlang, :sync, 1}},
-    {:warning, "Peer call catches :noproc but not :shutdown",
-     {S2c.Catch.ShutdownReexit, :sync, 1}},
-    {:warning, "Peer call catches :noproc but not :shutdown", {S2c.Catch.AnyExitReexit, :sync, 1}}
+    {:warning, "partial_noproc_catch", {S2c.Catch.ReraiseErlang, :sync, 1}},
+    {:warning, "partial_noproc_catch", {S2c.Catch.ShutdownReexit, :sync, 1}},
+    {:warning, "partial_noproc_catch", {S2c.Catch.AnyExitReexit, :sync, 1}}
   ]
 
   @quiet [{S2c.Catch.OpenKept, :sync, 1}, {:s2c_catch_many, :safe_call, 2}]
 
-  for {severity, title, mfa} <- @fires do
-    test "#{inspect(mfa)} keeps #{severity}: #{title}", %{found: found} do
-      assert {unquote(severity), unquote(title), unquote(Macro.escape(mfa))} in found
+  for {severity, kind, mfa} <- @fires do
+    test "#{inspect(mfa)} keeps #{severity}: #{kind}", %{found: found} do
+      assert {unquote(severity), unquote(kind), unquote(Macro.escape(mfa))} in found
     end
   end
 
@@ -77,7 +74,7 @@ defmodule Argus.Soundness.BlockingTest do
   defp census do
     {:ok, res} = Memo.run_analyses(@census, analyses: [:blocking])
     {:ok, rows} = Memo.analyze(@census, :blocking)
-    {MapSet.new(res.findings, &{&1.severity, &1.title, &1.mfa}), rows}
+    {MapSet.new(res.findings, &{&1.severity, &1.kind, &1.mfa}), rows}
   end
 
   # census: rings
@@ -86,7 +83,7 @@ defmodule Argus.Soundness.BlockingTest do
   describe "census hole: a cycle of three or more servers" do
     test "a ring of three servers is one cycle, from its least module" do
       {found, rows} = census()
-      assert {:error, "Synchronous call cycle", {C.Ring3A, :handle_call, 3}} in found
+      assert {:error, "call_cycle/call", {C.Ring3A, :handle_call, 3}} in found
 
       assert [[a, b | _]] =
                for(r = [a | _] <- rows["call_cycle"], a == inspect(C.Ring3A), do: r)
@@ -108,7 +105,7 @@ defmodule Argus.Soundness.BlockingTest do
       {found, _rows} = census()
 
       cycles =
-        for {_, "Synchronous call cycle", {m, _, _}} <- found,
+        for {_, "call_cycle/call", {m, _, _}} <- found,
             m in [C.Ring4Z, C.Ring4Y, C.Ring4M, C.Ring4B],
             do: m
 
@@ -118,14 +115,14 @@ defmodule Argus.Soundness.BlockingTest do
     test "a ring whose first wait is in a task the server awaits is reported" do
       {found, _rows} = census()
 
-      assert {:error, "Synchronous call cycle", {C.TaskRingA, :"-handle_call/3-fun-0-", 0}} in found
+      assert {:error, "call_cycle/call", {C.TaskRingA, :"-handle_call/3-fun-0-", 0}} in found
     end
 
     test "a chain that does not close, or closes only through a client function, is no cycle" do
       {found, _rows} = census()
 
       refute Enum.any?(found, fn {_, t, {m, _, _}} ->
-               t == "Synchronous call cycle" and m in [C.LineA, C.LineB, C.LineC]
+               t == "call_cycle/call" and m in [C.LineA, C.LineB, C.LineC]
              end)
     end
   end
@@ -138,8 +135,7 @@ defmodule Argus.Soundness.BlockingTest do
       test "#{inspect(mod)}: a catch that takes no stop the peer makes itself is reported" do
         {found, _rows} = census()
 
-        assert {:warning, "Peer call catches :noproc but not :shutdown",
-                {unquote(mod), :sync_with_parent, 1}} in found
+        assert {:warning, "partial_noproc_catch", {unquote(mod), :sync_with_parent, 1}} in found
       end
     end
 

@@ -6,8 +6,10 @@ defmodule Argus.Soundness.SharedStoreClaimTest do
   alias Argus.Test.Fixtures.SharedStoreClaim, as: C
 
   test "read-derived error details do not hide a successful one-use claim verdict" do
-    assert {:warning, "Non-atomic claim of a shared-store key",
-            {C.SuccessWithErrorDetails, :claim, 2}} in fired([C.SuccessWithErrorDetails], :races)
+    assert {:warning, "shared_store_claim", {C.SuccessWithErrorDetails, :claim, 2}} in fired(
+             [C.SuccessWithErrorDetails],
+             :races
+           )
   end
 
   test "isolation captures the actual computed cache value and its key" do

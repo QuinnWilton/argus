@@ -14,7 +14,7 @@ defmodule Argus.Soundness.ExposureTest do
     %{sev: severities(modules("exposure_fixture.ex"), [:exposure])}
   end
 
-  @off "TLS certificate verification turned off"
+  @off "disables_verification"
 
   test "a client's options nested in a server's, and mTLS turned off, stay errors", %{sev: sev} do
     assert severity(sev, "G2.TlsProxyServer", :child_spec, @off) == :error
@@ -27,7 +27,16 @@ defmodule Argus.Soundness.ExposureTest do
 
   test "a server asking its clients for nothing stays quiet", %{sev: sev} do
     for fun <- [:island, :bandit, :listener],
-        do: assert(severity(sev, "Adv.Tls.Quiet", fun, "TLS") == nil, "#{fun}")
+        do:
+          assert(
+            severity(
+              sev,
+              "Adv.Tls.Quiet",
+              fun,
+              ~r"^(disables_verification|relies_on_default_verification)$"
+            ) == nil,
+            "#{fun}"
+          )
   end
 
   # Suppression counterexample: a
@@ -45,6 +54,11 @@ defmodule Argus.Soundness.ExposureTest do
           {"Census.Exposure.TelemetryPush", :connect_api},
           {"Census.Exposure.Configurable", :connect}
         ],
-        do: assert(severity(sev, mod, fun, "TLS") == nil, "#{mod}.#{fun}")
+        do:
+          assert(
+            severity(sev, mod, fun, ~r"^(disables_verification|relies_on_default_verification)$") ==
+              nil,
+            "#{mod}.#{fun}"
+          )
   end
 end

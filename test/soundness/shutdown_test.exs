@@ -14,7 +14,7 @@ defmodule Argus.Soundness.ShutdownTest do
   alias Argus.Test.Rows
   alias Argus.Test.Soundness.Shutdown, as: S
 
-  @no_handler "trap_exit without an :EXIT handler"
+  @no_handler "unhandled_exit_signal/no_handler"
 
   describe "a trapped exit nothing takes (review 2, item 9)" do
     test "a spawn_link'ed loop whose receive has no :EXIT clause" do
@@ -64,7 +64,7 @@ defmodule Argus.Soundness.ShutdownTest do
       C.UnwatchedKiller
     ]
 
-    @kills "Server terminates a process it still monitors"
+    @kills "kills_monitored_child"
 
     for mfa <- [
           {C.Runner, :handle_info, 2},
@@ -165,7 +165,7 @@ defmodule Argus.Soundness.ShutdownTest do
   describe "cleanup a process's exit already does" do
     # An ETS table goes with its owner unless it has an heir
     # (shutdown.dl, own_table_released).
-    @never_runs "Cleanup in terminate/2 of a process that never traps exits"
+    @never_runs "cleanup_defect/never_runs"
 
     defp never_runs(mod) do
       for {severity, @never_runs, {^mod, :terminate, 2}} <- fired([mod, S.TableKeeper], :shutdown),

@@ -40,7 +40,7 @@ defmodule Argus.Soundness.SupervisionTest do
 
   setup_all do
     dies =
-      for {:warning, "ETS table dies with its owner", {mod, _f, _a}} <- fired(@modules, :ets),
+      for {:warning, "ets_unprotected_owner", {mod, _f, _a}} <- fired(@modules, :ets),
           uniq: true,
           do: mod
 

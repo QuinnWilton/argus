@@ -18,15 +18,15 @@ defmodule Argus.Soundness.MonitorsTest do
   alias Argus.Test.Memo
   alias Argus.Test.Soundness.Monitors, as: M
 
-  @wait {:warning, "Monitor left live each time a wait returns"}
-  @ended {:warning, "Entry dropped while its process stays monitored"}
-  @dropped {:info, "Monitor taken again with its ref thrown away"}
+  @wait {:warning, "monitor_leak/wait"}
+  @ended {:warning, "monitor_leak/ended"}
+  @dropped {:info, "monitor_leak/dropped"}
 
-  defp assert_fires(modules, {severity, title}, mfa) do
+  defp assert_fires(modules, {severity, kind}, mfa) do
     found = fired(modules, :mailbox)
 
-    assert {severity, title, mfa} in found,
-           "expected #{inspect({severity, title, mfa})} in:\n" <>
+    assert {severity, kind, mfa} in found,
+           "expected #{inspect({severity, kind, mfa})} in:\n" <>
              Enum.map_join(found, "\n", &inspect/1)
   end
 
@@ -281,11 +281,11 @@ defmodule Argus.Soundness.MonitorsTest do
         ] do
       test "#{inspect(mod)}: not the once clause that also reaches it" do
         mod = unquote(mod)
-        {severity, title} = unquote(witness)
-        assert_fires([mod], {severity, title}, {mod, unquote(func), 1})
+        {severity, kind} = unquote(witness)
+        assert_fires([mod], {severity, kind}, {mod, unquote(func), 1})
 
         assert {:ok, %{findings: findings}} = Memo.run_analyses([mod], analyses: [:mailbox])
-        assert [finding] = Enum.filter(findings, &(&1.title == title))
+        assert [finding] = Enum.filter(findings, &(&1.kind == kind))
 
         runs =
           for %{label: "runs again from here", mfa: mfa} <- finding.related, do: mfa

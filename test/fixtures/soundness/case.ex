@@ -1,12 +1,14 @@
 defmodule Argus.Test.Soundness.Case do
   @moduledoc """
   What the soundness tests ask of a set of fixtures: every finding's
-  severity by module, function and title, and one relation's rows.
+  severity by module, function and kind, and one relation's rows. A
+  kind names one title (`Argus.Kinds.KindTitleTest`), so nothing here
+  reads a finding's prose.
   """
 
   alias Argus.Test.Memo
 
-  @doc "`{module suffix, function, title} => severity` for `analyses` over `modules`."
+  @doc "`{module suffix, function, kind} => severity` for `analyses` over `modules`."
   @spec severities([module()], [atom()]) :: %{{String.t(), atom(), String.t()} => atom()}
   def severities(modules, analyses) do
     {:ok, %Argus.Findings{degraded: []} = r} = Memo.run_analyses(modules, analyses: analyses)
@@ -14,15 +16,18 @@ defmodule Argus.Test.Soundness.Case do
     Map.new(r.findings, fn f ->
       {mod, fun, _} = f.mfa
       name = mod |> inspect() |> String.replace_prefix("Argus.Test.Soundness.", "")
-      {{name, fun, f.title}, f.severity}
+      {{name, fun, f.kind}, f.severity}
     end)
   end
 
-  @doc "The highest severity of the findings whose key matches, or `nil`."
-  @spec severity(map(), String.t(), atom(), String.t()) :: atom() | nil
-  def severity(map, mod, fun, title) do
+  @doc """
+  The highest severity of the findings at `mod`'s `fun` whose kind
+  matches `kinds` (text a kind holds, or a regex), or `nil`.
+  """
+  @spec severity(map(), String.t(), atom(), String.t() | Regex.t()) :: atom() | nil
+  def severity(map, mod, fun, kinds) do
     map
-    |> Enum.filter(fn {{m, f, t}, _} -> m == mod and f == fun and t =~ title end)
+    |> Enum.filter(fn {{m, f, kind}, _} -> m == mod and f == fun and kind =~ kinds end)
     |> Enum.map(&elem(&1, 1))
     |> Enum.max_by(&rank/1, fn -> nil end)
   end

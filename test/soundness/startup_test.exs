@@ -14,7 +14,7 @@ defmodule Argus.Soundness.StartupTest do
   alias Argus.Test.Soundness.Census.Startup, as: C
   alias Argus.Test.Soundness.Startup, as: S
 
-  @before_dep "Child starts before its dependency"
+  @before_dep "blocks_on_peer/starts_before_dependency"
 
   describe "a task init/1 starts runs in the startup window (review 2, item 11)" do
     test "a started task's cast to a later sibling" do
@@ -57,15 +57,19 @@ defmodule Argus.Soundness.StartupTest do
     test "a call on its own supervisor after the ack" do
       mods = [S.AckAsksSup.Worker, S.AckAsksSup.Later, S.AckAsksSup.Sup]
 
-      assert {:warning, "init/1 calls its own supervisor after acknowledging its start",
-              {S.AckAsksSup.Worker, :init, 1}} in fired(mods, :startup)
+      assert {:warning, "blocks_on_peer/acked_parent", {S.AckAsksSup.Worker, :init, 1}} in fired(
+               mods,
+               :startup
+             )
     end
 
     test "the same call from a helper after the ack" do
       mods = [S.AckSupHelper.Worker, S.AckSupHelper.Later, S.AckSupHelper.Sup]
 
-      assert {:warning, "init/1 calls its own supervisor after acknowledging its start",
-              {S.AckSupHelper.Worker, :siblings, 0}} in fired(mods, :startup)
+      assert {:warning, "blocks_on_peer/acked_parent", {S.AckSupHelper.Worker, :siblings, 0}} in fired(
+               mods,
+               :startup
+             )
     end
 
     test "the last child's call on its supervisor after the ack is quiet" do
@@ -74,7 +78,7 @@ defmodule Argus.Soundness.StartupTest do
     end
 
     test "a connect with no retry after the ack" do
-      assert {:warning, "init/1 connects with no reconnect path", {S.AckConnect, :init, 1}} in fired(
+      assert {:warning, "unbounded_effect_in_init/connect", {S.AckConnect, :init, 1}} in fired(
                [S.AckConnect],
                :startup
              )
@@ -85,7 +89,7 @@ defmodule Argus.Soundness.StartupTest do
     end
 
     test "the same connect in a helper after the ack" do
-      assert {:warning, "init/1 connects with no reconnect path", {S.AckConnectHelper, :init, 1}} in fired(
+      assert {:warning, "unbounded_effect_in_init/connect", {S.AckConnectHelper, :init, 1}} in fired(
                [S.AckConnectHelper],
                :startup
              )
@@ -93,7 +97,7 @@ defmodule Argus.Soundness.StartupTest do
   end
 
   describe "a later child the extractor cannot read keeps the worker from being last (review 2, item 20)" do
-    @continue_parent "handle_continue calls its own supervisor"
+    @continue_parent "blocks_on_peer/continue_parent"
 
     for {name, group} <- [
           {"a later child written with Supervisor.child_spec/2", ContSpec},
@@ -118,8 +122,7 @@ defmodule Argus.Soundness.StartupTest do
     test "a deadlock on a later sibling written with Supervisor.child_spec/2" do
       mods = [S.SpecOrder.Worker, S.SpecOrder.Later, S.SpecOrder.Sup]
 
-      assert {:error, "Startup deadlock: init waits on a later sibling",
-              {S.SpecOrder.Worker, :init, 1}} in fired(
+      assert {:error, "blocks_on_peer/init_deadlock", {S.SpecOrder.Worker, :init, 1}} in fired(
                mods,
                :startup
              )
@@ -147,7 +150,7 @@ defmodule Argus.Soundness.StartupTest do
     C.TaskSup
   ]
 
-  @deadlock "Startup deadlock: init waits on a later sibling"
+  @deadlock "blocks_on_peer/init_deadlock"
 
   defp census_deadlock?(mod), do: {:error, @deadlock, {mod, :init, 1}} in fired(@census, :startup)
 
@@ -186,7 +189,7 @@ defmodule Argus.Soundness.StartupTest do
     # A start that names a module the callback module of a behaviour is a
     # witness of it as `-behaviour` is (behaviours.dl, behaves_as): OTP's
     # inet_db and pg, and ejabberd's ejabberd_sql_sup, declare none.
-    @deadlock "Startup deadlock: init waits on a later sibling"
+    @deadlock "blocks_on_peer/init_deadlock"
 
     test "a gen_server that starts itself: its init/1 waits on a later sibling" do
       assert {:error, @deadlock, {:bless_server, :init, 1}} in fired(

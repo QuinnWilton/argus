@@ -23,17 +23,17 @@ defmodule Argus.Soundness.RacesTest do
   alias Argus.Test.Memo
   alias Argus.Test.Soundness.Races, as: R
 
-  @ets {:warning, "Read-then-write race on an ETS key"}
-  @stale {:info, "ETS row refilled on a stale read"}
-  @record {:warning, "Read-then-write race on a Mnesia record"}
-  @registry {:warning, "Lookup-then-start race on a process name"}
-  @publish {:warning, "ETS row published before the row it points to"}
+  @ets {:warning, "ets_check_then_act/write"}
+  @stale {:info, "ets_check_then_act/stale_fill"}
+  @record {:warning, "mnesia_check_then_act/write"}
+  @registry {:warning, "registry_race/start"}
+  @publish {:warning, "ets_publish_order"}
 
-  defp assert_fires(modules, {severity, title}, mfa) do
+  defp assert_fires(modules, {severity, kind}, mfa) do
     found = fired(modules, :races)
 
-    assert {severity, title, mfa} in found,
-           "expected #{inspect({severity, title, mfa})} in:\n" <>
+    assert {severity, kind, mfa} in found,
+           "expected #{inspect({severity, kind, mfa})} in:\n" <>
              Enum.map_join(found, "\n", &inspect/1)
   end
 
@@ -255,22 +255,22 @@ defmodule Argus.Soundness.RacesTest do
   ]
 
   @probe_fires [
-    {:warning, "Read-then-write race on an ETS key", {Probe.R2.G7.Advance, :advance, 1}},
-    {:warning, "Read-then-write race on an ETS key", {Probe.R2.G7.ToggleHelper, :flip, 1}},
-    {:warning, "Read-then-write race on an ETS key", {S2c.Races.AdvanceInline, :advance, 1}},
-    {:warning, "Read-then-write race on an ETS key", {S2c.Races.AdvanceRemote, :advance, 1}},
-    {:warning, "Read-then-write race on an ETS key", {S2c.Races.AdvanceVar, :advance, 1}}
+    {:warning, "ets_check_then_act/write", {Probe.R2.G7.Advance, :advance, 1}},
+    {:warning, "ets_check_then_act/write", {Probe.R2.G7.ToggleHelper, :flip, 1}},
+    {:warning, "ets_check_then_act/write", {S2c.Races.AdvanceInline, :advance, 1}},
+    {:warning, "ets_check_then_act/write", {S2c.Races.AdvanceRemote, :advance, 1}},
+    {:warning, "ets_check_then_act/write", {S2c.Races.AdvanceVar, :advance, 1}}
   ]
 
   describe "review 2's probes" do
     setup do
       {:ok, res} = Memo.run_analyses(@probes, analyses: [:races])
-      %{found: MapSet.new(res.findings, &{&1.severity, &1.title, &1.mfa})}
+      %{found: MapSet.new(res.findings, &{&1.severity, &1.kind, &1.mfa})}
     end
 
-    for {severity, title, mfa} <- @probe_fires do
-      test "#{inspect(mfa)} keeps #{severity}: #{title}", %{found: found} do
-        assert {unquote(severity), unquote(title), unquote(Macro.escape(mfa))} in found
+    for {severity, kind, mfa} <- @probe_fires do
+      test "#{inspect(mfa)} keeps #{severity}: #{kind}", %{found: found} do
+        assert {unquote(severity), unquote(kind), unquote(Macro.escape(mfa))} in found
       end
     end
   end

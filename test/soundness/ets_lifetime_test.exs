@@ -31,7 +31,7 @@ defmodule Argus.Soundness.EtsLifetimeTest do
 
   import Argus.Test.Soundness, only: [fired: 2]
 
-  @title "ETS table read while its owner may be restarting"
+  @kind "ets_read_outside_owner"
 
   @modules [
     Lifetime.OwnerSup,
@@ -60,7 +60,7 @@ defmodule Argus.Soundness.EtsLifetimeTest do
   ]
 
   setup_all do
-    reads = for {sev, @title, mfa} <- fired(@modules, :ets), uniq: true, do: {mfa, sev}
+    reads = for {sev, @kind, mfa} <- fired(@modules, :ets), uniq: true, do: {mfa, sev}
     %{reads: Map.new(reads)}
   end
 

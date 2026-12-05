@@ -12,7 +12,7 @@ defmodule Argus.Soundness.UnsafeInputChildrenTest do
 
   alias Argus.Test.Soundness.UnsafeInput.Children, as: C
 
-  @unbounded "Dynamic supervisor starts children without limit, on request"
+  @unbounded "unbounded_children_from_request"
 
   describe "a child its request waits out is the one whose :DOWN every path takes (review 2, item 5)" do
     for {live, sup} <- [

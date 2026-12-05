@@ -15,8 +15,8 @@ defmodule Argus.Soundness.EffectsTest do
     %{sev: severities(modules("effects_fixture.ex"), [:effects])}
   end
 
-  @net "Network I/O inside a transaction"
-  @proc "A process operation inside a transaction"
+  @net "effect_in_context/network"
+  @proc "effect_in_context/process"
 
   test "a supervised, awaited or spawned webhook is network I/O in the transaction", %{sev: sev} do
     for mod <- ~w(G8.TxnSupStart G8.TxnSupNolink G8.TxnTaskAwait G8.TxnSupAwait

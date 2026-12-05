@@ -29,36 +29,29 @@ defmodule Argus.Soundness.FailureTest do
 
   setup_all do
     {:ok, res} = Memo.run_analyses(@modules, analyses: [:failure])
-    %{found: MapSet.new(res.findings, &{&1.severity, &1.title, &1.mfa})}
+    %{found: MapSet.new(res.findings, &{&1.severity, &1.kind, &1.mfa})}
   end
 
   @fires [
-    {:warning, "Catch-all rescue swallows exceptions",
-     {Probe.R2.G5.LogInline, :apply_and_log, 2}},
-    {:warning, "Catch-all rescue swallows exceptions", {Probe.R2.G5.LogDynamic, :append, 2}},
-    {:warning, "Catch-all rescue swallows exceptions",
-     {:probe_r2_g5_logmacro, :apply_and_log, 2}},
-    {:warning, "Catch-all rescue swallows exceptions", {S2c.Fail.LogWork, :run, 1}},
-    {:warning, "Catch-all rescue swallows exceptions", {S2c.Fail.LogWork, :wal, 2}},
-    {:warning, "Catch-all rescue swallows exceptions", {Probe.R2.G5.RoleCaller, :read, 2}},
-    {:warning, "Catch-all rescue swallows exceptions", {Probe.R2.G5.RoleCaller, :health, 1}},
-    {:warning, "Catch-all rescue swallows exceptions", {S2c.Fail.GuardCaller, :a, 1}},
-    {:warning, "Catch-all rescue swallows exceptions", {S2c.Fail.GuardCaller, :b, 1}},
-    {:warning, "Catch-all rescue swallows exceptions",
-     {Probe.R2.G10.BoundaryErpc, :fetch_remote, 2}},
-    {:warning, "Catch-all rescue swallows exceptions",
-     {Probe.R2.G10.BoundaryStartChild, :start_worker, 2}},
-    {:warning, "Catch-all rescue swallows exceptions", {S2c.Fail.Erpc, :b, 1}},
-    {:warning, "Catch-all rescue swallows exceptions", {S2c.Fail.Erpc, :c, 1}},
-    {:warning, "whereis result used without a nil check",
-     {Probe.R2.G10.WhereisBifValue, :notify, 1}},
-    {:warning, "whereis result used without a nil check",
-     {Probe.R2.G10.WhereisBifValue, :notify_is_pid, 1}},
-    {:warning, "whereis result used without a nil check",
-     {Probe.R2.G10.WhereisRescueExit, :ping, 0}},
-    {:warning, "whereis result used without a nil check", {S2c.Fail.Whereis, :poke, 0}},
-    {:warning, "whereis result used without a nil check", {S2c.Fail.Whereis, :stop, 0}},
-    {:warning, "whereis result used without a nil check", {S2c.Fail.Whereis, :tell, 1}}
+    {:warning, "unhandled_failure/rescue", {Probe.R2.G5.LogInline, :apply_and_log, 2}},
+    {:warning, "unhandled_failure/rescue", {Probe.R2.G5.LogDynamic, :append, 2}},
+    {:warning, "unhandled_failure/rescue", {:probe_r2_g5_logmacro, :apply_and_log, 2}},
+    {:warning, "unhandled_failure/rescue", {S2c.Fail.LogWork, :run, 1}},
+    {:warning, "unhandled_failure/rescue", {S2c.Fail.LogWork, :wal, 2}},
+    {:warning, "unhandled_failure/rescue", {Probe.R2.G5.RoleCaller, :read, 2}},
+    {:warning, "unhandled_failure/rescue", {Probe.R2.G5.RoleCaller, :health, 1}},
+    {:warning, "unhandled_failure/rescue", {S2c.Fail.GuardCaller, :a, 1}},
+    {:warning, "unhandled_failure/rescue", {S2c.Fail.GuardCaller, :b, 1}},
+    {:warning, "unhandled_failure/rescue", {Probe.R2.G10.BoundaryErpc, :fetch_remote, 2}},
+    {:warning, "unhandled_failure/rescue", {Probe.R2.G10.BoundaryStartChild, :start_worker, 2}},
+    {:warning, "unhandled_failure/rescue", {S2c.Fail.Erpc, :b, 1}},
+    {:warning, "unhandled_failure/rescue", {S2c.Fail.Erpc, :c, 1}},
+    {:warning, "unchecked_result/whereis", {Probe.R2.G10.WhereisBifValue, :notify, 1}},
+    {:warning, "unchecked_result/whereis", {Probe.R2.G10.WhereisBifValue, :notify_is_pid, 1}},
+    {:warning, "unchecked_result/whereis", {Probe.R2.G10.WhereisRescueExit, :ping, 0}},
+    {:warning, "unchecked_result/whereis", {S2c.Fail.Whereis, :poke, 0}},
+    {:warning, "unchecked_result/whereis", {S2c.Fail.Whereis, :stop, 0}},
+    {:warning, "unchecked_result/whereis", {S2c.Fail.Whereis, :tell, 1}}
   ]
 
   @quiet [
@@ -67,9 +60,9 @@ defmodule Argus.Soundness.FailureTest do
     {S2c.Fail.Whereis, :safe, 1}
   ]
 
-  for {severity, title, mfa} <- @fires do
-    test "#{inspect(mfa)} keeps #{severity}: #{title}", %{found: found} do
-      assert {unquote(severity), unquote(title), unquote(Macro.escape(mfa))} in found
+  for {severity, kind, mfa} <- @fires do
+    test "#{inspect(mfa)} keeps #{severity}: #{kind}", %{found: found} do
+      assert {unquote(severity), unquote(kind), unquote(Macro.escape(mfa))} in found
     end
   end
 
@@ -92,11 +85,11 @@ defmodule Argus.Soundness.FailureTest do
       C.SafeCluster
     ]
 
-    @boolean "RPC result used as a boolean"
+    @boolean "unhandled_failure/rpc_boolean"
 
     defp census do
       {:ok, res} = Memo.run_analyses(@census, analyses: [:failure])
-      MapSet.new(res.findings, &{&1.severity, &1.title, &1.mfa})
+      MapSet.new(res.findings, &{&1.severity, &1.kind, &1.mfa})
     end
 
     for mfa <- [

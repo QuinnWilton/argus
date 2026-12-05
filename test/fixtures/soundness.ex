@@ -13,12 +13,12 @@ defmodule Argus.Test.Soundness do
 
   alias Argus.Test.Memo
 
-  @typedoc "What a test expects: the severity, the title and the anchor's `{module, function, arity}`."
+  @typedoc "What a test expects: the severity, the kind and the anchor's `{module, function, arity}`."
   @type expected :: {Argus.Findings.severity(), String.t(), mfa()}
 
   @doc """
   The findings `analysis` reports over `modules`, solved alone as one
-  program, as `{severity, title, mfa}`, sorted.
+  program, as `{severity, kind, mfa}`, sorted.
   """
   @spec fired([module()], atom()) :: [expected()]
   def fired(modules, analysis) when is_list(modules) and is_atom(analysis) do
@@ -26,7 +26,7 @@ defmodule Argus.Test.Soundness do
 
     result.findings
     |> Enum.filter(&(&1.analysis == analysis))
-    |> Enum.map(&{&1.severity, &1.title, &1.mfa})
+    |> Enum.map(&{&1.severity, &1.kind, &1.mfa})
     |> Enum.sort()
   end
 end

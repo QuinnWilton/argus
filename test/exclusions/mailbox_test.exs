@@ -171,7 +171,7 @@ defmodule Argus.Exclusions.MailboxTest do
   # must keep its finding (`Argus.Test.Soundness`).
   describe "real bugs a removed exclusion used to hide" do
     test "a clause that arms and cancels a local watchdog for its own message" do
-      assert {:warning, "Timer cancelled without flushing its message",
+      assert {:warning, "timer_cancel_without_flush",
               {M.OwnClauseWatchdog.Poller, :handle_info, 2}} in fired(
                [M.OwnClauseWatchdog.Poller],
                :mailbox
@@ -179,8 +179,7 @@ defmodule Argus.Exclusions.MailboxTest do
     end
 
     test "a loop clause that runs itself again directly while a backlog is left" do
-      assert {:warning, "Periodic timer loop armed again while it runs",
-              {M.DrainReentersItself.Drainer, :handle_info, 2}} in fired(
+      assert {:warning, "timer_loop_rearmed", {M.DrainReentersItself.Drainer, :handle_info, 2}} in fired(
                [M.DrainReentersItself.Drainer],
                :mailbox
              )

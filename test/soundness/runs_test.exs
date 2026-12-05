@@ -21,14 +21,14 @@ defmodule Argus.Soundness.RunsTest do
 
   alias Argus.Test.Soundness.Runs, as: R
 
-  @dropped {:info, "Monitor taken again with its ref thrown away"}
+  @dropped {:info, "monitor_leak/dropped"}
 
   defp assert_fires(modules, mfa) do
-    {severity, title} = @dropped
+    {severity, kind} = @dropped
     found = fired(modules, :mailbox)
 
-    assert {severity, title, mfa} in found,
-           "expected #{inspect({severity, title, mfa})} in:\n" <>
+    assert {severity, kind, mfa} in found,
+           "expected #{inspect({severity, kind, mfa})} in:\n" <>
              Enum.map_join(found, "\n", &inspect/1)
   end
 
@@ -190,8 +190,7 @@ defmodule Argus.Soundness.RunsTest do
 
   describe "the timer loop and subscription rules read the split" do
     test "a subscription in a handle_continue/2 clause a handler continues to" do
-      assert {:warning, "Subscription made again each time a callback runs",
-              {R.ContinueResubscribes, :handle_continue, 2}} in fired(
+      assert {:warning, "repeated_subscription", {R.ContinueResubscribes, :handle_continue, 2}} in fired(
                [R.ContinueResubscribes],
                :mailbox
              )
@@ -201,7 +200,7 @@ defmodule Argus.Soundness.RunsTest do
       assert Enum.any?(
                fired([R.ContinueRearms], :mailbox),
                &match?(
-                 {_, "Periodic timer loop armed again while it runs", {R.ContinueRearms, _, _}},
+                 {_, "timer_loop_rearmed", {R.ContinueRearms, _, _}},
                  &1
                )
              )
@@ -213,7 +212,7 @@ defmodule Argus.Soundness.RunsTest do
   end
 
   describe "coupling: a request the start's continue chain makes, whatever else runs it again" do
-    @coupled "Coupled children under one_for_one"
+    @coupled "sibling_dependency/restart_isolation"
 
     defp coupled?(modules, sup),
       do: Enum.any?(fired(modules, :coupling), &match?({_, @coupled, {^sup, :init, 1}}, &1))
@@ -263,14 +262,14 @@ defmodule Argus.Soundness.RunsTest do
   # message a gen_statem is sent": a function an event is re-dispatched to
   # is a state when a transition names it, and a clause that reaches a
   # call has passed its head.
-  @statem {:error, "No clause for a message a gen_statem is sent"}
+  @statem {:error, "unhandled_info/sent/state_crash"}
 
   defp assert_statem(module, mfa) do
-    {severity, title} = @statem
+    {severity, kind} = @statem
     found = fired([module], :mailbox)
 
-    assert {severity, title, mfa} in found,
-           "expected #{inspect({severity, title, mfa})} in:\n" <>
+    assert {severity, kind, mfa} in found,
+           "expected #{inspect({severity, kind, mfa})} in:\n" <>
              Enum.map_join(found, "\n", &inspect/1)
   end
 

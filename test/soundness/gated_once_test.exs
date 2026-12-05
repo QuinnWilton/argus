@@ -22,15 +22,15 @@ defmodule Argus.Soundness.GatedOnceTest do
 
   alias Argus.Test.Soundness.Gated, as: G
 
-  @dropped {:info, "Monitor taken again with its ref thrown away"}
-  @loop "Periodic timer loop armed again while it runs"
+  @dropped {:info, "monitor_leak/dropped"}
+  @loop "timer_loop_rearmed"
 
   defp assert_fires(modules, mfa) do
-    {severity, title} = @dropped
+    {severity, kind} = @dropped
     found = fired(modules, :mailbox)
 
-    assert {severity, title, mfa} in found,
-           "expected #{inspect({severity, title, mfa})} in:\n" <>
+    assert {severity, kind, mfa} in found,
+           "expected #{inspect({severity, kind, mfa})} in:\n" <>
              Enum.map_join(found, "\n", &inspect/1)
   end
 

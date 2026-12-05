@@ -83,79 +83,58 @@ defmodule Argus.Soundness.EtsTest do
     {:ok, rows} = Memo.analyze(@modules, :ets)
 
     %{
-      found: MapSet.new(res.findings, &{&1.severity, &1.title, &1.mfa}),
+      found: MapSet.new(res.findings, &{&1.severity, &1.kind, &1.mfa}),
       reads: rows["ets_read_outside_owner"]
     }
   end
 
   @fires [
-    {:warning, "ETS table dies with its owner", {Probe.R2.G5.WarmRatesJob, :perform, 1}},
-    {:warning, "ETS table dies with its owner", {:probe_r2_g5_bridge, :init, 1}},
-    {:info, "ETS table read while its owner may be restarting",
-     {:probe_r2_g5_bridge, :lookup, 1}},
-    {:info, "ETS table read while its owner may be restarting", {Probe.R2.G5.Rates, :lookup, 1}},
-    {:warning, "ETS table dies with its owner", {Probe.R2.G7.KeeperServer, :"-init/1-fun-0-", 0}},
-    {:warning, "ETS table dies with its owner",
-     {Probe.R2.G7.KeeperTask, :"-handle_cast/2-fun-0-", 0}},
-    {:info, "ETS table read while its owner may be restarting",
-     {Probe.R2.G7.KeeperServer, :lookup, 1}},
-    {:info, "ETS table read while its owner may be restarting",
-     {Probe.R2.G5.WhereisClauses, :fetch, 2}},
-    {:info, "ETS table read while its owner may be restarting",
-     {Probe.R2.G5.WhereisNoted, :lookup, 1}},
-    {:info, "ETS table read while its owner may be restarting",
-     {Probe.R2.G7.Metrics, :lookup, 1}},
-    {:warning, "ETS table dies with its owner", {S2c.Ets.PlugOwner, :call, 2}},
-    {:warning, "ETS table dies with its owner", {S2c.Ets.StrategyNamed, :init, 1}},
-    {:warning, "ETS table dies with its owner", {S2c.Ets.StrategyKept, :init, 1}},
-    {:warning, "ETS table dies with its owner", {S2c.Ets.RatesHelper, :setup, 0}},
-    {:info, "ETS table read while its owner may be restarting",
-     {S2c.Ets.RatesHelper, :lookup, 1}},
-    {:warning, "ETS table dies with its owner", {S2c.Ets.KeeperMfa, :keep, 0}},
-    {:info, "ETS table read while its owner may be restarting", {S2c.Ets.KeeperMfa, :lookup, 1}},
-    {:warning, "ETS table dies with its owner", {S2c.Ets.KeeperAsync, :"-warm/0-fun-0-", 0}},
-    {:warning, "ETS table dies with its owner", {S2c.Ets.KeeperHanded, :"-init/1-fun-0-", 0}},
-    {:info, "ETS table read while its owner may be restarting",
-     {S2c.Ets.KeeperSelfRead, :handle_call, 3}},
-    {:info, "ETS table read while its owner may be restarting",
-     {S2c.Ets.WhereisInverted, :fetch, 1}},
-    {:info, "ETS table read while its owner may be restarting",
-     {S2c.Ets.WhereisOther, :fetch, 1}},
-    {:info, "ETS table read while its owner may be restarting",
-     {S2c.Ets.WhereisStored, :fetch, 1}},
-    {:info, "ETS table read while its owner may be restarting", {S2c.Ets.Counters, :get, 1}},
-    {:warning, "ETS table dies with its owner",
-     {S2c.Own.KeeperBeside, :"-start_link/1-fun-0-", 0}},
-    {:warning, "ETS table dies with its owner",
-     {S2c.Own2.AgentStart, :"-start_link/1-fun-0-", 0}},
+    {:warning, "ets_unprotected_owner", {Probe.R2.G5.WarmRatesJob, :perform, 1}},
+    {:warning, "ets_unprotected_owner", {:probe_r2_g5_bridge, :init, 1}},
+    {:info, "ets_read_outside_owner", {:probe_r2_g5_bridge, :lookup, 1}},
+    {:info, "ets_read_outside_owner", {Probe.R2.G5.Rates, :lookup, 1}},
+    {:warning, "ets_unprotected_owner", {Probe.R2.G7.KeeperServer, :"-init/1-fun-0-", 0}},
+    {:warning, "ets_unprotected_owner", {Probe.R2.G7.KeeperTask, :"-handle_cast/2-fun-0-", 0}},
+    {:info, "ets_read_outside_owner", {Probe.R2.G7.KeeperServer, :lookup, 1}},
+    {:info, "ets_read_outside_owner", {Probe.R2.G5.WhereisClauses, :fetch, 2}},
+    {:info, "ets_read_outside_owner", {Probe.R2.G5.WhereisNoted, :lookup, 1}},
+    {:info, "ets_read_outside_owner", {Probe.R2.G7.Metrics, :lookup, 1}},
+    {:warning, "ets_unprotected_owner", {S2c.Ets.PlugOwner, :call, 2}},
+    {:warning, "ets_unprotected_owner", {S2c.Ets.StrategyNamed, :init, 1}},
+    {:warning, "ets_unprotected_owner", {S2c.Ets.StrategyKept, :init, 1}},
+    {:warning, "ets_unprotected_owner", {S2c.Ets.RatesHelper, :setup, 0}},
+    {:info, "ets_read_outside_owner", {S2c.Ets.RatesHelper, :lookup, 1}},
+    {:warning, "ets_unprotected_owner", {S2c.Ets.KeeperMfa, :keep, 0}},
+    {:info, "ets_read_outside_owner", {S2c.Ets.KeeperMfa, :lookup, 1}},
+    {:warning, "ets_unprotected_owner", {S2c.Ets.KeeperAsync, :"-warm/0-fun-0-", 0}},
+    {:warning, "ets_unprotected_owner", {S2c.Ets.KeeperHanded, :"-init/1-fun-0-", 0}},
+    {:info, "ets_read_outside_owner", {S2c.Ets.KeeperSelfRead, :handle_call, 3}},
+    {:info, "ets_read_outside_owner", {S2c.Ets.WhereisInverted, :fetch, 1}},
+    {:info, "ets_read_outside_owner", {S2c.Ets.WhereisOther, :fetch, 1}},
+    {:info, "ets_read_outside_owner", {S2c.Ets.WhereisStored, :fetch, 1}},
+    {:info, "ets_read_outside_owner", {S2c.Ets.Counters, :get, 1}},
+    {:warning, "ets_unprotected_owner", {S2c.Own.KeeperBeside, :"-start_link/1-fun-0-", 0}},
+    {:warning, "ets_unprotected_owner", {S2c.Own2.AgentStart, :"-start_link/1-fun-0-", 0}},
     # A read reaches only a table its operand can name: a literal the
     # named table (an unnamed one shares its atom, one creation branch
     # makes it unnamed, options built at run time may name it), a
     # caller's literal through a helper, and a parameter's field whatever
     # the reference is.
-    {:info, "ETS table read while its owner may be restarting",
-     {Rows.Ets.NamedServer, :lookup, 1}},
-    {:info, "ETS table read while its owner may be restarting", {Rows.Ets.OptionNamed, :read, 1}},
-    {:info, "ETS table read while its owner may be restarting",
-     {Rows.Ets.HelperNamed, :fetch, 2}},
-    {:info, "ETS table read while its owner may be restarting",
-     {Rows.Ets.StateTableReader, :peek, 2}},
-    {:info, "ETS table read while its owner may be restarting",
-     {Rows.Ets.ConfiguredOptions, :read, 1}},
+    {:info, "ets_read_outside_owner", {Rows.Ets.NamedServer, :lookup, 1}},
+    {:info, "ets_read_outside_owner", {Rows.Ets.OptionNamed, :read, 1}},
+    {:info, "ets_read_outside_owner", {Rows.Ets.HelperNamed, :fetch, 2}},
+    {:info, "ets_read_outside_owner", {Rows.Ets.StateTableReader, :peek, 2}},
+    {:info, "ets_read_outside_owner", {Rows.Ets.ConfiguredOptions, :read, 1}},
     # An owner with a restart of its own, beside an application's root:
     # a supervisor another tree also starts, one a start/2 that is no
     # Application's starts, one nothing starts, a worker start/2 starts,
     # a keeper the root spawns, and the root's child.
-    {:info, "ETS table read while its owner may be restarting",
-     {:rows_snapshot_reader, :dual, 1}},
-    {:info, "ETS table read while its owner may be restarting",
-     {:rows_snapshot_reader, :fake, 1}},
-    {:info, "ETS table read while its owner may be restarting",
-     {:rows_snapshot_reader, :branch, 1}},
-    {:info, "ETS table read while its owner may be restarting",
-     {:rows_snapshot_reader, :worker, 1}},
-    {:info, "ETS table read while its owner may be restarting", {:rows_root_tabs, :keeper, 1}},
-    {:info, "ETS table read while its owner may be restarting", {:rows_root_tabs, :child, 1}}
+    {:info, "ets_read_outside_owner", {:rows_snapshot_reader, :dual, 1}},
+    {:info, "ets_read_outside_owner", {:rows_snapshot_reader, :fake, 1}},
+    {:info, "ets_read_outside_owner", {:rows_snapshot_reader, :branch, 1}},
+    {:info, "ets_read_outside_owner", {:rows_snapshot_reader, :worker, 1}},
+    {:info, "ets_read_outside_owner", {:rows_root_tabs, :keeper, 1}},
+    {:info, "ets_read_outside_owner", {:rows_root_tabs, :child, 1}}
   ]
 
   @quiet [
@@ -170,9 +149,9 @@ defmodule Argus.Soundness.EtsTest do
     {:rows_root_tabs, :lookup, 1}
   ]
 
-  for {severity, title, mfa} <- @fires do
-    test "#{inspect(mfa)} keeps #{severity}: #{title}", %{found: found} do
-      assert {unquote(severity), unquote(title), unquote(Macro.escape(mfa))} in found
+  for {severity, kind, mfa} <- @fires do
+    test "#{inspect(mfa)} keeps #{severity}: #{kind}", %{found: found} do
+      assert {unquote(severity), unquote(kind), unquote(Macro.escape(mfa))} in found
     end
   end
 
@@ -227,16 +206,16 @@ defmodule Argus.Soundness.EtsTest do
 
   defp census do
     {:ok, res} = Memo.run_analyses(@census, analyses: [:ets])
-    MapSet.new(res.findings, &{&1.severity, &1.title, &1.mfa})
+    MapSet.new(res.findings, &{&1.severity, &1.kind, &1.mfa})
   end
 
-  defp quiet?(found, title, mfa), do: not Enum.any?(found, &match?({_, ^title, ^mfa}, &1))
+  defp quiet?(found, kind, mfa), do: not Enum.any?(found, &match?({_, ^kind, ^mfa}, &1))
 
   # census: dynamic-restart
   # An owner a DynamicSupervisor starts was excused as permanent whatever
   # restart the start gives it (dynamic_restart, supervision.dl).
   describe "census hole: an owner its dynamic start makes temporary" do
-    @dies "ETS table dies with its owner"
+    @dies "ets_unprotected_owner"
 
     for mod <- [
           Census.Ets.TempOwner,
@@ -260,7 +239,7 @@ defmodule Argus.Soundness.EtsTest do
   # A computed-name read the owner's own process also ran was taken as the
   # owner's alone (the computed-name clause's !owner_reaches).
   describe "census hole: a computed-name read its callers run too" do
-    @read "ETS table read while its owner may be restarting"
+    @read "ets_read_outside_owner"
 
     for mfa <- [
           {Census.Ets.Shard, :get, 2},
@@ -283,7 +262,7 @@ defmodule Argus.Soundness.EtsTest do
   # A lookup of any table in a start function quieted its unguarded
   # create of another (!asks_first, !gives_table_away).
   describe "census hole: a start function's lookup of another table" do
-    @start "Named ETS table created in start_link fails the server's restart"
+    @start "ets_created_in_start"
 
     for mfa <- [
           {Census.Ets.InfoSame, :start_link, 1},

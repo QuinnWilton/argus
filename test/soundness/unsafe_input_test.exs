@@ -17,19 +17,19 @@ defmodule Argus.Soundness.UnsafeInputTest do
     %{mods: mods, sev: severities(mods, [:unsafe_input])}
   end
 
-  @atom_export "Dynamic atom creation reachable from an exported function"
-  @atom_socket "Unbounded atom creation fed by request data from a socket handler"
-  @deser_socket "binary_to_term without :safe fed by request data from a socket handler"
-  @deser_acceptor "binary_to_term without :safe fed by request data from an acceptor-pool socket handler"
-  @deser_gated "binary_to_term without :safe, behind a signature check"
-  @deser_unsafe "binary_to_term without :safe"
-  @code_caller_fed "Dynamic code execution of a caller's input"
-  @command_export "Subprocess execution of a caller's input"
+  @atom_export "sink_without_request_path/atom"
+  @atom_socket "sink_reachable/atom/fed/raw_socket"
+  @deser_socket "sink_reachable/deserialization/fed/raw_socket"
+  @deser_acceptor "acceptor_socket"
+  @deser_gated "secret_gated_decode"
+  @deser_unsafe ~r"/deserialization(/|$)"
+  @code_caller_fed "code_caller_fed"
+  @command_export "sink_without_request_path/command"
 
   describe "atoms made of atoms" do
     test "an atom a lookup chose, a request's atoms and fed-back atoms stay reported", %{sev: sev} do
       # Review probes (parent: 00ffcf45 / 0df71b52's parents).
-      assert severity(sev, "G2.AtomExistingPlug", :call, "Unbounded atom creation") == :error
+      assert severity(sev, "G2.AtomExistingPlug", :call, "sink_reachable/atom") == :error
       assert severity(sev, "G2.AtomExistingChain", :cache_key, @atom_export) == :warning
       assert severity(sev, "G2.AtomExistingChain", :scoped, @atom_export) == :warning
       assert severity(sev, "G2.AtomChain", :nested, @atom_export) == :warning
@@ -47,12 +47,18 @@ defmodule Argus.Soundness.UnsafeInputTest do
         assert severity(sev, mod, fun, @atom_export) == :warning, "#{mod}.#{fun}"
       end
 
-      assert severity(sev, "Adv.Atoms.RoomLive", :topic, "Unbounded atom creation") == :warning
+      assert severity(sev, "Adv.Atoms.RoomLive", :topic, "sink_reachable/atom") == :warning
     end
 
     test "an atom's name one way and a caller's list the other is no bound", %{sev: sev} do
       assert severity(sev, "Adv.Atoms.Meet", :name, @atom_export) == :warning
-      assert severity(sev, "Adv.Atoms.Meet", :decode, "binary_to_term") == :error
+
+      assert severity(
+               sev,
+               "Adv.Atoms.Meet",
+               :decode,
+               ~r"decode|deserialization"
+             ) == :error
     end
 
     test "counts multiply and literals join as a set", %{sev: sev} do
@@ -71,16 +77,39 @@ defmodule Argus.Soundness.UnsafeInputTest do
             {"Adv.Atoms.Quiet", :arms},
             {"Adv.Atoms.FoldQuiet", :tag}
           ] do
-        assert severity(sev, mod, fun, "atom") == nil, "#{mod}.#{fun}"
+        assert severity(
+                 sev,
+                 mod,
+                 fun,
+                 "/atom"
+               ) == nil,
+               "#{mod}.#{fun}"
       end
     end
   end
 
   describe "cookies" do
     test "an unverified cookie after a signed fetch is request data", %{sev: sev} do
-      assert severity(sev, "G1.Prefs", :load, "binary_to_term") == :error
-      assert severity(sev, "G1.CookieController", :prefs, "binary_to_term") == :error
-      assert severity(sev, "G1.CookieController", :theme, "atom") == :error
+      assert severity(
+               sev,
+               "G1.Prefs",
+               :load,
+               ~r"decode|deserialization"
+             ) == :error
+
+      assert severity(
+               sev,
+               "G1.CookieController",
+               :prefs,
+               ~r"decode|deserialization"
+             ) == :error
+
+      assert severity(
+               sev,
+               "G1.CookieController",
+               :theme,
+               "/atom"
+             ) == :error
     end
 
     test "only the verified names read off the returned conn are the server's", %{mods: mods} do
@@ -96,8 +125,19 @@ defmodule Argus.Soundness.UnsafeInputTest do
 
   describe "templates" do
     test "a render naming its template carries the request's params", %{sev: sev} do
-      assert severity(sev, "G8.CalcView", :"result.json", "code execution") == :error
-      assert severity(sev, "G8.ScopesView", :"-_scopes.html/1-fun-0-", "atom") == :error
+      assert severity(
+               sev,
+               "G8.CalcView",
+               :"result.json",
+               ~r"(^|/)code"
+             ) == :error
+
+      assert severity(
+               sev,
+               "G8.ScopesView",
+               :"-_scopes.html/1-fun-0-",
+               "/atom"
+             ) == :error
     end
 
     test "through a dispatch only to the template the name picks", %{mods: mods} do
@@ -118,7 +158,8 @@ defmodule Argus.Soundness.UnsafeInputTest do
 
   describe "task streams" do
     test "a stream a request does not enumerate itself is unbounded", %{mods: mods, sev: sev} do
-      assert severity(sev, "G1.BackgroundStreamLive", :fan_out, "without limit") == :error
+      assert severity(sev, "G1.BackgroundStreamLive", :fan_out, "unbounded_children_from_request") ==
+               :error
 
       vias =
         for [_, _, via, _] <- rows(mods, :unsafe_input, "unbounded_children_from_request"),
@@ -149,8 +190,8 @@ defmodule Argus.Soundness.UnsafeInputTest do
     end
 
     test "a program that runs none of its arguments stays quiet", %{sev: sev} do
-      assert severity(sev, "Adv.Found.Quiet", :dims, "Subprocess") == nil
-      assert severity(sev, "Adv.Found.Quiet", :literal, "Subprocess") == nil
+      assert severity(sev, "Adv.Found.Quiet", :dims, "command") == nil
+      assert severity(sev, "Adv.Found.Quiet", :literal, "command") == nil
     end
   end
 
@@ -236,7 +277,7 @@ defmodule Argus.Soundness.UnsafeInputTest do
 
   defp census do
     {:ok, res} = Argus.Test.Memo.run_analyses(@census, analyses: [:unsafe_input])
-    MapSet.new(res.findings, &{&1.severity, &1.title, &1.mfa})
+    MapSet.new(res.findings, &{&1.severity, &1.kind, &1.mfa})
   end
 
   defp census_quiet?(mod), do: not Enum.any?(census(), &match?({_, _, {^mod, _, _}}, &1))
