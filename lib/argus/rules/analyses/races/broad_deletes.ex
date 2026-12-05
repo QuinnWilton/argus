@@ -22,10 +22,7 @@ defmodule Argus.Rules.Analyses.Races.BroadDeletes do
   @doc "A delete by key, as opposed to deleting the table or one object."
   relation key_delete(delete: instr_id, func: func_id), private: true
 
-  rule key_delete(d, f) do
-    ets_operation(id: d, func: f, operation: "delete", kind: "write")
-    operation_key(operation: d)
-  end
+  rule key_delete(d, f), do: ets_operation(id: d, func: f, operation: "delete", kind: "write")
 
   @doc "An exit signal that may stop another process (stopping_exit: not `:normal`)."
   relation kills(site: instr_id, func: func_id), private: true
@@ -65,8 +62,6 @@ defmodule Argus.Rules.Analyses.Races.BroadDeletes do
 
   rule broad_delete(func: f, before: r, delete: d, table: table, key: k, kind: "after_read") do
     key_delete(d, f)
-    ets_operation(id: r, func: f, operation: op, kind: "read")
-    row_read_operation(op)
     delete_order.runs_after(r, d)
     operation_key(r, k)
     k != {:dynamic}
@@ -112,28 +107,28 @@ defmodule Argus.Rules.Analyses.Races.BroadDeletes do
   end
 
   @doc "A table another process can write: public, or handed in by the program's users."
-  relation writable_elsewhere(table: table_ident), private: true
+  relation writable_elsewhere(table: table_ident), inline: true, private: true
 
-  rule writable_elsewhere(table) do
-    contended(table: table)
-    race_table_public(table)
-  end
-
-  rule writable_elsewhere(table) do
-    contended(table: table)
-    table = {:handed_in, _, _}
-  end
+  rule writable_elsewhere(table), do: race_table_public(table)
+  rule writable_elsewhere(table), do: table = {:handed_in, _, _}
 
   @doc """
   A delete by key on a shared table takes a row another process made for itself, which
   the function never read or which came after the kill. A delete ets_check_then_act reports
   is left to it.
   """
-  relation broad_delete_race(func: func_id, before: instr_id, delete: instr_id, kind: symbol),
-    private: true
+  relation broad_delete_race(
+             func: func_id,
+             before: instr_id,
+             delete: instr_id,
+             table: table_ident,
+             key: ident,
+             kind: symbol
+           ),
+           private: true
 
-  rule broad_delete_race(func: f, before: b, delete: d, kind: kind) do
-    broad_delete(func: f, before: b, delete: d, table: table, kind: kind)
+  rule broad_delete_race(func: f, before: b, delete: d, table: table, key: k, kind: kind) do
+    broad_delete(func: f, before: b, delete: d, table: table, key: k, kind: kind)
     writable_elsewhere(table)
     takes_own_row(func: f, before: b, delete: d)
     not ets_check_then_act(write: d)
@@ -162,9 +157,8 @@ defmodule Argus.Rules.Analyses.Races.BroadDeletes do
 
   rule ets_broad_delete(mod: mod, func: f, name: name, key: key, before: b, delete: d, kind: kind) do
     broad_deletes.reported(func: f, read: b, write: d, kind: kind)
-    broad_delete(func: f, before: b, delete: d, table: table, key: k, kind: kind)
+    broad_delete_race(func: f, before: b, delete: d, table: table, key: k, kind: kind)
     key_text(k, key)
-    writable_elsewhere(table)
     deleted_table_shown_as(table, name)
     in_module(f, mod)
   end
@@ -180,7 +174,6 @@ defmodule Argus.Rules.Analyses.Races.BroadDeletes do
   end
 
   rule deleted_table_shown_as({:new, n}, {:by_name, name}) do
-    contended(table: {:new, n})
     table_made_at({:new, n}, made)
     ets_new(id: made, name: name)
   end
