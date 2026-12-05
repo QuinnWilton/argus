@@ -933,11 +933,7 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   """
   relation taken_by(id: instr_id, message: message, how: symbol), private: true
 
-  rule taken_by(id, msg, "reason") do
-    down_type_at(id: id)
-    info_message(site: id, message: msg)
-    msg = {:tagged, ":DOWN"}
-  end
+  rule taken_by(id, {:tagged, ":DOWN"}, "reason"), do: down_type_at(id: id)
 
   rule taken_by(id, {:tagged, ":EXIT"}, "exit") do
     info_message(site: id, message: {:tagged, ":EXIT"}, source: "exit")

@@ -192,7 +192,6 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   # (`monitor_released_after`, which follows the list into a releasing closure run on
   # every element).
   rule released_by_run(s, g) do
-    monitor_call(id: s, func: g)
     hands_back_monitor(s, g)
     element_fun(fun: g, answers: "kept")
     not run_unreleased(g)
@@ -448,10 +447,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   """
   relation monitored_arg(site: instr_id, func: func_id, arg: number), private: true
 
-  rule monitored_arg(s, f, p) do
-    monitor_call(id: s, func: f)
-    monitor_target_arg(s, f, p)
-  end
+  rule monitored_arg(s, f, p), do: monitor_target_arg(s, f, p)
 
   @doc """
   Stores whose removal permits another monitor: the store checked by registration, or

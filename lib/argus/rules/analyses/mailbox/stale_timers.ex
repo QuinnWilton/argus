@@ -199,7 +199,6 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   relation runs_only_on_the_way_out(func: func_id), private: true
 
   rule runs_only_on_the_way_out(c), do: terminate_callback(func: c)
-  rule runs_only_on_the_way_out(c), do: terminate_helper(c)
   rule runs_only_on_the_way_out(c), do: terminate_helper2(c)
 
   @doc """
@@ -571,7 +570,6 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
     private: true
 
   rule rearm_site(arm_site: arm_site, arm: a, key: key, message: msg) do
-    timer_key(a, key)
     stored_message(key, a, msg)
     timer_arm(id: arm_site, func: a, target: "self")
     in_module(a, mod)

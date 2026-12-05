@@ -335,7 +335,6 @@ defmodule Argus.Rules.Analyses.Mailbox.TimerLoops do
            private: true
 
   rule path_arm(entry: e, call: c, func: g, arm: b, literal: lit) do
-    rearm_entry(entry: e)
     call_instr(func: e, id: c)
     arm_path.reaches(c, g)
     self_arm(b, g, lit)
@@ -343,7 +342,6 @@ defmodule Argus.Rules.Analyses.Mailbox.TimerLoops do
   end
 
   rule path_arm(entry: e, call: c, func: g, arm: b, literal: lit) do
-    rearm_entry(entry: e)
     call_instr(func: e, id: c)
     arm_path.reaches(c, g)
     arms_from_param(b, g, p)

@@ -77,14 +77,12 @@ defmodule Argus.Rules.Analyses.Mailbox.TaskResults do
   end
 
   rule reply_taken(f) do
-    starts_linked_task(func: f)
     task_runs_in(m, f)
     callback_function(m, "handle_info", h)
     takes_task_reply(h)
   end
 
   rule reply_taken(f) do
-    starts_linked_task(func: f)
     task_runs_in(m, f)
     statem_info_open(mod: m, shape: "tuple")
   end
