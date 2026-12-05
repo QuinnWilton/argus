@@ -18,6 +18,7 @@ defmodule Argus.TiersTest do
     Argus.ConfigError,
     Argus.Env,
     Argus.Offline,
+    Argus.Priors,
     Argus.Store,
     Mix.Tasks.Argus,
     Mix.Tasks.Argus.Debug,
@@ -66,12 +67,14 @@ defmodule Argus.TiersTest do
   # What a reader of raw facts calls.
   @reading [
     Argus.Facts,
+    Argus.Facts.Diff,
     Argus.Facts.Format,
     Argus.FactsDir,
     Argus.Pipeline,
     Argus.Transcript.Function,
     Argus.Tsv,
-    Argus.Values
+    Argus.Values,
+    Argus.Values.Renaming
   ]
 
   # The tasks of work on argus itself: compiled from `dev/`, and what

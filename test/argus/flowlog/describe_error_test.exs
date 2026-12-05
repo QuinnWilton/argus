@@ -23,7 +23,7 @@ defmodule Argus.FlowLog.DescribeErrorTest do
              ~w(lib/argus/flowlog.ex lib/argus/graph.ex lib/argus/run.ex lib/argus/driver.ex) ++
              ~w(lib/argus/stage_fallback.ex dev/argus/changes.ex lib/argus/analysis.ex) ++
              ~w(lib/argus/analysis/catalog.ex lib/argus/analysis/packaged.ex) ++
-             ~w(lib/argus/analysis/extraction.ex)
+             ~w(lib/argus/facts_dir.ex)
 
   @own_describers ~w(lib/argus/flowlog/toolchain.ex lib/argus/flowlog/prebuilt.ex)
 

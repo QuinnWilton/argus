@@ -310,7 +310,7 @@ defmodule Argus.Analysis do
   `ARGUS_CACHE_DIR` or `store:` in the project's `argus:`: facts, solves
   and the program as written all go there, and the store every project
   shares is neither read nor written. The engine toolchain is the one
-  thing shared still ("What a run writes, and where" in `Argus.Run`).
+  thing shared still ("What a run writes, and where" in `Argus`).
   A call that forgets its `store:` writes to the shared store with no
   sign, so a package's `test_helper.exs` does well to set
   `ARGUS_CACHE_DIR` too: to a temporary directory, or to one that must

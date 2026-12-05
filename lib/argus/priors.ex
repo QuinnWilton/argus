@@ -1,44 +1,58 @@
 defmodule Argus.Priors do
-  @moduledoc false
+  @moduledoc """
+  Heuristic facts: a classifier's answers to the questions bytecode cannot
+  settle, as layer-3 relations.
 
-  # Heuristic facts: a classifier's answers to the questions bytecode cannot
-  # settle, as layer-3 relations.
-  #
-  # Some judgements an analysis needs are ones a reader makes from names —
-  # whether `totp_seed` is a secret, whether a module fronts a process,
-  # what a helper reads, whether the string a library makes an atom of is
-  # a pool's name or a URL's scheme. `Argus.Priors` asks those of a System-One model
-  # (typesafe.ai's Jev, through `Argus.Priors.Jev`) and writes the answers
-  # into the facts directory as `prior_*` relations, each row with the
-  # model's probability in thousandths. Rules read them as a positive
-  # premise only: a prior can add a finding marked heuristic or move a
-  # severity, never remove a structural row, so a run with priors reports
-  # everything a run without them does.
-  #
-  # ## Modes
-  #
-  # Off by default: nothing is asked and every prior relation is empty. In
-  # `:cached_only` mode answers come from `Argus.Priors.Cache` alone — a
-  # cassette imported with `mix argus.priors import` makes such a run
-  # deterministic and offline. In `:live` mode misses are asked of the
-  # oracle, which needs `TYPESAFE_API_KEY` (or an `:oracle` of your own).
-  #
-  #     Argus.run_analyses(mods, analyses: [:exposure], priors: :live)
-  #     Argus.run_analyses(mods, analyses: [:exposure], priors: :cached_only)
-  #
-  # The other options (`:oracle`, `:oracle_opts`, `:model`, `:cache_dir`,
-  # `:batch_size`, `:concurrency`) are `Argus.Priors.Driver.derive/3`'s,
-  # passed under `:priors_opts`.
-  #
-  # ## Questions
-  #
-  # Each `Argus.Priors.Question` fills one relation from the residue of one
-  # judgement. `questions/0` lists the built-in ones; the calibration that
-  # admitted each is in the module's own docs.
+  Some judgements an analysis needs are ones a reader makes from names —
+  whether `totp_seed` is a secret, whether a module fronts a process,
+  what a helper reads, whether the string a library makes an atom of is
+  a pool's name or a URL's scheme. `Argus.Priors` asks those of a System-One model
+  (typesafe.ai's Jev, through `Argus.Priors.Jev`) and writes the answers
+  into the facts directory as `prior_*` relations, each row with the
+  model's probability in thousandths. Rules read them as a positive
+  premise only: a prior can add a finding marked heuristic or move a
+  severity, never remove a structural row, so a run with priors reports
+  everything a run without them does.
+
+  ## Modes
+
+  Off by default: nothing is asked and every prior relation is empty. In
+  `:cached_only` mode answers come from `Argus.Priors.Cache` alone — a
+  cassette imported with `mix argus.priors import` makes such a run
+  deterministic and offline. In `:live` mode misses are asked of the
+  oracle, which needs `TYPESAFE_API_KEY` (or an `:oracle` of your own).
+
+      Argus.run_analyses(mods, analyses: [:exposure], priors: :live)
+      Argus.run_analyses(mods, analyses: [:exposure], priors: :cached_only)
+
+  The other options (`:oracle`, `:oracle_opts`, `:model`, `:cache_dir`,
+  `:batch_size`, `:concurrency`) are `Argus.Priors.Driver.derive/3`'s,
+  passed under `:priors_opts`.
+
+  ## Questions
+
+  Each `Argus.Priors.Question` fills one relation from the residue of one
+  judgement. `questions/0` lists the built-in ones; the calibration that
+  admitted each is in the module's own docs.
+  """
 
   alias Argus.Priors.{Driver, Jev}
 
   @type mode :: :off | :cached_only | :live
+
+  @typedoc """
+  What asking one question cost: the subjects it was asked of, the
+  requests made, and of the answers how many the cache held, how many
+  the oracle was asked and how many failed, with the tokens sent.
+  """
+  @type stats :: %{
+          subjects: non_neg_integer(),
+          requests: non_neg_integer(),
+          cached: non_neg_integer(),
+          asked: non_neg_integer(),
+          failed: non_neg_integer(),
+          input_tokens: non_neg_integer()
+        }
 
   @questions [
     Argus.Priors.Questions.PeerAnswers,
@@ -104,7 +118,7 @@ defmodule Argus.Priors do
   set every prior relation, empty or not.
   """
   @spec rows(Argus.Facts.t(), keyword()) ::
-          {%{atom() => [[String.t()]]}, %{module() => Driver.stats()}}
+          {%{atom() => [[String.t()]]}, %{module() => stats()}}
   def rows(facts, opts) do
     questions = Keyword.get(opts, :questions, @questions)
     {rows, stats} = Driver.derive_all(questions, facts, opts)

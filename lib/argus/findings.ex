@@ -333,7 +333,7 @@ defmodule Argus.Findings do
     extracts only what no earlier run kept for the same code, and
     solves only what no earlier run solved over the same inputs.
   - `:manifest` — where the graph is kept between calls: a call after
-    an edit runs only what the edit reached (`Argus.Run`).
+    an edit runs only what the edit reached (`Argus`, "Options").
   - `:concurrency` — analyses placed side by side (default: the
     scheduler count, capped at 4).
   - `:timeout` — how long a solve's commit may run (default five

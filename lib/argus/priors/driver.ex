@@ -20,14 +20,7 @@ defmodule Argus.Priors.Driver do
 
   @type mode :: :cached_only | :live
 
-  @type stats :: %{
-          subjects: non_neg_integer(),
-          requests: non_neg_integer(),
-          cached: non_neg_integer(),
-          asked: non_neg_integer(),
-          failed: non_neg_integer(),
-          input_tokens: non_neg_integer()
-        }
+  @type stats :: Argus.Priors.stats()
 
   @default_batch 10
   @default_concurrency 16

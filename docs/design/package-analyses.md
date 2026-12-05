@@ -106,7 +106,7 @@ kept with the engine toolchain instead (`ARGUS_FLOWLOG_DIR`): argus's
 own rules as files, the same for every store, and for each program
 solved its plan (and compiled engine), keyed by the program's text.
 The toolchain is minutes to build, so it is shared on purpose; the
-table is in `Argus.Run`, "What a run writes, and where".
+table is in `Argus`, "What a run writes, and where".
 
 ### Several names over one program
 
