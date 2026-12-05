@@ -663,18 +663,8 @@ defmodule Argus.Rules.Clientlib.Concurrency do
     rule requested_at(site: s, callback: c, mod: m, kind: kind) do
       request_clause(c, m, kind)
       clause_call(s, c, t)
-      requested_tag(m, kind, t)
+      requested({:mod, m}, kind, {:tag, t})
     end
-
-    @doc """
-    mod's server may be asked for a clause tagged `tag`, the tag as a clause
-    spells it. A join of a clause's tag with `requested` goes through here:
-    matched in place, the tag is compared after every request of the module
-    has met every clause of it.
-    """
-    relation requested_tag(mod: module_name, kind: symbol, tag: symbol)
-
-    rule requested_tag(m, kind, t), do: requested({:mod, m}, kind, {:tag, t})
   end
 
   @doc """
