@@ -20,8 +20,6 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   # protected/private tables would reject non-owner writes. A single-process pair has no
   # assumed external rival; only visible forwarded uses can name this table.
 
-  rule runs.seed(f), do: reads_then_writes(func: f)
-
   rule shown_key(k), do: decides_write(row: {_, k})
   rule shown_key(k), do: broad_delete(key: k)
 
