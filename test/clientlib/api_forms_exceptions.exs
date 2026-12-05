@@ -78,6 +78,15 @@
     ]
   },
   %{
+    reason:
+      "By design: this arity takes the whole configuration as one list, in which a fun " <>
+        "is no argument of the call for the table to read.",
+    forms: [
+      "fun_sink: :application.set_env/1",
+      "fun_sink: :application.set_env/2"
+    ]
+  },
+  %{
     reason: "By design: this arity names no node.",
     forms: [
       "node_operation_api: :erlang.spawn/1",
@@ -195,9 +204,7 @@
       "option_merge_api: Keyword.merge/3",
       "option_merge_api: Map.merge/3",
       "inspect_renderer_api: Inspect.Any.inspect/2",
-      "inspect_renderer_api: Inspect.Map.inspect/2",
-      "fun_sink: :application.set_env/1",
-      "fun_sink: :application.set_env/2"
+      "inspect_renderer_api: Inspect.Map.inspect/2"
     ]
   },
   %{
