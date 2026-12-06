@@ -5,9 +5,9 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
   through returned results, arguments, and loops.
   Consumers supply checks and acts with a resource and a key, each an `ident`: what
   names it in the function holding the site. Parameters and tuple elements are
-  translated at calls. A literal, `any()`, and a table an allocation site makes or the
-  program's users hand in cross unchanged; a module's field table crosses within that
-  module. A local or a field identity does not cross.
+  translated at calls. A literal, `any()`, the calling process and a table an allocation
+  site makes or the program's users hand in cross unchanged; a module's field table
+  crosses within that module. A local or a field identity does not cross.
   `CheckThenActOnNamed` is the component for resources that have a name beyond the
   function: there a parameter the caller fills from a field is also what the instance
   says the field holds in the caller.
@@ -75,14 +75,17 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
         ]
 
   @doc """
-  Identities crossing calls unchanged: literals, `any()`, a registry's names, and the
-  tables an allocation site makes or the program's users hand in (`table_resource`).
+  Identities crossing calls unchanged: literals, `any()`, a registry's names, the
+  calling process (a callee runs in its caller's process, and a fun handed to a spawn
+  is not followed), and the tables an allocation site makes or the program's users hand
+  in (`table_resource`).
   """
   relation crosses_calls(ident: ident), private: true, inline: true
 
   rule crosses_calls(s) do
-    (s = {:literal, _}) or (s = {:any}) or (s = {:names, _}) or (s = {:ets_table, {:new, _}}) or
-      (s = {:ets_table, {:slice, _, _}}) or (s = {:ets_table, {:handed_in, _, _}})
+    (s = {:literal, _}) or (s = {:any}) or (s = {:names, _}) or (s = {:self}) or
+      (s = {:ets_table, {:new, _}}) or (s = {:ets_table, {:slice, _, _}}) or
+      (s = {:ets_table, {:handed_in, _, _}})
   end
 
   @doc """

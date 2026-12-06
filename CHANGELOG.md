@@ -1277,6 +1277,11 @@ and by relations between the fixtures, and each has a fixture pair.
     key's open origin was filed under the caller's parameter, and met
     the reader only where the two positions were the same. Held by a
     generated scenario (`published_read`) in place of a fixture pair.
+  - A check and an act on a process's own row (`self()` as the key)
+    meet where they are in two functions: `ets_missing_row` and the
+    other check-then-act findings were reported for such a pair only
+    where one function held both. Held by a generated scenario
+    (`row_missing`).
 - `shutdown`:
   - `kills_monitored_child` is reported for a monitored process stopped
     with `Agent.stop`, `:gen_server.stop`, `:gen_statem.stop`,

@@ -43,18 +43,6 @@
         "the pair is reported."
   },
   %{
-    name: "a process's own row checked and counted in two functions",
-    property: :planted,
-    knobs: %{class: :row_missing, key: :own, where: [:act_helper, :check_helper]},
-    reason:
-      "A miss of `CheckThenAct` (clientlib/check_then_act.ex): a key that is " <>
-        "`self()` at the check and `self()` at the act is one key where a function " <>
-        "holds both, and the process is the same in a helper it calls, but " <>
-        "`crosses_calls` carries literals, `any()`, names and tables across a call " <>
-        "and not `self()`, so the pair never meets. With the lookup and the count in " <>
-        "one function it is reported."
-  },
-  %{
     name: "an agent started under a looked-up name by a helper that hands the answer back",
     property: :planted,
     knobs: %{class: :name_claimed, start: :agent, where: :helper},
