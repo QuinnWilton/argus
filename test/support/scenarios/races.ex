@@ -10,7 +10,10 @@ defmodule Argus.Test.Scenarios.Races do
   reader's key, and by the processes that write and read), a row
   counted after a lookup found it while another process takes it, and
   a start decided by a lookup: of the name it registers, or in the
-  registry its child registers in.
+  registry its child registers in. Two classes are modules of their
+  own: the harms of an ETS read that decides a write
+  (`Argus.Test.Scenarios.Races.RowHarm`), and those of a dirty Mnesia
+  pair (`Argus.Test.Scenarios.Races.RecordPair`).
 
   Most repairs are the planted program one step away: the two
   operations in the other order, on another key or another table, a
@@ -21,10 +24,13 @@ defmodule Argus.Test.Scenarios.Races do
   @behaviour Argus.Test.Scenarios.Class
 
   alias Argus.Test.Scenarios
+  alias Argus.Test.Scenarios.Races.RecordPair
+  alias Argus.Test.Scenarios.Races.RowHarm
 
   @classes [
     :name_released,
     :row_rival,
+    :row_harm,
     :broad_delete,
     :claim_cleared,
     :published_early,
@@ -32,7 +38,8 @@ defmodule Argus.Test.Scenarios.Races do
     :published_across,
     :row_missing,
     :name_claimed,
-    :child_claimed
+    :child_claimed,
+    :record_pair
   ]
 
   @doc "The classes this module holds."
@@ -61,12 +68,17 @@ defmodule Argus.Test.Scenarios.Races do
       # The row's key: three elements, or a pair. (A bare variable for
       # a key may be any term, the rival's other key among them.)
       key: [:triple, :pair],
-      rival: [:delete, :insert],
-      # The repair: the rival works on a row under another key, or on
-      # another table.
-      repair: [:other_key, :other_table]
+      # The rival's write: spelled in the export, or a delete in another
+      # module's one-line accessor that the export hands the key.
+      rival: [:delete, :insert, :accessor],
+      # The repair: the rival works on a row under another key (a tuple
+      # of another shape, an atom, or its own pid), or on another table.
+      repair: [:other_key, :other_table, :literal_row, :own_row]
     ]
   end
+
+  def shapes(:row_harm), do: RowHarm.shapes()
+  def shapes(:record_pair), do: RecordPair.shapes()
 
   def shapes(:broad_delete) do
     [
@@ -284,6 +296,9 @@ defmodule Argus.Test.Scenarios.Races do
     }
   end
 
+  def expectation(%{class: :row_harm} = k), do: RowHarm.expectation(k)
+  def expectation(%{class: :record_pair} = k), do: RecordPair.expectation(k)
+
   def expectation(%{class: class, table: table}) when class in [:broad_delete, :claim_cleared] do
     handed = if table == :named, do: 0, else: 1
 
@@ -440,13 +455,22 @@ defmodule Argus.Test.Scenarios.Races do
       cond do
         planted? -> {table, key}
         k.repair == :other_key -> {table, short}
-        true -> {spare, key}
+        k.repair == :literal_row -> {table, ":meta"}
+        k.repair == :own_row -> {table, "self()"}
+        k.repair == :other_table -> {spare, key}
       end
 
-    rival =
+    {rival, store} =
       case k.rival do
-        :delete -> ":ets.delete(#{rival_table}, #{rival_key})"
-        :insert -> ":ets.insert(#{rival_table}, {#{rival_key}, 0})"
+        :delete ->
+          {":ets.delete(#{rival_table}, #{rival_key})", ""}
+
+        :insert ->
+          {":ets.insert(#{rival_table}, {#{rival_key}, 0})", ""}
+
+        :accessor ->
+          {"__MODULE__.Store.remove(#{rival_key})",
+           "\n  defmodule Store do\n    def remove(key), do: :ets.delete(#{rival_table}, key)\n  end\n"}
       end
 
     own_cast =
@@ -457,8 +481,11 @@ defmodule Argus.Test.Scenarios.Races do
       "  def init(state) do\n    :ets.new(#{table}, [:named_table, :public, :ordered_set])\n    :ets.new(#{spare}, [:named_table, :public, :ordered_set])\n    {:ok, state}\n  end\n" <>
       "  def count(id, name), do: GenServer.cast(__MODULE__, {:count, id, name})\n" <>
       Scenarios.cast_clauses(k, own_cast) <>
-      "  def drop(id, name), do: {name, #{rival}}\n"
+      "  def drop(id, name), do: {id, name, #{rival}}\n" <> store
   end
+
+  def body(%{class: :row_harm} = k, planted?, tag), do: RowHarm.body(k, planted?, tag)
+  def body(%{class: :record_pair} = k, planted?, tag), do: RecordPair.body(k, planted?, tag)
 
   # A table where each process keeps a row of its own under a key: the
   # waiters of a key (`broad_delete`), or the one claim on it

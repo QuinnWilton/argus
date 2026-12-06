@@ -91,6 +91,76 @@
         "reader is reported, as an export's parameter is open."
   },
   %{
+    name: "a row of counters first made, its read or its insert in a helper",
+    property: :planted,
+    knobs: %{class: :row_harm, harm: :clobber_array, helper: [:check, :act, :accessors]},
+    reason:
+      "A miss, its cause not traced: a lookup that finds no row decides an insert of " <>
+        "`{key, :atomics.new(1, signed: false)}`, which lands over the array another " <>
+        "process made and counted in. With the lookup and the insert in one function " <>
+        "it is reported (`clobber`, races/ets_rows.ex); with either in a helper, of " <>
+        "one line or with work of its own, nothing is. The other harms are reported " <>
+        "through the same helpers, but for a minted value's write."
+  },
+  %{
+    name: "a minted value written by a helper handed it",
+    property: :planted,
+    knobs: %{class: :row_harm, harm: [:minted, :minted_helper], helper: [:act, :accessors]},
+    reason:
+      "A miss, its cause not traced: a value minted where no row was found is " <>
+        "handed out and written by `write_row(key, token)`, a helper of one line or " <>
+        "with work of its own, and two callers hand out two values. With the insert in the function " <>
+        "that mints, or with the lookup in a helper, it is reported (`minted`, " <>
+        "races/ets_rows.ex)."
+  },
+  %{
+    name: "a Mnesia claim, or a record taken, inside a dirty activity",
+    property: :planted,
+    knobs: %{class: :record_pair, form: :activity, harm: [:claim, :delete_takes]},
+    reason:
+      "A miss, its cause not traced: inside `:mnesia.async_dirty/1` the pair is in a " <>
+        "fun, and what the read decided (`:ok` or `{:error, :taken}`, the job taken) " <>
+        "leaves by the fun's answer. A claim is then reported as nothing, or beside " <>
+        "another module's writer as a `fill`, which a second claimant's `:ok` is " <>
+        "not; a record taken is not reported. With `dirty_read` and `dirty_write` in " <>
+        "the function itself both are reported, and the other harms are reported " <>
+        "inside the activity."
+  },
+  %{
+    name: "a Mnesia default written over a count, inside a dirty activity",
+    property: :planted,
+    knobs: %{class: :record_pair, form: :activity, harm: :fill, runner: :api},
+    reason:
+      "A miss, its cause not traced: `get/1` writes a default where it read no " <>
+        "record and `bump/1` counts in the record, each inside " <>
+        "`:mnesia.async_dirty/1`. Nothing is reported. With the dirty operations in " <>
+        "the functions themselves it is, and so it is inside the activity where a " <>
+        "server runs `get/1` and another module writes the table."
+  },
+  %{
+    name: "a rival that writes its own pid's row, beside a pair keyed by a tuple",
+    property: :repaired,
+    knobs: %{class: :row_rival, repair: :own_row},
+    reason:
+      "A false positive of `keys_apart` (races/ets_rows.ex): the pair reads and " <>
+        "writes the row under `{:collected, id, name}` and the rival writes the row " <>
+        "under `self()`, which is no tuple. A literal that is no tuple is apart from " <>
+        "a tuple key (`repair: :literal_row` is quiet), and `self()` is apart from a " <>
+        "literal and from another process's `self()`, but no rule sets it apart " <>
+        "from a tuple."
+  },
+  %{
+    name: "a rival's delete in an accessor handed a tuple of another shape",
+    property: :repaired,
+    knobs: %{class: :row_rival, rival: :accessor, repair: :other_key},
+    reason:
+      "A false positive: `Store.remove({id, :meta})` deletes a row no " <>
+        "`{:collected, id, name}` names, and spelled in the rival itself that delete " <>
+        "is quiet (`tuple_elements_apart`). Through the accessor the key is the " <>
+        "tuple its caller builds (`caller_tuple`, races/ets_rows.ex), which keeps " <>
+        "nothing of the tuple's shape, so only a key that is no tuple is apart from it."
+  },
+  %{
     name: "an exit signal sent to a monitored process",
     property: :planted,
     knobs: %{class: :kills_monitored, stop: :exit_kill},
