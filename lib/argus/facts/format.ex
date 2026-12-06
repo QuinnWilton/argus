@@ -48,7 +48,11 @@ defmodule Argus.Facts.Format do
   # `continue_return`, `timeout_return`, `statem_insert`, `returned_update`
   # and `state_return`, and the columns converted with it): a directory
   # of format 8 holds the words.
-  @format 9
+  # 10: a handler clause that tests no class has a row under each class
+  # it takes in `catch_tag`, `catch_tuple_tag` and `catch_inner_tag`: a
+  # directory of format 9 holds one row under `*` there, which is no
+  # class a rule can ask those relations for.
+  @format 10
 
   @file_name "facts.format"
 

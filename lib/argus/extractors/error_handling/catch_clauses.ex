@@ -27,7 +27,9 @@ defmodule Argus.Extractors.ErrorHandling.CatchClauses do
   # catches (below). Reason tags
   # are the atoms compared along a catching path, recorded against that
   # path's class — so `catch :exit, {:noproc, _}` yields the pair
-  # `{:exit, :noproc}` and nothing for `:error`. Within one clause the
+  # `{:exit, :noproc}` and nothing for `:error`. A path that tests no class
+  # (Erlang's `catch _:{noproc, _}`) takes the reason of every class and
+  # yields the pair for each. Within one clause the
   # atoms its body compares count too (a `case` in the body), the same
   # over-approximation `callback_tag` makes: a rule asks whether a tag is
   # NOT handled, so seeing too many suppresses rather than invents.
@@ -120,7 +122,8 @@ defmodule Argus.Extractors.ErrorHandling.CatchClauses do
   What one handler catches. `classes` and `totals` are among `:error`,
   `:exit`, `:throw` and `:*` (no class test on the path); `tags` are
   `{class, atom}` pairs, the atoms compared along a path that catches
-  that class, and `tuple_tags` those of them compared as the reason's
+  that class (`:error`, `:exit` or `:throw`: a path with no class test
+  gives a pair for each), and `tuple_tags` those of them compared as the reason's
   first element (the reason a tuple), `inner_tags` those compared as the
   first element of the reason's first element; `falls_through` are the
   tags compared on
@@ -567,29 +570,38 @@ defmodule Argus.Extractors.ErrorHandling.CatchClauses do
     # erpc rule asks which error shapes a handler tells apart before it
     # re-raises); an exit it hands on is taken by nobody.
     if reraise do
-      if class == :exit,
-        do: acc,
-        else: %{acc | tags: Enum.reduce(path.tags, acc.tags, &MapSet.put(&2, {class, &1}))}
+      pairs = for c <- tag_classes(class), c != :exit, t <- path.tags, do: {c, t}
+      %{acc | tags: Enum.reduce(pairs, acc.tags, &MapSet.put(&2, &1))}
     else
-      pairs = for t <- path.tags, not MapSet.member?(path.excluded, t), do: {class, t}
-      tuple_pairs = for t <- path.tuple_tags, not MapSet.member?(path.excluded, t), do: {class, t}
-      inner_pairs = for t <- path.inner_tags, not MapSet.member?(path.excluded, t), do: {class, t}
+      classes = tag_classes(class)
+      kept = fn tags -> for c <- classes, t <- tags, t not in path.excluded, do: {c, t} end
 
       acc = %{
         acc
-        | tags: Enum.reduce(pairs, acc.tags, &MapSet.put(&2, &1)),
-          tuple_tags: Enum.reduce(tuple_pairs, acc.tuple_tags, &MapSet.put(&2, &1)),
-          inner_tags: Enum.reduce(inner_pairs, acc.inner_tags, &MapSet.put(&2, &1))
+        | tags: Enum.reduce(kept.(path.tags), acc.tags, &MapSet.put(&2, &1)),
+          tuple_tags: Enum.reduce(kept.(path.tuple_tags), acc.tuple_tags, &MapSet.put(&2, &1)),
+          inner_tags: Enum.reduce(kept.(path.inner_tags), acc.inner_tags, &MapSet.put(&2, &1))
       }
 
       acc =
-        if path.tested and path.tuple and not path.valued,
-          do: %{acc | open_tuples: MapSet.put(acc.open_tuples, {class, path.excluded})},
-          else: acc
+        if path.tested and path.tuple and not path.valued do
+          open = for c <- classes, do: {c, path.excluded}
+          %{acc | open_tuples: Enum.reduce(open, acc.open_tuples, &MapSet.put(&2, &1))}
+        else
+          acc
+        end
 
       if path.tested, do: acc, else: %{acc | totals: MapSet.put(acc.totals, class)}
     end
   end
+
+  # The classes a path's tags are recorded under. A path that tests no
+  # class takes its reasons of every class, so its tags are each
+  # class's: a reader that asks for an exit's tag has no second
+  # spelling to remember. `classes`, `totals` and `handled` keep `:*`,
+  # which says of a whole handler what no single class does.
+  defp tag_classes(:*), do: [:error, :exit, :throw]
+  defp tag_classes(class), do: [class]
 
   # A clause open to every tuple of its class but the ones it excluded
   # takes every tuple when another catching path takes each excluded one

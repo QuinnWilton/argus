@@ -1,42 +1,52 @@
 defmodule Argus.Rules.Clientlib.Exceptions do
   @moduledoc """
   Exception handlers at function, try, and covered-call scope. `catch_total` accepts
-  every reason of a class (`*` for all classes); `catch_tag` records reason tags.
+  every reason of a class (`*` for all classes); `catch_tag` records reason tags,
+  under each class its clause takes.
   Requires `Argus.Rules.Clientlib.Imports`.
   """
 
   use Herbrand.Rules
 
-  relation catches_class(func: func_id, class: catch_class)
+  @doc """
+  The classes a handler's word names: each class names itself, and `*`
+  (no class test) names all three. The one place `catch_class`'s `*` is
+  read: every relation below that says something of one class is of
+  `exception_class`, which has no `*` to ask for.
+  """
+  relation names_class(named: catch_class, class: exception_class), private: true
+
+  facts names_class: [
+          {"error", "error"},
+          {"exit", "exit"},
+          {"throw", "throw"},
+          {"*", "error"},
+          {"*", "exit"},
+          {"*", "throw"}
+        ]
+
+  relation catches_class(func: func_id, class: exception_class)
 
   rule catches_class(func, class), do: site_catches_class(func: func, class: class)
 
-  relation site_catches_class(id: instr_id, func: func_id, class: catch_class)
+  relation site_catches_class(id: instr_id, func: func_id, class: exception_class)
 
   rule site_catches_class(id, func, class) do
-    catch_total(id, func, class)
-    class != "*"
+    catch_total(id, func, named)
+    names_class(named, class)
   end
-
-  rule site_catches_class(id, func, class) do
-    catch_total(id, func, "*")
-    exception_class(class)
-  end
-
-  @doc """
-  The classes an exception is raised with: the words of `catch_class` a
-  handler names, less `*`, which names them all.
-  """
-  relation exception_class(class: catch_class), private: true
-
-  facts exception_class: [{"error"}, {"exit"}, {"throw"}]
 
   @doc """
   A call in this try's protected region whose handler accepts every reason of `class`.
   `try_covers` excludes code after try_end. Erlang catch expressions accept every
   class.
   """
-  relation covered_by_catch(call: instr_id, func: func_id, try_site: instr_id, class: catch_class)
+  relation covered_by_catch(
+             call: instr_id,
+             func: func_id,
+             try_site: instr_id,
+             class: exception_class
+           )
 
   rule covered_by_catch(call: call, func: f, try_site: t, class: class) do
     try_covers(id: t, func: f, call: call, kind: "try")
@@ -45,37 +55,39 @@ defmodule Argus.Rules.Clientlib.Exceptions do
 
   rule covered_by_catch(call: call, func: f, try_site: t, class: class) do
     try_covers(id: t, func: f, call: call, kind: "catch")
-    exception_class(class)
+    names_class("*", class)
   end
 
   @doc """
   A try handler has a path accepting class `class` without re-raising; reason
-  restrictions are allowed. An untested class accepts all classes, and query `*` asks
-  whether anything is handled. After-only and re-raise-only handlers do not qualify.
+  restrictions are allowed. An untested class accepts all classes. After-only and
+  re-raise-only handlers do not qualify.
   """
-  relation try_takes(id: instr_id, class: catch_class)
+  relation try_takes(id: instr_id, class: exception_class)
 
   rule try_takes(id, class) do
-    catch_class(id: id, class: class)
-    class != "*"
+    catch_class(id: id, class: named)
+    names_class(named, class)
   end
-
-  rule try_takes(id, class) do
-    catch_class(id: id, class: "*")
-    exception_class(class)
-  end
-
-  rule try_takes(id, "*"), do: catch_class(id: id)
 
   @doc """
-  The class a handler is asked for where a call raises `way`: the class itself, and
-  `*` for a call that may raise either, which any handler that takes something takes
-  (`try_takes`' `*`). The one place a call's `raise_way` meets a handler's
-  `catch_class`.
+  The handler takes what a call raising `way` raises: the class itself, and for a
+  call that may raise either (`*`), anything at all. The one place a call's
+  `raise_way` meets a handler's class.
   """
-  relation raised_as(way: raise_way, class: catch_class)
+  relation takes_raised(id: instr_id, way: raise_way)
 
-  facts raised_as: [{"exit", "exit"}, {"error", "error"}, {"*", "*"}]
+  rule takes_raised(id, way) do
+    raised_as(way, class)
+    try_takes(id, class)
+  end
+
+  rule takes_raised(id, "*"), do: catch_class(id: id)
+
+  @doc "The class a call raising `way` raises, where it is one class."
+  relation raised_as(way: raise_way, class: exception_class), private: true
+
+  facts raised_as: [{"exit", "exit"}, {"error", "error"}]
 
   @doc """
   Handlers accepting badarg/ArgumentError: general error handlers, matching reason
@@ -92,7 +104,7 @@ defmodule Argus.Rules.Clientlib.Exceptions do
   Supported raise categories: badarg (ArgumentError), erpc transport errors, or any
   reason of error, exit, or throw. Map each to its exception class for handler checks.
   """
-  relation raise_class(raise: symbol, class: catch_class), private: true
+  relation raise_class(raise: symbol, class: exception_class), private: true
 
   facts raise_class: [
           {"badarg", "error"},

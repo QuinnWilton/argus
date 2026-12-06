@@ -56,12 +56,13 @@ defmodule Argus.Schema.ErrorHandling do
         fields: [
           {:id, :instr_id, "the try instruction"},
           {:func, :func_id, "the function"},
-          {:class, {:one_of, :catch_class},
-           "the class the clause catches: 'error' | 'exit' | 'throw' | '*'"},
+          {:class, {:one_of, :exception_class},
+           "a class the clause catches: 'error' | 'exit' | 'throw'"},
           {:tag, :symbol, "an atom the clause compares against; the struct name for `rescue X`"}
         ],
         doc: """
-        An atom compared in a handler clause, attributed to its exception class. \
+        An atom compared in a handler clause, attributed to its exception class: a \
+        clause that tests no class has a row for each. \
         Includes body comparisons, so it over-approximates handled reason tags. \
         Consumers check for missing tags; extra tags suppress findings.
         """
@@ -72,8 +73,8 @@ defmodule Argus.Schema.ErrorHandling do
         fields: [
           {:id, :instr_id, "the try instruction"},
           {:func, :func_id, "the function"},
-          {:class, {:one_of, :catch_class},
-           "the class the clause catches: 'error' | 'exit' | 'throw' | '*'"},
+          {:class, {:one_of, :exception_class},
+           "a class the clause catches: 'error' | 'exit' | 'throw'"},
           {:tag, {:value, :clause_tag},
            "an atom the clause compares as a tuple's first element; `any()` for any tuple"}
         ],
@@ -89,8 +90,8 @@ defmodule Argus.Schema.ErrorHandling do
         fields: [
           {:id, :instr_id, "the try instruction"},
           {:func, :func_id, "the function"},
-          {:class, {:one_of, :catch_class},
-           "the class the clause catches: 'error' | 'exit' | 'throw' | '*'"},
+          {:class, {:one_of, :exception_class},
+           "a class the clause catches: 'error' | 'exit' | 'throw'"},
           {:tag, :symbol,
            "an atom the clause compares as the first element of the reason's first element"}
         ],

@@ -517,7 +517,11 @@ itself, is a `clause_tag` (`tag(name) | any()`) in `continue_return`,
 `returned_update`, `produced` and `requested`; a table of calls says where an argument is with `arg(pos)` or
 `absent()`, and "every arity" with `any_arity()`. So no rule guards a join with
 `p >= 0`, and the checker lists every reader of a column whose meaning grows.
-Write no `-1`, no `""` and no `"*"` for "none" or "any" in a new column.
+Write no `-1`, no `""` and no `"*"` for "none" or "any" in a new column. Where
+"every one" means each one, the fact has a row for each instead: a handler
+clause that tests no class has a `catch_tag` row under `error`, `exit` and
+`throw`, whose type (`exception_class`) has no `*`, so a rule that asks for an
+exit's tag has no second spelling to forget.
 
 A column that may name no function is a `func_or_none` where "none" is one
 thing, which the column's doc says; where there is more than one way to name

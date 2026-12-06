@@ -2236,13 +2236,11 @@ defmodule Argus.Rules.Analyses.Blocking do
   relation takes_peer_stop(id: instr_id, func: func_id)
 
   rule takes_peer_stop(id, f) do
-    catch_tuple_tag(id: id, func: f, class: c, tag: {:tag, ":normal"})
-    (c = "exit") or (c = "*")
+    catch_tuple_tag(id: id, func: f, class: "exit", tag: {:tag, ":normal"})
   end
 
   rule takes_peer_stop(id, f) do
-    catch_inner_tag(id: id, func: f, class: c, tag: ":shutdown")
-    (c = "exit") or (c = "*")
+    catch_inner_tag(id: id, func: f, class: "exit", tag: ":shutdown")
   end
 
   rule takes_peer_stop(id, f), do: catches_any_tuple_exit(id, f)
@@ -2261,9 +2259,6 @@ defmodule Argus.Rules.Analyses.Blocking do
   rule catches_any_tuple_exit(id, f) do
     catch_tuple_tag(id: id, func: f, class: "exit", tag: {:any})
   end
-
-  rule catches_any_tuple_exit(id, f),
-    do: catch_tuple_tag(id: id, func: f, class: "*", tag: {:any})
 
   @doc """
   Optional prior for locally answered waits

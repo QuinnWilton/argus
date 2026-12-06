@@ -1582,9 +1582,8 @@ defmodule Argus.Rules.Analyses.Failure do
 
   rule guarded_here(site, span_end) do
     call_result(id: site, raises: way)
-    raised_as(way, class)
     try_covers(id: id, call: site)
-    try_takes(id, class)
+    takes_raised(id, way)
     catch_class(id: id, span_end: span_end)
   end
 
@@ -1637,14 +1636,12 @@ defmodule Argus.Rules.Analyses.Failure do
 
   rule exposed.guarded(call, way) do
     try_covers(id: id, call: call)
-    try_takes(id, class)
-    raised_as(way, class)
+    takes_raised(id, way)
   end
 
   rule exposed.guarded_edge(f, g, way) do
     try_covers_closure(id, f, g)
-    try_takes(id, class)
-    raised_as(way, class)
+    takes_raised(id, way)
   end
 
   # Use the synthetic "try" class to test whether every incoming path has any try,
@@ -1769,17 +1766,16 @@ defmodule Argus.Rules.Analyses.Failure do
   The classes the tries covering a deviant site take, joined in a fixed
   order: `caught_upto(site, i, s)` has looked at the first `i`.
   """
-  relation class_order(i: number, class: catch_class)
+  relation class_order(i: number, class: exception_class)
 
   facts class_order: [{0, "error"}, {1, "exit"}, {2, "throw"}]
 
-  relation deviant_catches(site: instr_id, class: catch_class)
+  relation deviant_catches(site: instr_id, class: exception_class)
 
   rule deviant_catches(site, class) do
     deviant_site(site)
     try_covers(id: id, call: site)
     try_takes(id, class)
-    class != "*"
   end
 
   relation caught_upto(site: instr_id, i: number, caught: symbol)

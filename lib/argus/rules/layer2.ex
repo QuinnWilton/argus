@@ -307,13 +307,13 @@ defmodule Argus.Rules.Layer2 do
   A tag matched at the head of the reason's first tuple element, such as `:shutdown` in `{{:shutdown, _}, _}`. Distinguishes a GenServer call's wrapped shutdown reason from a plain `{:shutdown, _}` reason.
 
   """
-  input catch_inner_tag(id: instr_id, func: func_id, class: catch_class, tag: symbol)
+  input catch_inner_tag(id: instr_id, func: func_id, class: exception_class, tag: symbol)
 
   @doc """
-  An atom compared in a handler clause, attributed to its exception class. Includes body comparisons, so it over-approximates handled reason tags. Consumers check for missing tags; extra tags suppress findings.
+  An atom compared in a handler clause, attributed to its exception class: a clause that tests no class has a row for each. Includes body comparisons, so it over-approximates handled reason tags. Consumers check for missing tags; extra tags suppress findings.
 
   """
-  input catch_tag(id: instr_id, func: func_id, class: catch_class, tag: symbol)
+  input catch_tag(id: instr_id, func: func_id, class: exception_class, tag: symbol)
 
   @doc """
   An exception class caught without restricting its reason. No reason of that class escapes the matching clause.
@@ -325,7 +325,7 @@ defmodule Argus.Rules.Layer2 do
   A tag matched at the head of an exception-reason tuple. Distinguishes `{:noproc, _}` from bare `:noproc` and nested `{{:shutdown, _}, _}`. `any()` is a clause accepting tuple reasons without testing their elements.
 
   """
-  input catch_tuple_tag(id: instr_id, func: func_id, class: catch_class, tag: clause_tag)
+  input catch_tuple_tag(id: instr_id, func: func_id, class: exception_class, tag: clause_tag)
 
   @doc """
   A child-spec field read from the function's argument, with its option key and default. Shorthand starts resolve it through `shorthand_option`; a known options argument lacking the key uses the default. Other arguments leave the value unknown.

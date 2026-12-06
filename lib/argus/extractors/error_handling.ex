@@ -49,11 +49,14 @@ defmodule Argus.Extractors.ErrorHandling do
   #   a pattern on the reason
   # - `catch_tag(id, func, class, tag)` — an atom a clause catching `class`
   #   compares against (its reason pattern, or a `case` in its body);
-  #   `rescue X` yields the struct name `X`
+  #   `rescue X` yields the struct name `X`. A clause that tests no class
+  #   (`catch _:{noproc, _}`) has a row under each of `error`, `exit` and
+  #   `throw`, here and in the two relations below: none of the three
+  #   has a word for "every class" that a reader could forget
   # - `catch_tuple_tag(id, func, class, tag)` — the catch_tag atoms a
   #   clause compares as the reason's first element (`{:noproc, _}`), not
-  #   the reason itself (`:noproc`) nor a tuple inside it; `*` for a clause
-  #   that takes any tuple reason (`exit:{Reason, _}`)
+  #   the reason itself (`:noproc`) nor a tuple inside it; `any()` for a
+  #   clause that takes any tuple reason (`exit:{Reason, _}`)
   # - `catch_inner_tag(id, func, class, tag)` — the catch_tag atoms a
   #   clause compares as the first element of the reason's first element
   #   (`{{:shutdown, _}, _}`)

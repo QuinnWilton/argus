@@ -49,6 +49,11 @@ defmodule Argus.Rules.Types do
   # The class of exception a handler takes, or `*` for every class.
   type catch_class :: one_of("error", "exit", "throw", "*")
 
+  # A class an exception is raised with. What a handler says of one
+  # class is said in this type, which has no word for "every class":
+  # a clause that tests none has a row for each.
+  type exception_class :: one_of("error", "exit", "throw")
+
   # How a call names no callee: through a fun value, or through a computed module and function.
   type dynamic_call_kind :: one_of("call_fun", "apply")
 

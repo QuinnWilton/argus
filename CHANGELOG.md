@@ -425,7 +425,7 @@ supervisor_site(m, {:at, site})
   | `ident` | `table(table)`, `part(index, of)` | `ets_table(table)`, `element_of(index, of)` |
 
   An id is computed from these names, so a facts directory an earlier
-  build wrote is extracted again (the facts format is 9, for this and
+  build wrote is extracted again (the facts format is 10, for this and
   for the fact columns below that changed what they hold).
 - A parameter's position and an arity are numbers wherever a relation
   holds one. Rules and host code that wrote
@@ -512,6 +512,8 @@ supervisor_site(m, {:at, site})
   | facts: `name_lookup`, `creating_operation` | `scope`, a Registry's name, `""` for the node's registered names or `dynamic` | `scope`, a `name_scope`: `registered()`, `registry(name)` or `dynamic()` |
   | facts: `receive_pattern` | `message`, an atom's text or `any` for a pattern that is none | `message`, a `message`: `atom(name)` or `any()` |
   | facts: `catch_tuple_tag` | `tag`, an atom's text or `*` for any tuple | `tag`, a `clause_tag` |
+  | facts: `catch_tag`, `catch_tuple_tag`, `catch_inner_tag` | `class`, a `catch_class`: one row under `*` for a clause that tests no class | `class`, an `exception_class` (`error`, `exit`, `throw`): such a clause has a row under each |
+  | rules: `catches_class`, `site_catches_class`, `covered_by_catch`, `try_takes` | `class`, a `catch_class` | `class`, an `exception_class`; `try_takes(id, "*")` and `raised_as` are `takes_raised(id, way)` |
   | rules: `self_message`, `produced` (`part`, `tag`), `enters` (`part`), `requested`, `request_tag`, `kept`, `field_reset` | `tag` or `part`, a tag's text or `*`; `produced.part` the module's name under `start()` and `again()` | a `clause_tag`; `produced.part` is `any()` under `start()` and `again()` |
   | outputs: `orphan_process`, `exit_target_owner` | `target`, a supervised child's module, `other` or `""` | `target`, an `exit_recipient`: `supervised(mod)`, `a_process()` or `nobody()` |
   | outputs: `sibling_dependency` | `witness` and `site`, each an instruction's ID or a function's | each a `code_place`: `at(site)` or `function(func)` |
@@ -1109,6 +1111,16 @@ there was no entry.
 Each changes what is reported. Most were found by generated scenarios
 and by relations between the fixtures, and each has a fixture pair.
 
+- A handler clause that names a reason and tests no class (Erlang's
+  `catch _:{noproc, _}`, Elixir's `catch _kind, :badarg`) is read as a
+  clause of each class it takes. It was read by no rule that asked for
+  an exit's or an error's tag, so: `failure` (`unchecked_result`, the
+  escaping raises) and `races` (`registry_race`) take such a clause for
+  `:badarg` as a handler; `shutdown` (`teardown_touches_sibling`) takes
+  one for `{:noproc, _}` as a guard; `blocking` reports
+  `partial_noproc_catch` where such a clause names `{:noproc, _}` and no
+  stop of the peer's own; and `failure` reports `erpc_transport` where
+  one unwraps `{:exception, _, _}` with no clause for `{:erpc, _}`.
 - `blocking`:
   - A hand-off server that may answer in the handler is a bottleneck: a
     `handle_call/3` clause that returns what a fun it is handed answers,

@@ -721,6 +721,15 @@ defmodule Argus.Schema.Types do
         members: ["error", "exit", "throw", "*"]
       },
       %{
+        name: :exception_class,
+        doc: """
+        A class an exception is raised with. What a handler says of one
+        class is said in this type, which has no word for "every class":
+        a clause that tests none has a row for each.
+        """,
+        members: ["error", "exit", "throw"]
+      },
+      %{
         name: :dynamic_call_kind,
         doc: """
         How a call names no callee: through a fun value, or through a computed module and function.
