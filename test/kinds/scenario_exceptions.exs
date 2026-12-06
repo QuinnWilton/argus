@@ -235,22 +235,4 @@
         "reported at `cancel/1` all the same. With the callback handing the reference " <>
         "to the cancelling helper itself (`where: :handed`) the flush is read."
   },
-  %{
-    name: "a literal tuple a server sends itself, taken by a clause for the whole literal",
-    property: :repaired,
-    knobs: %{
-      class: :unhandled_message,
-      message: :literal,
-      send: [:send, :process_send, :erlang_send]
-    },
-    reason:
-      "A false positive: `def handle_info({:loaded, :defaults}, state)` compiles to " <>
-        "one comparison of the message with the literal, in which " <>
-        "`Dispatch.compared_atoms/2` finds no atom, so `callback_tag` has no row for " <>
-        "`:loaded` and `info_taken` (unhandled_info.ex) does not take the message by " <>
-        "its tag. The rule that reads a literal's shape (`callback_tag_shape`) is asked " <>
-        "of a timer's message only: the same clause takes the same tuple sent by " <>
-        "`Process.send_after/3` or `:erlang.send_after/3`, and a clause for " <>
-        "`{:loaded, _what}` (`message: :tuple`) takes it from any send."
-  }
 ]

@@ -1258,6 +1258,9 @@ and by relations between the fixtures, and each has a fixture pair.
     (`unhandled_info`) and for a task it never awaits
     (`task_result_defect`), a clause being read as a reply's only where
     it tests `is_reference`.
+  - A message a server sends itself is taken by a clause whose head is
+    the whole literal (`handle_info({:loaded, :defaults}, state)`), as
+    a timer's message was: `unhandled_info` was reported for it.
 - `races`:
   - `registry_race` is reported for a lookup followed by
     `:supervisor.start_child/2`, and for a lookup of the name a

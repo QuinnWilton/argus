@@ -909,6 +909,16 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
     callback_tag_shape(func: h, callback: "handle_info", tag: tag, arity: {:arity, ar})
   end
 
+  # A sent message taken by a clause whose head is the whole literal,
+  # which compares no atom either. Nothing holds a sent tuple's size, so
+  # the clause is taken by its tag, as a clause that compares one is.
+  rule info_taken(h, msg) do
+    info_fallback(message: msg, handler: h)
+    info_message(message: msg, source: "send")
+    tag_of(msg, tag)
+    callback_tag_shape(func: h, callback: "handle_info", tag: tag)
+  end
+
   rule info_taken(h, msg) do
     info_fallback(message: msg, handler: h)
     callback_open(func: h, callback: "handle_info", shape: "any")
