@@ -126,6 +126,7 @@ defmodule Argus.Test.Scenarios do
   # (`Argus.Test.Scenarios.Class`).
   @class_modules [
     Argus.Test.Scenarios.Mailbox,
+    Argus.Test.Scenarios.Monitors,
     Argus.Test.Scenarios.Startup,
     Argus.Test.Scenarios.Failure,
     Argus.Test.Scenarios.Blocking,
