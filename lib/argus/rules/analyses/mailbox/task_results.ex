@@ -188,11 +188,6 @@ defmodule Argus.Rules.Analyses.Mailbox.TaskResults do
     not runs_defined(runs)
   end
 
-  rule task_can_fail(start) do
-    starts_linked_task(start: start)
-    not process_start(id: start)
-  end
-
   @doc """
   Code a linked task runs that a raise can escape from: the function the
   task starts on, and the callees of its calls no catch-all covers

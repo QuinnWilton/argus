@@ -680,8 +680,6 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   """
   relation hands_port_off(func: func_id), private: true
 
-  rule hands_port_off(f), do: port_handoff.reaches(f)
-
   rule hands_port_off(f) do
     enclosing_function(f, owner)
     port_handoff.reaches(owner)
@@ -728,8 +726,6 @@ defmodule Argus.Rules.Analyses.Mailbox.UnhandledInfo do
   it is written in hands a socket to another process.
   """
   relation hands_socket_off(func: func_id), private: true
-
-  rule hands_socket_off(f), do: socket_handoff.reaches(f)
 
   rule hands_socket_off(f) do
     enclosing_function(f, owner)
