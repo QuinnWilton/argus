@@ -226,7 +226,7 @@ defmodule Argus.Rules.Layer2 do
   input callback_open(func: func_id, callback: server_handler, shape: open_shape, arity: arities)
 
   @doc """
-  A callback clause accepting a tuple headed by a reference, such as the `{ref, result}` reply from an `async_nolink` task.
+  A callback clause accepting a tuple headed by a reference, such as the `{ref, result}` reply from an `async_nolink` task: its first element is tested with `is_reference`, or compared with a value the callback holds.
 
   """
   input callback_ref_head(func: func_id, callback: server_handler)

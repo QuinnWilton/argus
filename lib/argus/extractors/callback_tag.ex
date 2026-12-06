@@ -25,7 +25,9 @@ defmodule Argus.Extractors.CallbackTag do
   #   elements tagged `tag` (`any_arity()`: of no tested arity)
   #   (`MessageClauses.tag_shapes/2`)
   # - `callback_ref_head(func, callback)` — a clause matches `{ref, _} when
-  #   is_reference(ref)`, an async_nolink task's reply
+  #   is_reference(ref)`, an async_nolink task's reply, or `{ref, _}` with
+  #   `ref` a value the function holds (`%{ref: ref} = state`), as the
+  #   documentation of `Task.Supervisor.async_nolink/3` spells it
   # - `callback_takes_down(func, callback, type)` — some clause takes every
   #   `:DOWN` of a monitor of `type` (`process`, `port`, or `any` for a
   #   clause that leaves the type alone), whatever reason the runtime gives
@@ -130,30 +132,63 @@ defmodule Argus.Extractors.CallbackTag do
   # pulled into a register and tested with is_reference. The scan is
   # linear; a projection from {x,0} is tracked until something else is
   # written to its register.
+  #
+  # `{ref, result}` beside `%{ref: ref} = state` tests nothing: the
+  # element is compared with a value read out of the state, at any
+  # depth (`held`). A receive in the callback's body compares its own
+  # message's elements the same way, and puts that message where the
+  # callback's was, so nothing after a receive is read as the head.
   defp emit_ref_head(facts, func_id, callback, instrs) do
-    {found?, _} =
-      Enum.reduce_while(instrs, {false, MapSet.new()}, fn instr, {_, refs} ->
-        case instr do
-          {:get_tuple_element, src, 0, dst} ->
-            if slot(src) == {:x, 0},
-              do: {:cont, {false, MapSet.put(refs, slot(dst))}},
-              else: {:cont, {false, MapSet.delete(refs, slot(dst))}}
+    state = state_register(callback)
+    start = %{refs: MapSet.new(), held: MapSet.new(), head?: true}
 
-          {:test, :is_reference, _f, [r]} ->
-            if MapSet.member?(refs, slot(r)),
-              do: {:halt, {true, refs}},
-              else: {:cont, {false, refs}}
-
-          {:move, _src, dst} ->
-            {:cont, {false, MapSet.delete(refs, slot(dst))}}
-
-          _ ->
-            {:cont, {false, refs}}
+    found? =
+      Enum.reduce_while(instrs, start, fn instr, acc ->
+        case ref_step(instr, acc, state) do
+          :found -> {:halt, :found}
+          acc -> {:cont, acc}
         end
-      end)
+      end) == :found
 
     if found?, do: add_fact(facts, :callback_ref_head, [func_id, callback]), else: facts
   end
+
+  defp ref_step({:get_tuple_element, src, 0, dst}, acc, _state) do
+    if slot(src) == {:x, 0},
+      do: %{acc | refs: MapSet.put(acc.refs, slot(dst)), held: MapSet.delete(acc.held, slot(dst))},
+      else: forget(acc, dst)
+  end
+
+  defp ref_step({:test, :is_reference, _f, [r]}, acc, _state),
+    do: if(MapSet.member?(acc.refs, slot(r)), do: :found, else: acc)
+
+  defp ref_step({:test, :is_eq_exact, _f, [a, b]}, %{head?: true} = acc, _state),
+    do: if(held_ref?(acc, a, b) or held_ref?(acc, b, a), do: :found, else: acc)
+
+  defp ref_step({:get_map_elements, _f, src, {:list, pairs}}, acc, state) do
+    read = pairs |> Enum.drop_every(2) |> Enum.map(&slot/1)
+    acc = %{acc | refs: Enum.reduce(read, acc.refs, &MapSet.delete(&2, &1))}
+
+    if slot(src) == state or MapSet.member?(acc.held, slot(src)),
+      do: %{acc | held: Enum.reduce(read, acc.held, &MapSet.put(&2, &1))},
+      else: %{acc | held: Enum.reduce(read, acc.held, &MapSet.delete(&2, &1))}
+  end
+
+  defp ref_step({:loop_rec, _f, _dst}, acc, _state), do: %{acc | head?: false}
+  defp ref_step({:move, _src, dst}, acc, _state), do: forget(acc, dst)
+  defp ref_step(_instr, acc, _state), do: acc
+
+  defp forget(acc, dst),
+    do: %{acc | refs: MapSet.delete(acc.refs, slot(dst)), held: MapSet.delete(acc.held, slot(dst))}
+
+  # Whether `element` is the message's first element and `other` a value
+  # read out of the state.
+  defp held_ref?(acc, element, other),
+    do: MapSet.member?(acc.refs, slot(element)) and MapSet.member?(acc.held, slot(other))
+
+  # Where a callback takes its state.
+  defp state_register("handle_call"), do: {:x, 2}
+  defp state_register(_cast_or_info), do: {:x, 1}
 
   defp emit_total(facts, func_id, callback, instrs) do
     if Dispatch.total_on?(instrs, {:x, 0}),

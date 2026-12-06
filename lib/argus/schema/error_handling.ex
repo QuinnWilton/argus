@@ -598,7 +598,8 @@ defmodule Argus.Schema.ErrorHandling do
         ],
         doc: """
         A callback clause accepting a tuple headed by a reference, such as the `{ref, \
-        result}` reply from an `async_nolink` task.
+        result}` reply from an `async_nolink` task: its first element is tested with \
+        `is_reference`, or compared with a value the callback holds.
         """
       },
       %{

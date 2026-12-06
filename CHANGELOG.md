@@ -1251,6 +1251,13 @@ and by relations between the fixtures, and each has a fixture pair.
     call demonitors.
   - A clause for a message a wrapper broadcasts from a task runs again
     each time another process broadcasts; it was taken to run once.
+  - A task's reply taken by a clause for the reference the state holds,
+    `handle_info({ref, result}, %{ref: ref} = state)`, as the
+    documentation of `Task.Supervisor.async_nolink/3` spells it, is a
+    reply taken: such a server was reported for the reply
+    (`unhandled_info`) and for a task it never awaits
+    (`task_result_defect`), a clause being read as a reply's only where
+    it tests `is_reference`.
 - `races`:
   - `registry_race` is reported for a lookup followed by
     `:supervisor.start_child/2`, and for a lookup of the name a
