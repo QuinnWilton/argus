@@ -194,7 +194,10 @@ defmodule Argus.Rules.Clientlib.ApiTables do
           {"Task.Supervisor", "terminate_child", 2},
           {"Task.Supervisor", "children", 1},
           {"PartitionSupervisor", "which_children", 1},
-          {"PartitionSupervisor", "count_children", 1}
+          {"PartitionSupervisor", "count_children", 1},
+          {"PartitionSupervisor", "stop", 1},
+          {"PartitionSupervisor", "stop", 2},
+          {"PartitionSupervisor", "stop", 3}
         ]
 
   @doc "A call that makes an atom of text: its risk is how many texts may reach it."
@@ -556,6 +559,7 @@ defmodule Argus.Rules.Clientlib.ApiTables do
   facts exit_api: [
           {"Process", "exit", 2, {:arg, 0}, {:arg, 1}},
           {":erlang", "exit", 2, {:arg, 0}, {:arg, 1}},
+          {":erlang", "exit", 3, {:arg, 0}, {:arg, 1}},
           {":erlang", "exit", 1, {:self}, {:absent}}
         ]
 
@@ -591,7 +595,7 @@ defmodule Argus.Rules.Clientlib.ApiTables do
   @doc "A call that links the calling process to the one its first argument names."
   relation link_api(mod: symbol, name: symbol, arity: number)
 
-  facts link_api: [{"Process", "link", 1}, {":erlang", "link", 1}]
+  facts link_api: [{"Process", "link", 1}, {":erlang", "link", 1}, {":erlang", "link", 2}]
 
   @doc """
   A start of a behaviour, or an `enter_loop` that turns the running

@@ -27,8 +27,8 @@ defmodule Argus.Rules.Clientlib.StartTables do
   Each is a row of `start_api`, which says the argument holding the
   callback module. The rows of `start_api` that are not here are not
   followed: an `enter_loop`, which starts nothing and does not return;
-  and `:supervisor_bridge.start_link/2,3`, `Supervisor.start_link/2`
-  and `DynamicSupervisor.start_link/2,3`, with nothing to say why.
+  and `:supervisor_bridge.start_link/2,3` and
+  `DynamicSupervisor.start_link/2,3`, with nothing to say why.
   """
   relation start_result_api(mod: symbol, name: symbol, arity: number, result: symbol)
 
@@ -45,6 +45,7 @@ defmodule Argus.Rules.Clientlib.StartTables do
           {"GenStateMachine", "start", 3, "ok"},
           {"GenStateMachine", "start_link", 2, "ok"},
           {"GenStateMachine", "start_link", 3, "ok"},
+          {"Supervisor", "start_link", 2, "ok"},
           {"Supervisor", "start_link", 3, "ok"},
           {":gen_server", "start", 3, "ok"},
           {":gen_server", "start", 4, "ok"},

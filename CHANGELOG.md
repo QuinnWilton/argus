@@ -1168,7 +1168,18 @@ and by relations between the fixtures, and each has a fixture pair.
     dropped: each leaves the socket its opener's to close.
   - `rpc_undefined` is reported at the caller of a wrapper that hands
     its parameters to `:rpc.multicall/3`.
+  - `orphan_process` (`exit`) is reported for an exit signal sent with
+    `:erlang.exit/3`, and a spawn its caller links to with
+    `:erlang.link/2` is watched, so it is no orphan.
+  - `unchecked_result` (`whereis`) is no longer reported for a lookup
+    compared with what a spawn with options (`Process.spawn/2,4`,
+    `:erlang.spawn_opt/2..5`) or `node/1` answers, which is never `nil`.
+  - `unhandled_failure` is no longer reported for a catch-all around
+    `:erlang.exit/3`, `:erlang.link/2` or `:gen.stop/1,3` alone: what it
+    takes is the other process's failure.
 - `mailbox`:
+  - `unhandled_info` is reported for the `:EXIT` of a process a server
+    that traps exits links to with `:erlang.link/2`.
   - `unhandled_info` (`socket`) is reported for the close of a socket
     connected active with `:gen_tcp.connect/2`.
   - `unhandled_info` is reported where a `:DOWN` is flushed on one of
@@ -1204,6 +1215,11 @@ and by relations between the fixtures, and each has a fixture pair.
   - A clause for a message a wrapper broadcasts from a task runs again
     each time another process broadcasts; it was taken to run once.
 - `races`:
+  - `registry_race` is reported for a lookup followed by
+    `:supervisor.start_child/2`, and for a lookup of the name a
+    `DynamicSupervisor.start_link/1,3` then claims. It is no longer
+    reported for `Supervisor.start_link(module, init_arg)` where the
+    init argument holds a `name:`: that names no process.
   - `ets_check_then_act` is reported where a helper handed the table
     makes the lookup or the insert, and at the earliest read where
     several reads decide a write at one rank (by function and index,
@@ -1277,6 +1293,10 @@ and by relations between the fixtures, and each has a fixture pair.
     (`secret_gated_decode`).
 - `Node.monitor/3` is a node operation (`node_operation`), as
   `Node.monitor/2` is. No finding reads a monitor of a node.
+- `PartitionSupervisor.stop/1,2,3` is a wait on the supervisor it names
+  (`supervisor_call`), as the other supervisors' stops are.
+- `Supervisor.start_link/2` handed a callback module is followed to the
+  process it starts (`process_start`), as `Supervisor.start_link/3` is.
 - A state a `gen_statem` helper is handed as a constant and builds its
   transition with is read as the state: a tuple's element that holds one
   atom or integer on every path is that constant to the readers of what

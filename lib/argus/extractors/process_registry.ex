@@ -169,7 +169,15 @@ defmodule Argus.Extractors.ProcessRegistry do
         maybe_named_start(facts, ctx, "start_link", {:x, 2}, {:started, {:x, 0}})
 
       {Supervisor, :start_link, 2} ->
-        maybe_named_start(facts, ctx, "start_link", {:x, 1}, :none)
+        module_less_start(facts, ctx)
+
+      # DynamicSupervisor.start_link(mod, arg, opts), and the module-less
+      # DynamicSupervisor.start_link(opts).
+      {DynamicSupervisor, :start_link, 3} ->
+        maybe_named_start(facts, ctx, "start_link", {:x, 2}, {:started, {:x, 0}})
+
+      {DynamicSupervisor, :start_link, 1} ->
+        maybe_named_start(facts, ctx, "start_link", {:x, 0}, :none)
 
       # Agent.start_link(fun, opts) and Agent.start_link(mod, fun, args, opts),
       # and the unlinked starts: the options are the last argument.
@@ -179,6 +187,16 @@ defmodule Argus.Extractors.ProcessRegistry do
 
       _ ->
         erlang_start_call(facts, ctx, mfa)
+    end
+  end
+
+  # Supervisor.start_link/2 is two calls. With a list of children first
+  # its second argument is the options; with a callback module first it
+  # is the init argument, which holds no name whatever keys it has.
+  defp module_less_start(facts, ctx) do
+    case resolve_register(ctx.instrs, ctx.idx, {:x, 0}) do
+      {:ok, module} when is_atom(module) and module not in [nil, :dynamic] -> facts
+      _ -> maybe_named_start(facts, ctx, "start_link", {:x, 1}, :none)
     end
   end
 
@@ -238,10 +256,7 @@ defmodule Argus.Extractors.ProcessRegistry do
           {:x, 1}
         )
 
-      {DynamicSupervisor, :start_child, 2} ->
-        add_creating_operation(facts, ctx, "start_child", {:registered}, {:dynamic})
-
-      {Supervisor, :start_child, 2} ->
+      {mod, :start_child, 2} when mod in [DynamicSupervisor, Supervisor, :supervisor] ->
         add_creating_operation(facts, ctx, "start_child", {:registered}, {:dynamic})
 
       # A test's start_supervised is a start_child on the test supervisor,
@@ -734,7 +749,7 @@ defmodule Argus.Extractors.ProcessRegistry do
   # Whether the operand holds a value that is never nil at `at`: a literal
   # other than nil, a register the compiler types as a pid, a port or a
   # reference, or one every write reaching it (copies followed) made
-  # never nil — self(), node(), a call in `@never_nil_calls`.
+  # never nil — a call or a BIF in `@never_nil_calls`.
   defp never_nil?(_instrs, _at, {:tr, _reg, type}) when type in @never_nil_types, do: true
 
   defp never_nil?(instrs, at, operand) do
@@ -754,8 +769,9 @@ defmodule Argus.Extractors.ProcessRegistry do
 
   defp never_nil_writer?(instrs, at) do
     case Reaching.at(instrs, at) do
-      {:bif, name, _fail, [], _dst} when name in [:self, :node] ->
-        true
+      # `self/0` and `node/0,1` compile to a BIF instruction, not a call.
+      {:bif, name, _fail, args, _dst} ->
+        MapSet.member?(@never_nil_calls, {:erlang, name, length(args)})
 
       {:move, literal, _dst} ->
         never_nil_literal?(literal)

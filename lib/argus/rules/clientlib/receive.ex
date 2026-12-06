@@ -7,6 +7,8 @@ defmodule Argus.Rules.Clientlib.Receive do
 
   use Herbrand.Rules
 
+  include Argus.Rules.Clientlib.ApiTables
+
   relation receives(func: func_id)
 
   rule receives(func), do: receive_start(caller: func)
@@ -83,7 +85,8 @@ defmodule Argus.Rules.Clientlib.Receive do
   rule link_site(id, f), do: spawn_call(id: id, caller: f, variant: "spawn_link")
 
   rule link_site(id, f) do
-    remote_call(id: id, caller: f, mod: ":erlang", func: "link", arity: 1)
+    remote_call(id: id, caller: f, mod: m, func: n, arity: a)
+    link_api(m, n, a)
   end
 
   rule link_site(id, f) do

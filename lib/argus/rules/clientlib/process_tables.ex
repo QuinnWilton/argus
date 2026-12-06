@@ -108,6 +108,9 @@ defmodule Argus.Rules.Clientlib.ProcessTables do
           {"Agent", "start", 4},
           {"DynamicSupervisor", "start_child", 2},
           {"Supervisor", "start_child", 2},
+          {":supervisor", "start_child", 2},
+          {"DynamicSupervisor", "start_link", 1},
+          {"DynamicSupervisor", "start_link", 3},
           {"ExUnit.Callbacks", "start_supervised", 1},
           {"ExUnit.Callbacks", "start_supervised", 2},
           {"ExUnit.Callbacks", "start_supervised!", 1},
@@ -264,6 +267,7 @@ defmodule Argus.Rules.Clientlib.ProcessTables do
           {":erlang", "group_leader", 0},
           {":erlang", "make_ref", 0},
           {":erlang", "node", 0},
+          {":erlang", "node", 1},
           {":erlang", "open_port", 2},
           {":erlang", "self", 0},
           {":erlang", "spawn", 1},
@@ -273,7 +277,11 @@ defmodule Argus.Rules.Clientlib.ProcessTables do
           {":erlang", "spawn_link", 1},
           {":erlang", "spawn_link", 2},
           {":erlang", "spawn_link", 3},
-          {":erlang", "spawn_link", 4}
+          {":erlang", "spawn_link", 4},
+          {":erlang", "spawn_opt", 2},
+          {":erlang", "spawn_opt", 3},
+          {":erlang", "spawn_opt", 4},
+          {":erlang", "spawn_opt", 5}
         ]
 
   @doc """
@@ -317,6 +325,10 @@ defmodule Argus.Rules.Clientlib.ProcessTables do
           {":gen_statem", "stop", 3},
           {":supervisor", "which_children", 1},
           {":erlang", "exit", 2},
+          {":erlang", "exit", 3},
+          {":erlang", "link", 2},
+          {":gen", "stop", 1},
+          {":gen", "stop", 3},
           {":erlang", "unregister", 1},
           {":gen_statem", "stop", 1},
           {":erlang", "monitor", 2},

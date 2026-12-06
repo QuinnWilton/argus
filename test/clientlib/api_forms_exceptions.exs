@@ -320,12 +320,6 @@
         "not a row yet, because each row changes what an analysis follows and is " <>
         "added with a fixture that shows it.",
     forms: [
-      "start_result_api: Supervisor.start_link/2",
-      "exit_api: :erlang.exit/3",
-      "link_api: :erlang.link/2",
-      "never_nil_call_api: :erlang.node/1",
-      "boundary_call_api: :erlang.exit/3",
-      "boundary_call_api: :erlang.link/2",
       "spawn_api: :erlang.spawn_opt/3",
       "spawn_api: :erlang.spawn_opt/5",
       "spawn_api: :proc_lib.spawn/2",
@@ -349,15 +343,6 @@
         "table lists a like call under, where the two do the same. Read as an " <>
         "omission; not a row yet, for the reason above.",
     forms: [
-      "supervisor_call_api: PartitionSupervisor.stop/1",
-      "supervisor_call_api: PartitionSupervisor.stop/2",
-      "supervisor_call_api: PartitionSupervisor.stop/3",
-      "name_site_api: :supervisor.start_child/2",
-      "name_site_api: DynamicSupervisor.start_link/3",
-      "never_nil_call_api: Process.spawn/2",
-      "never_nil_call_api: Process.spawn/4",
-      "boundary_call_api: :gen.stop/1",
-      "boundary_call_api: :gen.stop/3",
       "spawn_api: :erlang.spawn/1",
       "spawn_api: :erlang.spawn/3",
       "spawn_api: :erlang.spawn_link/1",

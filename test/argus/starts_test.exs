@@ -33,7 +33,6 @@ defmodule Argus.StartsTest do
     assert Enum.sort(for {_m, name, _a} = call <- unfollowed, name != :enter_loop, do: call) == [
              {DynamicSupervisor, :start_link, 2},
              {DynamicSupervisor, :start_link, 3},
-             {Supervisor, :start_link, 2},
              {:supervisor_bridge, :start_link, 2},
              {:supervisor_bridge, :start_link, 3}
            ]
