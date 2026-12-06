@@ -562,8 +562,8 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
   """
   relation lock_nodes(id: instr_id, nodes: lock_nodes)
 
-  rule lock_nodes(i, "cluster"), do: global_site(id: i, nodes: {:fixed, "cluster"})
-  rule lock_nodes(i, "none"), do: global_site(id: i, nodes: {:absent})
+  rule lock_nodes(i, {:cluster}), do: global_site(id: i, nodes: {:fixed, "cluster"})
+  rule lock_nodes(i, {:none}), do: global_site(id: i, nodes: {:absent})
 
   rule lock_nodes(i, nodes) do
     global_site(id: i, nodes: {:arg, p})
@@ -574,7 +574,7 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
   @doc "What a node list names, as the nodes a lock is taken on."
   relation listed_nodes(listed: node_list, nodes: lock_nodes)
 
-  facts listed_nodes: [{"local", "local"}, {"cluster", "cluster"}, {"unknown", "unknown"}]
+  facts listed_nodes: [{"local", {:local}}, {"cluster", {:cluster}}, {"unknown", {:unknown}}]
 
   rule global_operation(id: i, func: f, operation: o, retries: r, nodes: nodes) do
     global_site(id: i, func: f, operation: o)
@@ -901,7 +901,7 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
          relation: "global_operation",
          reason: "dynamic"
        ),
-       do: global_operation(func: f, nodes: "unknown")
+       do: global_operation(func: f, nodes: {:unknown})
 
   rule call_imprecision(
          category: "rpc_timeout",

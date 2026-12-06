@@ -195,19 +195,19 @@ defmodule Argus.Clientlib.ApiCalls.DistributedTest do
     test "each lock, transaction and lookup with its retries and node list" do
       assert sites(Argus.Test.Fixtures.GlobalLockModule, :global_operation) == [
                # del_lock never waits.
-               ["del/2", "del_lock", {:once}, "unknown"],
+               ["del/2", "del_lock", {:once}, {:unknown}],
                # set_lock/2 and trans/2 leave out their retries, which
                # default to infinity; trans/2 its node list too, which is
                # every known node.
-               ["lock_default/2", "set_lock", {:until_granted}, "unknown"],
-               ["lock_infinity/2", "set_lock", {:until_granted}, "unknown"],
-               ["lock_with_retries/2", "set_lock", {:times, "5"}, "unknown"],
-               ["trans_default/2", "trans", {:until_granted}, "cluster"],
+               ["lock_default/2", "set_lock", {:until_granted}, {:unknown}],
+               ["lock_infinity/2", "set_lock", {:until_granted}, {:unknown}],
+               ["lock_with_retries/2", "set_lock", {:times, "5"}, {:unknown}],
+               ["trans_default/2", "trans", {:until_granted}, {:cluster}],
                # Zero retries is one attempt that does not block.
-               ["trans_zero_retries/3", "trans", {:once}, "unknown"],
-               ["try_lock_once/2", "set_lock", {:once}, "unknown"],
+               ["trans_zero_retries/3", "trans", {:once}, {:unknown}],
+               ["try_lock_once/2", "set_lock", {:once}, {:unknown}],
                # A lookup takes no node list.
-               ["whereis/1", "whereis_name", {:once}, "none"]
+               ["whereis/1", "whereis_name", {:once}, {:none}]
              ]
     end
   end
@@ -224,34 +224,34 @@ defmodule Argus.Clientlib.ApiCalls.DistributedTest do
     end
 
     test "a list of only the local node is local", %{nodes: nodes} do
-      assert {"local/1", "set_lock", "local"} in nodes
-      assert {"local_self/1", "set_lock", "local"} in nodes
-      assert {"this/1", "set_lock", "local"} in nodes
-      assert {"trans_local/2", "trans", "local"} in nodes
+      assert {"local/1", "set_lock", {:local}} in nodes
+      assert {"local_self/1", "set_lock", {:local}} in nodes
+      assert {"this/1", "set_lock", {:local}} in nodes
+      assert {"trans_local/2", "trans", {:local}} in nodes
     end
 
     test "a list holding the connected nodes is cluster", %{nodes: nodes} do
-      assert {"cluster/1", "set_lock", "cluster"} in nodes
-      assert {"nodes_only/1", "set_lock", "cluster"} in nodes
-      assert {"erl_nodes/1", "set_lock", "cluster"} in nodes
-      assert {"appended/1", "set_lock", "cluster"} in nodes
-      assert {"trans_cluster/2", "trans", "cluster"} in nodes
+      assert {"cluster/1", "set_lock", {:cluster}} in nodes
+      assert {"nodes_only/1", "set_lock", {:cluster}} in nodes
+      assert {"erl_nodes/1", "set_lock", {:cluster}} in nodes
+      assert {"appended/1", "set_lock", {:cluster}} in nodes
+      assert {"trans_cluster/2", "trans", {:cluster}} in nodes
     end
 
     test "a list held in a variable is read where it was built", %{nodes: nodes} do
-      assert {"held/1", "set_lock", "cluster"} in nodes
-      assert {"held/1", "del_lock", "cluster"} in nodes
+      assert {"held/1", "set_lock", {:cluster}} in nodes
+      assert {"held/1", "del_lock", {:cluster}} in nodes
     end
 
     test "an omitted list means every known node", %{nodes: nodes} do
-      assert {"default/1", "set_lock", "cluster"} in nodes
-      assert {"trans_default/2", "trans", "cluster"} in nodes
+      assert {"default/1", "set_lock", {:cluster}} in nodes
+      assert {"trans_default/2", "trans", {:cluster}} in nodes
     end
 
     test "a list the bytecode does not show is unknown", %{nodes: nodes} do
-      assert {"arg/2", "set_lock", "unknown"} in nodes
-      assert {"cons_arg/2", "set_lock", "unknown"} in nodes
-      assert {"named/1", "set_lock", "unknown"} in nodes
+      assert {"arg/2", "set_lock", {:unknown}} in nodes
+      assert {"cons_arg/2", "set_lock", {:unknown}} in nodes
+      assert {"named/1", "set_lock", {:unknown}} in nodes
     end
   end
 

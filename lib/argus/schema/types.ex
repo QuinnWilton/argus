@@ -449,6 +449,20 @@ defmodule Argus.Schema.Types do
         ]
       },
       %{
+        name: :lock_nodes,
+        doc: """
+        The nodes a `:global` operation takes its lock on: this node alone, every
+        connected node, a node list the bytecode does not show (the three a
+        `node_list` names), or none, for an operation that takes no node list.
+        """,
+        constructors: [
+          %{name: :local, fields: []},
+          %{name: :cluster, fields: []},
+          %{name: :unknown, fields: []},
+          %{name: :none, fields: []}
+        ]
+      },
+      %{
         name: :rpc_names,
         doc: """
         How a table of calls says an rpc names the function it runs: by a module at an
@@ -985,14 +999,6 @@ defmodule Argus.Schema.Types do
         What a node list argument names, or `unknown` where the code does not show it.
         """,
         members: ["local", "cluster", "unknown"]
-      },
-      %{
-        name: :lock_nodes,
-        doc: """
-        The nodes a `:global` operation takes its lock on: what its node list names
-        (`node_list`), or `none` for an operation that takes no node list.
-        """,
-        members: ["local", "cluster", "unknown", "none"]
       },
       %{
         name: :start_kind,

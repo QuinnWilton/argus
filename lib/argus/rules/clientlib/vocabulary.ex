@@ -87,7 +87,7 @@ defmodule Argus.Rules.Clientlib.Vocabulary do
 
   rule waits_on_other_nodes(lock) do
     global_operation(id: lock, nodes: nodes)
-    (nodes = "cluster") or (nodes = "unknown")
+    (nodes = {:cluster}) or (nodes = {:unknown})
   end
 
   @doc "A lock's retries as a finding spells them: a count, `infinity`, or `dynamic`."
@@ -102,10 +102,10 @@ defmodule Argus.Rules.Clientlib.Vocabulary do
   relation nodes_text(nodes: lock_nodes, text: symbol)
 
   facts nodes_text: [
-          {"local", "local"},
-          {"cluster", "cluster"},
-          {"unknown", "unknown"},
-          {"none", ""}
+          {{:local}, "local"},
+          {{:cluster}, "cluster"},
+          {{:unknown}, "unknown"},
+          {{:none}, ""}
         ]
 
   @doc """

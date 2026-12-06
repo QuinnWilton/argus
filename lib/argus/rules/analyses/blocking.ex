@@ -2139,7 +2139,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   """
   relation takes_turns(lock: instr_id)
 
-  rule takes_turns(lock), do: global_operation(id: lock, operation: "trans", nodes: "local")
+  rule takes_turns(lock), do: global_operation(id: lock, operation: "trans", nodes: {:local})
 
   @doc """
   A :global lock outside init/1 uses finite retries, but each attempt may wait for a
