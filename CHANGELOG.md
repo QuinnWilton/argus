@@ -1117,6 +1117,14 @@ there was no entry.
 Each changes what is reported. Most were found by generated scenarios
 and by relations between the fixtures, and each has a fixture pair.
 
+- `mailbox`: `timer_cancel_without_flush` is reported for a watchdog
+  `init/1` arms with a tuple (`{:watchdog, :init}`) and cancels without
+  a flush, where a `handle_info/2` clause takes the tuple by its first
+  element. Only an atom message's clause was found.
+- A program past the points-to budget (the field-insensitive pass)
+  resolves a server's state that is a start's own `{:ok, pid}`, handed
+  on by `init/1`, as the full stage does: a call a callback makes to
+  that state has its target.
 - A handler clause that names a reason and tests no class (Erlang's
   `catch _:{noproc, _}`, Elixir's `catch _kind, :badarg`) is read as a
   clause of each class it takes. It was read by no rule that asked for

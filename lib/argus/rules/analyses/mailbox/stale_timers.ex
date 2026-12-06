@@ -238,7 +238,7 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
     cancels_timer_kept_in_local(cancel, arm)
     carries_message(arm, message)
     cancelled_in_init(cancel)
-    server_has_clause_for(cancel, message)
+    server_has_clause_for(cancel, arm)
     not flushes_after_cancel(cancel, message)
   end
 
@@ -302,16 +302,19 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
   end
 
   @doc """
-  The module of the cancel has a handle_info/2 whose clauses compare the
-  message (callback_tag).
+  The module of the cancel has a handle_info/2 whose clauses compare the tag of
+  the message the timer at `arm` carries (callback_tag): the atom, or a tuple's
+  first element. A clause takes `{:watchdog, _}` by `:watchdog`, which the
+  message's whole text never equals.
   """
-  relation server_has_clause_for(cancel: instr_id, message: symbol), private: true
+  relation server_has_clause_for(cancel: instr_id, arm: instr_id), private: true
 
-  rule server_has_clause_for(cancel, message) do
+  rule server_has_clause_for(cancel, arm) do
     timer_cancel(id: cancel, func: c)
     in_module(c, mod)
     callback_function(mod, "handle_info", h)
-    callback_tag(h, "handle_info", message)
+    self_arm_tag(site: arm, tag: tag)
+    callback_tag(h, "handle_info", tag)
   end
 
   # ── A timer kept under a state key ──

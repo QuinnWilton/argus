@@ -142,24 +142,6 @@ defmodule Argus.Rules.Analyses.Mailbox.TimerLoops do
     b != "Supervisor"
   end
 
-  @doc """
-  A self-timer's literal message and callback tag, resolved at the site or from caller
-  arguments. Caller-supplied atom messages use the atom as tag.
-  """
-  relation self_arm_tag(site: instr_id, func: func_id, literal: symbol, tag: symbol),
-    private: true
-
-  rule self_arm_tag(site: a, func: f, literal: lit, tag: tag) do
-    armed_literal(site: a, func: f, target: "self", message: lit)
-    timer_tag(id: a, tag: tag)
-  end
-
-  rule self_arm_tag(site: a, func: f, literal: lit, tag: lit) do
-    armed_literal(site: a, func: f, target: "self", message: lit)
-    not timer_tag(id: a)
-    not spells_tuple(lit)
-  end
-
   @doc "A literal message some timer of the module's arms for its own process."
   relation self_timer_tag(mod: module_name, tag: symbol), private: true
 

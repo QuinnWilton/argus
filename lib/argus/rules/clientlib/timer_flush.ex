@@ -29,6 +29,25 @@ defmodule Argus.Rules.Clientlib.TimerFlush do
   end
 
   @doc """
+  A self-timer's literal message and the tag a callback's clause takes it by: the
+  atom itself or a tuple's first element, read at the site (`timer_tag`), and for a
+  message a caller supplies, the atom it is. A tuple a caller supplies has no row:
+  its text names no tag.
+  """
+  relation self_arm_tag(site: instr_id, func: func_id, literal: symbol, tag: symbol)
+
+  rule self_arm_tag(site: a, func: f, literal: lit, tag: tag) do
+    armed_literal(site: a, func: f, target: "self", message: lit)
+    timer_tag(id: a, tag: tag)
+  end
+
+  rule self_arm_tag(site: a, func: f, literal: lit, tag: lit) do
+    armed_literal(site: a, func: f, target: "self", message: lit)
+    not timer_tag(id: a)
+    not spells_tuple(lit)
+  end
+
+  @doc """
   The timer at `id` in `func` sends the message its parameter `pos` holds.
   """
   relation arms_from_param(id: instr_id, func: func_id, pos: number)
