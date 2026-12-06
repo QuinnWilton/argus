@@ -27,7 +27,7 @@ defmodule Argus.Rules.Clientlib.RestartState do
   A call or cast from a's once code to b, with the site's request tag or `any`. Pair
   target and tag through `Argus.Rules.Clientlib.Calls`. Exclude requests to a's own process.
   """
-  relation once_request(a: symbol, b: module, kind: handler_kind, tag: symbol, func: func_id)
+  relation once_request(a: symbol, b: module, kind: handler_kind, tag: clause_tag, func: func_id)
 
   rule once_request(a: a, b: b, kind: "call", tag: tag, func: g) do
     once_code(a, g)
@@ -45,7 +45,7 @@ defmodule Argus.Rules.Clientlib.RestartState do
   # handler accepts that site's tag. Proxies using only another server's tag remain
   # unresolved. This handles call and cast sites without including
   # Argus.Rules.Clientlib.ResolvedCalls.
-  rule once_request(a: a, b: {:mod, b}, kind: "call", tag: tag, func: g) do
+  rule once_request(a: a, b: {:mod, b}, kind: "call", tag: {:tag, tag}, func: g) do
     once_code(a, g)
     sync_call_site(id: id, caller_func: g, callee_mod: t)
     unresolved_target(t)
@@ -56,7 +56,7 @@ defmodule Argus.Rules.Clientlib.RestartState do
     a != b
   end
 
-  rule once_request(a: a, b: {:mod, b}, kind: "cast", tag: tag, func: g) do
+  rule once_request(a: a, b: {:mod, b}, kind: "cast", tag: {:tag, tag}, func: g) do
     once_code(a, g)
     async_cast_site(id, g, t)
     unresolved_target(t)
@@ -212,21 +212,17 @@ defmodule Argus.Rules.Clientlib.RestartState do
              a: symbol,
              b: module_name,
              func: func_id,
-             tag: symbol,
+             tag: clause_tag,
              how: symbol,
              store: code_place
            )
 
+  # A request enters the clause of its tag and a clause that takes any; one that
+  # spells no tag may enter every clause.
   rule holds_in(a: a, b: b, func: g, tag: tag, how: how, store: x) do
     once_request(a: a, b: {:mod, b}, kind: kind, tag: tag, func: g)
     request_handler(b, kind, h)
     kept(mod: b, handler: h, tag: ctag, how: how, store: x)
-    (ctag = {:tag, tag}) or (ctag = {:any})
-  end
-
-  rule holds_in(a: a, b: b, func: g, tag: "any", how: how, store: x) do
-    once_request(a: a, b: {:mod, b}, kind: kind, tag: "any", func: g)
-    request_handler(b, kind, h)
-    kept(mod: b, handler: h, how: how, store: x)
+    (ctag = tag) or (ctag = {:any}) or (tag = {:any})
   end
 end

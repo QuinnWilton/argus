@@ -102,15 +102,15 @@ defmodule Argus.Rules.IdiomsTest do
       assert rows["sync_dependency"] == [["F:f/0", "Srv"], ["G:g/0", "Other"]]
       assert rows["async_dependency"] == [["F:f/0", "Srv"]]
       assert rows["sync_dependency_timeout"] == [["F:f/0", "Srv", {:ms, 5000}]]
-      assert rows["async_request_at"] == [["F:f/0", {:at, "F:f/0#0"}, "Srv", "any"]]
+      assert rows["async_request_at"] == [["F:f/0", {:at, "F:f/0#0"}, "Srv", {:any}]]
     end
 
     test "is none where a wrapper's caller spells it either", %{rows: rows} do
       assert rows["sync_site"] == [["F:f/0", "Srv", "F:f/0#0"], ["G:g/0", "Other", "G:g/0#0"]]
 
       assert rows["sync_request_at"] == [
-               ["F:f/0", {:at, "F:f/0#0"}, "Srv", "any"],
-               ["G:g/0", {:at, "G:g/0#0"}, "Other", "any"]
+               ["F:f/0", {:at, "F:f/0#0"}, "Srv", {:any}],
+               ["G:g/0", {:at, "G:g/0#0"}, "Other", {:any}]
              ]
     end
   end
@@ -118,12 +118,7 @@ defmodule Argus.Rules.IdiomsTest do
   describe "a site's clause, found inside a recursion" do
     setup do
       defs =
-        for {func, mod, name, arity} <- [
-              {"F:asks/0", "F", "asks", 0},
-              {"G:init/1", "G", "init", 1}
-            ] do
-          [func: func, mod: mod, name: name, arity: arity, exported: 1]
-        end
+        [[func: "F:asks/0", mod: "F", name: "asks", arity: 0, exported: 1]]
 
       sites =
         for index <- [1, 2] do
@@ -140,30 +135,16 @@ defmodule Argus.Rules.IdiomsTest do
           "function_def" => defs,
           "sync_call_site" => sites,
           "sync_call" => [[caller_func: "F:asks/0", callee_mod: "Srv"]],
-          "global_operation" => [
-            [id: "G:init/1#1", func: "G:init/1"],
-            [id: "G:init/1#2", func: "G:init/1"]
-          ],
-          "clause_call" => [
-            [id: "F:asks/0#1", func: "F:asks/0", tag: "ping"],
-            [id: "G:init/1#2", func: "G:init/1", tag: "sync"],
-            [id: "G:init/1#2", func: "G:init/1", tag: "again"]
-          ]
+          "clause_call" => [[id: "F:asks/0#1", func: "F:asks/0", tag: "ping"]]
         })
 
       %{rows: rows}
     end
 
-    test "is every tag of its clause, and \"any\" only where it is in none", %{rows: rows} do
+    test "is every tag of its clause, and any() only where it is in none", %{rows: rows} do
       assert rows["site_clause"] == [
-               ["F:asks/0", {:at, "F:asks/0#1"}, "ping"],
-               ["F:asks/0", {:at, "F:asks/0#2"}, "any"]
-             ]
-
-      assert rows["clause_of"] == [
-               ["G:init/1", {:at, "G:init/1#1"}, "any"],
-               ["G:init/1", {:at, "G:init/1#2"}, "again"],
-               ["G:init/1", {:at, "G:init/1#2"}, "sync"]
+               ["F:asks/0", {:at, "F:asks/0#1"}, {:tag, "ping"}],
+               ["F:asks/0", {:at, "F:asks/0#2"}, {:any}]
              ]
     end
   end

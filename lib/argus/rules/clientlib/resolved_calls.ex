@@ -25,7 +25,7 @@ defmodule Argus.Rules.Clientlib.ResolvedCalls do
   rule sync_dependency(caller, {:mod, mod}), do: self_directed_call(caller, mod)
 
   # The request it makes is the tag its own handler answers.
-  rule sync_request_at(func: caller, site: {:at, id}, mod: {:mod, mod}, tag: tag) do
+  rule sync_request_at(func: caller, site: {:at, id}, mod: {:mod, mod}, tag: {:tag, tag}) do
     call_tag(id: id, caller: caller, kind: "call", tag: tag)
     function_def(func: caller, mod: mod)
     handle_call_function(mod, handler)

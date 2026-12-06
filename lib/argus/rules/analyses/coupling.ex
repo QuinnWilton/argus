@@ -139,13 +139,8 @@ defmodule Argus.Rules.Analyses.Coupling do
   @doc "The keeper's start code makes the caller a request of this kind and tag."
   relation told_by(caller: module_name, keeper: symbol, kind: handler_kind, tag: clause_tag)
 
-  rule told_by(caller: a, keeper: b, kind: kind, tag: {:tag, tag}) do
+  rule told_by(caller: a, keeper: b, kind: kind, tag: tag) do
     once_request(a: b, b: {:mod, a}, kind: kind, tag: tag)
-    tag != "any"
-  end
-
-  rule told_by(caller: a, keeper: b, kind: kind, tag: {:any}) do
-    once_request(a: b, b: {:mod, a}, kind: kind, tag: "any")
   end
 
   @doc """
@@ -301,7 +296,7 @@ defmodule Argus.Rules.Analyses.Coupling do
   The instruction of func that makes the request to mod's process, a
   call's or a cast's, with the tag it carries.
   """
-  relation request_site(func: func_id, site: instr_id, mod: module, tag: symbol)
+  relation request_site(func: func_id, site: instr_id, mod: module, tag: clause_tag)
 
   rule request_site(func: func, site: site, mod: mod, tag: tag) do
     sync_request_at(func: func, site: {:at, site}, mod: mod, tag: tag)

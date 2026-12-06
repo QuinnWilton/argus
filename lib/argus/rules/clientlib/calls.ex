@@ -457,24 +457,24 @@ defmodule Argus.Rules.Clientlib.Calls do
   # clause-specific call chains. `reaches_sync_request` covers the same dependencies as
   # `reaches_sync_dependency`.
 
-  @doc "The tag of the sync call at `id`, \"any\" when its message has none."
-  relation sent_tag(id: instr_id, func: func_id, tag: symbol),
+  @doc "The tag of the sync call at `id`, `any()` when its message has none."
+  relation sent_tag(id: instr_id, func: func_id, tag: clause_tag),
     private: true,
     prefer: [by: [:id, :func]]
 
-  rule sent_tag(id, f, tag) do
+  rule sent_tag(id, f, {:tag, tag}) do
     sync_call_site(id: id, caller_func: f)
     call_tag(id: id, caller: f, kind: "call", tag: tag)
   end
 
-  rule sent_tag(id, f, "any"), tier: 1, do: sync_call_site(id: id, caller_func: f)
+  rule sent_tag(id, f, {:any}), tier: 1, do: sync_call_site(id: id, caller_func: f)
 
   @doc """
   A direct wait with its request tag and site. Use an empty site for site-less wrapper
   edges. Dynamic/via targets require resolution; `Argus.Rules.Clientlib.ResolvedCalls` adds
   self-directed cases.
   """
-  relation sync_request_at(func: func_id, site: where, mod: module, tag: symbol)
+  relation sync_request_at(func: func_id, site: where, mod: module, tag: clause_tag)
 
   rule sync_request_at(func: f, site: {:at, id}, mod: m, tag: tag) do
     sync_call_site(id: id, caller_func: f, callee_mod: m)
@@ -484,7 +484,7 @@ defmodule Argus.Rules.Clientlib.Calls do
 
   # Use an empty site when facts identify the call but no local instruction or
   # literal-target wrapper anchors it.
-  rule sync_request_at(func: f, site: {:nowhere}, mod: m, tag: "any") do
+  rule sync_request_at(func: f, site: {:nowhere}, mod: m, tag: {:any}) do
     sync_call(f, m)
     resolved_target(m)
     not sync_call_site(caller_func: f, callee_mod: m)
@@ -492,12 +492,12 @@ defmodule Argus.Rules.Clientlib.Calls do
   end
 
   # A literal target handed to a wrapper: at the call into it.
-  rule sync_request_at(func: f, site: {:at, id}, mod: m, tag: "any") do
+  rule sync_request_at(func: f, site: {:at, id}, mod: m, tag: {:any}) do
     named_target_site(func: f, site: id, kind: "call", target: m)
     resolved_target(m)
   end
 
-  # A points-to-resolved call carries its message tag, or "any" when no sync_call_site
+  # A points-to-resolved call carries its message tag, or `any()` when no sync_call_site
   # tag is available.
   rule sync_request_at(func: f, site: {:at, anchor}, mod: m, tag: tag) do
     process_call(func: f, anchor: anchor, site: site, api_kind: "call", process: p)
@@ -505,35 +505,35 @@ defmodule Argus.Rules.Clientlib.Calls do
     sent_tag(id: site, tag: tag)
   end
 
-  rule sync_request_at(func: f, site: {:at, anchor}, mod: m, tag: "any") do
+  rule sync_request_at(func: f, site: {:at, anchor}, mod: m, tag: {:any}) do
     process_call(func: f, anchor: anchor, site: site, api_kind: "call", process: p)
     server_process(p, m)
     not sync_call_site(id: site)
   end
 
-  rule sync_request_at(func: f, site: {:at, id}, mod: {:mod, m}, tag: tag) do
+  rule sync_request_at(func: f, site: {:at, id}, mod: {:mod, m}, tag: {:tag, tag}) do
     tag_attributed_call(id: id, func: f, mod: m)
     call_tag(id: id, caller: f, kind: "call", tag: tag)
   end
 
-  @doc "The tag of the cast at `id`, \"any\" when its message has none."
-  relation cast_sent_tag(id: instr_id, func: func_id, tag: symbol),
+  @doc "The tag of the cast at `id`, `any()` when its message has none."
+  relation cast_sent_tag(id: instr_id, func: func_id, tag: clause_tag),
     private: true,
     prefer: [by: [:id, :func]]
 
-  rule cast_sent_tag(id, f, tag) do
+  rule cast_sent_tag(id, f, {:tag, tag}) do
     async_cast_site(id: id, caller_func: f)
     call_tag(id: id, caller: f, kind: "cast", tag: tag)
   end
 
-  rule cast_sent_tag(id, f, "any"), tier: 1, do: async_cast_site(id: id, caller_func: f)
+  rule cast_sent_tag(id, f, {:any}), tier: 1, do: async_cast_site(id: id, caller_func: f)
 
   @doc """
   A cast's target and message tag at its own site. Use an empty site when func has no
   corresponding instruction. Client-API casts belong to the API function; dynamic and
   via-name targets need resolution.
   """
-  relation async_request_at(func: func_id, site: where, mod: module, tag: symbol)
+  relation async_request_at(func: func_id, site: where, mod: module, tag: clause_tag)
 
   rule async_request_at(func: f, site: {:at, id}, mod: m, tag: tag) do
     async_cast_site(id, f, m)
@@ -543,7 +543,7 @@ defmodule Argus.Rules.Clientlib.Calls do
 
   # Use an empty site for casts with no local instruction or literal-target wrapper, such
   # as gen_event notifications.
-  rule async_request_at(func: f, site: {:nowhere}, mod: m, tag: "any") do
+  rule async_request_at(func: f, site: {:nowhere}, mod: m, tag: {:any}) do
     async_cast(f, m)
     resolved_target(m)
     not async_cast_site(caller_func: f, callee_mod: m)
@@ -551,12 +551,12 @@ defmodule Argus.Rules.Clientlib.Calls do
   end
 
   # A literal target handed to a wrapper: at the call into it.
-  rule async_request_at(func: f, site: {:at, id}, mod: m, tag: "any") do
+  rule async_request_at(func: f, site: {:at, id}, mod: m, tag: {:any}) do
     named_target_site(func: f, site: id, kind: "cast", target: m)
     resolved_target(m)
   end
 
-  # A cast points-to resolves: tagged as its site's message is, or "any"
+  # A cast points-to resolves: tagged as its site's message is, or `any()`
   # when the site is not one async_cast_site describes.
   rule async_request_at(func: f, site: {:at, anchor}, mod: m, tag: tag) do
     process_call(func: f, anchor: anchor, site: site, api_kind: "cast", process: p)
@@ -564,13 +564,13 @@ defmodule Argus.Rules.Clientlib.Calls do
     cast_sent_tag(id: site, tag: tag)
   end
 
-  rule async_request_at(func: f, site: {:at, anchor}, mod: m, tag: "any") do
+  rule async_request_at(func: f, site: {:at, anchor}, mod: m, tag: {:any}) do
     process_call(func: f, anchor: anchor, site: site, api_kind: "cast", process: p)
     server_process(p, m)
     not async_cast_site(id: site)
   end
 
-  rule async_request_at(func: f, site: {:at, id}, mod: {:mod, m}, tag: tag) do
+  rule async_request_at(func: f, site: {:at, id}, mod: {:mod, m}, tag: {:tag, tag}) do
     tag_resolved_site(id: id, func: f, kind: "cast", mod: m)
     async_cast_site(id, f, t)
     unresolved_target(t)
@@ -578,28 +578,28 @@ defmodule Argus.Rules.Clientlib.Calls do
   end
 
   @doc """
-  Request tags sent by a server's client API. Use "any" when a call has no known tag or
+  Request tags sent by a server's client API. Use `any()` when a call has no known tag or
   occurs in a callee.
   """
-  relation api_request_tag(func: func_id, tag: symbol), private: true
+  relation api_request_tag(func: func_id, tag: clause_tag), private: true
 
-  rule api_request_tag(g, tag) do
+  rule api_request_tag(g, {:tag, tag}) do
     genserver_sync_api(func: g)
     call_tag(caller: g, kind: "call", tag: tag)
   end
 
-  rule api_request_tag(g, "any") do
+  rule api_request_tag(g, {:any}) do
     genserver_sync_api(func: g)
     sync_call_site(id: id, caller_func: g)
     not call_tag(id: id, caller: g, kind: "call")
   end
 
-  rule api_request_tag(g, "any") do
+  rule api_request_tag(g, {:any}) do
     genserver_sync_api(func: g)
     not call_tag(caller: g, kind: "call")
   end
 
-  relation sync_request_known(func: func_id, mod: module, tag: symbol), private: true
+  relation sync_request_known(func: func_id, mod: module, tag: clause_tag), private: true
 
   rule sync_request_known(f, m, tag), do: sync_request_at(func: f, mod: m, tag: tag)
 
@@ -614,16 +614,16 @@ defmodule Argus.Rules.Clientlib.Calls do
 
   @doc """
   Give every sync_dependency a request classification. Unclassified dependencies default to
-  "any".
+  `any()`.
   """
-  relation sync_request(func: func_id, mod: module, tag: symbol),
+  relation sync_request(func: func_id, mod: module, tag: clause_tag),
     private: true,
     prefer: [by: [:func, :mod]]
 
   rule sync_request(f, m, tag), do: sync_request_known(f, m, tag)
-  rule sync_request(f, m, "any"), tier: 1, do: sync_dependency(f, m)
+  rule sync_request(f, m, {:any}), tier: 1, do: sync_dependency(f, m)
 
-  relation reaches_sync_request(func: func_id, mod: module, tag: symbol)
+  relation reaches_sync_request(func: func_id, mod: module, tag: clause_tag)
 
   rule reaches_sync_request(f, m, tag), do: sync_request(f, m, tag)
 
@@ -745,7 +745,7 @@ defmodule Argus.Rules.Clientlib.Calls do
     literal_entry(func: f, callee: g)
   end
 
-  relation site_request(func: func_id, site: where, mod: module, tag: symbol),
+  relation site_request(func: func_id, site: where, mod: module, tag: clause_tag),
     demand: [:func]
 
   rule site_request(func: f, site: site, mod: m, tag: tag) do
@@ -761,15 +761,32 @@ defmodule Argus.Rules.Clientlib.Calls do
     reaches_sync_request(g, m, tag)
   end
 
+  # A known first argument selects its literal clause, a gen_statem clause with that
+  # event type, or a site every clause shares. Event content does not narrow the first
+  # argument. Each asks `clause_at` itself, the tag as the text the argument is.
   rule site_request(func: f, site: {:at, id}, mod: m, tag: tag) do
     call_instr(f, g, id)
     not side_call(f, g)
     literal_entry(f, g, a)
     site_request(func: g, site: s, mod: m, tag: tag)
-    site_clause(g, s, c)
-    # A known first argument selects its literal clause, a catch-all, or a gen_statem
-    # clause with that event type. Event content does not narrow the first argument.
-    (c = a) or (c = "any") or clause_event(func: g, tag: c, type: a)
+    clause_at(s, g, a)
+  end
+
+  rule site_request(func: f, site: {:at, id}, mod: m, tag: tag) do
+    call_instr(f, g, id)
+    not side_call(f, g)
+    literal_entry(f, g, a)
+    site_request(func: g, site: s, mod: m, tag: tag)
+    clause_at(s, g, c)
+    clause_event(func: g, tag: c, type: a)
+  end
+
+  rule site_request(func: f, site: {:at, id}, mod: m, tag: tag) do
+    call_instr(f, g, id)
+    not side_call(f, g)
+    literal_entry(func: f, callee: g)
+    site_request(func: g, site: s, mod: m, tag: tag)
+    not clause_at(site: s, func: g)
   end
 
   rule site_request(func: f, site: {:at, id}, mod: {:mod, m}, tag: tag) do
@@ -821,18 +838,18 @@ defmodule Argus.Rules.Clientlib.Calls do
 
   @doc """
   The first-argument tag the clause holding `site` serves: clause_call's,
-  or "any" for a call every clause shares, or a hop with no site.
+  or `any()` for a call every clause shares, or a hop with no site.
   """
-  relation site_clause(func: func_id, site: where, tag: symbol)
+  relation site_clause(func: func_id, site: where, tag: clause_tag)
 
-  rule site_clause(f, site, tag) do
+  rule site_clause(f, site, {:tag, tag}) do
     site_request(func: f, site: site)
     clause_at(site, f, tag)
   end
 
   # `site_clause` is derived inside `site_request`'s recursion, where no negation of
   # itself stratifies: the fallback negates `clause_at`, which lies below it.
-  rule site_clause(f, site, "any") do
+  rule site_clause(f, site, {:any}) do
     site_request(func: f, site: site)
     not clause_at(site: site, func: f)
   end

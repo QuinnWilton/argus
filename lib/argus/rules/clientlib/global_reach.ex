@@ -46,8 +46,26 @@ defmodule Argus.Rules.Clientlib.GlobalReach do
     not acked_edge(f, g)
     literal_first(f, g, a)
     global_path(g, s, site)
-    clause_of(g, s, c)
-    (c = a) or (c = "any") or clause_event(func: g, tag: c, type: a)
+    clause_at(s, g, a)
+  end
+
+  rule global_path(f, {:at, id}, site) do
+    call_instr(f, g, id)
+    not side_call(f, g)
+    not acked_edge(f, g)
+    literal_first(f, g, a)
+    global_path(g, s, site)
+    clause_at(s, g, c)
+    clause_event(func: g, tag: c, type: a)
+  end
+
+  rule global_path(f, {:at, id}, site) do
+    call_instr(f, g, id)
+    not side_call(f, g)
+    not acked_edge(f, g)
+    literal_first(func: f, callee: g)
+    global_path(g, s, site)
+    not clause_at(site: s, func: g)
   end
 
   rule global_path(f, {:nowhere}, site) do
@@ -64,23 +82,5 @@ defmodule Argus.Rules.Clientlib.GlobalReach do
     not start_acked(id, f)
     global_path(func: g, site: site)
     runs = {:function, g}
-  end
-
-  @doc """
-  The first-argument tag the clause holding `call` serves, or "any" for
-  a call every clause shares, or a hop with no call.
-  """
-  relation clause_of(func: func_id, call: where, tag: symbol)
-
-  rule clause_of(g, s, tag) do
-    global_path(func: g, call: s)
-    clause_at(s, g, tag)
-  end
-
-  # Derived inside `global_path`'s recursion: the fallback negates `clause_at`, which
-  # lies below it.
-  rule clause_of(g, s, "any") do
-    global_path(func: g, call: s)
-    not clause_at(site: s, func: g)
   end
 end

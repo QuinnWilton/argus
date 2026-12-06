@@ -139,7 +139,12 @@ defmodule Argus.Rules.Analyses.Blocking do
   A request tagged `clause` to `mod` makes a request tagged `request` of
   `to`'s server.
   """
-  relation clause_dependency(mod: module_name, clause: symbol, to: module, request: symbol)
+  relation clause_dependency(
+             mod: module_name,
+             clause: clause_tag,
+             to: module,
+             request: clause_tag
+           )
 
   rule clause_dependency(mod: mod, clause: clause, to: to, request: request) do
     handle_call_function(mod, h)
@@ -152,7 +157,7 @@ defmodule Argus.Rules.Analyses.Blocking do
   # include asynchronous edges, and infer server dependencies from unrelated functions in
   # a module. Chains require synchronous calls reached by handle_call.
 
-  relation requested(mod: module, request: symbol)
+  relation requested(mod: module, request: clause_tag)
 
   rule requested(to, request), do: clause_dependency(to: to, request: request)
 
@@ -160,12 +165,12 @@ defmodule Argus.Rules.Analyses.Blocking do
   Map request tags to matching handler clauses, including catch-alls. An unknown
   request tag may enter every clause.
   """
-  relation enters_clause(mod: module_name, request: symbol, clause: symbol)
+  relation enters_clause(mod: module_name, request: clause_tag, clause: clause_tag)
 
   rule enters_clause(m, request, clause) do
     requested({:mod, m}, request)
     clause_dependency(mod: m, clause: clause)
-    (request = clause) or (clause = "any") or (request = "any")
+    (request = clause) or (clause = {:any}) or (request = {:any})
   end
 
   # ── Timeout chain computation ────────────────────────────────────────
@@ -174,7 +179,12 @@ defmodule Argus.Rules.Analyses.Blocking do
   A request into clause `clause` of `from` reaches `to`'s server within ten
   handle_call hops, the shortest such chain `depth` hops long.
   """
-  relation request_chain(from: module_name, clause: symbol, to: module_name, depth: min(number))
+  relation request_chain(
+             from: module_name,
+             clause: clause_tag,
+             to: module_name,
+             depth: min(number)
+           )
 
   # Base case: the clause itself calls `to` (depth 1).
   rule request_chain(from: from, clause: clause, to: to, depth: 1) do
@@ -194,14 +204,24 @@ defmodule Argus.Rules.Analyses.Blocking do
   end
 
   @doc "One request following another, and the clauses on a cycle of them."
-  relation clause_step(mod: module_name, clause: symbol, to: module_name, to_clause: symbol)
+  relation clause_step(
+             mod: module_name,
+             clause: clause_tag,
+             to: module_name,
+             to_clause: clause_tag
+           )
 
   rule clause_step(mod: m, clause: c, to: to, to_clause: tc) do
     clause_dependency(mod: m, clause: c, to: {:mod, to}, request: request)
     enters_clause(to, request, tc)
   end
 
-  relation clause_reach(mod: module_name, clause: symbol, to: module_name, to_clause: symbol)
+  relation clause_reach(
+             mod: module_name,
+             clause: clause_tag,
+             to: module_name,
+             to_clause: clause_tag
+           )
 
   rule clause_reach(mod: m, clause: c, to: to, to_clause: tc) do
     clause_step(mod: m, clause: c, to: to, to_clause: tc)
@@ -212,7 +232,7 @@ defmodule Argus.Rules.Analyses.Blocking do
     clause_reach(mod: mid, clause: mc, to: to, to_clause: tc)
   end
 
-  relation chain_cycle_clause(mod: module_name, clause: symbol)
+  relation chain_cycle_clause(mod: module_name, clause: clause_tag)
 
   rule chain_cycle_clause(m, c), do: clause_reach(mod: m, clause: c, to: m, to_clause: c)
 
@@ -265,7 +285,7 @@ defmodule Argus.Rules.Analyses.Blocking do
     reaches_tag_dependency(g, to)
   end
 
-  relation clause_tag_dependency(mod: module_name, clause: symbol, to: module_name)
+  relation clause_tag_dependency(mod: module_name, clause: clause_tag, to: module_name)
 
   rule clause_tag_dependency(mod, clause, to) do
     handle_call_function(mod, h)
@@ -275,7 +295,7 @@ defmodule Argus.Rules.Analyses.Blocking do
     mod != to
   end
 
-  relation request_chain_inferred(from: module_name, clause: symbol, to: module_name)
+  relation request_chain_inferred(from: module_name, clause: clause_tag, to: module_name)
 
   rule request_chain_inferred(from, clause, to) do
     request_chain(from: from, clause: clause, to: to)
@@ -828,7 +848,7 @@ defmodule Argus.Rules.Analyses.Blocking do
     process_dependency(a: a, b: b, w: w, phase: "start")
     reaches_sync_request(w, {:mod, b}, request)
     clause_dependency(mod: b, clause: clause, to: {:mod, a})
-    (request = clause) or (clause = "any") or (request = "any")
+    (request = clause) or (clause = {:any}) or (request = {:any})
   end
 
   @doc """

@@ -191,8 +191,7 @@ end
 defmodule Argus.Test.Idioms.Clauses do
   @moduledoc """
   The clause a site is in, where the site is found by a recursion:
-  `site_clause` over the sites a demanded function waits at, and
-  `clause_of` over the calls that lead to a `:global` operation.
+  `site_clause` over the sites a demanded function waits at.
   """
 
   use Herbrand.Rules
@@ -204,7 +203,6 @@ defmodule Argus.Test.Idioms.Clauses do
   rule site_request_asked(f), do: function_def(func: f, name: "asks")
 
   output site_clause
-  output clause_of
 end
 
 defmodule Argus.Test.Idioms.Caught do

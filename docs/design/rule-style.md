@@ -514,7 +514,8 @@ union that names each: a timeout is a `timeout` (`ms(n) | forever() |
 param(pos) | bounded() | unread()`) in `sync_call_site`, `rpc_call` and
 `socket_wait`; the clause a site is in, and the tag of a message a process sends
 itself, is a `clause_tag` (`tag(name) | any()`) in `continue_return`,
-`returned_update`, `produced` and `requested`; a table of calls says where an argument is with `arg(pos)` or
+`returned_update`, `produced` and `requested`, and so is the tag of a request (`sync_request_at`,
+`site_request`, `once_request`); a table of calls says where an argument is with `arg(pos)` or
 `absent()`, and "every arity" with `any_arity()`; what a sink does is a `sink`
 (`makes_atom() | runs_code() | runs_command() | inflates() | decodes(safety)`),
 where a kind's word stood beside a `safety` only a decode has. So no rule guards a join with
