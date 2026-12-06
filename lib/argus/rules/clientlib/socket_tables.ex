@@ -39,6 +39,7 @@ defmodule Argus.Rules.Clientlib.SocketTables do
            )
 
   facts socket_option_api: [
+          {":gen_tcp", "connect", 2, "tcp", "open", {:arg, 1}},
           {":gen_tcp", "connect", 3, "tcp", "open", {:arg, 2}},
           {":gen_tcp", "connect", 4, "tcp", "open", {:arg, 2}},
           {":gen_udp", "open", 1, "udp", "open", {:absent}},
@@ -67,6 +68,7 @@ defmodule Argus.Rules.Clientlib.SocketTables do
   facts socket_wait_api: [
           {":gen_tcp", "recv", 2, {:forever}},
           {":gen_tcp", "recv", 3, {:arg, 2}},
+          {":gen_tcp", "connect", 2, {:forever}},
           {":gen_tcp", "connect", 3, {:forever}},
           {":gen_tcp", "connect", 4, {:arg, 3}},
           {":ssl", "recv", 2, {:forever}},

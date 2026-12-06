@@ -413,6 +413,7 @@ defmodule Argus.Rules.Clientlib.ApiTables do
           {":rpc", "call", 5, 1},
           {":rpc", "block_call", 4, 1},
           {":rpc", "block_call", 5, 1},
+          {":rpc", "multicall", 3, 0},
           {":rpc", "multicall", 5, 1},
           {":erpc", "call", 4, 1},
           {":erpc", "call", 5, 1},
@@ -441,6 +442,7 @@ defmodule Argus.Rules.Clientlib.ApiTables do
           {":erlang", "spawn_opt", 5},
           {"Node", "ping", 1},
           {"Node", "monitor", 2},
+          {"Node", "monitor", 3},
           {":net_kernel", "connect_node", 1},
           {":net_kernel", "monitor_nodes", 1},
           {":net_kernel", "monitor_nodes", 2}

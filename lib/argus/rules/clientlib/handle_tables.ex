@@ -30,6 +30,7 @@ defmodule Argus.Rules.Clientlib.HandleTables do
           {":file", "open", 2, "ok"},
           {":gen_tcp", "accept", 1, "ok"},
           {":gen_tcp", "accept", 2, "ok"},
+          {":gen_tcp", "connect", 2, "ok"},
           {":gen_tcp", "connect", 3, "ok"},
           {":gen_tcp", "connect", 4, "ok"},
           {":gen_tcp", "listen", 2, "ok"},
@@ -37,6 +38,7 @@ defmodule Argus.Rules.Clientlib.HandleTables do
           {":gen_udp", "open", 2, "ok"},
           {":socket", "accept", 1, "ok"},
           {":socket", "accept", 2, "ok"},
+          {":socket", "open", 1, "ok"},
           {":socket", "open", 2, "ok"},
           {":socket", "open", 3, "ok"},
           {":socket", "open", 4, "ok"},
@@ -55,6 +57,9 @@ defmodule Argus.Rules.Clientlib.HandleTables do
 
   facts handle_use_api: [
           {":gen_tcp", "send", 2},
+          {":inet", "send", 2},
+          {":socket", "getopt", 3},
+          {":socket", "setopt", 4},
           {"IO", "read", 2},
           {":ssl", "peercert", 1},
           {":socket", "send", 4},

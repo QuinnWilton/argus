@@ -186,9 +186,10 @@
   },
   %{
     reason:
-      "By design: `:socket.connect/3` and `:socket.listen/2` act on a socket already " <>
+      "By design: `:socket.connect/2,3` and `:socket.listen/2` act on a socket already " <>
         "open and answer `:ok`, where the `:gen_tcp` calls of those names open one.",
     forms: [
+      "handle_open_api: :socket.connect/2",
       "handle_open_api: :socket.connect/3",
       "handle_open_api: :socket.listen/2"
     ]
@@ -319,20 +320,12 @@
         "not a row yet, because each row changes what an analysis follows and is " <>
         "added with a fixture that shows it.",
     forms: [
-      "rpc_forward_api: :rpc.multicall/3",
       "start_result_api: Supervisor.start_link/2",
-      "node_operation_api: Node.monitor/3",
       "exit_api: :erlang.exit/3",
       "link_api: :erlang.link/2",
-      "handle_open_api: :gen_tcp.connect/2",
-      "handle_open_api: :socket.open/1",
-      "handle_use_api: :socket.getopt/3",
-      "handle_use_api: :socket.setopt/4",
       "never_nil_call_api: :erlang.node/1",
       "boundary_call_api: :erlang.exit/3",
       "boundary_call_api: :erlang.link/2",
-      "socket_option_api: :gen_tcp.connect/2",
-      "socket_wait_api: :gen_tcp.connect/2",
       "spawn_api: :erlang.spawn_opt/3",
       "spawn_api: :erlang.spawn_opt/5",
       "spawn_api: :proc_lib.spawn/2",
@@ -347,9 +340,7 @@
       "spawn_api: :timer.apply_interval/2",
       "spawn_api: :timer.apply_interval/3",
       "spawn_api: :timer.apply_repeatedly/2",
-      "spawn_api: :timer.apply_repeatedly/3",
-      "option_merge_api: Keyword.merge/3",
-      "option_merge_api: Map.merge/3"
+      "spawn_api: :timer.apply_repeatedly/3"
     ]
   },
   %{
@@ -361,7 +352,6 @@
       "supervisor_call_api: PartitionSupervisor.stop/1",
       "supervisor_call_api: PartitionSupervisor.stop/2",
       "supervisor_call_api: PartitionSupervisor.stop/3",
-      "handle_use_api: :inet.send/2",
       "name_site_api: :supervisor.start_child/2",
       "name_site_api: DynamicSupervisor.start_link/3",
       "never_nil_call_api: Process.spawn/2",

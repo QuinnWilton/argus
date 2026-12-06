@@ -1117,6 +1117,8 @@ and by relations between the fixtures, and each has a fixture pair.
   - `call_chain` (`budget`) follows a task awaited with no bound, and
     `partial_noproc_catch` is reported where the guarded call is in an
     arm that raises.
+  - `unbounded_wait` (`socket`) is reported for `:gen_tcp.connect/2`,
+    which takes a socket address and its options and waits for ever.
 - `coupling`:
   - `sibling_dependency` (`cached_pid`) knows a sibling by the name its
     own start registers (`GenServer.start_link(__MODULE__, arg, name:
@@ -1134,10 +1136,15 @@ and by relations between the fixtures, and each has a fixture pair.
     clause of the server's handler registers again.
 - `effects`: `effect_in_context` follows a transaction's body through a
   wrapper that hands its own parameter to `transaction/1,2`.
-- `exposure`: a socket upgraded with `:ssl.connect/2` is a TLS connect:
-  its `verify: :verify_none` is reported (`disables_verification`)
-  whatever another connection of the module verifies, and its options
-  are read as the longer arities' are.
+- `exposure`:
+  - A socket upgraded with `:ssl.connect/2` is a TLS connect: its
+    `verify: :verify_none` is reported (`disables_verification`)
+    whatever another connection of the module verifies, and its options
+    are read as the longer arities' are.
+  - A `verify_none` merged into a listener's options with
+    `Keyword.merge/3` or `Map.merge/3` is the server's, which asks its
+    clients for no certificate: `disables_verification` is no longer
+    reported for it, as it is not through the arities that take no fun.
 - `failure`:
   - `unchecked_result` is reported at every arity of the calls whose
     result is to be checked (`Agent.start/3,4`, `GenServer.stop/2`,
@@ -1155,7 +1162,15 @@ and by relations between the fixtures, and each has a fixture pair.
   - A catch-all around `:file.delete/2` alone guards a release, as one
     around `:file.delete/1` does, and `unhandled_failure` is reported a
     step down for it.
+  - `resource_dropped` is reported for a socket opened with
+    `:gen_tcp.connect/2` or `:socket.open/1`, and for one handed to
+    `:socket.getopt/3`, `:socket.setopt/4` or `:inet.send/2` and then
+    dropped: each leaves the socket its opener's to close.
+  - `rpc_undefined` is reported at the caller of a wrapper that hands
+    its parameters to `:rpc.multicall/3`.
 - `mailbox`:
+  - `unhandled_info` (`socket`) is reported for the close of a socket
+    connected active with `:gen_tcp.connect/2`.
   - `unhandled_info` is reported where a `:DOWN` is flushed on one of
     two paths only, and where the one receive in the server's own code
     waits for another message. It is no longer reported for a timer or
@@ -1260,6 +1275,8 @@ and by relations between the fixtures, and each has a fixture pair.
   - A MAC that goes through `:base64.encode/2` or `:base64.decode/2`
     before its constant-time compare gates the decode
     (`secret_gated_decode`).
+- `Node.monitor/3` is a node operation (`node_operation`), as
+  `Node.monitor/2` is. No finding reads a monitor of a node.
 - A state a `gen_statem` helper is handed as a constant and builds its
   transition with is read as the state: a tuple's element that holds one
   atom or integer on every path is that constant to the readers of what

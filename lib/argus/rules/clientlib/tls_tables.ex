@@ -57,9 +57,11 @@ defmodule Argus.Rules.Clientlib.TlsTables do
   facts option_merge_api: [
           {"Enum", "concat", 2, {:merge, 0, 1}},
           {"Keyword", "merge", 2, {:merge, 0, 1}},
+          {"Keyword", "merge", 3, {:merge, 0, 1}},
           {"Keyword", "put", 3, {:put, 0, 1, 2}},
           {"Keyword", "put_new", 3, {:put, 0, 1, 2}},
           {"Map", "merge", 2, {:merge, 0, 1}},
+          {"Map", "merge", 3, {:merge, 0, 1}},
           {"Map", "put", 3, {:put, 0, 1, 2}},
           {"Map", "put_new", 3, {:put, 0, 1, 2}},
           {":erlang", "++", 2, {:merge, 0, 1}},
