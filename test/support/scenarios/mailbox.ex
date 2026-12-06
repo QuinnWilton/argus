@@ -6,7 +6,9 @@ defmodule Argus.Test.Scenarios.Mailbox do
   a task sends back to the server that started it, a deferred reply
   nobody can send, a request no clause names, a socket made active by
   a server with no clause for its close, a subscription made again by
-  every tick, and a task's answer nothing reads.
+  every tick, an unlinked task's reply or end no clause takes, a
+  linked task nothing awaits, and a yield on a linked task that expects
+  to be told of its crash.
   """
 
   @behaviour Argus.Test.Scenarios.Class
@@ -20,7 +22,10 @@ defmodule Argus.Test.Scenarios.Mailbox do
     :reply_dropped,
     :request_unnamed,
     :socket_active,
-    :subscribes_again
+    :subscribes_again,
+    :nolink_untaken,
+    :task_unawaited,
+    :task_yielded
   ]
 
   @doc "The classes this module holds."
@@ -115,6 +120,41 @@ defmodule Argus.Test.Scenarios.Mailbox do
     ]
   end
 
+  def shapes(:nolink_untaken) do
+    [
+      # What no clause takes: the task's reply and its end, the reply
+      # alone, or the end alone.
+      plant: [:both, :reply, :down],
+      callback: [:handle_cast, :handle_call],
+      # The repair: the clauses that are missing; the reply's clause
+      # for the reference the state holds, with a guard and without;
+      # the handle handed to code out of view; the task collected where
+      # it is started.
+      repair: [:clauses, :own_ref_guarded, :own_ref, :handle_leaves, :collected]
+    ]
+  end
+
+  def shapes(:task_unawaited) do
+    [
+      # The task started by the callback, or by a function of another
+      # module the callback calls.
+      start: [:inline, :other_module],
+      # The repair, a clause for the reply: of any reference; of the
+      # task's own, with a guard and without; of any tuple.
+      repair: [:ref_clause, :own_ref_guarded, :open_tuple, :own_ref]
+    ]
+  end
+
+  def shapes(:task_yielded) do
+    [
+      # What the task runs: a call that raises, or a fun it is handed.
+      body: [:raises, :runs_fun],
+      # Where the yield's answer is read for the crash: in the function
+      # that yields, or in a helper it hands the answer to.
+      read: [:owner, :handed]
+    ]
+  end
+
   @doc "What the planted module of a scenario must be reported as."
   @spec expectation(Scenarios.knobs()) :: Scenarios.expectation()
   def expectation(%{class: :down_unflushed, callback: callback}) do
@@ -179,6 +219,37 @@ defmodule Argus.Test.Scenarios.Mailbox do
       family: "repeated_subscription",
       # A closure's subscription is reported at the closure.
       function: :any
+    }
+  end
+
+  def expectation(%{class: :nolink_untaken, callback: callback}) do
+    %{
+      analysis: :mailbox,
+      kind: "unhandled_info/sent/crash",
+      family: "unhandled_info",
+      function: {callback, Scenarios.callback_arity(callback)}
+    }
+  end
+
+  # Reported where the task is started: in the callback, or in the
+  # module the scenario's module holds, whose functions are not its own.
+  def expectation(%{class: :task_unawaited, start: start}) do
+    %{
+      analysis: :mailbox,
+      kind: "task_result_defect/never_awaited",
+      family: "task_result_defect",
+      function: if(start == :inline, do: {:handle_cast, 2}, else: :any)
+    }
+  end
+
+  # The planted module's task is linked in a function its callers run,
+  # which is reported beside the yield, in the same family.
+  def expectation(%{class: :task_yielded}) do
+    %{
+      analysis: :mailbox,
+      kind: "task_result_defect/yield_linked",
+      family: "task_result_defect",
+      function: {:run, 2}
     }
   end
 
@@ -608,5 +679,161 @@ defmodule Argus.Test.Scenarios.Mailbox do
       Scenarios.cast_clauses(k, "  def handle_cast(:poke, state), do: {:noreply, state}\n") <>
       clauses <>
       join
+  end
+
+  # A server that starts a task under a supervisor, unlinked, and has
+  # no clause for what the task sends it: its reply, and the `:DOWN`
+  # that comes in the reply's place when it crashes.
+  def body(%{class: :nolink_untaken} = k, planted?, _tag) do
+    repair = if planted?, do: :none, else: k.repair
+    start = "Task.Supervisor.async_nolink(state.sup, work)"
+
+    {work, state} =
+      case repair do
+        own when own in [:own_ref_guarded, :own_ref] ->
+          {"    task = #{start}\n", "%{state | ref: task.ref}"}
+
+        :handle_leaves ->
+          {"    task = #{start}\n    ScenarioTasks.track(task)\n", "state"}
+
+        :collected ->
+          {"    task = #{start}\n    result = Task.yield(task, 5_000) || Task.shutdown(task)\n",
+           "%{state | last: result}"}
+
+        _dropped ->
+          {"    #{start}\n", "state"}
+      end
+
+    work = Scenarios.pre(k) <> work
+
+    {call, cast} =
+      case k.callback do
+        :handle_cast ->
+          {"",
+           "  def handle_cast({:run, work}, state) do\n#{work}    {:noreply, #{state}}\n  end\n"}
+
+        :handle_call ->
+          {"  def handle_call({:run, work}, _from, state) do\n#{work}    {:reply, :ok, #{state}}\n  end\n",
+           "  def handle_cast(:poke, state), do: {:noreply, state}\n"}
+      end
+
+    any_ref =
+      "  def handle_info({ref, result}, state) when is_reference(ref), do: {:noreply, %{state | last: result}}\n"
+
+    down =
+      "  def handle_info({:DOWN, _ref, :process, _pid, reason}, state), do: {:noreply, %{state | last: reason}}\n"
+
+    clauses =
+      case repair do
+        :clauses ->
+          any_ref <> down
+
+        :own_ref_guarded ->
+          "  def handle_info({ref, result}, %{ref: ref} = state) when is_reference(ref),\n" <>
+            "    do: {:noreply, %{state | ref: nil, last: result}}\n" <> down
+
+        :own_ref ->
+          "  def handle_info({ref, result}, %{ref: ref} = state), do: {:noreply, %{state | ref: nil, last: result}}\n" <>
+            down
+
+        # The planted module's clauses, which a repair that keeps the
+        # messages away leaves as they are.
+        _as_planted ->
+          case k.plant do
+            :both -> ""
+            :reply -> down
+            :down -> any_ref
+          end
+      end
+
+    "  use GenServer\n" <>
+      "  @compile {:no_warn_undefined, [ScenarioTasks]}\n" <>
+      "  def start_link(sup), do: GenServer.start_link(__MODULE__, sup)\n" <>
+      "  def init(sup), do: {:ok, %{sup: sup, ref: nil, last: nil}}\n" <>
+      call <>
+      Scenarios.cast_clauses(k, cast) <>
+      "  def handle_info(:tick, state), do: {:noreply, state}\n" <>
+      clauses
+  end
+
+  # A server that starts a linked task, keeps its handle, and neither
+  # awaits it nor has a clause for its reply.
+  def body(%{class: :task_unawaited} = k, planted?, _tag) do
+    work = "Task.async(fn -> Application.fetch_env!(:argus_scenario, key) end)"
+
+    {start, fetch} =
+      case k.start do
+        :inline ->
+          {work, ""}
+
+        :other_module ->
+          {"__MODULE__.Fetch.start(key)",
+           "  defmodule Fetch do\n    def start(key), do: #{work}\n  end\n"}
+      end
+
+    clause =
+      cond do
+        planted? ->
+          ""
+
+        k.repair == :ref_clause ->
+          "  def handle_info({ref, result}, state) when is_reference(ref), do: {:noreply, %{state | last: result}}\n"
+
+        k.repair == :own_ref_guarded ->
+          "  def handle_info({ref, result}, %{task: %{ref: ref}} = state) when is_reference(ref),\n" <>
+            "    do: {:noreply, %{state | task: nil, last: result}}\n"
+
+        k.repair == :own_ref ->
+          "  def handle_info({ref, result}, %{task: %{ref: ref}} = state),\n" <>
+            "    do: {:noreply, %{state | task: nil, last: result}}\n"
+
+        k.repair == :open_tuple ->
+          "  def handle_info(event, state) when is_tuple(event), do: {:noreply, %{state | last: event}}\n"
+      end
+
+    "  use GenServer\n" <>
+      "  def start_link(arg), do: GenServer.start_link(__MODULE__, arg)\n" <>
+      "  def init(_arg), do: {:ok, %{task: nil, last: nil}}\n" <>
+      Scenarios.cast_clauses(
+        k,
+        "  def handle_cast({:fetch, key}, state) do\n#{Scenarios.pre(k)}    task = #{start}\n" <>
+          "    {:noreply, %{state | task: task}}\n  end\n"
+      ) <>
+      "  def handle_info(:tick, state), do: {:noreply, state}\n" <>
+      clause <>
+      fetch
+  end
+
+  # A function that yields on a linked task and reads the yield for the
+  # task's crash, which the link delivers to the function first.
+  # Repaired by a task that is not linked.
+  def body(%{class: :task_yielded} = k, planted?, _tag) do
+    start = if planted?, do: "Task.Supervisor.async", else: "Task.Supervisor.async_nolink"
+
+    work =
+      case k.body do
+        :raises -> "Application.fetch_env!(:argus_scenario, job)"
+        :runs_fun -> "job.()"
+      end
+
+    arms = fn indent ->
+      "#{indent}nil -> {:ok, :killed}\n#{indent}{:exit, reason} -> {:error, reason}\n" <>
+        "#{indent}other -> other\n"
+    end
+
+    yielded = "Task.yield(task, 5_000) || Task.shutdown(task)"
+
+    {read, helper} =
+      case k.read do
+        :owner ->
+          {"    case #{yielded} do\n#{arms.("      ")}    end\n", ""}
+
+        :handed ->
+          {"    answer(#{yielded})\n",
+           "  defp answer(yielded) do\n    case yielded do\n#{arms.("      ")}    end\n  end\n"}
+      end
+
+    "  def run(sup, job) do\n#{Scenarios.pre(k)}    task = #{start}(sup, fn -> #{work} end)\n" <>
+      read <> "  end\n" <> helper
   end
 end

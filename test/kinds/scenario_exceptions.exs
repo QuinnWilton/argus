@@ -137,6 +137,33 @@
         "gate the clause closes (`repair: :closes_gate`)."
   },
   %{
+    name: "an unlinked task's reply taken by a clause for the reference the state holds",
+    property: :repaired,
+    knobs: %{class: :nolink_untaken, repair: :own_ref},
+    reason:
+      "A false positive on the clause `Task.Supervisor.async_nolink/3`'s " <>
+        "documentation spells: `handle_info({ref, result}, %{ref: ref} = state)` " <>
+        "beside a clause for every `:DOWN` is reported as `unhandled_info/sent/crash`. " <>
+        "The head compares the message's first element with a value, so it is no " <>
+        "open clause (`MessageClauses.open_clauses/2`), it compares no atom " <>
+        "(`callback_tag`), and it tests no `is_reference` (`callback_ref_head`): no " <>
+        "rule of `taken_at` (unhandled_info.ex) takes the reply by it. The same " <>
+        "clause with `when is_reference(ref)` is not reported " <>
+        "(`repair: :own_ref_guarded`), and neither is one for any reference."
+  },
+  %{
+    name: "a linked task's reply taken by a clause for the reference the state holds",
+    property: :repaired,
+    knobs: %{class: :task_unawaited, repair: :own_ref},
+    reason:
+      "A false positive, the same clause read by `reply_taken` (task_results.ex): " <>
+        "`handle_info({ref, result}, %{task: %{ref: ref}} = state)` is neither a " <>
+        "reference-headed clause nor one open to a pair, so the task is reported as " <>
+        "`task_result_defect/never_awaited`, started by the callback or by a function " <>
+        "of another module. With `when is_reference(ref)` it is not reported " <>
+        "(`repair: :own_ref_guarded`)."
+  },
+  %{
     name: "an rpc with no timeout whose closure makes one of its own",
     property: :once,
     knobs: %{class: :rpc_unbounded, work: :relay},
