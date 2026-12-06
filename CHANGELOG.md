@@ -1294,6 +1294,12 @@ and by relations between the fixtures, and each has a fixture pair.
   - `ets_check_then_act` (`minted`) is reported where the minted value
     is written by a helper it is handed to, and the function that
     mints it answers with it.
+  - `mnesia_check_then_act` inside a dirty activity
+    (`:mnesia.async_dirty/1`): a claim and a record taken are reported
+    where what the read decided leaves by the activity's answer, and a
+    record a plain `:mnesia.read/1,2,3` found names its table and key
+    where it is written back, as one `dirty_read` found does, so a
+    counting rival inside an activity is one.
 - `shutdown`:
   - `kills_monitored_child` is reported for a monitored process stopped
     with `Agent.stop`, `:gen_server.stop`, `:gen_statem.stop`,

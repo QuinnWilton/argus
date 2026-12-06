@@ -450,6 +450,27 @@ defmodule Argus.Rules.Analyses.Races.Mnesia do
     returns_depends(g, {:call, h})
   end
 
+  @doc """
+  The decision of a pair in a fun handed to a Mnesia activity leaves by
+  the activity, which answers what its fun does: to the function that
+  made the fun, and to a caller that answers with that function's
+  result. The fun is no callee of either, so nothing carries the check
+  there (`records.carries`), and the answer is followed by itself.
+  """
+  relation activity_answers(meet: func_id, func: func_id, check: instr_id), private: true
+
+  rule activity_answers(f, g, c) do
+    record_decision_returned(f, h, c)
+    fun_handed_to(caller: g, fun: h, callee: {:mfa, ":mnesia", _, _})
+  end
+
+  rule activity_answers(f, g, c) do
+    activity_answers(f, h, c)
+    returns_depends(g, {:call, h})
+  end
+
+  rule record_decision_returned(f, g, c), do: activity_answers(f, g, c)
+
   relation record_decision_escapes(meet: func_id, check: instr_id), private: true
 
   rule record_decision_escapes(f, c) do

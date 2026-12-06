@@ -67,30 +67,6 @@
         "through the same helpers, but for a minted value's write."
   },
   %{
-    name: "a Mnesia claim, or a record taken, inside a dirty activity",
-    property: :planted,
-    knobs: %{class: :record_pair, form: :activity, harm: [:claim, :delete_takes]},
-    reason:
-      "A miss, its cause not traced: inside `:mnesia.async_dirty/1` the pair is in a " <>
-        "fun, and what the read decided (`:ok` or `{:error, :taken}`, the job taken) " <>
-        "leaves by the fun's answer. A claim is then reported as nothing, or beside " <>
-        "another module's writer as a `fill`, which a second claimant's `:ok` is " <>
-        "not; a record taken is not reported. With `dirty_read` and `dirty_write` in " <>
-        "the function itself both are reported, and the other harms are reported " <>
-        "inside the activity."
-  },
-  %{
-    name: "a Mnesia default written over a count, inside a dirty activity",
-    property: :planted,
-    knobs: %{class: :record_pair, form: :activity, harm: :fill, runner: :api},
-    reason:
-      "A miss, its cause not traced: `get/1` writes a default where it read no " <>
-        "record and `bump/1` counts in the record, each inside " <>
-        "`:mnesia.async_dirty/1`. Nothing is reported. With the dirty operations in " <>
-        "the functions themselves it is, and so it is inside the activity where a " <>
-        "server runs `get/1` and another module writes the table."
-  },
-  %{
     name: "a rival's delete in an accessor handed its caller's own pid",
     property: :repaired,
     knobs: %{class: :row_rival, rival: :accessor, repair: :own_row},

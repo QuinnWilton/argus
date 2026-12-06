@@ -44,6 +44,12 @@ defmodule Argus.Rules.Clientlib.RowReads do
           {":mnesia", "dirty_read", 2, 1, 1, -1},
           {":mnesia", "dirty_read", 1, 0, 0, 0},
           {":mnesia", "dirty_read", 1, 1, 0, 1},
+          {":mnesia", "read", 2, 0, 0, -1},
+          {":mnesia", "read", 2, 1, 1, -1},
+          {":mnesia", "read", 3, 0, 0, -1},
+          {":mnesia", "read", 3, 1, 1, -1},
+          {":mnesia", "read", 1, 0, 0, 0},
+          {":mnesia", "read", 1, 1, 0, 1},
           {":ets", "lookup", 2, 0, 1, -1}
         ]
 end

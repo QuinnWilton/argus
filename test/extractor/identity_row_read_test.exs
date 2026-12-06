@@ -31,7 +31,14 @@ defmodule Argus.Extractor.IdentityRowReadTest do
     # An ETS row's other elements are the store's.
     assert Identity.row_read({:ets, :lookup, 2}, 1) == :error
     assert Identity.row_read({:ets, :lookup_element, 3}, 0) == :error
-    assert Identity.row_read({:mnesia, :read, 2}, 1) == :error
+    # A read by an index answers records of other keys.
+    assert Identity.row_read({:mnesia, :dirty_index_read, 3}, 1) == :error
+  end
+
+  test "a read inside an activity answers records as its dirty twin does" do
+    assert Identity.row_read({:mnesia, :read, 2}, 1) == {:ok, {1, -1}}
+    assert Identity.row_read({:mnesia, :read, 3}, 0) == {:ok, {0, -1}}
+    assert Identity.row_read({:mnesia, :read, 1}, 1) == {:ok, {0, 1}}
   end
 
   test "a Mnesia read handed one tuple keeps the table and the key in it" do
