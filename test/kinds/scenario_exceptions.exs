@@ -206,5 +206,5 @@
         "second loop, planted and repaired alike. With the callback calling " <>
         "`release/1` itself (`terminate: :shares_helper`) nothing is reported beside " <>
         "the flaw."
-  },
+  }
 ]

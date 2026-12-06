@@ -179,7 +179,11 @@ defmodule Argus.Extractors.CallbackTag do
   defp ref_step(_instr, acc, _state), do: acc
 
   defp forget(acc, dst),
-    do: %{acc | refs: MapSet.delete(acc.refs, slot(dst)), held: MapSet.delete(acc.held, slot(dst))}
+    do: %{
+      acc
+      | refs: MapSet.delete(acc.refs, slot(dst)),
+        held: MapSet.delete(acc.held, slot(dst))
+    }
 
   # Whether `element` is the message's first element and `other` a value
   # read out of the state.
