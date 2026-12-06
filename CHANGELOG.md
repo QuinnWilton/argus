@@ -1291,6 +1291,9 @@ and by relations between the fixtures, and each has a fixture pair.
     of a persistent term, the environment or the configuration: such a
     value is made of no argument of its read, and had no origin to
     call open.
+  - `ets_check_then_act` (`minted`) is reported where the minted value
+    is written by a helper it is handed to, and the function that
+    mints it answers with it.
 - `shutdown`:
   - `kills_monitored_child` is reported for a monitored process stopped
     with `Agent.stop`, `:gen_server.stop`, `:gen_statem.stop`,

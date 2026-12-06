@@ -656,6 +656,17 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
     result_leaves(h)
   end
 
+  # The write is in a helper handed the value: the function that mints
+  # it hands it down and answers with it.
+  rule mint_handed_out(w) do
+    rows.act(site: w, func: g)
+    site_reads(site: w, func: g, origin: {:param, n})
+    call_arg_reads(caller: h, callee: g, arg_pos: n, origin: {:call, minted})
+    mints(minted)
+    returns_depends(h, {:call, minted})
+    result_leaves(h)
+  end
+
   relation result_leaves(func: func_id), inline: true, private: true
 
   rule result_leaves(h), do: api_export(h)

@@ -67,17 +67,6 @@
         "through the same helpers, but for a minted value's write."
   },
   %{
-    name: "a minted value written by a helper handed it",
-    property: :planted,
-    knobs: %{class: :row_harm, harm: [:minted, :minted_helper], helper: [:act, :accessors]},
-    reason:
-      "A miss, its cause not traced: a value minted where no row was found is " <>
-        "handed out and written by `write_row(key, token)`, a helper of one line or " <>
-        "with work of its own, and two callers hand out two values. With the insert in the function " <>
-        "that mints, or with the lookup in a helper, it is reported (`minted`, " <>
-        "races/ets_rows.ex)."
-  },
-  %{
     name: "a Mnesia claim, or a record taken, inside a dirty activity",
     property: :planted,
     knobs: %{class: :record_pair, form: :activity, harm: [:claim, :delete_takes]},
