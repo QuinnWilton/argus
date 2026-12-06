@@ -515,7 +515,9 @@ param(pos) | bounded() | unread()`) in `sync_call_site`, `rpc_call` and
 `socket_wait`; the clause a site is in, and the tag of a message a process sends
 itself, is a `clause_tag` (`tag(name) | any()`) in `continue_return`,
 `returned_update`, `produced` and `requested`; a table of calls says where an argument is with `arg(pos)` or
-`absent()`, and "every arity" with `any_arity()`. So no rule guards a join with
+`absent()`, and "every arity" with `any_arity()`; what a sink does is a `sink`
+(`makes_atom() | runs_code() | runs_command() | inflates() | decodes(safety)`),
+where a kind's word stood beside a `safety` only a decode has. So no rule guards a join with
 `p >= 0`, and the checker lists every reader of a column whose meaning grows.
 Write no `-1`, no `""` and no `"*"` for "none" or "any" in a new column. Where
 "every one" means each one, the fact has a row for each instead: a handler

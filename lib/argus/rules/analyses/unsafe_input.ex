@@ -81,7 +81,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   rule config_candidate(id, evidence) do
     sink(id: id, func: func, kind: kind)
-    (kind = "atom") or (kind = "deserialization")
+    (kind = {:makes_atom}) or (kind = {:decodes, _})
     reached_by_request(id: id, func: func, evidence: evidence)
     (evidence = "adjacent") or (evidence = "transitive")
   end
@@ -194,15 +194,16 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   end
 
   @doc """
-  One unbounded sink per source call. Deserialization `safety` is unsafe, atoms_only
-  ([:safe], preventing new atoms but not unsafe use of decoded terms), or dynamic.
-  Other sink kinds leave it empty.
+  One unbounded sink per source call, and what it does with its input (`sink`). A
+  deserialization says how safe its options are: unsafe, atoms_only ([:safe],
+  preventing new atoms but not unsafe use of decoded terms), or dynamic. No other
+  kind has a safety to ask for.
   """
-  relation sink(id: instr_id, func: func_id, api: func_id, kind: symbol, safety: symbol)
+  relation sink(id: instr_id, func: func_id, api: func_id, kind: sink)
 
-  rule sink(id: id, func: func, api: api, kind: kind, safety: safety) do
-    sink_call(id: id, func: func, api: api, kind: kind, safety: safety)
-    not bounded_sink_input(id, func, kind)
+  rule sink(id: id, func: func, api: api, kind: kind) do
+    sink_call(id: id, func: func, api: api, kind: kind)
+    not bounded_sink_input(id, func)
     not repeated_site(id)
   end
 
@@ -211,29 +212,29 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   can invalidate an existing-atom bound. Include only deserialization classes capable
   of creating atoms or funs.
   """
-  relation sink_call(id: instr_id, func: func_id, api: func_id, kind: symbol, safety: symbol)
+  relation sink_call(id: instr_id, func: func_id, api: func_id, kind: sink)
 
-  rule sink_call(id: id, func: func, api: api, kind: "atom", safety: "") do
+  rule sink_call(id: id, func: func, api: api, kind: {:makes_atom}) do
     unsafe_atom_creation(id, func, api)
   end
 
-  rule sink_call(id: id, func: func, api: api, kind: "code", safety: "") do
+  rule sink_call(id: id, func: func, api: api, kind: {:runs_code}) do
     code_execution(id, func, api)
     not command_api(api)
   end
 
-  rule sink_call(id: id, func: func, api: api, kind: "command", safety: "") do
+  rule sink_call(id: id, func: func, api: api, kind: {:runs_command}) do
     code_execution(id, func, api)
     command_api(api)
   end
 
-  rule sink_call(id: id, func: func, api: api, kind: "decompression", safety: "") do
+  rule sink_call(id: id, func: func, api: api, kind: {:inflates}) do
     unsafe_decompression(id: id, func: func, api: api)
   end
 
-  rule sink_call(id: id, func: func, api: api, kind: "deserialization", safety: safety) do
-    unsafe_deserialization(id: id, func: func, api: api, safety: safety)
+  rule sink_call(id: id, func: func, api: api, kind: {:decodes, safety}) do
     unsafe_safety_class(safety)
+    unsafe_deserialization(id: id, func: func, api: api, safety: safety)
     not inert_decoded_term(id, func)
     not server_authored_bytes(id, func)
   end
@@ -252,11 +253,12 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   lower tier (artifact_decode). A gate the server's own key makes
   (server_authored_bytes) is already no sink.
   """
-  relation secret_gated_decode(id: instr_id, func: func_id, api: func_id, safety: symbol)
+  relation secret_gated_decode(id: instr_id, func: func_id, api: func_id, safety: decode_safety)
   output secret_gated_decode
 
   rule secret_gated_decode(id: id, func: func, api: api, safety: safety) do
-    sink(id: id, func: func, api: api, kind: "deserialization", safety: safety)
+    unsafe_safety_class(safety)
+    sink(id: id, func: func, api: api, kind: {:decodes, safety})
     verification_gated(id, func)
     not artifact_decode(id: id, func: func)
   end
@@ -348,26 +350,26 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   helpers and callers hand its shell or interpreter literal arguments, or `mix` a
   task that runs no code (`command_fixed`).
   """
-  relation bounded_sink_input(id: instr_id, func: func_id, kind: symbol)
+  relation bounded_sink_input(id: instr_id, func: func_id)
 
-  rule bounded_sink_input(id, func, "command") do
-    sink_call(id: id, func: func, kind: "command")
+  rule bounded_sink_input(id, func) do
+    sink_call(id: id, func: func, kind: {:runs_command})
     command_fixed(id, func)
   end
 
-  rule bounded_sink_input(id, func, "atom") do
-    sink_call(id: id, func: func, kind: "atom")
+  rule bounded_sink_input(id, func) do
+    sink_call(id: id, func: func, kind: {:makes_atom})
     bounded_input(id, func)
   end
 
-  rule bounded_sink_input(id, func, "deserialization") do
-    sink_call(id: id, func: func, kind: "deserialization")
+  rule bounded_sink_input(id, func) do
+    sink_call(id: id, func: func, kind: {:decodes, _})
     bounded_input(id, func)
   end
 
-  rule bounded_sink_input(id, func, kind) do
+  rule bounded_sink_input(id, func) do
     sink_call(id: id, func: func, kind: kind)
-    (kind = "deserialization") or (kind = "decompression")
+    (kind = {:decodes, _}) or (kind = {:inflates})
     constant_input(id)
   end
 
@@ -779,13 +781,13 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   rule sink_flow_seed(func, pos, id) do
     sink_call(id: id, func: func, kind: k)
-    k != "decompression"
-    k != "command"
+    k != {:inflates}
+    k != {:runs_command}
     sink_arg_derived(id: id, func: func, param_pos: pos)
   end
 
   rule sink_flow_seed(func, pos, id) do
-    sink_call(id: id, func: func, kind: "command")
+    sink_call(id: id, func: func, kind: {:runs_command})
     command_arg(id, arg)
     sink_arg_derived(id: id, func: func, arg_pos: arg, param_pos: pos)
   end
@@ -843,13 +845,12 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
              id: instr_id,
              func: func_id,
              api: func_id,
-             sink: symbol,
+             sink: sink,
              entry: func_id,
              kind: symbol,
              proximity: evidence,
              source: symbol,
-             permille: number,
-             safety: symbol
+             permille: number
            )
 
   output sink_reachable
@@ -863,11 +864,10 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
          kind: kind,
          proximity: evidence,
          source: source,
-         permille: p,
-         safety: safety
+         permille: p
        ) do
     request_reached_sink(id: id, func: func, entry: entry, kind: kind, evidence: evidence)
-    sink(id: id, func: func, api: api, kind: s, safety: safety)
+    sink(id: id, func: func, api: api, kind: s)
     not verification_gated(id, func)
     graded_by_reads(func: func, evidence: evidence, source: source, permille: p)
   end
@@ -930,10 +930,10 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   Report caller-controlled sinks here only when no request reaches them, avoiding
   duplicates. Include external parameter flow and deserialization without :safe.
   """
-  relation exposed_sink(id: instr_id, func: func_id, api: func_id, sink: symbol, safety: symbol)
+  relation exposed_sink(id: instr_id, func: func_id, api: func_id, sink: sink)
 
-  rule exposed_sink(id: id, func: func, api: api, sink: s, safety: safety) do
-    sink(id: id, func: func, api: api, kind: s, safety: safety)
+  rule exposed_sink(id: id, func: func, api: api, sink: s) do
+    sink(id: id, func: func, api: api, kind: s)
     exposed_to_callers(id, func)
     not request_reached_sink(id: id)
   end
@@ -946,7 +946,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   relation exposed_to_callers(id: instr_id, func: func_id)
 
   rule exposed_to_callers(id, func) do
-    sink_call(id: id, func: func, kind: "code")
+    sink_call(id: id, func: func, kind: {:runs_code})
     called_from_api(func)
   end
 
@@ -956,7 +956,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
     caller_input(id)
   end
 
-  rule exposed_to_callers(id, func), do: sink_call(id: id, func: func, kind: "deserialization")
+  rule exposed_to_callers(id, func), do: sink_call(id: id, func: func, kind: {:decodes, _})
 
   @doc """
   An exported function reaches `func` on its calls: one an outside party may call, not
@@ -978,10 +978,9 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
              id: instr_id,
              func: func_id,
              api: func_id,
-             sink: symbol,
+             sink: sink,
              source: symbol,
-             permille: number,
-             safety: symbol
+             permille: number
            ),
            prefer: [by: [:id, :func, :sink]]
 
@@ -993,10 +992,9 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
          api: api,
          sink: s,
          source: source,
-         permille: p,
-         safety: safety
+         permille: p
        ) do
-    exposed_sink(id: id, func: func, api: api, sink: s, safety: safety)
+    exposed_sink(id: id, func: func, api: api, sink: s)
     sink_value(func: func, sink: s, source: source, permille: p)
     not decoded_origin(id: id, func: func)
     not code_fed(id)
@@ -1010,11 +1008,10 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
          api: api,
          sink: s,
          source: "",
-         permille: 0,
-         safety: safety
+         permille: 0
        ),
        tier: 1 do
-    exposed_sink(id: id, func: func, api: api, sink: s, safety: safety)
+    exposed_sink(id: id, func: func, api: api, sink: s)
     not decoded_origin(id: id, func: func)
     not code_fed(id)
     not option_atom(id)
@@ -1028,19 +1025,18 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
          id: id,
          func: func,
          api: api,
-         sink: "atom",
+         sink: {:makes_atom},
          source: "option",
-         permille: 0,
-         safety: safety
+         permille: 0
        ) do
-    exposed_sink(id: id, func: func, api: api, sink: "atom", safety: safety)
+    exposed_sink(id: id, func: func, api: api, sink: {:makes_atom})
     option_atom(id)
   end
 
   relation option_atom(id: instr_id)
 
   rule option_atom(id) do
-    exposed_sink(id: id, func: func, sink: "atom")
+    exposed_sink(id: id, func: func, sink: {:makes_atom})
     option_value(id, func)
   end
 
@@ -1053,7 +1049,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   relation code_fed(id: instr_id)
 
   rule code_fed(id) do
-    exposed_sink(id: id, sink: "code")
+    exposed_sink(id: id, sink: {:runs_code})
     caller_input(id)
   end
 
@@ -1061,10 +1057,9 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
              id: instr_id,
              func: func_id,
              api: func_id,
-             sink: symbol,
+             sink: sink,
              source: symbol,
-             permille: number,
-             safety: symbol
+             permille: number
            ),
            prefer: [by: [:id, :func]]
 
@@ -1074,27 +1069,25 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
          id: id,
          func: func,
          api: api,
-         sink: "code",
+         sink: {:runs_code},
          source: source,
-         permille: p,
-         safety: safety
+         permille: p
        ) do
-    exposed_sink(id: id, func: func, api: api, sink: "code", safety: safety)
+    exposed_sink(id: id, func: func, api: api, sink: {:runs_code})
     caller_input(id)
-    sink_value(func: func, sink: "code", source: source, permille: p)
+    sink_value(func: func, sink: {:runs_code}, source: source, permille: p)
   end
 
   rule code_caller_fed(
          id: id,
          func: func,
          api: api,
-         sink: "code",
+         sink: {:runs_code},
          source: "",
-         permille: 0,
-         safety: safety
+         permille: 0
        ),
        tier: 1 do
-    exposed_sink(id: id, func: func, api: api, sink: "code", safety: safety)
+    exposed_sink(id: id, func: func, api: api, sink: {:runs_code})
     caller_input(id)
   end
 
@@ -1111,13 +1104,14 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
              func: func_id,
              api: func_id,
              origin: decoded_origin_kind,
-             safety: symbol
+             safety: decode_safety
            )
 
   output artifact_decode
 
   rule artifact_decode(id: id, func: func, api: api, origin: origin, safety: safety) do
-    exposed_sink(id: id, func: func, api: api, sink: "deserialization", safety: safety)
+    unsafe_safety_class(safety)
+    exposed_sink(id: id, func: func, api: api, sink: {:decodes, safety})
     decoded_origin(id: id, func: func, origin: origin)
     origin != "file"
   end
@@ -1133,13 +1127,14 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
              func: func_id,
              api: func_id,
              path: symbol,
-             safety: symbol
+             safety: decode_safety
            )
 
   output fixed_file_decode
 
   rule fixed_file_decode(id: id, func: func, api: api, path: path, safety: safety) do
-    exposed_sink(id: id, func: func, api: api, sink: "deserialization", safety: safety)
+    unsafe_safety_class(safety)
+    exposed_sink(id: id, func: func, api: api, sink: {:decodes, safety})
     decoded_origin(id: id, func: func, origin: "file", path: path)
     not verification_gated(id, func)
   end
@@ -1149,22 +1144,30 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   input outside externally supplied data. Preserve severity for request, URL, or
   peer-controlled input (`Questions.ValueSource`).
   """
-  relation sink_value(func: func_id, sink: symbol, source: symbol, permille: number)
+  relation sink_value(func: func_id, sink: sink, source: symbol, permille: number)
 
   rule sink_value(func: func, sink: s, source: source, permille: p) do
     exposed_sink(func: func, sink: s)
-    prior_value_source(func: func, sink: s, source: source, permille: p)
+    asked_as(s, word)
+    prior_value_source(func: func, sink: word, source: source, permille: p)
     p >= 900
     not several_sinks(func)
   end
 
-  # The prior asks one question of every code_execution call, subprocesses included.
-  rule sink_value(func: func, sink: "command", source: source, permille: p) do
-    exposed_sink(func: func, sink: "command")
-    prior_value_source(func: func, sink: "code", source: source, permille: p)
-    p >= 900
-    not several_sinks(func)
-  end
+  @doc """
+  The word the value prior knows a sink by (`prior_value_source`'s `sink`, a part of
+  the subject it recorded). It asks one question of every code_execution call,
+  subprocesses included, and none of a decompression.
+  """
+  relation asked_as(sink: sink, word: symbol)
+
+  facts asked_as: [
+          {{:makes_atom}, "atom"},
+          {{:runs_code}, "code"},
+          {{:runs_command}, "code"}
+        ]
+
+  rule asked_as({:decodes, safety}, "deserialization"), do: unsafe_safety_class(safety)
 
   # Atom creation from external caller data
   #
@@ -1176,18 +1179,18 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   instance atom_input = ParamReadsReach
 
   rule atom_input.seed(func, pos, id) do
-    sink(id: id, func: func, kind: "atom", safety: "")
+    sink(id: id, func: func, kind: {:makes_atom})
     sink_arg_derived(id: id, func: func, arg_pos: 0, param_pos: pos)
   end
 
   rule atom_input.seed(func, p, id) do
-    sink(id: id, func: func, kind: "atom", safety: "")
+    sink(id: id, func: func, kind: {:makes_atom})
     sink_reads(site: id, func: func, arg_pos: 0, origin: {:param, p})
   end
 
   # Made of what a local helper returns of its own parameter.
   rule atom_input.seed(func, p, id) do
-    sink(id: id, func: func, kind: "atom", safety: "")
+    sink(id: id, func: func, kind: {:makes_atom})
     sink_reads(site: id, func: func, arg_pos: 0, origin: {:call, g})
     returns_reads(g, {:param, n})
     call_arg_reads(caller: func, callee: g, arg_pos: n, origin: {:param, p})
@@ -1283,17 +1286,17 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   instance code_input = ParamReadsReach
 
   rule code_input.seed(func, pos, id) do
-    sink(id: id, func: func, kind: "code")
+    sink(id: id, func: func, kind: {:runs_code})
     sink_arg_derived(id: id, func: func, arg_pos: 0, param_pos: pos)
   end
 
   rule code_input.seed(func, p, id) do
-    sink(id: id, func: func, kind: "code")
+    sink(id: id, func: func, kind: {:runs_code})
     sink_reads(site: id, func: func, arg_pos: 0, origin: {:param, p})
   end
 
   rule code_input.seed(func, p, id) do
-    sink(id: id, func: func, kind: "code")
+    sink(id: id, func: func, kind: {:runs_code})
     sink_reads(site: id, func: func, arg_pos: 0, origin: {:call, g})
     returns_reads(g, {:param, n})
     call_arg_reads(caller: func, callee: g, arg_pos: n, origin: {:param, p})
@@ -1520,13 +1523,13 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   instance inflate_input = ParamReadsReach
 
   rule inflate_input.seed(func, pos, id) do
-    sink(id: id, func: func, kind: "decompression", safety: "")
+    sink(id: id, func: func, kind: {:inflates})
     sink_data_arg(id, func, arg)
     sink_arg_derived(id: id, func: func, arg_pos: arg, param_pos: pos)
   end
 
   rule inflate_input.seed(func, p, id) do
-    sink(id: id, func: func, kind: "decompression", safety: "")
+    sink(id: id, func: func, kind: {:inflates})
     sink_data_arg(id, func, arg)
     sink_reads(site: id, func: func, arg_pos: arg, origin: {:param, p})
   end
@@ -1582,7 +1585,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   relation fixed_command_path(id: instr_id, evidence: evidence)
 
   rule fixed_command_path(id, evidence) do
-    sink(id: id, func: func, kind: "command")
+    sink(id: id, func: func, kind: {:runs_command})
     reached_by_request(id: id, func: func, evidence: evidence)
     evidence != "flow"
     not command_varies(id)
@@ -1613,20 +1616,20 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   instance command_input = ParamReadsReach
 
   rule command_input.seed(func, pos, id) do
-    sink(id: id, func: func, kind: "command", safety: "")
+    sink(id: id, func: func, kind: {:runs_command})
     command_arg(id, arg)
     sink_arg_derived(id: id, func: func, arg_pos: arg, param_pos: pos)
   end
 
   rule command_input.seed(func, p, id) do
-    sink(id: id, func: func, kind: "command", safety: "")
+    sink(id: id, func: func, kind: {:runs_command})
     command_arg(id, arg)
     sink_reads(site: id, func: func, arg_pos: arg, origin: {:param, p})
   end
 
   # Made of what a helper returns of its own parameter.
   rule command_input.seed(func, p, id) do
-    sink(id: id, func: func, kind: "command", safety: "")
+    sink(id: id, func: func, kind: {:runs_command})
     command_arg(id, arg)
     sink_reads(site: id, func: func, arg_pos: arg, origin: {:call, g})
     returns_reads(g, {:param, n})
@@ -1668,13 +1671,13 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   relation unsafe_decode_reported(id: instr_id)
 
   rule unsafe_decode_reported(id) do
-    sink(id: id, kind: "deserialization", safety: safety)
+    sink(id: id, kind: {:decodes, safety})
     safety != "atoms_only"
     request_reached_sink(id: id)
   end
 
   rule unsafe_decode_reported(id) do
-    sink(id: id, kind: "deserialization", safety: safety)
+    sink(id: id, kind: {:decodes, safety})
     safety != "atoms_only"
     exposed_sink(id: id)
   end

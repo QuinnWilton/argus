@@ -109,17 +109,19 @@ defmodule Argus.Analyses.UnsafeInputTest do
     results
   end
 
-  defp local(results, sink),
+  # The sinks no request reaches that do `does`: a `sink`'s constructor.
+  defp local(results, does),
     do:
       for(
-        [_id, func, api, ^sink | _] <-
+        [_id, func, api, sink | _] <-
           results["sink_without_request_path"] ++ (results["code_caller_fed"] || []),
+        elem(sink, 0) == does,
         do: {func, api}
       )
 
   describe "sinks no request reaches" do
     test "flags dynamic atom creation reachable from an export, not to_existing_atom", ctx do
-      rows = local(analyze(ctx, [Argus.Test.Fixtures.UnsafeAtomCreation]), "atom")
+      rows = local(analyze(ctx, [Argus.Test.Fixtures.UnsafeAtomCreation]), :makes_atom)
       funcs = Enum.map(rows, &elem(&1, 0))
       apis = Enum.map(rows, &elem(&1, 1))
       # String.to_atom/1 compiles down to the :erlang.binary_to_atom BIF.
@@ -130,7 +132,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
     end
 
     test "[:safe] downgrades a deserialization but does not clear it", ctx do
-      rows = local(analyze(ctx, [Argus.Test.Fixtures.UnsafeDeserialization]), "deserialization")
+      rows = local(analyze(ctx, [Argus.Test.Fixtures.UnsafeDeserialization]), :decodes)
       funcs = Enum.map(rows, &elem(&1, 0))
       assert Enum.any?(funcs, &String.contains?(&1, "decode_unsafe"))
       # Paginator CVE-2020-15150 is remote code execution THROUGH `[:safe]`.
@@ -142,7 +144,9 @@ defmodule Argus.Analyses.UnsafeInputTest do
       sealed = analyze(ctx, [Argus.Test.Fixtures.ContractSealed])
 
       for output <- ~w(sink_without_request_path sink_reachable sink_export) do
-        assert Enum.filter(sealed[output] || [], &Enum.member?(&1, "deserialization")) == [],
+        assert Enum.filter(sealed[output] || [], fn row ->
+                 Enum.any?(row, &match?({:decodes, _}, &1))
+               end) == [],
                "#{output}: #{inspect(sealed[output])}"
       end
 
@@ -151,7 +155,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
       # with an unauthenticated path.
       funcs =
         analyze(ctx, [Argus.Test.Fixtures.ContractUnsealed])
-        |> local("deserialization")
+        |> local(:decodes)
         |> Enum.map(fn {func, _api} -> func |> String.split(":") |> List.last() end)
         |> Enum.sort()
 
@@ -176,10 +180,10 @@ defmodule Argus.Analyses.UnsafeInputTest do
             do: {func |> String.split(".") |> List.last(), sink}
 
       assert Enum.sort(sinks) == [
-               {"Tree:decode/1", "deserialization"},
-               {"Tree:lone/1", "deserialization"},
-               {"Tree:unpack/1", "decompression"},
-               {"Tree:unpack/1", "deserialization"}
+               {"Tree:decode/1", {:decodes, "unsafe"}},
+               {"Tree:lone/1", {:decodes, "unsafe"}},
+               {"Tree:unpack/1", {:inflates}},
+               {"Tree:unpack/1", {:decodes, "unsafe"}}
              ]
     end
 
@@ -188,7 +192,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
       short = &(&1 |> String.split(":") |> List.last())
 
       own = analyze(ctx, [Argus.Test.Fixtures.DecodedOrigin])
-      assert local(own, "deserialization") == []
+      assert local(own, :decodes) == []
 
       # The comprehension's own function, whatever the compiler names it.
       named = fn func ->
@@ -221,7 +225,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
       assert twins["artifact_decode"] == []
 
       assert twins
-             |> local("deserialization")
+             |> local(:decodes)
              |> Enum.map(fn {func, _api} -> short.(func) end)
              |> Enum.sort() == [
                "-through_fun/2-fun-0-/1",
@@ -235,10 +239,10 @@ defmodule Argus.Analyses.UnsafeInputTest do
     test "an atom made of an option's value is reported a step down", ctx do
       rows =
         analyze(ctx, [Argus.Test.Fixtures.OptionAtoms])["sink_without_request_path"]
-        |> Enum.filter(&(Enum.at(&1, 3) == "atom"))
+        |> Enum.filter(&(Enum.at(&1, 3) == {:makes_atom}))
 
       sources =
-        Map.new(rows, fn [_id, func, _api, _sink, source, _p, _safety] ->
+        Map.new(rows, fn [_id, func, _api, _sink, source, _p] ->
           {func |> String.split(":") |> List.last(), source}
         end)
 
@@ -271,7 +275,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
       assert results["artifact_decode"] == []
 
       assert [{"chosen/1", _api}] =
-               Enum.map(local(results, "deserialization"), &{short.(elem(&1, 0)), elem(&1, 1)})
+               Enum.map(local(results, :decodes), &{short.(elem(&1, 0)), elem(&1, 1)})
 
       [row] = Enum.filter(results["fixed_file_decode"], &(Enum.at(&1, 3) != ""))
       finding = UnsafeInput.finding(:fixed_file_decode, row)
@@ -282,8 +286,8 @@ defmodule Argus.Analyses.UnsafeInputTest do
     test "the deserialization finding says what the options were, and grades [:safe] down", ctx do
       by_func =
         analyze(ctx, [Argus.Test.Fixtures.UnsafeDeserialization])["sink_without_request_path"]
-        |> Enum.filter(&(Enum.at(&1, 3) == "deserialization"))
-        |> Map.new(fn [_id, func, _api, _sink, _source, _p, safety] = row ->
+        |> Enum.filter(&match?({:decodes, _}, Enum.at(&1, 3)))
+        |> Map.new(fn [_id, func, _api, {:decodes, safety}, _source, _p] = row ->
           {func |> String.split(":") |> List.last(),
            {safety, UnsafeInput.finding(:sink_without_request_path, row)}}
         end)
@@ -308,13 +312,12 @@ defmodule Argus.Analyses.UnsafeInputTest do
           "i",
           "M:decode/1",
           ":erlang:binary_to_term/2",
-          "deserialization",
+          {:decodes, safety},
           "W:handle_in/3",
           "channel",
           "flow",
           "",
-          0,
-          safety
+          0
         ]
       end
 
@@ -332,10 +335,9 @@ defmodule Argus.Analyses.UnsafeInputTest do
           "i",
           "M:decode/1",
           ":erlang:binary_to_term/1",
-          "deserialization",
+          {:decodes, "dynamic"},
           "",
-          0,
-          "dynamic"
+          0
         ])
 
       assert unsafe.title == "binary_to_term with options not known statically" and
@@ -344,7 +346,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
 
     test "flags eval and dynamic commands, leaving literal commands quiet", ctx do
       results = analyze(ctx, [Argus.Test.Fixtures.CodeExecution])
-      code_funcs = results |> local("code") |> Enum.map(&elem(&1, 0))
+      code_funcs = results |> local(:runs_code) |> Enum.map(&elem(&1, 0))
       # eval_string, both quoted-AST evaluators, Code.compile_quoted, and
       # Erlang's erl_eval are all code execution.
       assert Enum.any?(code_funcs, &String.contains?(&1, ":eval/1"))
@@ -354,7 +356,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
       assert Enum.any?(code_funcs, &String.contains?(&1, ":erl_eval_exprs/2"))
       assert Enum.any?(code_funcs, &String.contains?(&1, ":erl_eval_expr/2"))
 
-      funcs = results |> local("command") |> Enum.map(&elem(&1, 0))
+      funcs = results |> local(:runs_command) |> Enum.map(&elem(&1, 0))
 
       assert Enum.any?(funcs, &String.contains?(&1, "os_cmd"))
       assert Enum.any?(funcs, &String.contains?(&1, "system_cmd"))
@@ -386,7 +388,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
     defp commands(ctx, module) do
       ctx
       |> analyze([module])
-      |> local("command")
+      |> local(:runs_command)
       |> Enum.map(fn {func, _api} -> func |> String.split(":") |> List.last() end)
       |> Enum.sort()
     end
@@ -464,7 +466,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
       alias Argus.Test.Fixtures.CommandRequest, as: R
 
       reached = fn modules ->
-        for [_id, func, _api, "command", _entry, _kind, proximity | _] <-
+        for [_id, func, _api, {:runs_command}, _entry, _kind, proximity | _] <-
               analyze(ctx, modules)["sink_reachable"],
             do: {func |> String.split(".") |> List.last(), proximity}
       end
@@ -480,7 +482,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
       fixed = analyze(ctx, [R.FixedPlug])
       assert fixed["sink_reachable"] == [] and fixed["sink_without_request_path"] == []
 
-      assert [[_id, func, ":os:cmd/1", "command", _entry, "plug", "adjacent" | _]] =
+      assert [[_id, func, ":os:cmd/1", {:runs_command}, _entry, "plug", "adjacent" | _]] =
                analyze(ctx, [R.StoredPlug, R.Jobs])["sink_reachable"]
 
       assert func =~ "StoredPlug:run/1"
@@ -488,7 +490,8 @@ defmodule Argus.Analyses.UnsafeInputTest do
   end
 
   defp atom_rows(ctx, modules) do
-    for [id, func, api, "atom", entry, kind, prox | _] <- analyze(ctx, modules)["sink_reachable"],
+    for [id, func, api, {:makes_atom}, entry, kind, prox | _] <-
+          analyze(ctx, modules)["sink_reachable"],
         do: [id, func, api, entry, kind, prox]
   end
 
@@ -504,14 +507,14 @@ defmodule Argus.Analyses.UnsafeInputTest do
       results = analyze(:alone, [RequestSurface.DirectPlug, RequestSurface.NotAnEntryPoint])
 
       rows =
-        for [id, func, api, "atom", entry, kind, prox | _] <- results["sink_reachable"],
+        for [id, func, api, {:makes_atom}, entry, kind, prox | _] <- results["sink_reachable"],
             do: [id, func, api, entry, kind, prox]
 
       assert proximity_for(rows, "DirectPlug") != []
       assert proximity_for(rows, "NotAnEntryPoint") == []
       # The identical unsafe call with no request path is reported once, as live code.
       assert [{func, _}] =
-               local(results, "atom")
+               local(results, :makes_atom)
                |> Enum.filter(&String.contains?(elem(&1, 0), "NotAnEntryPoint"))
 
       assert func =~ "NotAnEntryPoint"
@@ -593,7 +596,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
     test "a cookie fetched signed is the server's; one fetched unverified is request data",
          ctx do
       flows =
-        for [_id, func, _api, "deserialization", _entry, _kind, "flow" | _] <-
+        for [_id, func, _api, {:decodes, _}, _entry, _kind, "flow" | _] <-
               analyze(ctx, [Taint.CookieController])["sink_reachable"],
             do: func |> String.split(":") |> List.last()
 
@@ -602,7 +605,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
 
     test "an admin config action's evaluations: two flows and a path", ctx do
       rows =
-        for [_id, func, _api, "code", _entry, "controller", proximity | _] <-
+        for [_id, func, _api, {:runs_code}, _entry, "controller", proximity | _] <-
               analyze(ctx, [Taint.AdminConfigController])["sink_reachable"],
             do: {func |> String.split(":") |> List.last(), proximity}
 
@@ -618,7 +621,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
 
     test "an atom made of a template's assigns is rendered, not a bare path", ctx do
       rows =
-        for [_id, func, _api, "atom", _entry, kind, proximity | _] <-
+        for [_id, func, _api, {:makes_atom}, _entry, kind, proximity | _] <-
               analyze(ctx, [Template.ScopesView, Template.OAuthController])["sink_reachable"],
             uniq: true,
             do: {func |> String.split(":") |> List.last(), kind, proximity}
@@ -634,13 +637,12 @@ defmodule Argus.Analyses.UnsafeInputTest do
           "i",
           "V:-_scopes.html/1-fun-0-/2",
           "String:to_atom/1",
-          "atom",
+          {:makes_atom},
           "C:authorize/2",
           "controller",
           "rendered",
           "",
-          0,
-          ""
+          0
         ])
 
       assert finding.severity == :warning
@@ -727,7 +729,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
         Memo.analyze([Taint.Allow, Taint.ParamAllowlist, Taint.OpenAllowlist], :unsafe_input)
 
       # One site, reached from both entries.
-      assert [[_, func, _, "atom" | _]] = Enum.uniq_by(results["sink_reachable"], &hd/1)
+      assert [[_, func, _, {:makes_atom} | _]] = Enum.uniq_by(results["sink_reachable"], &hd/1)
       assert func =~ "Allow:safe_to_atom/2"
     end
 
@@ -746,7 +748,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
       funcs =
         ctx
         |> analyze([Argus.Test.Fixtures.AtomSources])
-        |> local("atom")
+        |> local(:makes_atom)
         |> Enum.map(&elem(&1, 0))
 
       assert Enum.any?(funcs, &(&1 =~ "AtomSources:input/1"))
@@ -757,7 +759,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
       funcs =
         ctx
         |> analyze([Argus.Test.Fixtures.AtomSources])
-        |> local("atom")
+        |> local(:makes_atom)
         |> Enum.map(&elem(&1, 0))
 
       # name/1's users can call it with anything; default_name/0's
@@ -772,7 +774,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
           Argus.Test.Fixtures.AtomCallerInput,
           Argus.Test.Fixtures.AtomCallerInput.NameServer
         ])
-        |> local("atom")
+        |> local(:makes_atom)
         |> Enum.map(&elem(&1, 0))
         |> Enum.sort()
 
@@ -786,7 +788,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
       funcs =
         ctx
         |> analyze([Argus.Test.Fixtures.AtomSources])
-        |> local("atom")
+        |> local(:makes_atom)
         |> Enum.map(&elem(&1, 0))
 
       refute Enum.any?(funcs, &(&1 =~ "env_level"))
@@ -799,7 +801,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
 
       funcs =
         results
-        |> local("atom")
+        |> local(:makes_atom)
         |> Enum.map(fn {func, _api} -> func |> String.split(":") |> List.last() end)
         |> Enum.uniq()
         |> Enum.sort()
@@ -810,14 +812,14 @@ defmodule Argus.Analyses.UnsafeInputTest do
       assert funcs == ["between/1", "from/1", "named/1", "numbered/2", "wide/1"]
 
       # The atoms bound is a count, not a vetting of the bytes.
-      assert [{decode, _}] = local(results, "deserialization")
+      assert [{decode, _}] = local(results, :decodes)
       assert decode =~ "AtomBounds:decode/1"
     end
 
     test "is not reported of an atom's own name, whoever chose the atom", ctx do
       short = fn results ->
         results
-        |> local("atom")
+        |> local(:makes_atom)
         |> Enum.map(fn {func, _api} -> func |> String.split(":") |> List.last() end)
         |> Enum.uniq()
         |> Enum.sort()
@@ -838,7 +840,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
                Argus.Test.Fixtures.AtomFromMessages,
                Argus.Test.Fixtures.AtomProcessName
              ])
-             |> local("atom") == []
+             |> local(:makes_atom) == []
     end
   end
 
@@ -847,7 +849,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
 
     test "tracks proximity rather than sink type" do
       row = fn prox ->
-        ["i", "M:f/1", "String:to_atom/1", "atom", "E:call/2", "plug", prox, "", 0, ""]
+        ["i", "M:f/1", "String:to_atom/1", {:makes_atom}, "E:call/2", "plug", prox, "", 0]
       end
 
       assert %{severity: :error} = UnsafeInput.finding(:sink_reachable, row.("flow"))
@@ -862,13 +864,12 @@ defmodule Argus.Analyses.UnsafeInputTest do
           "i",
           "M:f/1",
           "Code:eval_string/1",
-          "code",
+          {:runs_code},
           "E:update/2",
           "controller",
           prox,
           source,
-          p,
-          ""
+          p
         ]
       end
 
@@ -887,7 +888,7 @@ defmodule Argus.Analyses.UnsafeInputTest do
       assert stepped.severity == :warning and stepped.provenance == :heuristic
 
       # The atom sink beside it keeps its tiers.
-      atom = row.("adjacent", "config", 900) |> List.replace_at(3, "atom")
+      atom = row.("adjacent", "config", 900) |> List.replace_at(3, {:makes_atom})
       assert %{severity: :info} = UnsafeInput.finding(:sink_reachable, atom)
 
       # Nor does the tooling step take it lower: the floor rides with the
@@ -909,13 +910,12 @@ defmodule Argus.Analyses.UnsafeInputTest do
         "i",
         "M:f/1",
         "String:to_atom/1",
-        "atom",
+        {:makes_atom},
         "E:handle_event/3",
         "live_view",
         "flow",
         "",
-        0,
-        ""
+        0
       ]
 
       finding = UnsafeInput.finding(:sink_reachable, row)
@@ -937,13 +937,12 @@ defmodule Argus.Analyses.UnsafeInputTest do
             "i",
             "M:decode/1",
             ":erlang:binary_to_term/1",
-            "deserialization",
+            {:decodes, "unsafe"},
             "W:handle_in/3",
             "channel",
             "direct",
             "",
-            0,
-            "unsafe"
+            0
           ]
         )
 
@@ -959,10 +958,9 @@ defmodule Argus.Analyses.UnsafeInputTest do
                  "i",
                  "M:f/1",
                  "A:a/1",
-                 "atom",
+                 {:makes_atom},
                  "",
-                 0,
-                 ""
+                 0
                ])
 
       assert %{severity: :error} =
@@ -970,10 +968,9 @@ defmodule Argus.Analyses.UnsafeInputTest do
                  "i",
                  "M:f/1",
                  "A:a/1",
-                 "deserialization",
+                 {:decodes, "unsafe"},
                  "",
-                 0,
-                 "unsafe"
+                 0
                ])
 
       assert %{severity: :error} =
@@ -981,10 +978,9 @@ defmodule Argus.Analyses.UnsafeInputTest do
                  "i",
                  "M:f/1",
                  "A:a/1",
-                 "code",
+                 {:runs_code},
                  "",
-                 0,
-                 ""
+                 0
                ])
     end
 
@@ -994,10 +990,9 @@ defmodule Argus.Analyses.UnsafeInputTest do
           "i",
           "M:f/1",
           "A:a/1",
-          "atom",
+          {:makes_atom},
           "configured",
-          930,
-          ""
+          930
         ])
 
       assert atom.severity == :info and atom.provenance == :heuristic and atom.confidence == 930
@@ -1011,10 +1006,9 @@ defmodule Argus.Analyses.UnsafeInputTest do
           "i",
           "M:f/1",
           "A:a/1",
-          "deserialization",
+          {:decodes, "unsafe"},
           "stored",
-          960,
-          "unsafe"
+          960
         ])
 
       assert decode.severity == :warning and decode.provenance == :heuristic
@@ -1025,10 +1019,9 @@ defmodule Argus.Analyses.UnsafeInputTest do
           "i",
           "M:f/1",
           "A:a/1",
-          "code",
+          {:runs_code},
           "operator",
-          910,
-          ""
+          910
         ])
 
       assert code.severity == :warning and
@@ -1052,12 +1045,12 @@ defmodule Argus.Analyses.UnsafeInputTest do
       results = analyze(ctx, modules)
 
       reached =
-        for [_id, func, _api, "decompression", _entry, kind, prox | _] <-
+        for [_id, func, _api, {:inflates}, _entry, kind, prox | _] <-
               results["sink_reachable"],
             do: {short(func), kind, prox}
 
       local =
-        for [_id, func, _api, "decompression", _source, _p, _s] <-
+        for [_id, func, _api, {:inflates}, _source, _p] <-
               results["sink_without_request_path"],
             do: short(func)
 

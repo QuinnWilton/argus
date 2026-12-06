@@ -159,9 +159,10 @@ defmodule Argus.Findings.Rows do
   # is, a number as its digits (which is how rows were ordered while a
   # number was text: the order must not move), a float as its shortest
   # decimal, a `where` as the instruction's ID or the word the column held
-  # before it was a value, a message as a finding shows it (the
-  # constructors only `message` has: a row is handed no type), any other
-  # value as its constructor's term.
+  # before it was a value (a `sink` as the kind it was, so the row kept
+  # of two with one key is the row kept before), a message as a finding
+  # shows it (the constructors only `message` has: a row is handed no
+  # type), any other value as its constructor's term.
   defp text(value) when is_binary(value), do: value
   defp text(value) when is_integer(value), do: Integer.to_string(value)
   defp text(value) when is_float(value), do: Float.to_string(value)
@@ -188,6 +189,11 @@ defmodule Argus.Findings.Rows do
   defp text({:witness, func}) when is_binary(func), do: func
   defp text({:op, name}) when is_binary(name), do: name
   defp text({:sync_call}), do: ""
+  defp text({:makes_atom}), do: "atom"
+  defp text({:runs_code}), do: "code"
+  defp text({:runs_command}), do: "command"
+  defp text({:inflates}), do: "decompression"
+  defp text({:decodes, safety}) when is_binary(safety), do: "deserialization"
 
   defp text({shape, _name} = message) when shape in [:atom, :tagged],
     do: Names.message_text(message)

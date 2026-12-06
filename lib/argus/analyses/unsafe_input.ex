@@ -10,7 +10,7 @@ defmodule Argus.Analyses.UnsafeInput do
   # The general sink findings describe how exposed each operation is:
   #
   # - `sink_reachable(id, func, api, sink, entry, kind, proximity, source,
-  #   permille, safety)` — the
+  #   permille)` — the
   #   sink is reachable from a request-handling callback (a Plug, a
   #   controller action, a LiveView, a Channel, an Oban job, a Broadway
   #   pipeline, a ThousandIsland or WebSock handler). Proximity is
@@ -25,8 +25,8 @@ defmodule Argus.Analyses.UnsafeInput do
   #   the extractors see come from elsewhere) is not reported: the host's
   #   config is its code. `source` and `permille` are the value
   #   prior's, as below; `safety` is a deserialization's option class.
-  # - `sink_without_request_path(id, func, api, sink, source, permille,
-  #   safety)` — no request reaches it: atom creation, decompression and
+  # - `sink_without_request_path(id, func, api, sink, source, permille)`
+  #   — no request reaches it: atom creation, decompression and
   #   subprocesses of what an exported function's caller hands in (a
   #   subprocess's program, a shell's script or an interpreter's arguments),
   #   code execution reachable from an exported function, and every
@@ -166,7 +166,9 @@ defmodule Argus.Analyses.UnsafeInput do
     {:id, :symbol, "instruction ID of the sink call"},
     {:func, :symbol, "function containing the sink"},
     {:api, :symbol, "the function called"},
-    {:sink, :symbol, "atom | deserialization | decompression | code | command"}
+    {:sink, {:value, :sink},
+     "what the sink does: `makes_atom()`, `runs_code()`, `runs_command()`, `inflates()`, or " <>
+       "`decodes(safety)` with its option class (unsafe | atoms_only | dynamic)"}
   ]
 
   # Keyed on the site, not the (site, entry) pair: a sink reachable from
@@ -185,9 +187,7 @@ defmodule Argus.Analyses.UnsafeInput do
               {:proximity, :symbol, "flow | rendered | direct | adjacent | transitive"},
               {:source, :symbol,
                "what the sink's function reads, when a prior says (request | storage | config | internal | passthrough | constant), else empty"},
-              {:permille, :number, "the prior's probability in thousandths, else 0"},
-              {:safety, :symbol,
-               "for a deserialization, its option class: unsafe | atoms_only | dynamic; else empty"}
+              {:permille, :number, "the prior's probability in thousandths, else 0"}
             ],
         key: [:id],
         doc: "A sink reachable from request-shaped input."
@@ -202,9 +202,7 @@ defmodule Argus.Analyses.UnsafeInput do
                  "(configured | code | stored | cluster | operator), or option for an atom " <>
                  "made of an option's value (option_value), else empty"},
               {:permille, :number,
-               "the prior's probability that the value is not outside data, in thousandths, else 0"},
-              {:safety, :symbol,
-               "for a deserialization, its option class: unsafe | atoms_only | dynamic; else empty"}
+               "the prior's probability that the value is not outside data, in thousandths, else 0"}
             ],
         doc: "A sink no request reaches: live code, but not attacker-reachable."
       },
@@ -217,8 +215,7 @@ defmodule Argus.Analyses.UnsafeInput do
                "what the evaluated source is, when a prior is sure it is not outside data " <>
                  "(configured | code | stored | cluster | operator), else empty"},
               {:permille, :number,
-               "the prior's probability that the source is not outside data, in thousandths, else 0"},
-              {:safety, :symbol, "empty for a code sink"}
+               "the prior's probability that the source is not outside data, in thousandths, else 0"}
             ],
         key: [:id],
         doc:
@@ -372,13 +369,13 @@ defmodule Argus.Analyses.UnsafeInput do
                   "shape of Bandit's and Tesla's advisories."
 
   @impl true
-  def kind(:sink_reachable, [_, _, _, sink, _, surface, proximity, _, _, safety]),
-    do: "#{sink_kind(sink, safety)}/#{reach_kind(proximity)}/#{surface}"
+  def kind(:sink_reachable, [_, _, _, sink, _, surface, proximity, _, _]),
+    do: "#{sink_kind(sink)}/#{reach_kind(proximity)}/#{surface}"
 
-  def kind(:sink_without_request_path, [_, _, _, sink, _, _, safety]), do: sink_kind(sink, safety)
-  def kind(:secret_gated_decode, [_, _, _, safety]), do: sink_kind("deserialization", safety)
+  def kind(:sink_without_request_path, [_, _, _, sink, _, _]), do: sink_kind(sink)
+  def kind(:secret_gated_decode, [_, _, _, safety]), do: sink_kind({:decodes, safety})
   def kind(:artifact_decode, [_, _, _, where, _]), do: where
-  def kind(:fixed_file_decode, [_, _, _, _, safety]), do: sink_kind("deserialization", safety)
+  def kind(:fixed_file_decode, [_, _, _, _, safety]), do: sink_kind({:decodes, safety})
 
   def kind(:sql_injection, [_, _, context])
       when context in ["identifier", "dollar_quote", "comment", "string"],
@@ -389,9 +386,13 @@ defmodule Argus.Analyses.UnsafeInput do
 
   # A sink as a kind names it: a deserialization by how safe its options
   # are, since each has a title of its own.
-  defp sink_kind("deserialization", "atoms_only"), do: "deserialization_safe"
-  defp sink_kind("deserialization", "dynamic"), do: "deserialization_dynamic"
-  defp sink_kind(sink, _safety), do: sink
+  defp sink_kind({:makes_atom}), do: "atom"
+  defp sink_kind({:runs_code}), do: "code"
+  defp sink_kind({:runs_command}), do: "command"
+  defp sink_kind({:inflates}), do: "decompression"
+  defp sink_kind({:decodes, "unsafe"}), do: "deserialization"
+  defp sink_kind({:decodes, "atoms_only"}), do: "deserialization_safe"
+  defp sink_kind({:decodes, "dynamic"}), do: "deserialization_dynamic"
 
   defp reach_kind("flow"), do: "fed"
   defp reach_kind(proximity) when proximity in ["direct", "adjacent", "rendered"], do: proximity
@@ -402,13 +403,12 @@ defmodule Argus.Analyses.UnsafeInput do
         id,
         func,
         api,
-        "decompression",
+        {:inflates},
         entry,
         kind,
         proximity,
         source,
-        p,
-        _s
+        p
       ]) do
     Findings.new(
       severity(proximity),
@@ -425,13 +425,12 @@ defmodule Argus.Analyses.UnsafeInput do
         id,
         func,
         api,
-        "deserialization",
+        {:decodes, safety},
         entry,
         kind,
         proximity,
         source,
-        p,
-        safety
+        p
       ]) do
     Findings.new(
       severity(proximity),
@@ -451,7 +450,7 @@ defmodule Argus.Analyses.UnsafeInput do
     |> requested()
   end
 
-  def finding(:sink_reachable, [id, func, api, "code", entry, kind, proximity, source, p, _s]) do
+  def finding(:sink_reachable, [id, func, api, {:runs_code}, entry, kind, proximity, source, p]) do
     Findings.new(
       code_severity(proximity),
       "Dynamic code execution #{reached(proximity)} #{surface(kind)}",
@@ -465,7 +464,7 @@ defmodule Argus.Analyses.UnsafeInput do
     |> requested()
   end
 
-  def finding(:sink_reachable, [id, func, api, "command", entry, kind, proximity, source, p, _s]) do
+  def finding(:sink_reachable, [id, func, api, {:runs_command}, entry, kind, proximity, source, p]) do
     Findings.new(
       code_severity(proximity),
       "Subprocess execution #{reached(proximity)} #{surface(kind)}",
@@ -478,7 +477,7 @@ defmodule Argus.Analyses.UnsafeInput do
     |> requested()
   end
 
-  def finding(:sink_reachable, [id, func, api, "atom", entry, kind, proximity, source, p, _s]) do
+  def finding(:sink_reachable, [id, func, api, {:makes_atom}, entry, kind, proximity, source, p]) do
     Findings.new(
       severity(proximity),
       "Unbounded atom creation #{reached(proximity)} #{surface(kind)}",
@@ -494,7 +493,7 @@ defmodule Argus.Analyses.UnsafeInput do
     |> requested()
   end
 
-  def finding(:sink_without_request_path, [id, func, api, "atom", "option", _p, _safety]) do
+  def finding(:sink_without_request_path, [id, func, api, {:makes_atom}, "option", _p]) do
     Findings.new(
       :info,
       "Dynamic atom creation reachable from an exported function",
@@ -510,7 +509,7 @@ defmodule Argus.Analyses.UnsafeInput do
     )
   end
 
-  def finding(:sink_without_request_path, [id, func, api, "atom", source, p, _safety]) do
+  def finding(:sink_without_request_path, [id, func, api, {:makes_atom}, source, p]) do
     Findings.new(
       :warning,
       "Dynamic atom creation reachable from an exported function",
@@ -525,7 +524,7 @@ defmodule Argus.Analyses.UnsafeInput do
     |> trusted_value("the string it makes an atom of", source, p)
   end
 
-  def finding(:sink_without_request_path, [id, func, api, "deserialization", source, p, safety]) do
+  def finding(:sink_without_request_path, [id, func, api, {:decodes, safety}, source, p]) do
     Findings.new(
       deserialization_severity(safety),
       deserialization_title(safety),
@@ -538,7 +537,7 @@ defmodule Argus.Analyses.UnsafeInput do
     |> trusted_value("what it decodes", source, p)
   end
 
-  def finding(:sink_without_request_path, [id, func, api, "decompression", _source, _p, _safety]) do
+  def finding(:sink_without_request_path, [id, func, api, {:inflates}, _source, _p]) do
     Findings.new(
       :warning,
       "Unbounded decompression of a caller's input",
@@ -550,7 +549,7 @@ defmodule Argus.Analyses.UnsafeInput do
     )
   end
 
-  def finding(:sink_without_request_path, [id, func, api, "command", source, p, _safety]) do
+  def finding(:sink_without_request_path, [id, func, api, {:runs_command}, source, p]) do
     Findings.new(
       :error,
       "Subprocess execution of a caller's input",
@@ -565,7 +564,7 @@ defmodule Argus.Analyses.UnsafeInput do
     |> Map.put(:floor, :warning)
   end
 
-  def finding(:sink_without_request_path, [id, func, api, "code", source, p, _safety]) do
+  def finding(:sink_without_request_path, [id, func, api, {:runs_code}, source, p]) do
     Findings.new(
       :error,
       "Dynamic code execution reachable from exports",
@@ -580,7 +579,7 @@ defmodule Argus.Analyses.UnsafeInput do
     |> Map.put(:floor, :warning)
   end
 
-  def finding(:code_caller_fed, [id, func, api, "code", source, p, _safety]) do
+  def finding(:code_caller_fed, [id, func, api, {:runs_code}, source, p]) do
     Findings.new(
       :error,
       "Dynamic code execution of a caller's input",
@@ -792,7 +791,7 @@ defmodule Argus.Analyses.UnsafeInput do
     do: "binary_to_term with [:safe] may admit executable terms"
 
   defp deserialization_title("dynamic"), do: "binary_to_term with options not known statically"
-  defp deserialization_title(_unsafe), do: "binary_to_term without :safe"
+  defp deserialization_title("unsafe"), do: "binary_to_term without :safe"
 
   @shared_directories ["/tmp/", "/var/tmp/", "/dev/shm/", "/private/tmp/"]
 
@@ -804,11 +803,11 @@ defmodule Argus.Analyses.UnsafeInput do
   end
 
   defp deserialization_severity("atoms_only"), do: :warning
-  defp deserialization_severity(_unsafe_or_dynamic), do: :error
+  defp deserialization_severity(safety) when safety in ["unsafe", "dynamic"], do: :error
 
   defp deserialization_how("atoms_only"), do: "with a literal [:safe] option"
   defp deserialization_how("dynamic"), do: "with options computed at runtime"
-  defp deserialization_how(_unsafe), do: "without the :safe option"
+  defp deserialization_how("unsafe"), do: "without the :safe option"
 
   defp deserialization_risk("atoms_only") do
     "[:safe] refuses new atoms and references to unloaded modules, which " <>
@@ -827,7 +826,7 @@ defmodule Argus.Analyses.UnsafeInput do
       "validation does not prevent atom creation when :safe is missing." <> @compressed_risk
   end
 
-  defp deserialization_risk(_unsafe) do
+  defp deserialization_risk("unsafe") do
     "Untrusted bytes can intern unbounded atoms and materialize funs, ports, " <>
       "and references — a well-known denial-of-service vector, and on the " <>
       "BEAM the strongest of the three sinks." <> @compressed_risk
@@ -844,7 +843,7 @@ defmodule Argus.Analyses.UnsafeInput do
     ["pass `[:safe]` as a literal and validate the decoded shape", @compressed_help]
   end
 
-  defp deserialization_help(_unsafe) do
+  defp deserialization_help("unsafe") do
     [
       "pass `[:safe]` and validate the decoded shape — :safe alone still admits arbitrary nested terms",
       @compressed_help

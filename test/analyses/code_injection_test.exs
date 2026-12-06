@@ -37,12 +37,12 @@ defmodule Argus.Analyses.CodeInjectionTest do
     rows = results["sink_without_request_path"] ++ (results["code_caller_fed"] || [])
 
     assert Enum.any?(rows, fn [_, func, api, kind | _] ->
-             String.ends_with?(func, ":dynamic_template/1") and kind == "code" and
+             String.ends_with?(func, ":dynamic_template/1") and kind == {:runs_code} and
                api == "EEx:eval_string/2"
            end)
 
     assert Enum.any?(rows, fn [_, func, api, kind | _] ->
-             String.ends_with?(func, ":compiled_template/1") and kind == "code" and
+             String.ends_with?(func, ":compiled_template/1") and kind == {:runs_code} and
                api == "EEx:compile_string/1"
            end)
   end

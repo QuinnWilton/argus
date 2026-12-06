@@ -164,13 +164,12 @@ defmodule Argus.Analyses.AtomPrecisionTest do
         "M:convert/1#4",
         "M:convert/1",
         ":erlang:binary_to_atom/1",
-        "atom",
+        {:makes_atom},
         "M:call/2",
         "plug",
         "transitive",
         "",
-        0,
-        ""
+        0
       ])
 
     assert finding.detail =~ "If caller-influenced values reach this conversion"
