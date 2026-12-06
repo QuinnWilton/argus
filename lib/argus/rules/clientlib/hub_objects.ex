@@ -480,10 +480,13 @@ defmodule Argus.Rules.Clientlib.HubObjects do
     process_start(process: x)
   end
 
+  # A kept start's `{:ok, pid}` holds the instance under its second element, and has
+  # the shape the full stage gives it (term_shape of a kept_result): a reader that asks
+  # the shape, a state slot or a reply, finds it as it finds a tuple the code builds.
   rule field_insensitive_points_to(
          func: f,
          source: {:result, c},
-         reach: {"under", {"{1}", "", "", 0}},
+         reach: {"under", {"{1}", "tuple", ":ok", 2}},
          object: i
        ) do
     runs_field_insensitive_pass()

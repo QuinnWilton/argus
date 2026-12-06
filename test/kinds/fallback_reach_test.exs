@@ -51,7 +51,8 @@ defmodule Argus.Kinds.FallbackReachTest do
   answers its argument, a closure's captured term or a helper is the
   call's target in all three. A call handed a term that only holds the
   pid has a target in the field-insensitive stage alone, which says so
-  by naming the process approximated. No stage makes a target of a
+  by naming the process approximated. A server whose state is a start's
+  own `{:ok, pid}` asks that process in all three. No stage makes a target of a
   server whose pid goes nowhere.
   """
 
@@ -102,6 +103,23 @@ defmodule Argus.Kinds.FallbackReachTest do
 
     test "the #{stage} stage makes no target of a server whose pid goes nowhere", ctx do
       assert targets(ctx[unquote(stage)], Fixture.NeverHanded) == []
+    end
+  end
+
+  # A start's own `{:ok, pid}` that init/1 answers is the server's state:
+  # each stage reads the state's slot of that tuple by its shape, the
+  # field-insensitive one as the others do.
+  for {stage, _rules} <- @stages do
+    test "the #{stage} stage finds a state that is a start's own {:ok, pid}", ctx do
+      module = Fixture.StateIsAStart
+
+      assert [[asker, "start " <> start]] = rows_of(ctx[unquote(stage)], "asks", module)
+      assert asker == func(module, :handle_call, 3)
+      assert String.starts_with?(start, func(module, :init, 1) <> "#")
+    end
+
+    test "the #{stage} stage finds none where init/1 answers its argument", ctx do
+      assert rows_of(ctx[unquote(stage)], "asks", Fixture.StateIsItsArgument) == []
     end
   end
 

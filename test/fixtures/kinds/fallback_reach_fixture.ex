@@ -156,4 +156,42 @@ defmodule Argus.Test.Fixtures.Kinds.FallbackReach do
 
     defp ask(server), do: GenServer.call(server, :ping)
   end
+
+  defmodule StateIsAStart do
+    @moduledoc """
+    `init/1` answers a start's own `{:ok, pid}`, through a function that
+    answers its argument: the server's state is the pid, and a callback
+    asks it.
+    """
+    use GenServer
+    alias Argus.Test.Fixtures.Kinds.FallbackReach.Server
+
+    def start_link(arg), do: GenServer.start_link(__MODULE__, arg)
+
+    @impl true
+    def init(arg), do: checked(Server.start_link(arg))
+
+    @impl true
+    def handle_call(:ask, _from, worker), do: {:reply, GenServer.call(worker, :ping), worker}
+
+    defp checked({:ok, pid} = started) when is_pid(pid), do: started
+  end
+
+  defmodule StateIsItsArgument do
+    @moduledoc """
+    The same server with no start: `init/1` answers `{:ok, arg}` through
+    the same function, and the state is whatever its starter handed it.
+    """
+    use GenServer
+
+    def start_link(arg), do: GenServer.start_link(__MODULE__, arg)
+
+    @impl true
+    def init(arg), do: checked({:ok, arg})
+
+    @impl true
+    def handle_call(:ask, _from, worker), do: {:reply, GenServer.call(worker, :ping), worker}
+
+    defp checked({:ok, pid} = started) when is_pid(pid), do: started
+  end
 end
