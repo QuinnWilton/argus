@@ -22,7 +22,7 @@ defmodule Argus.Rules.HubReplyTest do
 
     input given_call(id: instr_id, func: func_id, process: object, mod: module_name)
 
-    input given_return(func: func_id, tag: symbol, field: symbol, object: object)
+    input given_return(func: func_id, tag: reach_tag, field: symbol, object: object)
 
     rule field_insensitive_call_site_target(id: id, func: f, api_kind: "call", process: p) do
       given_call(id: id, func: f, process: p)
@@ -41,7 +41,7 @@ defmodule Argus.Rules.HubReplyTest do
       given_return(func: h, tag: "deep", object: x)
     end
 
-    relation reply_holds(func: func_id, call: symbol, reach: symbol, object: object)
+    relation reply_holds(func: func_id, call: symbol, reach: reach_tag, object: object)
 
     rule reply_holds(func: f, call: id, reach: t, object: x) do
       field_insensitive_points_to(func: f, source: {:reply, id}, reach: {t, _}, object: x)

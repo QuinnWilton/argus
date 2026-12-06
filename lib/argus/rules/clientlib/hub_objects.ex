@@ -46,7 +46,8 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   # term shape, but individual terms are merged per variable. Stores move objects down;
   # loads move them up or retain Deep. Uses accept Top or Deep.
   type ShapedField :: record(field: symbol, kind: symbol, tag: symbol, arity: number)
-  type Reach :: record(tag: symbol, at: ShapedField)
+  type reach_tag :: one_of("top", "deep", "under", "below")
+  type Reach :: record(tag: reach_tag, at: ShapedField)
 
   relation object(object: object)
 
@@ -95,7 +96,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   end
 
   relation reach_top(reach: Reach)
-  relation reach_top_tag(tag: symbol), private: true
+  relation reach_top_tag(tag: reach_tag), private: true
 
   facts reach_top_tag: [{"top"}, {"deep"}]
 
@@ -189,7 +190,7 @@ defmodule Argus.Rules.Clientlib.HubObjects do
   relation field_insensitive_field(
              func: func_id,
              source: source,
-             tag: symbol,
+             tag: reach_tag,
              field: symbol,
              object: object
            ),
