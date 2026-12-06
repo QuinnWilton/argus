@@ -108,20 +108,6 @@
         "does nothing), which the rule would have to read."
   },
   %{
-    name: "a cast through a registry put down to the caster's own server",
-    property: :repaired,
-    knobs: %{class: :request_unnamed, call: [:cast, :erlang_cast], repair: :via_registry},
-    reason:
-      "A false positive: `GenServer.cast({:via, Registry, {ScenarioRegistry, id}}, " <>
-        "request)` with a tag the caster's module has no clause for is reported as " <>
-        "`reply_defect/unhandled_tag`. Nothing resolves the target, so `to_own_server` " <>
-        "(replies.ex) asks `names_other_server`, whose rule for a target the site " <>
-        "spells reads `sync_call_site`, a call's alone, and whose other rule reads a " <>
-        "literal name, which a key held at run time is not. The same request sent by " <>
-        "`GenServer.call/2` through the same tuple is not reported, and neither is a " <>
-        "cast to a literal name (`repair: :other_name`)."
-  },
-  %{
     name: "a subscription made by a closure, under a test of the state",
     property: :repaired,
     knobs: %{class: :subscribes_again, via: :each, repair: :asks_state},

@@ -193,6 +193,17 @@ defmodule Argus.Rules.Analyses.Mailbox.Replies do
     not registered_as(mod, callee)
   end
 
+  # A cast spells its target as a call does: another module's name, or
+  # a registry's key, which no module's own name is.
+  rule names_other_server(id) do
+    call_tag(id: id, caller: f, kind: "cast")
+    async_cast_site(id: id, caller_func: f, callee_mod: callee)
+    function_def(func: f, mod: mod)
+    callee != {:mod, mod}
+    callee != {:dynamic}
+    not registered_as(mod, callee)
+  end
+
   rule names_other_server(id) do
     call_tag(id: id, caller: f, kind: kind)
     process_call_var(id: id, func: f, api_kind: kind, source: s)

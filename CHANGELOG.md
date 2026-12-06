@@ -1261,6 +1261,10 @@ and by relations between the fixtures, and each has a fixture pair.
   - A message a server sends itself is taken by a clause whose head is
     the whole literal (`handle_info({:loaded, :defaults}, state)`), as
     a timer's message was: `unhandled_info` was reported for it.
+  - A cast through `{:via, Registry, key}`, or to another module's
+    name, is no cast to the caster's own server: `reply_defect`
+    (`unhandled_tag`) was reported where the caster's module has no
+    clause for the request, as it was not for a call.
 - `races`:
   - `registry_race` is reported for a lookup followed by
     `:supervisor.start_child/2`, and for a lookup of the name a
