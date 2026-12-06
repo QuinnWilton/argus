@@ -580,6 +580,8 @@ supervisor_site(m, {:at, site})
 
   0.21's `Backward` and `Forward` were the walks with no edge at all,
   which the others extended. They are the walks themselves now.
+  `ForwardUnguardedSet` takes the type of the guard it is asked about:
+  `instance exposed = ForwardUnguardedSet[kind: guard_asked]`.
 - `CheckThenAct`'s members (and `CheckThenActOnNamed`'s) name their
   columns in words, the same word for the same thing in each: `func`,
   `check`, `act`, `resource`, `key` (`meets`, `met`, `carries`,

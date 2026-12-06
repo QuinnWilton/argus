@@ -170,12 +170,15 @@ defmodule Argus.Rules.Clientlib.Reach do
 
   # Forward reach along paths without a guard of the requested kind. `guarded` cuts call
   # sites; `guarded_edge` cuts closure edges; fun references are followed. The complement
-  # identifies functions guarded on every entry path.
+  # identifies functions guarded on every entry path. What a kind of guard is is the
+  # instance's to say (`kind`): a walk only carries it.
   component ForwardUnguardedSet do
-    relation root(func: func_id, kind: symbol)
-    relation guarded(call: instr_id, kind: symbol)
-    relation guarded_edge(func: func_id, callee: func_id, kind: symbol)
-    relation reaches(func: func_id, kind: symbol)
+    type kind
+
+    relation root(func: func_id, kind: kind)
+    relation guarded(call: instr_id, kind: kind)
+    relation guarded_edge(func: func_id, callee: func_id, kind: kind)
+    relation reaches(func: func_id, kind: kind)
 
     rule reaches(f, k), do: root(f, k)
 

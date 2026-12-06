@@ -1600,7 +1600,7 @@ defmodule Argus.Rules.Analyses.Failure do
   rule guarded_by_callers(f, class) do
     called_internally(f)
     raised_class(class)
-    not exposed.reaches(f, class)
+    not exposed.reaches(f, {:raises, class})
   end
 
   @doc """
@@ -1621,42 +1621,46 @@ defmodule Argus.Rules.Analyses.Failure do
 
   rule raised_class(class), do: call_result(raises: class)
 
-  instance exposed = ForwardUnguardedSet
+  # What a walk asks a guard for: one that takes what a call raising `way` raises, or
+  # any try at all, whatever it catches. A handler's class is neither, so it cannot
+  # be handed where the call's way is meant.
+  type guard_asked :: raises(way: raise_way) | any_try()
 
-  rule exposed.root(f, class) do
+  instance exposed = ForwardUnguardedSet[kind: guard_asked]
+
+  rule exposed.root(f, {:raises, class}) do
     api_export(f)
     raised_class(class)
   end
 
-  rule exposed.root(g, class) do
+  rule exposed.root(g, {:raises, class}) do
     closure_def(f, g)
     starts_process(f)
     raised_class(class)
   end
 
-  rule exposed.guarded(call, way) do
+  rule exposed.guarded(call, {:raises, way}) do
     try_covers(id: id, call: call)
     takes_raised(id, way)
   end
 
-  rule exposed.guarded_edge(f, g, way) do
+  rule exposed.guarded_edge(f, g, {:raises, way}) do
     try_covers_closure(id, f, g)
     takes_raised(id, way)
   end
 
-  # Use the synthetic "try" class to test whether every incoming path has any try,
-  # regardless of what it catches. Distinguish absent handlers from incompatible
-  # handlers.
-  rule exposed.root(f, "try"), do: api_export(f)
+  # Ask for any try to test whether every incoming path has one, regardless of what it
+  # catches. Distinguish absent handlers from incompatible handlers.
+  rule exposed.root(f, {:any_try}), do: api_export(f)
 
-  rule exposed.root(g, "try") do
+  rule exposed.root(g, {:any_try}) do
     closure_def(f, g)
     starts_process(f)
   end
 
-  rule exposed.guarded(call, "try"), do: try_covers(call: call)
+  rule exposed.guarded(call, {:any_try}), do: try_covers(call: call)
 
-  rule exposed.guarded_edge(f, g, "try"), do: try_covers_closure(func: f, closure: g)
+  rule exposed.guarded_edge(f, g, {:any_try}), do: try_covers_closure(func: f, closure: g)
 
   relation starts_process(func: func_id)
 
@@ -1759,7 +1763,7 @@ defmodule Argus.Rules.Analyses.Failure do
 
   rule covered_on_every_way_in(f) do
     called_internally(f)
-    not exposed.reaches(f, "try")
+    not exposed.reaches(f, {:any_try})
   end
 
   @doc """
