@@ -635,13 +635,16 @@ defmodule Argus.Test.Fixtures.Hypothesized do
     @moduledoc false
     # Plausible's Ingestion.WriteBuffer: the :tick timer is cancelled and
     # re-armed on handle_cast's buffer-full branch, which every insert
-    # can take, and in handle_call(:flush), which only the test helpers
-    # request (WriteBufferTestSupport).
+    # can take, and in handle_call(:flush_hyp_buffer), which only the
+    # test helpers request (WriteBufferTestSupport). The request's name
+    # is this fixture's own: a request is put down to its clause by
+    # name, and another fixture's product code sending `:flush` would
+    # make the clause one the product requests.
     use GenServer
 
     def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: opts[:name])
     def insert(server, row), do: GenServer.cast(server, {:insert, row})
-    def flush(server), do: GenServer.call(server, :flush, :infinity)
+    def flush(server), do: GenServer.call(server, :flush_hyp_buffer, :infinity)
 
     @impl true
     def init(opts) do
@@ -669,7 +672,7 @@ defmodule Argus.Test.Fixtures.Hypothesized do
     end
 
     @impl true
-    def handle_call(:flush, _from, state) do
+    def handle_call(:flush_hyp_buffer, _from, state) do
       Process.cancel_timer(state.timer)
       timer = Process.send_after(self(), :tick, state.interval)
       {:reply, :ok, %{state | buffer: [], size: 0, timer: timer}}

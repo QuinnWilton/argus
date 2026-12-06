@@ -25,6 +25,7 @@ defmodule Argus.Exclusions.MailboxTest do
     M.TestOnlyFlush.BufferTestSupport,
     Mix.Tasks.Excl.Mailbox.TestOnlyFlush.Drain
   ]
+  @test_only_bounce [M.TestOnlyBounce.Buffer, M.TestOnlyBounce.BufferTestSupport]
 
   # Every test reads its fixtures' rows from one solve of them all
   # (`Argus.Test.Batch`).
@@ -42,6 +43,7 @@ defmodule Argus.Exclusions.MailboxTest do
     [M.ArmsWhenEmpty.Producer],
     [M.ArmsAlways.Producer],
     @test_only_flush,
+    @test_only_bounce,
     [M.ReturnedRef.Poller]
   ]
 
@@ -107,6 +109,24 @@ defmodule Argus.Exclusions.MailboxTest do
 
       assert [["Excl.Mailbox.TestOnlyFlush.WriteBuffer:handle_call/3"]] =
                Rows.where(results(ctx, @test_only_flush), :mailbox, "timer_cancel_under_test",
+                 drop: [:mod, :key, :site]
+               )
+    end
+
+    # mailbox.dl, site_under_test: runs_under_test(c), runs_under_test(a).
+    test "a cancel and an arm in a function only test support runs are under test", ctx do
+      # bounce/1 sorts before handle_cast/2: the finding stays with the
+      # product's cancel, and cites no arm of bounce/1's.
+      rows =
+        Rows.where(results(ctx, @test_only_bounce), :mailbox, "timer_cancel_without_flush",
+          drop: [:mod, :key, :message, :cancel_site, :arm_site]
+        )
+
+      assert Enum.sort(for [cancel, arm] <- rows, do: {short(cancel), short(arm)}) ==
+               [{"handle_cast/2", "handle_cast/2"}, {"handle_cast/2", "handle_info/2"}]
+
+      assert [["Excl.Mailbox.TestOnlyBounce.Buffer:bounce/1"]] =
+               Rows.where(results(ctx, @test_only_bounce), :mailbox, "timer_cancel_under_test",
                  drop: [:mod, :key, :site]
                )
     end

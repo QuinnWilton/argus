@@ -356,7 +356,10 @@ defmodule Excl.Mailbox.TestOnlyFlush.WriteBuffer do
 
   def start_link(_), do: GenServer.start_link(__MODULE__, [], name: __MODULE__)
   def insert(row), do: GenServer.cast(__MODULE__, {:insert, row})
-  def flush, do: GenServer.call(__MODULE__, :flush)
+  # The request's name is this fixture's own: a request is put down to
+  # its clause by name, and another fixture's product code sending
+  # `:flush` would make this clause one the product requests.
+  def flush, do: GenServer.call(__MODULE__, :flush_write_buffer)
 
   @impl true
   def init(_), do: {:ok, %{buffer: [], timer: Process.send_after(self(), :tick, 1000)}}
@@ -375,7 +378,7 @@ defmodule Excl.Mailbox.TestOnlyFlush.WriteBuffer do
   end
 
   @impl true
-  def handle_call(:flush, _from, s) do
+  def handle_call(:flush_write_buffer, _from, s) do
     Process.cancel_timer(s.timer)
     write(s.buffer)
     {:reply, :ok, %{s | buffer: [], timer: Process.send_after(self(), :tick, 1000)}}
@@ -407,6 +410,52 @@ defmodule Mix.Tasks.Excl.Mailbox.TestOnlyFlush.Drain do
   @shortdoc "Drains the write buffer"
   @impl true
   def run(_args), do: Excl.Mailbox.TestOnlyFlush.BufferTestSupport.drain()
+end
+
+# A buffer whose timer is cancelled and armed again by bounce/1, a
+# function of the state that only test support runs, inside the server
+# through :sys.replace_state/2. The cancel and the arm there are under
+# test: the finding stays at the product's cancel in handle_cast/2 and
+# cites an arm the product runs.
+defmodule Excl.Mailbox.TestOnlyBounce.Buffer do
+  @moduledoc false
+  use GenServer
+
+  def start_link(_), do: GenServer.start_link(__MODULE__, [], name: __MODULE__)
+  def insert(row), do: GenServer.cast(__MODULE__, {:insert, row})
+
+  def bounce(s) do
+    Process.cancel_timer(s.timer)
+    %{s | timer: Process.send_after(self(), :tick, 1000)}
+  end
+
+  @impl true
+  def init(_), do: {:ok, %{buffer: [], timer: Process.send_after(self(), :tick, 1000)}}
+
+  @impl true
+  def handle_cast({:insert, row}, s) do
+    Process.cancel_timer(s.timer)
+    {:noreply, %{s | buffer: [row | s.buffer], timer: Process.send_after(self(), :tick, 1000)}}
+  end
+
+  @impl true
+  def handle_info(:tick, s) do
+    {:noreply, %{s | buffer: [], timer: Process.send_after(self(), :tick, 1000)}}
+  end
+end
+
+defmodule Excl.Mailbox.TestOnlyBounce.BufferTestSupport do
+  @moduledoc false
+  # Test support compiled with the program: it calls into ExUnit, and it
+  # is bounce/1's only user.
+  def restart_timer do
+    ExUnit.Callbacks.on_exit(fn -> :ok end)
+
+    :sys.replace_state(
+      Excl.Mailbox.TestOnlyBounce.Buffer,
+      &Excl.Mailbox.TestOnlyBounce.Buffer.bounce/1
+    )
+  end
 end
 
 # Real bugs a removed exclusion used to hide.

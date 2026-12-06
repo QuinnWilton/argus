@@ -183,9 +183,9 @@ defmodule Argus.Analyses.HypothesizedShapesTest do
     end
 
     test "at the cancel the program runs, not the one only its tests request" do
-      # Plausible's WriteBuffer: handle_call(:flush) sorts first by name,
-      # but only the test support requests :flush; the buffer-full branch
-      # of handle_cast is the path inserts take.
+      # Plausible's WriteBuffer: handle_call/3's flush clause sorts first
+      # by name, but only the test support requests it; the buffer-full
+      # branch of handle_cast is the path inserts take.
       finding = timer_finding(@buffer)
       assert %Argus.InstrId{func: "handle_cast"} = finding.instr
 
