@@ -35,7 +35,7 @@ defmodule Argus.Rules.Clientlib.SocketCalls do
   include Argus.Rules.Clientlib.SocketTables
   include Argus.Rules.Staged.Arguments
 
-  # ── The two forms of `:ssl.connect/3` ──────────────────────────────
+  # ── The two forms of `:ssl.connect/3` and `:gen_tcp.connect/3` ─────
 
   @doc "A call whose options or timeout sit where its form says."
   relation connect_form_site(id: instr_id)
@@ -48,6 +48,11 @@ defmodule Argus.Rules.Clientlib.SocketCalls do
   rule connect_form_site(i) do
     remote_call(id: i, mod: m, func: n, arity: a)
     socket_wait_api(mod: m, name: n, arity: a, timeout: {:if_upgrade, _})
+  end
+
+  rule connect_form_site(i) do
+    remote_call(id: i, mod: m, func: n, arity: a)
+    socket_wait_api(mod: m, name: n, arity: a, timeout: {:if_address, _})
   end
 
   @doc """
@@ -419,6 +424,11 @@ defmodule Argus.Rules.Clientlib.SocketCalls do
     upgrade_form(i)
   end
 
+  rule wait_arg(i, p) do
+    socket_wait_site(id: i, timeout: {:if_address, p})
+    upgrade_form(i)
+  end
+
   # `:ssl.handshake(socket, timeout)`, its second argument being no
   # literal list of options.
   rule wait_arg(i, p) do
@@ -439,6 +449,13 @@ defmodule Argus.Rules.Clientlib.SocketCalls do
   rule waits(i, {:unread}) do
     socket_wait_site(id: i, timeout: {:if_upgrade, _})
     not host_form(i)
+    not upgrade_form(i)
+  end
+
+  # `:gen_tcp.connect/3` is the host's form unless an argument says the
+  # other: the form with a socket address first is rare.
+  rule waits(i, {:forever}) do
+    socket_wait_site(id: i, timeout: {:if_address, _})
     not upgrade_form(i)
   end
 

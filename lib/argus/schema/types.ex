@@ -349,8 +349,10 @@ defmodule Argus.Schema.Types do
         `connect(socket, options, timeout)` beside `connect(host, port, options)`;
         `unless_options` is `:ssl.handshake/2`, `handshake(socket, timeout)` beside
         `handshake(socket, options)`; `unless_nodes` is `:rpc.multicall/4`,
-        `multicall(M, F, A, Timeout)` beside `multicall(Nodes, M, F, A)`. `ms` and
-        `forever` are the words `timeout` has for the same things.
+        `multicall(M, F, A, Timeout)` beside `multicall(Nodes, M, F, A)`; `if_address`
+        is `:gen_tcp.connect/3`, `connect(socket_address, options, timeout)` beside
+        `connect(address, port, options)`, which is what a call is taken for where no
+        argument says. `ms` and `forever` are the words `timeout` has for the same things.
         """,
         constructors: [
           %{name: :arg, fields: [pos: :number]},
@@ -358,7 +360,8 @@ defmodule Argus.Schema.Types do
           %{name: :forever, fields: []},
           %{name: :if_upgrade, fields: [pos: :number]},
           %{name: :unless_options, fields: [pos: :number]},
-          %{name: :unless_nodes, fields: [pos: :number]}
+          %{name: :unless_nodes, fields: [pos: :number]},
+          %{name: :if_address, fields: [pos: :number]}
         ]
       },
       %{
@@ -404,8 +407,9 @@ defmodule Argus.Schema.Types do
         name: :options_place,
         doc: """
         Where a table of calls says a socket call's options are: an argument; nowhere,
-        an open that takes none; or, for `:ssl.connect/3`, the argument at `upgrade`
-        in a `connect(socket, options, timeout)` and the one at `host` in a
+        an open that takes none; or, for `:ssl.connect/3` and `:gen_tcp.connect/3`, the
+        argument at `upgrade` in a `connect(socket, options, timeout)` (for `:gen_tcp`,
+        a socket address first) and the one at `host` in a
         `connect(host, port, options)`. `arg` and `absent` are the words
         `optional_arg` has for the same things.
         """,

@@ -22,8 +22,8 @@ defmodule Argus.Rules.Clientlib.SocketTables do
   call that makes a socket, active unless its options say otherwise, and
   `setopts` for one that leaves the mode as it was unless they say.
   `options` is the argument holding the options, absent for an open
-  that takes none, and for `:ssl.connect/3` its second or its third
-  argument by which form the call is.
+  that takes none, and for `:ssl.connect/3` and `:gen_tcp.connect/3`
+  its second or its third argument by which form the call is.
 
   An active UDP socket delivers `{udp, Socket, IP, Port, Data}` to its
   owner and has no close message: it is here so that its `handle_info`
@@ -40,7 +40,7 @@ defmodule Argus.Rules.Clientlib.SocketTables do
 
   facts socket_option_api: [
           {":gen_tcp", "connect", 2, "tcp", "open", {:arg, 1}},
-          {":gen_tcp", "connect", 3, "tcp", "open", {:arg, 2}},
+          {":gen_tcp", "connect", 3, "tcp", "open", {:by_form, 1, 2}},
           {":gen_tcp", "connect", 4, "tcp", "open", {:arg, 2}},
           {":gen_udp", "open", 1, "udp", "open", {:absent}},
           {":gen_udp", "open", 2, "udp", "open", {:arg, 1}},
@@ -56,12 +56,16 @@ defmodule Argus.Rules.Clientlib.SocketTables do
   @doc """
   A call that waits on a socket, and where its timeout is: an argument;
   none, where the arity leaves it out and the call waits for ever
-  (`:gen_tcp.connect/3` is bounded only by the operating system's
+  (`:gen_tcp.connect/2` is bounded only by the operating system's
   connect timeout, minutes on Linux); or an argument in one of the
   call's two forms. `:ssl.connect/3` is `connect(host, port, options)`
   and waits for ever, or `connect(socket, options, timeout)`;
   `:ssl.handshake/2` is `handshake(socket, options)` and waits for ever,
-  or `handshake(socket, timeout)`.
+  or `handshake(socket, timeout)`. `:gen_tcp.connect/3` is
+  `connect(address, port, options)` and waits for ever, or
+  `connect(socket_address, options, timeout)`: a call no argument tells
+  the form of is taken for the first, which is how nearly every one is
+  written.
   """
   relation socket_wait_api(mod: symbol, name: symbol, arity: number, timeout: timeout_form)
 
@@ -69,7 +73,7 @@ defmodule Argus.Rules.Clientlib.SocketTables do
           {":gen_tcp", "recv", 2, {:forever}},
           {":gen_tcp", "recv", 3, {:arg, 2}},
           {":gen_tcp", "connect", 2, {:forever}},
-          {":gen_tcp", "connect", 3, {:forever}},
+          {":gen_tcp", "connect", 3, {:if_address, 2}},
           {":gen_tcp", "connect", 4, {:arg, 3}},
           {":ssl", "recv", 2, {:forever}},
           {":ssl", "recv", 3, {:arg, 2}},
