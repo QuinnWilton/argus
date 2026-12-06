@@ -37,8 +37,10 @@ defmodule Argus.Test.Scenarios.Mailbox do
       # options at all.
       plant: [:one_path, :no_options],
       callback: [:handle_call, :handle_cast],
-      # The repair: `:flush` on every path, or a clause for the `:DOWN`.
-      repair: [:flush, :clause]
+      # The repair: `:flush` on every path; a clause for the `:DOWN`; a
+      # clause open to any tuple; or the monitor taken with options the
+      # request hands in, which may name another tag for its end.
+      repair: [:flush, :clause, :open_clause, :options_handed]
     ]
   end
 
@@ -47,9 +49,9 @@ defmodule Argus.Test.Scenarios.Mailbox do
       send: [:send, :send_after, :erlang_send],
       # Where the server's own receive is.
       callback: [:handle_call, :handle_cast],
-      # The repair: a receive with a clause for the message's tag, or
-      # for a pair of any tag.
-      repair: [:its_tag, :any_pair]
+      # The repair: a receive with a clause for the message's tag, for
+      # a pair of any tag, or for any term.
+      repair: [:its_tag, :any_pair, :anything]
     ]
   end
 
@@ -74,14 +76,16 @@ defmodule Argus.Test.Scenarios.Mailbox do
 
   def shapes(:request_unnamed) do
     [
-      call: [:call2, :call3, :erlang_call2, :erlang_call3],
+      # A call, or a cast, which `handle_cast/2` takes.
+      call: [:call2, :call3, :erlang_call2, :erlang_call3, :cast, :erlang_cast],
       # The request the API sends: three elements, or a bare atom.
       request: [:triple, :atom],
       # What the server's last clause takes: nothing more, or a pair.
       open: [:none, :pairs],
-      # The repair: a clause that names the request, or one that takes
-      # any term of its sort.
-      repair: [:named, :any]
+      # The repair: a clause that names the request; one that takes
+      # any term of its sort; or the request sent to another server,
+      # by its registered name or through a registry.
+      repair: [:named, :any, :other_name, :via_registry]
     ]
   end
 
@@ -102,8 +106,12 @@ defmodule Argus.Test.Scenarios.Mailbox do
       timer: [:send_interval, :send_after_loop],
       # The flaw: no gate at all, or a gate the clause leaves open.
       plant: [:no_gate, :gate_left_open],
-      # The subscription in a closure handed to `Enum`, or spelled.
-      via: [:each, :inline]
+      # The subscription in a closure handed to `Enum`, spelled, or
+      # in a helper with work of its own.
+      via: [:each, :inline, :helper_works],
+      # The repair: a gate the clause closes, or a subscription made
+      # only where the state does not already hold it.
+      repair: [:closes_gate, :asks_state]
     ]
   end
 
@@ -179,10 +187,14 @@ defmodule Argus.Test.Scenarios.Mailbox do
   # A server that monitors a process for the length of one request and
   # has no clause for the `:DOWN` its demonitor may leave behind.
   def body(%{class: :down_unflushed} = k, planted?, _tag) do
+    handed? = not planted? and k.repair == :options_handed
+
     monitor =
-      case k.monitor do
-        :process_monitor -> "Process.monitor(pid)"
-        :erlang_monitor -> ":erlang.monitor(:process, pid)"
+      case {k.monitor, handed?} do
+        {:process_monitor, false} -> "Process.monitor(pid)"
+        {:erlang_monitor, false} -> ":erlang.monitor(:process, pid)"
+        {:process_monitor, true} -> "Process.monitor(pid, opts)"
+        {:erlang_monitor, true} -> ":erlang.monitor(:process, pid, opts)"
       end
 
     demonitor =
@@ -197,6 +209,9 @@ defmodule Argus.Test.Scenarios.Mailbox do
       cond do
         flushes? ->
           {"{:watch, pid}", "    #{demonitor}(ref, [:flush])\n"}
+
+        handed? ->
+          {"{:watch, pid, opts}", "    #{demonitor}(ref)\n"}
 
         k.plant == :no_options ->
           {"{:watch, pid}", "    #{demonitor}(ref)\n"}
@@ -221,10 +236,19 @@ defmodule Argus.Test.Scenarios.Mailbox do
       end
 
     down =
-      if not planted? and k.repair == :clause,
-        do:
-          "  def handle_info({:DOWN, _ref, :process, _pid, _reason}, state), do: {:noreply, state}\n",
-        else: ""
+      cond do
+        planted? ->
+          ""
+
+        k.repair == :clause ->
+          "  def handle_info({:DOWN, _ref, :process, _pid, _reason}, state), do: {:noreply, state}\n"
+
+        k.repair == :open_clause ->
+          "  def handle_info(event, state) when is_tuple(event), do: {:noreply, Map.put(state, :last, event)}\n"
+
+        true ->
+          ""
+      end
 
     "  use GenServer\n" <>
       "  def start_link(arg), do: GenServer.start_link(__MODULE__, arg)\n" <>
@@ -251,7 +275,8 @@ defmodule Argus.Test.Scenarios.Mailbox do
       cond do
         planted? -> "{:ack, what}"
         k.repair == :its_tag -> "{:loaded, what}"
-        true -> "{_tag, what}"
+        k.repair == :any_pair -> "{_tag, what}"
+        k.repair == :anything -> "what"
       end
 
     wait =
@@ -378,54 +403,80 @@ defmodule Argus.Test.Scenarios.Mailbox do
     # target the code does not show is put down to the one server with
     # a clause for its tag.
     name = ":configure_#{tag}"
+    cast? = k.call in [:cast, :erlang_cast]
+    repair = if planted?, do: :none, else: k.repair
+
+    # What a clause that takes the request answers with.
+    took = fn state -> if cast?, do: "{:noreply, #{state}}", else: "{:reply, :ok, #{state}}" end
+
+    head = fn request ->
+      if cast?,
+        do: "handle_cast(#{request}, state)",
+        else: "handle_call(#{request}, _from, state)"
+    end
 
     {request, named, any} =
       case k.request do
         :triple ->
           {"{#{name}, key, value}",
-           "  def handle_call({#{name}, key, value}, _from, state), do: {:reply, :ok, Map.put(state, key, value)}\n",
-           "  def handle_call(request, _from, state) when is_tuple(request), do: {:reply, run(request), state}\n"}
+           "  def #{head.("{#{name}, key, value}")}, do: #{took.("Map.put(state, key, value)")}\n",
+           "  def #{head.("request")} when is_tuple(request), do: #{took.("Map.put(state, :last, run(request))")}\n"}
 
         :atom ->
-          {name, "  def handle_call(#{name}, _from, state), do: {:reply, :ok, state}\n",
-           "  def handle_call(request, _from, state) when is_atom(request), do: {:reply, run(request), state}\n"}
+          {name, "  def #{head.(name)}, do: #{took.("state")}\n",
+           "  def #{head.("request")} when is_atom(request), do: #{took.("Map.put(state, :last, run(request))")}\n"}
+      end
+
+    # Where the request goes: the process the caller hands in, or, for
+    # the repairs that send it elsewhere, a name no module here
+    # registers and a registry's key.
+    {target, first} =
+      case repair do
+        :other_name -> {":scenario_settings_#{tag}", "_pid"}
+        :via_registry -> {"{:via, Registry, {ScenarioRegistry, id}}", "id"}
+        _held -> {"pid", "pid"}
       end
 
     call =
       case k.call do
-        :call2 -> "GenServer.call(pid, #{request})"
-        :call3 -> "GenServer.call(pid, #{request}, 5_000)"
-        :erlang_call2 -> ":gen_server.call(pid, #{request})"
-        :erlang_call3 -> ":gen_server.call(pid, #{request}, 5_000)"
+        :call2 -> "GenServer.call(#{target}, #{request})"
+        :call3 -> "GenServer.call(#{target}, #{request}, 5_000)"
+        :erlang_call2 -> ":gen_server.call(#{target}, #{request})"
+        :erlang_call3 -> ":gen_server.call(#{target}, #{request}, 5_000)"
+        :cast -> "GenServer.cast(#{target}, #{request})"
+        :erlang_cast -> ":gen_server.cast(#{target}, #{request})"
       end
 
     api =
       case k.request do
-        :triple -> "  def configure(pid, key, value) do\n#{Scenarios.pre(k)}    #{call}\n  end\n"
-        :atom -> "  def configure(pid, _key, _value) do\n#{Scenarios.pre(k)}    #{call}\n  end\n"
+        :triple ->
+          "  def configure(#{first}, key, value) do\n#{Scenarios.pre(k)}    #{call}\n  end\n"
+
+        :atom ->
+          "  def configure(#{first}, _key, _value) do\n#{Scenarios.pre(k)}    #{call}\n  end\n"
       end
 
     open =
       if k.open == :pairs,
         do:
-          "  def handle_call({op, arg}, _from, state) when is_atom(op), do: {:reply, run({op, arg}), state}\n",
+          "  def #{head.("{op, arg}")} when is_atom(op), do: #{took.("Map.put(state, op, run(arg))")}\n",
         else: ""
 
-    repair =
-      cond do
-        planted? -> ""
-        k.repair == :named -> named
-        true -> any
-      end
+    # The clauses the request would enter: one that names it ahead of
+    # the open ones, and, in `handle_cast/2`, the open ones after the
+    # noise's clauses, which a clause for any pair would leave no
+    # message to take.
+    named = if repair == :named, do: named, else: ""
+    opened = open <> if(repair == :any, do: any, else: "")
+    poke = "  def handle_cast(:poke, state), do: {:noreply, state}\n"
 
     "  use GenServer\n" <>
       api <>
       "  def init(_arg), do: {:ok, %{}}\n" <>
       "  def handle_call({:get, key}, _from, state), do: {:reply, run(Map.get(state, key)), state}\n" <>
-      if(not planted? and k.repair == :named, do: repair, else: "") <>
-      open <>
-      if(not planted? and k.repair == :any, do: repair, else: "") <>
-      Scenarios.cast_clauses(k, "  def handle_cast(:poke, state), do: {:noreply, state}\n") <>
+      if(cast?, do: "", else: named <> opened) <>
+      Scenarios.cast_clauses(k, if(cast?, do: poke <> named, else: poke)) <>
+      if(cast?, do: opened, else: "") <>
       "  defp run(request), do: Application.get_env(:argus_scenario, :runner, request)\n"
   end
 
@@ -490,16 +541,32 @@ defmodule Argus.Test.Scenarios.Mailbox do
   end
 
   # A server a timer tells `:registered` again and again, which
-  # subscribes each time. Repaired by a gate the clause closes.
+  # subscribes each time. Repaired by a gate the clause closes, or by
+  # asking the state whether the subscription is already held.
   def body(%{class: :subscribes_again} = k, planted?, _tag) do
-    subscribe =
+    subscribe = fn indent ->
       case k.via do
         :each ->
-          "    Enum.each(state.topics, fn topic -> Phoenix.PubSub.subscribe(:scenario_pubsub, topic) end)\n"
+          "#{indent}Enum.each(state.topics, fn topic -> Phoenix.PubSub.subscribe(:scenario_pubsub, topic) end)\n"
 
         :inline ->
-          "    Phoenix.PubSub.subscribe(:scenario_pubsub, state.topics)\n"
+          "#{indent}Phoenix.PubSub.subscribe(:scenario_pubsub, state.topics)\n"
+
+        :helper_works ->
+          "#{indent}join(state.topics)\n"
       end
+    end
+
+    # A helper that only subscribed would be read where it is called.
+    join =
+      if k.via == :helper_works,
+        do:
+          Scenarios.helper(
+            :helper_works,
+            "join(topics)",
+            "Phoenix.PubSub.subscribe(:scenario_pubsub, topics)"
+          ),
+        else: ""
 
     {arm, again} =
       case k.timer do
@@ -514,22 +581,32 @@ defmodule Argus.Test.Scenarios.Mailbox do
     clauses =
       cond do
         planted? and k.plant == :no_gate ->
-          "  def handle_info(:registered, state) do\n#{Scenarios.pre(k)}#{subscribe}#{again}    {:noreply, %{state | registered: true}}\n  end\n"
+          "  def handle_info(:registered, state) do\n#{Scenarios.pre(k)}#{subscribe.("    ")}#{again}    {:noreply, %{state | registered: true}}\n  end\n"
 
         planted? ->
-          "  def handle_info(:registered, %{registered: false} = state) do\n#{Scenarios.pre(k)}#{subscribe}#{again}    {:noreply, state}\n  end\n" <>
+          "  def handle_info(:registered, %{registered: false} = state) do\n#{Scenarios.pre(k)}#{subscribe.("    ")}#{again}    {:noreply, state}\n  end\n" <>
             "  def handle_info(:registered, state) do\n#{again}    {:noreply, state}\n  end\n"
 
-        true ->
-          "  def handle_info(:registered, %{registered: false} = state) do\n#{Scenarios.pre(k)}#{subscribe}#{again}    {:noreply, %{state | registered: true}}\n  end\n" <>
+        k.repair == :closes_gate ->
+          "  def handle_info(:registered, %{registered: false} = state) do\n#{Scenarios.pre(k)}#{subscribe.("    ")}#{again}    {:noreply, %{state | registered: true}}\n  end\n" <>
             "  def handle_info(:registered, state) do\n#{again}    {:noreply, state}\n  end\n"
+
+        # The test is of a call's answer about the state, not of a field
+        # against an atom: no gate, and nothing a clause could leave open.
+        k.repair == :asks_state ->
+          "  def handle_info(:registered, state) do\n#{Scenarios.pre(k)}" <>
+            "    state =\n      if MapSet.member?(state.joined, :topics) do\n        state\n      else\n" <>
+            subscribe.("        ") <>
+            "        %{state | joined: MapSet.put(state.joined, :topics)}\n      end\n\n" <>
+            "#{again}    {:noreply, state}\n  end\n"
       end
 
     "  use GenServer\n" <>
       "  @compile {:no_warn_undefined, [Phoenix.PubSub]}\n" <>
       "  def start_link(arg), do: GenServer.start_link(__MODULE__, arg)\n" <>
-      "  def init(topics) do\n#{arm}    {:ok, %{registered: false, topics: topics}}\n  end\n" <>
+      "  def init(topics) do\n#{arm}    {:ok, %{registered: false, topics: topics, joined: MapSet.new()}}\n  end\n" <>
       Scenarios.cast_clauses(k, "  def handle_cast(:poke, state), do: {:noreply, state}\n") <>
-      clauses
+      clauses <>
+      join
   end
 end

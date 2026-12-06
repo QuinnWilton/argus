@@ -230,8 +230,9 @@ defmodule Argus.Test.Scenarios do
     monitor_wait: [
       monitor: [:process_monitor, :erlang_monitor],
       # The monitor taken where the wait is, by a one-line helper, or by
-      # a helper that does work of its own beside it.
-      helper: [:inline, :watch, :watch_works],
+      # a helper that does work of its own beside it, or by such a
+      # helper reached through another that ends by calling it.
+      helper: [:inline, :watch, :watch_works, :watch_relayed],
       # The repair: the release spelled in the timeout's arm, or in a helper.
       release: [:inline, :helper],
       demonitor: [:process_demonitor, :erlang_demonitor]
@@ -246,7 +247,9 @@ defmodule Argus.Test.Scenarios do
       server: [:elixir, :raw],
       # The start spelled in `start_link/1`, or by a helper handed the module.
       start: [:inline, :helper],
-      message: [:atom, :tuple],
+      # The message, and what the repair's clause takes it by: an atom,
+      # a tuple by its tag, or a tuple by every element (`:literal`).
+      message: [:atom, :tuple, :literal],
       # The repair: a clause for the message, or the message taken
       # out of another call's answer, which nothing here can read.
       repair: [:clause, :of_answer]
@@ -270,11 +273,36 @@ defmodule Argus.Test.Scenarios do
     timer_cancel: [
       arm: [:process_send_after, :erlang_send_after],
       cancel: [:process_cancel_timer, :erlang_cancel_timer],
+      # The message spelled where the timer is armed, or handed to the
+      # function that arms and stores.
+      message: [:literal, :param],
       # The timer armed in the function that stores it, at once or
-      # after other work, or by a helper of either shape.
-      schedule: [:inline, :inline_works, :helper, :helper_works],
-      # The cancel in the callback, or in a helper handed the state.
-      where: [:inline, :helper],
+      # after other work, or by a helper of either shape; by a working
+      # helper under another (`:helper_wrapped`); or by a helper handed
+      # the message through one wrapper that passes it on (`:relayed`),
+      # through two, or through one under a wrapper that spells it.
+      schedule: [
+        :inline,
+        :inline_works,
+        :helper,
+        :helper_works,
+        :helper_wrapped,
+        :relayed,
+        :relayed_twice,
+        :spelled_above
+      ],
+      # The cancel in the callback, in a helper handed the state, or in
+      # one handed the reference, at once or through another helper.
+      where: [:inline, :helper, :handed, :handed_twice],
+      # What else runs the cancelling helper: nothing, `terminate/2`, or
+      # `terminate/2` through a helper the callback calls too.
+      terminate: [:none, :shares_helper, :shares_cleanup],
+      # Where the repair's flush is: after the cancel, in a helper
+      # called after it, or in a closure handed to a call after it.
+      flush: [:inline, :helper_works, :closure],
+      # The repair: a flush, or the cancel left to `terminate/2`, two
+      # calls down, by a callback that stops.
+      repair: [:flush, :on_exit],
       callback: [:handle_cast, :handle_call]
     ],
     timer_rearmed: [
@@ -284,7 +312,12 @@ defmodule Argus.Test.Scenarios do
       # keeping each reference under the key it was armed for, where it
       # was dropped, and by cancelling the stored one before arming
       # again, where it was stored.
-      keep: [:dropped, :put_last, :helper_puts_last, :schedule_helper],
+      # `:dropped_below` drops a reference a helper armed and handed
+      # back, in the function the loop's clause calls.
+      keep: [:dropped, :dropped_below, :put_last, :helper_puts_last, :schedule_helper],
+      # The message spelled where the timer is armed, or handed to the
+      # function that arms.
+      message: [:literal, :param],
       arm: [:process_send_after, :erlang_send_after]
     ],
     dropped_start: [
@@ -354,10 +387,46 @@ defmodule Argus.Test.Scenarios do
   (`c:Argus.Test.Scenarios.Class.shape?/1`).
   """
   @spec shape?(knobs()) :: boolean()
+  # The classes written here. A knob not there yet (a slice being put
+  # together) refuses nothing.
+  def shape?(%{class: :timer_cancel} = k) do
+    message = Map.get(k, :message, :literal)
+    schedule = Map.get(k, :schedule, :inline)
+    where = Map.get(k, :where, :helper)
+    terminate = Map.get(k, :terminate, :none)
+    flush = Map.get(k, :flush, :inline)
+    repair = Map.get(k, :repair, :flush)
+    plain? = message == :literal and terminate == :none and flush == :inline and repair == :flush
+    old_schedule? = schedule in [:inline, :inline_works, :helper, :helper_works]
+
+    cond do
+      # Each knob added for one rule is asked of the plainest module
+      # that holds it, not of every other knob's values.
+      plain? -> old_schedule? or where in [:inline, :helper]
+      schedule != :inline -> false
+      message == :param -> terminate == :none and flush == :inline and repair == :flush
+      terminate != :none -> where == :helper and flush == :inline and repair == :flush
+      flush != :inline -> where == :inline and repair == :flush
+      true -> where == :helper
+    end
+  end
+
+  # A whole-literal clause differs from a tagged one in the repair's
+  # head alone: asked of every send and callback, in the plainest server.
+  def shape?(%{class: :unhandled_message, message: :literal} = k) do
+    Map.get(k, :where, :inline) == :inline and Map.get(k, :server, :elixir) == :elixir and
+      Map.get(k, :start, :inline) == :inline and Map.get(k, :repair, :clause) == :clause
+  end
+
+  def shape?(%{class: :timer_rearmed} = k),
+    do: Map.get(k, :message, :literal) == :literal or Map.get(k, :keep, :dropped) == :dropped
+
+  def shape?(%{class: class}) when class in @classes, do: true
+
   def shape?(%{class: class} = knobs) do
     home = home(class)
 
-    home == nil or not (Code.ensure_loaded?(home) and function_exported?(home, :shape?, 1)) or
+    not (Code.ensure_loaded?(home) and function_exported?(home, :shape?, 1)) or
       home.shape?(knobs)
   end
 
@@ -611,7 +680,12 @@ defmodule Argus.Test.Scenarios do
       analysis: :mailbox,
       kind: "monitor_leak/wait",
       family: "monitor_leak",
-      function: if(helper == :inline, do: {:wait, 1}, else: {:watch, 1})
+      function:
+        case helper do
+          :inline -> {:wait, 1}
+          :watch_relayed -> {:watch_marked, 1}
+          _watch -> {:watch, 1}
+        end
     }
   end
 
@@ -644,7 +718,7 @@ defmodule Argus.Test.Scenarios do
       analysis: :mailbox,
       kind: "timer_cancel_without_flush",
       family: "timer_cancel_without_flush",
-      function: if(where == :helper, do: :any, else: {callback, callback_arity(callback)})
+      function: if(where == :inline, do: {callback, callback_arity(callback)}, else: :any)
     }
   end
 
@@ -656,7 +730,11 @@ defmodule Argus.Test.Scenarios do
       function: {:handle_cast, 2},
       # The repair that cancels the stored timer does not take the
       # message it may already have sent.
-      also: if(keep == :dropped, do: [], else: [repaired: "timer_cancel_without_flush"])
+      also:
+        if(keep in [:dropped, :dropped_below],
+          do: [],
+          else: [repaired: "timer_cancel_without_flush"]
+        )
     }
   end
 
@@ -807,9 +885,20 @@ defmodule Argus.Test.Scenarios do
 
     helpers =
       case k.helper do
-        :inline -> ""
-        :watch -> helper(:helper, "watch(pid)", monitor_call(k.monitor))
-        :watch_works -> helper(:helper_works, "watch(pid)", monitor_call(k.monitor))
+        :inline ->
+          ""
+
+        :watch ->
+          helper(:helper, "watch(pid)", monitor_call(k.monitor))
+
+        :watch_works ->
+          helper(:helper_works, "watch(pid)", monitor_call(k.monitor))
+
+        # Ending by a call of its own module, `watch/1` is a function
+        # and no forward.
+        :watch_relayed ->
+          "  defp watch(pid), do: watch_marked(pid)\n" <>
+            helper(:helper_works, "watch_marked(pid)", monitor_call(k.monitor))
       end <>
         if(not planted? and k.release == :helper,
           do: "  defp release(ref), do: #{demonitor_call(k.demonitor)}\n",
@@ -838,6 +927,7 @@ defmodule Argus.Test.Scenarios do
       case k.message do
         :atom -> {":tock", ":tock"}
         :tuple -> {"{:loaded, :defaults}", "{:loaded, _what}"}
+        :literal -> {"{:loaded, :defaults}", "{:loaded, :defaults}"}
       end
 
     of_answer? = not planted? and k.repair == :of_answer
@@ -1001,100 +1091,202 @@ defmodule Argus.Test.Scenarios do
   # the message the timer may already have sent.
   defp body(%{class: :timer_cancel} = k, planted?, _tag) do
     arm = timer_arm(k.arm)
+    on_exit? = not planted? and k.repair == :on_exit
+    flushes? = not planted? and k.repair == :flush
 
-    cancel =
+    cancel = fn ref ->
       case k.cancel do
-        :process_cancel_timer -> "Process.cancel_timer(state.timer)"
-        :erlang_cancel_timer -> ":erlang.cancel_timer(state.timer)"
+        :process_cancel_timer -> "Process.cancel_timer(#{ref})"
+        :erlang_cancel_timer -> ":erlang.cancel_timer(#{ref})"
+      end
+    end
+
+    poll = fn indent ->
+      "#{indent}receive do\n#{indent}  :tick -> :ok\n#{indent}after\n#{indent}  0 -> :ok\n#{indent}end\n"
+    end
+
+    {flush, drain} =
+      case k.flush do
+        :inline ->
+          {poll.("        "), ""}
+
+        # A helper that is a function: it binds the receive's answer and
+        # goes on.
+        :helper_works ->
+          {"        drain()\n",
+           "  defp drain do\n    answer =\n" <>
+             poll.("      ") <> "\n    :erlang.yield()\n    answer\n  end\n"}
+
+        :closure ->
+          {"        Enum.each([:tick], fn _message ->\n" <>
+             poll.("          ") <> "        end)\n", ""}
       end
 
     cancelled =
-      if planted? do
-        "    if state.timer, do: #{cancel}\n"
+      if flushes? do
+        "    if state.timer do\n      if #{cancel.("state.timer")} == false do\n" <>
+          flush <> "      end\n    end\n"
       else
-        """
-            if state.timer do
-              if #{cancel} == false do
-                receive do
-                  :tick -> :ok
-                after
-                  0 -> :ok
-                end
-              end
-            end
-        """
+        "    if state.timer, do: #{cancel.("state.timer")}\n"
       end
 
-    {reset, release} =
-      case k.where do
-        :inline ->
+    release = "  defp release(state) do\n#{cancelled}    :ok\n  end\n"
+
+    # The helper that yields and ends by calling another is a function,
+    # and no forward.
+    cleanup = "  defp cleanup(state) do\n    :erlang.yield()\n    release(state)\n  end\n"
+
+    {reset, helpers} =
+      case {k.where, k.terminate} do
+        _where when on_exit? ->
+          {"", "  def terminate(_reason, state), do: cleanup(state)\n" <> cleanup <> release}
+
+        {:inline, _terminate} ->
           {cancelled, ""}
 
-        :helper ->
-          {"    release(state)\n", "  defp release(state) do\n#{cancelled}    :ok\n  end\n"}
+        {:helper, :none} ->
+          {"    release(state)\n", release}
+
+        {:helper, :shares_helper} ->
+          {"    release(state)\n",
+           "  def terminate(_reason, state), do: release(state)\n" <> release}
+
+        {:helper, :shares_cleanup} ->
+          {"    cleanup(state)\n",
+           "  def terminate(_reason, state), do: cleanup(state)\n" <> cleanup <> release}
+
+        {handed, _terminate} ->
+          stop =
+            case handed do
+              :handed ->
+                "  defp stop(nil), do: :ok\n  defp stop(ref), do: #{cancel.("ref")}\n"
+
+              :handed_twice ->
+                "  defp stop(ref) do\n    :erlang.yield()\n    cancel(ref)\n  end\n" <>
+                  "  defp cancel(nil), do: :ok\n  defp cancel(ref), do: #{cancel.("ref")}\n"
+            end
+
+          {"    stop(state.timer)\n" <> if(flushes?, do: poll.("    "), else: ""), stop}
       end
+
+    # A function handed its message is exported wherever one is written
+    # here: the compiler writes the atom in place of a private
+    # function's parameter that every caller hands the same atom, and
+    # the function would send a literal.
+    relay = "  def later(message), do: schedule(message, 1_000)\n"
+    handed = "  def schedule(message, ms), do: #{timer_arm(k.arm, "message", "ms")}\n"
 
     {armed, schedule} =
       case k.schedule do
-        inline when inline in [:inline, :inline_works] -> {arm, ""}
-        shape -> {"schedule()", helper(shape, "schedule", arm)}
+        inline when inline in [:inline, :inline_works] ->
+          {arm, ""}
+
+        :helper_wrapped ->
+          {"start()",
+           "  defp start do\n    ref = schedule()\n    :erlang.yield()\n    ref\n  end\n" <>
+             helper(:helper_works, "schedule", arm)}
+
+        :relayed ->
+          {"later(:tick)", relay <> handed}
+
+        :relayed_twice ->
+          {"soon(:tick)", "  def soon(message), do: later(message)\n" <> relay <> handed}
+
+        :spelled_above ->
+          {"tick_later()", "  defp tick_later, do: later(:tick)\n" <> relay <> handed}
+
+        shape ->
+          {"schedule()", helper(shape, "schedule", arm)}
       end
 
     # `:inline_works` binds the reference and does something else before
     # it stores it: the reference waits in a stack slot across a call.
-    arming =
-      if k.schedule == :inline_works,
-        do:
-          "  defp arm(state) do\n    ref = #{armed}\n    :erlang.yield()\n" <>
-            "    Map.put(state, :timer, ref)\n  end\n",
-        else: "  defp arm(state), do: Map.put(state, :timer, #{armed})\n"
+    {arm_call, arming} =
+      cond do
+        k.message == :param ->
+          {fn state -> "arm(#{state}, :tick)" end,
+           "  def arm(state, message), do: " <>
+             "Map.put(state, :timer, #{timer_arm(k.arm, "message", "1_000")})\n"}
+
+        k.schedule == :inline_works ->
+          {fn state -> "arm(#{state})" end,
+           "  defp arm(state) do\n    ref = #{armed}\n    :erlang.yield()\n" <>
+             "    Map.put(state, :timer, ref)\n  end\n"}
+
+        true ->
+          {fn state -> "arm(#{state})" end,
+           "  defp arm(state), do: Map.put(state, :timer, #{armed})\n"}
+      end
+
+    {cast_return, call_return} =
+      if on_exit?,
+        do: {"{:stop, :normal, state}", "{:stop, :normal, :ok, state}"},
+        else: {"{:noreply, #{arm_call.("state")}}", "{:reply, :ok, #{arm_call.("state")}}"}
 
     own_cast =
       if k.callback == :handle_cast,
-        do:
-          "  def handle_cast(:reset, state) do\n#{pre(k)}#{reset}    {:noreply, arm(state)}\n  end\n",
+        do: "  def handle_cast(:reset, state) do\n#{pre(k)}#{reset}    #{cast_return}\n  end\n",
         else: "  def handle_cast(:poke, state), do: {:noreply, state}\n"
 
     call =
       if k.callback == :handle_call,
         do:
-          "  def handle_call(:reset, _from, state) do\n#{pre(k)}#{reset}    {:reply, :ok, arm(state)}\n  end\n",
+          "  def handle_call(:reset, _from, state) do\n#{pre(k)}#{reset}    #{call_return}\n  end\n",
         else: ""
 
     "  use GenServer\n" <>
       "  def start_link(arg), do: GenServer.start_link(__MODULE__, arg)\n" <>
-      "  def init(_arg), do: {:ok, arm(%{timer: nil})}\n" <>
+      "  def init(_arg), do: {:ok, #{arm_call.("%{timer: nil}")}}\n" <>
       call <>
       cast_clauses(k, own_cast) <>
-      "  def handle_info(:tick, state), do: {:noreply, arm(state)}\n" <>
+      "  def handle_info(:tick, state), do: {:noreply, #{arm_call.("state")}}\n" <>
       arming <>
       schedule <>
-      release
+      helpers <>
+      if(flushes?, do: drain, else: "")
   end
 
   # A periodic timer armed again by a cast while the loop it belongs to
   # still runs: a second loop, which nothing can stop where the first
   # one's reference was dropped or written over.
-  defp body(%{class: :timer_rearmed, keep: :dropped} = k, planted?, _tag) do
-    arm = timer_arm(k.arm)
+  defp body(%{class: :timer_rearmed, keep: keep} = k, planted?, _tag)
+       when keep in [:dropped, :dropped_below] do
+    {message, tick, head} =
+      case k.message do
+        :literal -> {":tick", "", ""}
+        :param -> {"message", ", :tick", ", message"}
+      end
+
+    arm = timer_arm(k.arm, message, "1_000")
+
+    # `:dropped_below` arms in a helper that hands the reference back.
+    {armed, schedule} =
+      case keep do
+        :dropped -> {arm, ""}
+        :dropped_below -> {"schedule()", "  defp schedule, do: #{arm}\n"}
+      end
+
+    # Exported where it is handed its message, as `timer_cancel`'s is.
+    defines = if k.message == :param, do: "def", else: "defp"
 
     arming =
       if planted? do
-        "  defp arm(%{timers: %{}} = state, _key) do\n    #{arm}\n    state\n  end\n"
+        "  #{defines} arm(%{timers: %{}} = state, _key#{head}) do\n    #{armed}\n    state\n  end\n"
       else
-        "  defp arm(%{timers: %{} = timers} = state, key) do\n    ref = #{arm}\n" <>
+        "  #{defines} arm(%{timers: %{} = timers} = state, key#{head}) do\n    ref = #{armed}\n" <>
           "    %{state | timers: Map.put(timers, key, ref)}\n  end\n"
       end
 
     "  use GenServer\n" <>
       "  def start_link(arg), do: GenServer.start_link(__MODULE__, arg)\n" <>
-      "  def init(_arg), do: {:ok, arm(%{timers: %{}}, :first)}\n" <>
+      "  def init(_arg), do: {:ok, arm(%{timers: %{}}, :first#{tick})}\n" <>
       cast_clauses(
         k,
-        "  def handle_cast({:watch, key}, state) do\n#{pre(k)}    {:noreply, arm(state, key)}\n  end\n"
+        "  def handle_cast({:watch, key}, state) do\n#{pre(k)}    {:noreply, arm(state, key#{tick})}\n  end\n"
       ) <>
-      "  def handle_info(:tick, state), do: {:noreply, arm(state, :again)}\n" <>
-      arming
+      "  def handle_info(:tick, state), do: {:noreply, arm(state, :again#{tick})}\n" <>
+      arming <>
+      schedule
   end
 
   defp body(%{class: :timer_rearmed} = k, planted?, _tag) do
@@ -1246,8 +1438,13 @@ defmodule Argus.Test.Scenarios do
     """
   end
 
-  defp timer_arm(:process_send_after), do: "Process.send_after(self(), :tick, 1_000)"
-  defp timer_arm(:erlang_send_after), do: ":erlang.send_after(1_000, self(), :tick)"
+  defp timer_arm(form), do: timer_arm(form, ":tick", "1_000")
+
+  defp timer_arm(:process_send_after, message, ms),
+    do: "Process.send_after(self(), #{message}, #{ms})"
+
+  defp timer_arm(:erlang_send_after, message, ms),
+    do: ":erlang.send_after(#{ms}, self(), #{message})"
 
   defp monitor_call(:process_monitor), do: "Process.monitor(pid)"
   defp monitor_call(:erlang_monitor), do: ":erlang.monitor(:process, pid)"

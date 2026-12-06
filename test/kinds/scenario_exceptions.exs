@@ -161,6 +161,35 @@
         "does nothing), which the rule would have to read."
   },
   %{
+    name: "a cast through a registry put down to the caster's own server",
+    property: :repaired,
+    knobs: %{class: :request_unnamed, call: [:cast, :erlang_cast], repair: :via_registry},
+    reason:
+      "A false positive: `GenServer.cast({:via, Registry, {ScenarioRegistry, id}}, " <>
+        "request)` with a tag the caster's module has no clause for is reported as " <>
+        "`reply_defect/unhandled_tag`. Nothing resolves the target, so `to_own_server` " <>
+        "(replies.ex) asks `names_other_server`, whose rule for a target the site " <>
+        "spells reads `sync_call_site`, a call's alone, and whose other rule reads a " <>
+        "literal name, which a key held at run time is not. The same request sent by " <>
+        "`GenServer.call/2` through the same tuple is not reported, and neither is a " <>
+        "cast to a literal name (`repair: :other_name`)."
+  },
+  %{
+    name: "a subscription made by a closure, under a test of the state",
+    property: :repaired,
+    knobs: %{class: :subscribes_again, via: :each, repair: :asks_state},
+    reason:
+      "A false positive: `Enum.each(state.topics, fn topic -> subscribe(topic) end)` " <>
+        "on the arm of `MapSet.member?(state.joined, :topics)` that does not hold the " <>
+        "subscription is reported as `repeated_subscription`. `param_decided` is " <>
+        "written for a call into the program, a subscription and a monitor " <>
+        "(`decidable?/1`, extractors/live_view.ex), and `Enum.each/2` is none of " <>
+        "them, so the call that hands the closure over is not `subscription_decided` " <>
+        "and the walk crosses it. The subscription spelled on that arm, and one in a " <>
+        "helper called there, are not reported, and neither is the closure behind a " <>
+        "gate the clause closes (`repair: :closes_gate`)."
+  },
+  %{
     name: "an rpc with no timeout whose closure makes one of its own",
     property: :once,
     knobs: %{class: :rpc_unbounded, work: :relay},
@@ -215,5 +244,66 @@
         "stays reportable since a client's connect may take it too, and nothing " <>
         "reads that this helper's one caller is a listener. The same fault as " <>
         "`SocketForms` under the metamorphic `extract_calls`."
+  },
+  %{
+    name: "a timer armed by a working helper under another that holds its answer across a call",
+    property: :planted,
+    knobs: %{class: :timer_cancel, schedule: :helper_wrapped},
+    reason:
+      "A miss, a limit of `returns_call` (extractors/error_handling.ex, " <>
+        "`returned_callee/3`): a function returns a callee's result where the call is " <>
+        "its tail call or the instruction before its `return`. `start/0` binds " <>
+        "`schedule()`, yields and returns the reference, which waits in a stack slot " <>
+        "across the yield, so no `returns_call(start, schedule)` is written, " <>
+        "`returns_to_key` never reaches the arming helper, and the key has no " <>
+        "message. With `start/0` ending by the call (`schedule: :relayed`, a wrapper " <>
+        "that tail-calls) the cancel is reported."
+  },
+  %{
+    name: "a cancel two calls under the callback that arms again, read as no cancel by the loop",
+    property: :quiet,
+    knobs: %{class: :timer_cancel, terminate: :shares_cleanup},
+    reason:
+      "A false positive of `timer_loop_rearmed` beside the flaw, a stated limit of " <>
+        "`cancel_call` (timer_loops.ex): a cancel is the callback's where the callback " <>
+        "spells it, hands the reference down, or calls the one helper that reads the " <>
+        "field and cancels (`helper_cancels_field`), and no deeper. Here the callback " <>
+        "calls `cleanup/1`, which calls `release/1`, which cancels, so " <>
+        "`cancels_before` does not hold and the arm that follows is reported as a " <>
+        "second loop, planted and repaired alike. With the callback calling " <>
+        "`release/1` itself (`terminate: :shares_helper`) nothing is reported beside " <>
+        "the flaw."
+  },
+  %{
+    name: "a timer's reference handed down two helpers, and flushed by the callback",
+    property: :repaired,
+    knobs: %{class: :timer_cancel, where: :handed_twice},
+    reason:
+      "A false positive of `unflushed_caller` (stale_timers.ex): `hands_down_ref` " <>
+        "takes every function that passes the reference on for a caller of the " <>
+        "cancelling helper, the forwarding `stop/1` among them (`call_arg_forward`), " <>
+        "and a caller that does not flush after its call makes the cancel unflushed. " <>
+        "`stop/1` hands the reference to `cancel/1` and returns; the callback flushes " <>
+        "after `stop/1` returns, which is after the cancel, and the repaired module is " <>
+        "reported at `cancel/1` all the same. With the callback handing the reference " <>
+        "to the cancelling helper itself (`where: :handed`) the flush is read."
+  },
+  %{
+    name: "a literal tuple a server sends itself, taken by a clause for the whole literal",
+    property: :repaired,
+    knobs: %{
+      class: :unhandled_message,
+      message: :literal,
+      send: [:send, :process_send, :erlang_send]
+    },
+    reason:
+      "A false positive: `def handle_info({:loaded, :defaults}, state)` compiles to " <>
+        "one comparison of the message with the literal, in which " <>
+        "`Dispatch.compared_atoms/2` finds no atom, so `callback_tag` has no row for " <>
+        "`:loaded` and `info_taken` (unhandled_info.ex) does not take the message by " <>
+        "its tag. The rule that reads a literal's shape (`callback_tag_shape`) is asked " <>
+        "of a timer's message only: the same clause takes the same tuple sent by " <>
+        "`Process.send_after/3` or `:erlang.send_after/3`, and a clause for " <>
+        "`{:loaded, _what}` (`message: :tuple`) takes it from any send."
   }
 ]
