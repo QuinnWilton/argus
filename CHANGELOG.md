@@ -1265,6 +1265,10 @@ and by relations between the fixtures, and each has a fixture pair.
     name, is no cast to the caster's own server: `reply_defect`
     (`unhandled_tag`) was reported where the caster's module has no
     clause for the request, as it was not for a call.
+  - `timer_cancel_without_flush` is not reported where the reference
+    is handed down two helpers and the callback flushes after the
+    first returns: the helper in the middle, which only passes the
+    reference on, was asked for a flush of its own.
 - `races`:
   - `registry_race` is reported for a lookup followed by
     `:supervisor.start_child/2`, and for a lookup of the name a

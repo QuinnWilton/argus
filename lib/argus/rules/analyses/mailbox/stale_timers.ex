@@ -631,8 +631,12 @@ defmodule Argus.Rules.Analyses.Mailbox.StaleTimers do
 
   relation unflushed_caller(cancel: instr_id, message: symbol), private: true
 
+  # A function that only passes the reference on is no caller to ask:
+  # the flush is its own callers' to make, after it returns, and each of
+  # them is asked.
   rule unflushed_caller(cancel, msg) do
     helper_cancel(cancel, g, site)
+    not ref_param(cancel, g, _)
     not runs_only_on_the_way_out(g)
     armed_message(message: msg)
     not flushes_after(site, msg)

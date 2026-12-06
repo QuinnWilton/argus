@@ -207,18 +207,4 @@
         "`release/1` itself (`terminate: :shares_helper`) nothing is reported beside " <>
         "the flaw."
   },
-  %{
-    name: "a timer's reference handed down two helpers, and flushed by the callback",
-    property: :repaired,
-    knobs: %{class: :timer_cancel, where: :handed_twice},
-    reason:
-      "A false positive of `unflushed_caller` (stale_timers.ex): `hands_down_ref` " <>
-        "takes every function that passes the reference on for a caller of the " <>
-        "cancelling helper, the forwarding `stop/1` among them (`call_arg_forward`), " <>
-        "and a caller that does not flush after its call makes the cancel unflushed. " <>
-        "`stop/1` hands the reference to `cancel/1` and returns; the callback flushes " <>
-        "after `stop/1` returns, which is after the cancel, and the repaired module is " <>
-        "reported at `cancel/1` all the same. With the callback handing the reference " <>
-        "to the cancelling helper itself (`where: :handed`) the flush is read."
-  },
 ]
