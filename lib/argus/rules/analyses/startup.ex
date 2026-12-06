@@ -1390,7 +1390,8 @@ defmodule Argus.Rules.Analyses.Startup do
        ) do
     func_text(init, init_text)
     lock_during_init(init, lock)
-    global_operation(id: lock, operation: op, retries: "infinity", nodes: nodes)
+    global_operation(id: lock, operation: op, retries: {:until_granted}, nodes: scope)
+    nodes_text(scope, nodes)
   end
 
   rule blocks_on_peer(
@@ -1405,7 +1406,8 @@ defmodule Argus.Rules.Analyses.Startup do
        ) do
     func_text(init, init_text)
     lock_during_init(init, lock)
-    global_operation(id: lock, operation: op, retries: "dynamic", nodes: nodes)
+    global_operation(id: lock, operation: op, retries: {:unread}, nodes: scope)
+    nodes_text(scope, nodes)
   end
 
   # A finite positive retry count bounds attempts. Local-only retries are exempt;
@@ -1436,7 +1438,8 @@ defmodule Argus.Rules.Analyses.Startup do
        ) do
     func_text(init, init_text)
     bounded_lock_during_init(init, lock)
-    bounded_lock(site: lock, operation: op, nodes: nodes)
+    bounded_lock(site: lock, operation: op, nodes: scope)
+    nodes_text(scope, nodes)
   end
 
   @doc "A lock during init, of any kind reported above."

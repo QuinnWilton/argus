@@ -27,26 +27,6 @@ defmodule Argus.Rules.Clientlib.Vocabulary do
   rule is_terminate(f, m), do: terminate_callback(func: f, mod: m)
 
   @doc """
-  A global lock with infinity or positive retries; zero tries once, and dynamic is
-  unknown. Node scope is cluster for connected/default node lists, local for
-  `[node()]`, or unknown. Positive retries back off before returning false.
-  """
-  relation retrying_lock(
-             site: instr_id,
-             func: func_id,
-             operation: symbol,
-             retries: symbol,
-             nodes: symbol
-           ),
-           private: true
-
-  rule retrying_lock(site: site, func: f, operation: op, retries: retries, nodes: nodes) do
-    global_operation(id: site, func: f, operation: op, retries: retries, nodes: nodes)
-    retries != "0"
-    retries != "dynamic"
-  end
-
-  @doc """
   A :global lock with unbounded retries. Treat :infinity and unknown retry counts as
   unbounded, matching the default commonly forwarded by wrappers. Treat an unknown node
   list as the cluster.
@@ -55,31 +35,32 @@ defmodule Argus.Rules.Clientlib.Vocabulary do
              site: instr_id,
              func: func_id,
              operation: symbol,
-             retries: symbol,
-             nodes: symbol
+             retries: lock_retries,
+             nodes: lock_nodes
            ),
            private: true
 
   rule lock_until_granted(site: site, func: f, operation: op, retries: retries, nodes: nodes) do
     global_operation(id: site, func: f, operation: op, retries: retries, nodes: nodes)
-    (retries = "infinity") or (retries = "dynamic")
+    (retries = {:until_granted}) or (retries = {:unread})
   end
 
   @doc """
-  A :global lock with finite positive retries. Failed attempts back off up to eight
-  seconds; exhaustion returns false.
+  A :global lock with a number of retries. Failed attempts back off up to eight
+  seconds; exhaustion returns false. Node scope is cluster for connected/default node
+  lists, local for `[node()]`, or unknown.
   """
   relation bounded_lock(
              site: instr_id,
              func: func_id,
              operation: symbol,
-             retries: symbol,
-             nodes: symbol
+             retries: lock_retries,
+             nodes: lock_nodes
            )
 
   rule bounded_lock(site: site, func: f, operation: op, retries: retries, nodes: nodes) do
-    retrying_lock(site: site, func: f, operation: op, retries: retries, nodes: nodes)
-    retries != "infinity"
+    global_operation(id: site, func: f, operation: op, retries: retries, nodes: nodes)
+    retries = {:times, _}
   end
 
   @doc """
@@ -99,15 +80,33 @@ defmodule Argus.Rules.Clientlib.Vocabulary do
   rule gives_up_after_retries(lock), do: bounded_lock(site: lock)
 
   @doc """
-  A :global call whose node list holds other nodes, or may (not
-  "local"): each try waits on them.
+  A :global call whose node list holds other nodes, or may: each try
+  waits on them. An operation that takes no node list waits on none.
   """
   relation waits_on_other_nodes(lock: instr_id)
 
   rule waits_on_other_nodes(lock) do
     global_operation(id: lock, nodes: nodes)
-    nodes != "local"
+    (nodes = "cluster") or (nodes = "unknown")
   end
+
+  @doc "A lock's retries as a finding spells them: a count, `infinity`, or `dynamic`."
+  relation retries_text(retries: lock_retries, text: symbol)
+
+  rule retries_text(r, "0"), do: global_operation(retries: r) and (r = {:once})
+  rule retries_text(r, n), do: global_operation(retries: r) and (r = {:times, n})
+  rule retries_text(r, "infinity"), do: global_operation(retries: r) and (r = {:until_granted})
+  rule retries_text(r, "dynamic"), do: global_operation(retries: r) and (r = {:unread})
+
+  @doc "The nodes a lock is taken on as a finding spells them."
+  relation nodes_text(nodes: lock_nodes, text: symbol)
+
+  facts nodes_text: [
+          {"local", "local"},
+          {"cluster", "cluster"},
+          {"unknown", "unknown"},
+          {"none", ""}
+        ]
 
   @doc """
   An :ets.new/2 site whose options include named_table. Its name, rather than the

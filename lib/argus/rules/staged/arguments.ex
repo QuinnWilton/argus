@@ -137,15 +137,15 @@ defmodule Argus.Rules.Staged.Arguments do
   relation global_register(id: instr_id, func: func_id, name: symbol, arity: number), shared: true
 
   @doc """
-  A `:global` synchronization operation. Retries are `0` for try-once, a positive count, or `infinity`; omitted retries default to `infinity`. Node scope is `local` for `[node()]`, `cluster` for connected-node lists or the default, and `unknown` when unresolved (`Argus.Extractor.Resolve.node_list/3`).
+  A `:global` synchronization operation. It tries once, a number of times, or until granted, which is also what omitted retries do; `unread()` is a retries argument the bytecode does not show. Node scope is `local` for `[node()]`, `cluster` for connected-node lists or the default, `unknown` when unresolved (`Argus.Extractor.Resolve.node_list/3`), and `none` for an operation that takes no node list.
 
   """
   relation global_operation(
              id: instr_id,
              func: func_id,
              operation: symbol,
-             retries: symbol,
-             nodes: symbol
+             retries: lock_retries,
+             nodes: lock_nodes
            ),
            shared: true
 

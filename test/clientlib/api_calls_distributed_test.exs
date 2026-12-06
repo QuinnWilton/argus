@@ -195,19 +195,19 @@ defmodule Argus.Clientlib.ApiCalls.DistributedTest do
     test "each lock, transaction and lookup with its retries and node list" do
       assert sites(Argus.Test.Fixtures.GlobalLockModule, :global_operation) == [
                # del_lock never waits.
-               ["del/2", "del_lock", "0", "unknown"],
+               ["del/2", "del_lock", {:once}, "unknown"],
                # set_lock/2 and trans/2 leave out their retries, which
                # default to infinity; trans/2 its node list too, which is
                # every known node.
-               ["lock_default/2", "set_lock", "infinity", "unknown"],
-               ["lock_infinity/2", "set_lock", "infinity", "unknown"],
-               ["lock_with_retries/2", "set_lock", "5", "unknown"],
-               ["trans_default/2", "trans", "infinity", "cluster"],
+               ["lock_default/2", "set_lock", {:until_granted}, "unknown"],
+               ["lock_infinity/2", "set_lock", {:until_granted}, "unknown"],
+               ["lock_with_retries/2", "set_lock", {:times, "5"}, "unknown"],
+               ["trans_default/2", "trans", {:until_granted}, "cluster"],
                # Zero retries is one attempt that does not block.
-               ["trans_zero_retries/3", "trans", "0", "unknown"],
-               ["try_lock_once/2", "set_lock", "0", "unknown"],
+               ["trans_zero_retries/3", "trans", {:once}, "unknown"],
+               ["try_lock_once/2", "set_lock", {:once}, "unknown"],
                # A lookup takes no node list.
-               ["whereis/1", "whereis_name", "0", ""]
+               ["whereis/1", "whereis_name", {:once}, "none"]
              ]
     end
   end

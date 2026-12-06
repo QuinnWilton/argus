@@ -522,52 +522,64 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
     ns != {:arg, _}
   end
 
-  @doc "How often a `:global` operation retries: a cells, `infinity`, or `dynamic`."
-  relation retries(id: instr_id, retries: symbol)
+  @doc "How often a `:global` operation tries for its lock."
+  relation retries(id: instr_id, retries: lock_retries)
 
-  rule retries(i, d), do: global_site(id: i, retries: {:fixed, d})
+  # What a call of this arity fixes: no retry, or every retry.
+  rule retries(i, {:once}), do: global_site(id: i, retries: {:fixed, "0"})
+  rule retries(i, {:until_granted}), do: global_site(id: i, retries: {:fixed, "infinity"})
   rule retries(i, r), do: read_retries(i, r)
 
-  rule retries(i, "dynamic") do
+  rule retries(i, {:unread}) do
     global_site(id: i, retries: {:arg, _})
     not read_retries(i, _)
   end
 
-  @doc "A retries argument that is a cells or `:infinity`."
-  relation read_retries(id: instr_id, retries: symbol)
+  @doc "A retries argument that is a count or `:infinity`."
+  relation read_retries(id: instr_id, retries: lock_retries)
 
-  rule read_retries(i, "0") do
+  rule read_retries(i, {:once}) do
     global_site(id: i, retries: {:arg, p})
     arg_term(id: i, pos: p, kind: "int", value: "0")
   end
 
-  rule read_retries(i, digits) do
+  rule read_retries(i, {:times, digits}) do
     global_site(id: i, retries: {:arg, p})
     arg_term(id: i, pos: p, kind: k, value: digits)
     (k = "int") or (k = "bigint")
     matches?(digits, "[1-9][0-9]*")
   end
 
-  rule read_retries(i, "infinity") do
+  rule read_retries(i, {:until_granted}) do
     global_site(id: i, retries: {:arg, p})
     arg_term(id: i, pos: p, kind: "atom", value: ":infinity")
   end
 
-  rule global_operation(id: i, func: f, operation: o, retries: r, nodes: nd) do
-    global_site(id: i, func: f, operation: o, nodes: {:fixed, nd})
-    retries(i, r)
+  @doc """
+  The nodes a `:global` operation takes its lock on. A call that leaves
+  its node list out takes the lock on every known node, and one that
+  takes no node list says nothing of one.
+  """
+  relation lock_nodes(id: instr_id, nodes: lock_nodes)
+
+  rule lock_nodes(i, "cluster"), do: global_site(id: i, nodes: {:fixed, "cluster"})
+  rule lock_nodes(i, "none"), do: global_site(id: i, nodes: {:absent})
+
+  rule lock_nodes(i, nodes) do
+    global_site(id: i, nodes: {:arg, p})
+    node_list_arg(i, p, listed)
+    listed_nodes(listed, nodes)
   end
 
-  # An operation that takes no node list says nothing of one.
-  rule global_operation(id: i, func: f, operation: o, retries: r, nodes: "") do
-    global_site(id: i, func: f, operation: o, nodes: {:absent})
-    retries(i, r)
-  end
+  @doc "What a node list names, as the nodes a lock is taken on."
+  relation listed_nodes(listed: node_list, nodes: lock_nodes)
 
-  rule global_operation(id: i, func: f, operation: o, retries: r, nodes: ns) do
-    global_site(id: i, func: f, operation: o, nodes: {:arg, p})
-    node_list_arg(i, p, ns)
+  facts listed_nodes: [{"local", "local"}, {"cluster", "cluster"}, {"unknown", "unknown"}]
+
+  rule global_operation(id: i, func: f, operation: o, retries: r, nodes: nodes) do
+    global_site(id: i, func: f, operation: o)
     retries(i, r)
+    lock_nodes(i, nodes)
   end
 
   rule node_operation(i, f, n) do
@@ -881,7 +893,7 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
          relation: "global_operation",
          reason: "dynamic"
        ),
-       do: global_operation(func: f, retries: "dynamic")
+       do: global_operation(func: f, retries: {:unread})
 
   rule call_imprecision(
          category: "global_op_nodes",

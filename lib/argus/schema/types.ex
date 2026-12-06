@@ -434,6 +434,21 @@ defmodule Argus.Schema.Types do
         ]
       },
       %{
+        name: :lock_retries,
+        doc: """
+        How often a `:global` operation tries for its lock: once (zero retries, and
+        what a lookup or a send does); a number of retries, as the digits the call
+        spells; until it is granted (`:infinity`, and what a call that leaves its
+        retries out does); or a retries argument the bytecode does not show.
+        """,
+        constructors: [
+          %{name: :once, fields: []},
+          %{name: :times, fields: [count: :symbol]},
+          %{name: :until_granted, fields: []},
+          %{name: :unread, fields: []}
+        ]
+      },
+      %{
         name: :rpc_names,
         doc: """
         How a table of calls says an rpc names the function it runs: by a module at an
@@ -970,6 +985,14 @@ defmodule Argus.Schema.Types do
         What a node list argument names, or `unknown` where the code does not show it.
         """,
         members: ["local", "cluster", "unknown"]
+      },
+      %{
+        name: :lock_nodes,
+        doc: """
+        The nodes a `:global` operation takes its lock on: what its node list names
+        (`node_list`), or `none` for an operation that takes no node list.
+        """,
+        members: ["local", "cluster", "unknown", "none"]
       },
       %{
         name: :start_kind,

@@ -150,6 +150,10 @@ defmodule Argus.Rules.Types do
   # What a node list argument names, or `unknown` where the code does not show it.
   type node_list :: one_of("local", "cluster", "unknown")
 
+  # The nodes a `:global` operation takes its lock on: what its node list names
+  # (`node_list`), or `none` for an operation that takes no node list.
+  type lock_nodes :: one_of("local", "cluster", "unknown", "none")
+
   # The kind of start a process comes of.
   type start_kind :: one_of("spawn", "server", "agent")
 
@@ -478,6 +482,12 @@ defmodule Argus.Rules.Types do
   # (`infinity`, `0`, `cluster`); or nothing, a call the setting is no part of.
   # `arg` and `absent` are the words `optional_arg` has for the same things.
   type arg_or_fixed :: arg(pos: number) | fixed(value: symbol) | absent()
+
+  # How often a `:global` operation tries for its lock: once (zero retries, and
+  # what a lookup or a send does); a number of retries, as the digits the call
+  # spells; until it is granted (`:infinity`, and what a call that leaves its
+  # retries out does); or a retries argument the bytecode does not show.
+  type lock_retries :: once() | times(count: symbol) | until_granted() | unread()
 
   # How a table of calls says an rpc names the function it runs: by a module at an
   # argument's position and a function in the next; by a fun; by nothing the site

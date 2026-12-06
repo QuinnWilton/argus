@@ -2171,7 +2171,9 @@ defmodule Argus.Rules.Analyses.Blocking do
          nodes: nodes
        ) do
     unbounded_lock_wait(func, lock)
-    global_operation(id: lock, func: func, operation: op, retries: retries, nodes: nodes)
+    global_operation(id: lock, func: func, operation: op, retries: tries, nodes: scope)
+    retries_text(tries, retries)
+    nodes_text(scope, nodes)
   end
 
   rule wait_found(
@@ -2183,7 +2185,9 @@ defmodule Argus.Rules.Analyses.Blocking do
          nodes: nodes
        ) do
     bounded_lock_wait(func, lock)
-    global_operation(id: lock, func: func, operation: op, retries: retries, nodes: nodes)
+    global_operation(id: lock, func: func, operation: op, retries: tries, nodes: scope)
+    retries_text(tries, retries)
+    nodes_text(scope, nodes)
   end
 
   @doc """
