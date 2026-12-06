@@ -191,7 +191,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   # A literal that is no tuple, and a tuple: one a write spells, or one its caller builds.
   rule keys_apart(key, rival) do
     key = {:literal, k}
-    not matches?(k, "[{].*")
+    not spells_tuple(k)
     rival_write(key: rival)
     (rival = {:keyed, {:tuple, _}}) or (rival = {:caller_tuple})
   end
@@ -199,7 +199,7 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
   rule keys_apart(key, {:keyed, {:literal, k2}}) do
     key = {:tuple, _}
     rival_write(key: {:keyed, {:literal, k2}})
-    not matches?(k2, "[{].*")
+    not spells_tuple(k2)
   end
 
   rule keys_apart(key, {:keyed, {:self}}) do

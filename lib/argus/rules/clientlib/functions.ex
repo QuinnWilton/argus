@@ -147,6 +147,15 @@ defmodule Argus.Rules.Clientlib.Functions do
   rule erlang_atom(text), do: matches?(text, ":.*")
 
   @doc """
+  A text that spells a tuple as `inspect/1` does: a literal's spelling where the
+  column holds any literal's and says no kind. Inline, and the one place the
+  spelling is read.
+  """
+  relation spells_tuple(text: symbol), inline: true
+
+  rule spells_tuple(text), do: matches?(text, "[{].*")
+
+  @doc """
   A function a compiler lifted out of the function it is written in, and so
   one that may run many times for one run of that function: an anonymous
   function, a comprehension, or another the compiler named with a leading `-`

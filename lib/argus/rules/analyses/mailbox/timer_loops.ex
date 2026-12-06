@@ -157,7 +157,7 @@ defmodule Argus.Rules.Analyses.Mailbox.TimerLoops do
   rule self_arm_tag(site: a, func: f, literal: lit, tag: lit) do
     armed_literal(site: a, func: f, target: "self", message: lit)
     not timer_tag(id: a)
-    not matches?(lit, "[{].*")
+    not spells_tuple(lit)
   end
 
   @doc "A literal message some timer of the module's arms for its own process."

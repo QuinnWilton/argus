@@ -1416,7 +1416,7 @@ defmodule Argus.Rules.Analyses.Failure do
     call_result(callee: c, target: t)
     sends(c)
     t != ""
-    not matches?(t, "[{].*")
+    not spells_tuple(t)
   end
 
   @doc """
