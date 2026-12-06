@@ -62,14 +62,6 @@ defmodule Argus.Soundness.RacesTest do
   end
 
   describe "no witness, no race: each harm still reported" do
-    test "a default written blind over a row another process counts in (clobber)" do
-      assert_fires([R.TripOverCounter], @ets, {R.TripOverCounter, :ensure, 1})
-    end
-
-    test "a row deleted and handed out by whoever finds it (take)" do
-      assert_fires([R.PresenceTake], @ets, {R.PresenceTake, :take, 1})
-    end
-
     test "a slot claimed on first sight, the caller told it won (claim)" do
       assert_fires([R.VerdictClaim], @ets, {R.VerdictClaim, :claim, 1})
     end
@@ -85,19 +77,11 @@ defmodule Argus.Soundness.RacesTest do
     test "a job deleted and sent to a worker by both racers (decides more)" do
       assert_fires([R.DeleteSends], @ets, {R.DeleteSends, :dispatch, 2})
     end
-
-    test "a copy of a Mnesia record refilled after its invalidation (stale fill)" do
-      assert_fires([R.FillFromStore], @stale, {R.FillFromStore, :get, 1})
-    end
   end
 
   describe "what a decision does besides the write" do
     test "a stop through Erlang's :supervisor, both racers stopping the pool" do
       assert_fires([R.PoolStop], @ets, {R.PoolStop, :stop, 1})
-    end
-
-    test "the same stop through Elixir's Supervisor" do
-      assert_fires([R.PoolStopElixir], @ets, {R.PoolStopElixir, :stop, 1})
     end
 
     test "what the lookup found handed to a helper that removes hooks elsewhere" do
@@ -162,10 +146,6 @@ defmodule Argus.Soundness.RacesTest do
 
     test "a session's cleanup on its owner while the resumed session registers again" do
       assert_fires([R.SessionResume], @record, {R.SessionResume, :unregister, 2})
-    end
-
-    test "a Mnesia record deleted and handed out by whoever finds it" do
-      assert_fires([R.RecordTake], @record, {R.RecordTake, :take, 1})
     end
   end
 

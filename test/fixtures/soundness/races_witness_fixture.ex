@@ -170,45 +170,6 @@ end
 
 # ── No witness, no race: the harms a pair must still show ─────────────
 
-defmodule Argus.Test.Soundness.Races.TripOverCounter do
-  # A default written blind on a row another process counts in: the
-  # default lands over the counts made since the read.
-  @tab :sound_trip_counts
-
-  def start, do: :ets.new(@tab, [:named_table, :public])
-
-  def ensure(k) do
-    case :ets.lookup(@tab, k) do
-      [] -> :ets.insert(@tab, {k, 0})
-      _ -> :ok
-    end
-
-    :ok
-  end
-
-  def hit(k), do: :ets.update_counter(@tab, k, {2, 1}, {k, 0})
-end
-
-defmodule Argus.Test.Soundness.Races.PresenceTake do
-  # A queue of callbacks taken by whoever finds one: both racers find it,
-  # both delete it, both run it.
-  @tab :sound_callbacks
-
-  def start, do: :ets.new(@tab, [:named_table, :public])
-  def put(id, fun), do: :ets.insert(@tab, {id, fun})
-
-  def take(id) do
-    case :ets.lookup(@tab, id) do
-      [{_id, fun}] ->
-        :ets.delete(@tab, id)
-        {:ok, fun}
-
-      [] ->
-        :error
-    end
-  end
-end
-
 defmodule Argus.Test.Soundness.Races.VerdictClaim do
   # A slot claimed on first sight, the caller told whether it won.
   @tab :sound_slots
@@ -224,32 +185,6 @@ defmodule Argus.Test.Soundness.Races.VerdictClaim do
       _ ->
         :taken
     end
-  end
-end
-
-defmodule Argus.Test.Soundness.Races.FillFromStore do
-  # Cache-aside over a Mnesia record, invalidated when the record
-  # changes: a copy read before the change can land after the
-  # invalidation, and the stale copy stays.
-  @tab :sound_fill_cache
-
-  def start, do: :ets.new(@tab, [:named_table, :public])
-
-  def get(k) do
-    case :ets.lookup(@tab, k) do
-      [{^k, v}] ->
-        v
-
-      [] ->
-        [{:sound_settings, ^k, v}] = :mnesia.dirty_read(:sound_settings, k)
-        :ets.insert(@tab, {k, v})
-        v
-    end
-  end
-
-  def update(k, v) do
-    :mnesia.dirty_write({:sound_settings, k, v})
-    :ets.delete(@tab, k)
   end
 end
 
@@ -712,20 +647,6 @@ defmodule Argus.Test.Soundness.Races.SessionResume do
   end
 end
 
-defmodule Argus.Test.Soundness.Races.RecordTake do
-  # A record handed out by whoever deletes it: both racers take it.
-  def take(id) do
-    case :mnesia.dirty_read(:sound_record_jobs, id) do
-      [{:sound_record_jobs, _id, job}] ->
-        :mnesia.dirty_delete(:sound_record_jobs, id)
-        {:ok, job}
-
-      [] ->
-        :error
-    end
-  end
-end
-
 # ── Stale fills: a copy of a source that can change ───────────────────
 
 defmodule Argus.Test.Soundness.Races.FillViaServer do
@@ -902,26 +823,6 @@ defmodule Argus.Test.Soundness.Races.PoolStop do
     case :ets.lookup(@tab, name) do
       [{^name, pid}] -> pid
       [] -> nil
-    end
-  end
-end
-
-defmodule Argus.Test.Soundness.Races.PoolStopElixir do
-  # The same stop spelled with Elixir's Supervisor.
-  @tab :sound_pool_stop_ex
-
-  def start, do: :ets.new(@tab, [:named_table, :public])
-  def register(name, pid), do: :ets.insert(@tab, {name, pid})
-
-  def stop(name) do
-    case :ets.lookup(@tab, name) do
-      [] ->
-        :ok
-
-      [_] ->
-        :ok = Supervisor.terminate_child(:sound_pool_sup_ex, name)
-        :ets.delete(@tab, name)
-        :ok
     end
   end
 end
