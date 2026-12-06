@@ -202,15 +202,19 @@ defmodule Argus.Rules.Analyses.Races.EtsRows do
     not spells_tuple(k2)
   end
 
+  # A pid is no literal and no tuple: a row a process keeps under its own pid is apart
+  # from one under either, spelled in the write or built by its caller.
   rule keys_apart(key, {:keyed, {:self}}) do
-    key = {:literal, _}
+    (key = {:literal, _}) or (key = {:tuple, _})
     rival_write(key: {:keyed, {:self}})
   end
 
   rule keys_apart(key, rival) do
     key = {:self}
     rival_write(key: rival)
-    (rival = {:keyed, {:literal, _}}) or (rival = {:keyed, {:self}})
+
+    (rival = {:keyed, {:literal, _}}) or (rival = {:keyed, {:self}}) or
+      (rival = {:keyed, {:tuple, _}}) or (rival = {:caller_tuple})
   end
 
   rule keys_apart(key, {:minted, w}) do

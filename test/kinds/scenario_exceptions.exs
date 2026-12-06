@@ -138,16 +138,16 @@
         "server runs `get/1` and another module writes the table."
   },
   %{
-    name: "a rival that writes its own pid's row, beside a pair keyed by a tuple",
+    name: "a rival's delete in an accessor handed its caller's own pid",
     property: :repaired,
-    knobs: %{class: :row_rival, repair: :own_row},
+    knobs: %{class: :row_rival, rival: :accessor, repair: :own_row},
     reason:
-      "A false positive of `keys_apart` (races/ets_rows.ex): the pair reads and " <>
-        "writes the row under `{:collected, id, name}` and the rival writes the row " <>
-        "under `self()`, which is no tuple. A literal that is no tuple is apart from " <>
-        "a tuple key (`repair: :literal_row` is quiet), and `self()` is apart from a " <>
-        "literal and from another process's `self()`, but no rule sets it apart " <>
-        "from a tuple."
+      "A false positive: `Store.remove(self())` deletes the row under the caller's " <>
+        "pid, which no `{:collected, id, name}` names, and spelled in the rival " <>
+        "itself that delete is quiet (`keys_apart`: a pid is no tuple). Through the " <>
+        "accessor the key is its parameter, which may be any term: what a caller " <>
+        "hands is known where it builds a tuple (`caller_tuple`) and not where it " <>
+        "hands `self()`."
   },
   %{
     name: "a rival's delete in an accessor handed a tuple of another shape",

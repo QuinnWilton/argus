@@ -1267,6 +1267,10 @@ and by relations between the fixtures, and each has a fixture pair.
     module's public table.
   - A task started in a `handle_call/3` clause that is asked for only
     by `:gen_server.send_request`, `multi_call` or `abcast` is followed.
+  - A row a process keeps under its own pid is apart from a row under a
+    tuple key: a rival that writes `{self(), ...}` rows no longer makes
+    a pair keyed by a tuple an `ets_check_then_act`. Held by a generated
+    scenario (`row_rival`).
   - `ets_publish_order` is reported where the reader is a private
     function whose key an export hands it at another position than the
     export takes it (`def fetch(opts, id), do: get(id, opts)`). The
