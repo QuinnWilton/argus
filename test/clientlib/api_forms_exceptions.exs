@@ -314,39 +314,20 @@
   },
   %{
     reason:
-      "An arity the module exports that the table does not list, and that does what " <>
-        "the table says at other argument positions (a node first, a closure in place " <>
-        "of a module and function, options or a timeout last). Read as an omission; " <>
-        "not a row yet, because each row changes what an analysis follows and is " <>
-        "added with a fixture that shows it.",
-    forms: [
-      "spawn_api: :erlang.spawn_opt/3",
-      "spawn_api: :erlang.spawn_opt/5",
-      "spawn_api: :proc_lib.spawn/2",
-      "spawn_api: :proc_lib.spawn/4",
-      "spawn_api: :proc_lib.spawn_link/2",
-      "spawn_api: :proc_lib.spawn_link/4",
-      "spawn_api: :proc_lib.spawn_opt/2",
-      "spawn_api: :proc_lib.spawn_opt/3",
-      "spawn_api: :proc_lib.spawn_opt/5",
-      "spawn_api: :timer.apply_after/2",
-      "spawn_api: :timer.apply_after/3",
-      "spawn_api: :timer.apply_interval/2",
-      "spawn_api: :timer.apply_interval/3",
-      "spawn_api: :timer.apply_repeatedly/2",
-      "spawn_api: :timer.apply_repeatedly/3"
-    ]
-  },
-  %{
-    reason:
-      "A call the table lists under one module, exported by another module the " <>
-        "table lists a like call under, where the two do the same. Read as an " <>
-        "omission; not a row yet, for the reason above.",
+      "By design: the host resolves `:erlang.spawn` and `:erlang.spawn_link` itself " <>
+        "(`spawn_call`), and the table lists the starts beyond them. A row would start " <>
+        "a process at every spawn of a fun the function is handed, and the table's " <>
+        "result column cannot say `:erlang.spawn_monitor`'s `{pid, ref}`, so the BIFs " <>
+        "could not be listed whole.",
     forms: [
       "spawn_api: :erlang.spawn/1",
+      "spawn_api: :erlang.spawn/2",
       "spawn_api: :erlang.spawn/3",
+      "spawn_api: :erlang.spawn/4",
       "spawn_api: :erlang.spawn_link/1",
-      "spawn_api: :erlang.spawn_link/3"
+      "spawn_api: :erlang.spawn_link/2",
+      "spawn_api: :erlang.spawn_link/3",
+      "spawn_api: :erlang.spawn_link/4"
     ]
   },
   %{

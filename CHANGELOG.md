@@ -1297,6 +1297,21 @@ and by relations between the fixtures, and each has a fixture pair.
   (`supervisor_call`), as the other supervisors' stops are.
 - `Supervisor.start_link/2` handed a callback module is followed to the
   process it starts (`process_start`), as `Supervisor.start_link/3` is.
+- A spawn that takes a node first or options last
+  (`:erlang.spawn_opt/3,5`, `:proc_lib.spawn/2,4`,
+  `:proc_lib.spawn_link/2,4`, `:proc_lib.spawn_opt/2,3,5`) starts a
+  process (`process_start`) where what it runs is not known, a fun the
+  function is handed or an argument list of no known length: a monitor
+  or a link of what it answers watches that process, and
+  `orphan_process` is no longer reported for it.
+- A fun handed to `:timer.apply_after/2,3`, `:timer.apply_interval/2,3`
+  or `:timer.apply_repeatedly/2,3` runs in a process of its own
+  (`process_start`), as the MFA of the longer arity does. Its writes
+  race with the arming process's (`ets_check_then_act` and the other
+  `races` kinds are reported), and what it does is no longer read as
+  the arming callback's: a `trap_exit` it sets
+  (`unhandled_exit_signal`) or a receive it waits in
+  (`receive_in_callback`).
 - A state a `gen_statem` helper is handed as a constant and builds its
   transition with is read as the state: a tuple's element that holds one
   atom or integer on every path is that constant to the readers of what

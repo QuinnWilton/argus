@@ -94,19 +94,25 @@ defmodule Argus.Rules.Clientlib.StartTables do
         ]
 
   @doc """
-  A call that starts a process to run a function, beyond the
-  `:erlang.spawn*` BIFs the host resolves itself: what runs, a closure
-  in argument `arg` (`fun`) or a module, a function and a list of
-  arguments from argument `arg` on (`mfa`); and what the call answers
-  around the pid: the pid (`pid`), `{:ok, pid}` (`ok`), a `%Task{}`
-  (`task`), or nothing the caller can reach the process by (`none`: a
-  timer runs its MFA in a process of its own when it fires). `kind` is
-  `agent` for an Agent, a server of `Agent.Server`'s callbacks whose
-  state the closures it is handed run on, and `spawn` otherwise.
+  A call that starts a process to run a function, beyond the BIFs the
+  host resolves itself (`:erlang.spawn/1..4`, `:erlang.spawn_link/1..4`
+  and `:erlang.spawn_monitor/1..4`, which are not listed): what runs,
+  a closure in argument `arg` (`fun`) or a module, a function and a
+  list of arguments from argument `arg` on (`mfa`); and what the call
+  answers around the pid: the pid (`pid`), `{:ok, pid}` (`ok`), a
+  `%Task{}` (`task`), or nothing the caller can reach the process by
+  (`none`: a timer runs its MFA or its fun in a process of its own
+  when it fires). `kind` is `agent` for an Agent, a server of
+  `Agent.Server`'s callbacks whose state the closures it is handed run
+  on, and `spawn` otherwise.
 
   A start that takes options after what it runs has a row for each
   arity: `Task.Supervisor`'s take them after a closure (one argument
   more) and after an MFA (five arguments).
+
+  A spawn that takes a node first has what runs one argument on. A
+  timer's fun handed a list of arguments (`:timer.apply_after/3`) is
+  run with its parameters unbound: the table has no column for them.
   """
   relation spawn_api(
              mod: symbol,
@@ -138,14 +144,29 @@ defmodule Argus.Rules.Clientlib.StartTables do
           {"Task.Supervisor", "start_child", 4, "spawn", "ok", "mfa", 1},
           {"Task.Supervisor", "start_child", 5, "spawn", "ok", "mfa", 1},
           {":erlang", "spawn_opt", 2, "spawn", "pid", "fun", 0},
+          {":erlang", "spawn_opt", 3, "spawn", "pid", "fun", 1},
           {":erlang", "spawn_opt", 4, "spawn", "pid", "mfa", 0},
+          {":erlang", "spawn_opt", 5, "spawn", "pid", "mfa", 1},
           {":proc_lib", "spawn", 1, "spawn", "pid", "fun", 0},
+          {":proc_lib", "spawn", 2, "spawn", "pid", "fun", 1},
           {":proc_lib", "spawn", 3, "spawn", "pid", "mfa", 0},
+          {":proc_lib", "spawn", 4, "spawn", "pid", "mfa", 1},
           {":proc_lib", "spawn_link", 1, "spawn", "pid", "fun", 0},
+          {":proc_lib", "spawn_link", 2, "spawn", "pid", "fun", 1},
           {":proc_lib", "spawn_link", 3, "spawn", "pid", "mfa", 0},
+          {":proc_lib", "spawn_link", 4, "spawn", "pid", "mfa", 1},
+          {":proc_lib", "spawn_opt", 2, "spawn", "pid", "fun", 0},
+          {":proc_lib", "spawn_opt", 3, "spawn", "pid", "fun", 1},
           {":proc_lib", "spawn_opt", 4, "spawn", "pid", "mfa", 0},
+          {":proc_lib", "spawn_opt", 5, "spawn", "pid", "mfa", 1},
+          {":timer", "apply_after", 2, "spawn", "none", "fun", 1},
+          {":timer", "apply_after", 3, "spawn", "none", "fun", 1},
           {":timer", "apply_after", 4, "spawn", "none", "mfa", 1},
+          {":timer", "apply_interval", 2, "spawn", "none", "fun", 1},
+          {":timer", "apply_interval", 3, "spawn", "none", "fun", 1},
           {":timer", "apply_interval", 4, "spawn", "none", "mfa", 1},
+          {":timer", "apply_repeatedly", 2, "spawn", "none", "fun", 1},
+          {":timer", "apply_repeatedly", 3, "spawn", "none", "fun", 1},
           {":timer", "apply_repeatedly", 4, "spawn", "none", "mfa", 1},
           {"Agent", "start", 1, "agent", "ok", "fun", 0},
           {"Agent", "start", 2, "agent", "ok", "fun", 0},
