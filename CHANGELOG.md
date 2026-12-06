@@ -1287,6 +1287,10 @@ and by relations between the fixtures, and each has a fixture pair.
     (`Agent.start_link(fn -> %{} end, name: name)` in a helper): the
     lookup-then-start race was not reported there, the name being
     taken for one the code does not show.
+  - `ets_publish_order` is reported where the reader's key is read out
+    of a persistent term, the environment or the configuration: such a
+    value is made of no argument of its read, and had no origin to
+    call open.
 - `shutdown`:
   - `kills_monitored_child` is reported for a monitored process stopped
     with `Agent.stop`, `:gen_server.stop`, `:gen_statem.stop`,

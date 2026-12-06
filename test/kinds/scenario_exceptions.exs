@@ -55,18 +55,6 @@
         "start_child's registry is any."
   },
   %{
-    name: "a completed row read under a key taken out of a persistent term",
-    property: :planted,
-    knobs: %{class: :published_read, key: :of_term},
-    reason:
-      "A miss, its cause not found: a reader keyed by " <>
-        "`:persistent_term.get(:current)` reads a value the program does not show " <>
-        "the origin of, which `open_source` (races/publish_order.ex) says may be the " <>
-        "published one, by its rule for a call nothing tracks the answer of. Nothing " <>
-        "is reported. Keyed by `String.to_integer(text)` of its parameter the same " <>
-        "reader is reported, as an export's parameter is open."
-  },
-  %{
     name: "a row of counters first made, its read or its insert in a helper",
     property: :planted,
     knobs: %{class: :row_harm, harm: :clobber_array, helper: [:check, :act, :accessors]},

@@ -381,6 +381,17 @@ defmodule Argus.Rules.Analyses.Races.PublishOrder do
     not ets_table(r, t)
   end
 
+  # A key made of nothing the function shows: a value read out of a
+  # persistent term, the environment or the configuration is made of
+  # no argument of its read, so the dependence facts give it no origin
+  # to call open.
+  rule key_may_come_from(r, t) do
+    gap_reader(reader: r, reader_func: g, published: t)
+    ets_key(r, {:local, _})
+    not site_reads(site: r, func: g)
+    not ets_table(r, t)
+  end
+
   @doc """
   The writers and readers whose processes are asked about: the race
   but for the processes.
