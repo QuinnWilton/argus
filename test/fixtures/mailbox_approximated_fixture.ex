@@ -60,6 +60,45 @@ defmodule Argus.Test.Fixtures.MailboxApproximated do
     def handle_cast(:other, s), do: {:noreply, s}
   end
 
+  defmodule SendsSelf do
+    @moduledoc "Sends itself, by its registered name, a message it has no clause for."
+    use GenServer
+
+    def start_link, do: GenServer.start_link(__MODULE__, :ok, name: __MODULE__)
+    def poke, do: send(__MODULE__, :poke)
+
+    @impl true
+    def init(:ok), do: {:ok, nil}
+
+    @impl true
+    def handle_info(:other, s), do: {:noreply, s}
+  end
+
+  defmodule CastsEither do
+    @moduledoc """
+    Starts a server of its own or a Left and casts it a tag it has no
+    clause for: a cast to one of two modules' servers.
+    """
+    use GenServer
+
+    alias Argus.Test.Fixtures.MailboxApproximated.Left
+
+    def run(own?) do
+      {:ok, target} =
+        if own?,
+          do: GenServer.start_link(__MODULE__, :ok),
+          else: GenServer.start_link(Left, :ok)
+
+      GenServer.cast(target, :nudge)
+    end
+
+    @impl true
+    def init(:ok), do: {:ok, nil}
+
+    @impl true
+    def handle_cast(:other, s), do: {:noreply, s}
+  end
+
   defmodule Spawner do
     @moduledoc """
     Sends :job to one of two loops it spawns, of which `other/0` takes
