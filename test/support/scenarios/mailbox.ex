@@ -7,8 +7,9 @@ defmodule Argus.Test.Scenarios.Mailbox do
   nobody can send, a request no clause names, a socket made active by
   a server with no clause for its close, a subscription made again by
   every tick, an unlinked task's reply or end no clause takes, a
-  linked task nothing awaits, and a yield on a linked task that expects
-  to be told of its crash.
+  linked task nothing awaits, a yield on a linked task that expects
+  to be told of its crash, a message a state machine has no clause for,
+  and a registration a LiveView makes on its static render.
   """
 
   @behaviour Argus.Test.Scenarios.Class
@@ -25,7 +26,9 @@ defmodule Argus.Test.Scenarios.Mailbox do
     :subscribes_again,
     :nolink_untaken,
     :task_unawaited,
-    :task_yielded
+    :task_yielded,
+    :statem_info,
+    :static_render
   ]
 
   @doc "The classes this module holds."
@@ -155,6 +158,41 @@ defmodule Argus.Test.Scenarios.Mailbox do
     ]
   end
 
+  def shapes(:statem_info) do
+    [
+      # What sends the machine the message: itself, a timer it arms for
+      # itself, or a port it opens.
+      source: [:send, :send_after, :port],
+      message: [:atom, :tuple],
+      mode: [:handle_event_function, :state_functions],
+      # The repair: a clause for the message, or one that takes any
+      # event of its sort.
+      repair: [:clause, :open]
+    ]
+  end
+
+  def shapes(:static_render) do
+    [
+      # What registers the process for later messages: a subscription,
+      # a timer for itself, a monitor, a key in a registry.
+      registration: [:subscribe, :timer, :monitor, :registry],
+      # The registration in `mount/3`, or in a helper with work of its
+      # own, where the repair's test stands around the call.
+      where: [:inline, :helper_works]
+    ]
+  end
+
+  @doc """
+  Whether a combination of a class's knobs is a shape of it. A port's
+  output is one message: it has no spelling as an atom or a tuple, and
+  the clause that takes it is the one that pins the port.
+  """
+  @spec shape?(Scenarios.knobs()) :: boolean()
+  def shape?(%{class: :statem_info, source: :port} = k),
+    do: Map.get(k, :message, :atom) == :atom and Map.get(k, :repair, :clause) == :clause
+
+  def shape?(_knobs), do: true
+
   @doc "What the planted module of a scenario must be reported as."
   @spec expectation(Scenarios.knobs()) :: Scenarios.expectation()
   def expectation(%{class: :down_unflushed, callback: callback}) do
@@ -250,6 +288,25 @@ defmodule Argus.Test.Scenarios.Mailbox do
       kind: "task_result_defect/yield_linked",
       family: "task_result_defect",
       function: {:run, 2}
+    }
+  end
+
+  def expectation(%{class: :statem_info}) do
+    %{
+      analysis: :mailbox,
+      kind: "unhandled_info/sent/state_crash",
+      family: "unhandled_info",
+      function: {:init, 1}
+    }
+  end
+
+  def expectation(%{class: :static_render}) do
+    %{
+      analysis: :mailbox,
+      kind: "static_render_registration",
+      family: "static_render_registration",
+      # A helper's registration is reported at the helper.
+      function: :any
     }
   end
 
@@ -835,5 +892,111 @@ defmodule Argus.Test.Scenarios.Mailbox do
 
     "  def run(sup, job) do\n#{Scenarios.pre(k)}    task = #{start}(sup, fn -> #{work} end)\n" <>
       read <> "  end\n" <> helper
+  end
+
+  # A state machine that is sent a message none of its `:info` clauses
+  # takes.
+  def body(%{class: :statem_info} = k, planted?, _tag) do
+    message =
+      case k.message do
+        :atom -> ":refresh"
+        :tuple -> "{:refresh, 1}"
+      end
+
+    {source, data} =
+      case k.source do
+        :send ->
+          {"    send(self(), #{message})\n", "%{arg: arg, last: nil}"}
+
+        :send_after ->
+          {"    Process.send_after(self(), #{message}, 1_000)\n", "%{arg: arg, last: nil}"}
+
+        :port ->
+          {"    port = Port.open({:spawn, arg}, [:binary])\n", "%{port: port, last: nil}"}
+      end
+
+    # The repair's clause, as `{event, data, answer}`.
+    {event, held, answer} =
+      case {k.source, k.message, k.repair} do
+        # The port pinned to the one the data holds: a clause for any
+        # pair would take every pair, and says nothing of a port.
+        {:port, _message, _repair} ->
+          {"{port, {:data, line}}", "%{port: port} = data", "{:keep_state, %{data | last: line}}"}
+
+        {_source, :atom, :clause} ->
+          {":refresh", "_data", ":keep_state_and_data"}
+
+        {_source, :tuple, :clause} ->
+          {"{:refresh, n}", "data", "{:keep_state, %{data | last: n}}"}
+
+        {_source, :atom, :open} ->
+          {"event", "data", "{:keep_state, %{data | last: event}}"}
+
+        {_source, :tuple, :open} ->
+          {"event", "data", "{:keep_state, %{data | last: event}}"}
+      end
+
+    guard =
+      case {k.source, k.message, k.repair} do
+        {:port, _message, _repair} -> ""
+        {_source, :atom, :open} -> " when is_atom(event)"
+        {_source, :tuple, :open} -> " when is_tuple(event)"
+        _clause -> ""
+      end
+
+    clauses =
+      case k.mode do
+        :handle_event_function ->
+          "  def handle_event({:call, from}, :get, _state, data), do: {:keep_state_and_data, [{:reply, from, data}]}\n" <>
+            "  def handle_event(:info, :tick, _state, _data), do: :keep_state_and_data\n" <>
+            if(planted?,
+              do: "",
+              else:
+                "  def handle_event(:info, #{event}, _state, #{held})#{guard}, do: #{answer}\n"
+            )
+
+        :state_functions ->
+          "  def idle({:call, from}, :get, data), do: {:keep_state_and_data, [{:reply, from, data}]}\n" <>
+            "  def idle(:info, :tick, _data), do: :keep_state_and_data\n" <>
+            if(planted?,
+              do: "",
+              else: "  def idle(:info, #{event}, #{held})#{guard}, do: #{answer}\n"
+            )
+      end
+
+    "  @behaviour :gen_statem\n" <>
+      "  def start_link(arg), do: :gen_statem.start_link(__MODULE__, arg, [])\n" <>
+      "  def callback_mode, do: #{inspect(k.mode)}\n" <>
+      "  def init(arg) do\n#{Scenarios.pre(k)}#{source}    {:ok, :idle, #{data}}\n  end\n" <>
+      clauses
+  end
+
+  # A LiveView whose `mount/3` registers its process for messages on the
+  # static render too, where the process is the HTTP connection's.
+  # Repaired by registering only once connected.
+  def body(%{class: :static_render} = k, planted?, _tag) do
+    registration =
+      case k.registration do
+        :subscribe -> "Phoenix.PubSub.subscribe(:scenario_pubsub, \"hubs\")"
+        :timer -> ":timer.send_interval(1_000, self(), :tick)"
+        :monitor -> "Process.monitor(:scenario_hub)"
+        :registry -> "Registry.register(ScenarioRegistry, \"hubs\", [])"
+      end
+
+    {registered, helper} =
+      case k.where do
+        :inline -> {registration, ""}
+        :helper_works -> {"register()", Scenarios.helper(:helper_works, "register", registration)}
+      end
+
+    made =
+      if planted?,
+        do: "    #{registered}\n",
+        else: "    if Phoenix.LiveView.connected?(socket) do\n      #{registered}\n    end\n\n"
+
+    "  @behaviour Phoenix.LiveView\n" <>
+      "  @compile {:no_warn_undefined, [Phoenix.PubSub, {Phoenix.LiveView, :connected?, 1}]}\n" <>
+      "  def mount(_params, _session, socket) do\n#{Scenarios.pre(k)}#{made}    {:ok, socket}\n  end\n" <>
+      helper
   end
 end
