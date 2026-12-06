@@ -751,7 +751,7 @@ defmodule Argus.Extractor.Resolve do
   call that produced it (via `call_result_origin/3`).
 
   Walks the cons cells (`put_list`) and pair tuples (`put_tuple2`) of the
-  list, following `move` chains. Only pairs whose value is a *register*
+  list, following copies (`move`, `swap`, `trim`). Only pairs whose value is a *register*
   match — a literal value has no register to return (use
   `resolve_register/3` for those).
   """
@@ -763,17 +763,30 @@ defmodule Argus.Extractor.Resolve do
 
   defp do_keyword_value_register(instrs, idx, list_reg, key) do
     case recent_writer(instrs, idx, list_reg) do
-      {:ok, {:move, src, _}, widx} ->
-        do_keyword_value_register(instrs, widx, Instr.register(src), key)
-
       {:ok, {:put_list, head, tail, _}, widx} ->
         case pair_value_register(instrs, widx, head, key) do
           {:ok, _, _} = hit -> hit
           :no -> follow_kw_tail(instrs, widx, tail, key)
         end
 
-      _ ->
+      {:ok, instr, widx} ->
+        case copied_register(instr, list_reg) do
+          nil -> :no
+          src -> do_keyword_value_register(instrs, widx, src, key)
+        end
+
+      :no ->
         :no
+    end
+  end
+
+  # The register a copy (a move, a swap, a trim) wrote `reg` from. The
+  # compiler swaps two argument registers where a fun is made before the
+  # options list beside it, so a list is not always moved into place.
+  defp copied_register(instr, reg) do
+    case Instr.copy_source(instr, reg) do
+      {kind, _} = src when kind in [:x, :y] -> src
+      _other -> nil
     end
   end
 
@@ -797,9 +810,6 @@ defmodule Argus.Extractor.Resolve do
 
   defp pair_from_reg(instrs, idx, reg, key) do
     case recent_writer(instrs, idx, reg) do
-      {:ok, {:move, src, _}, widx} ->
-        pair_from_reg(instrs, widx, Instr.register(src), key)
-
       {:ok, {:put_tuple2, _, {:list, [k_elem, v_elem]}}, widx} ->
         if pair_key_matches?(k_elem, key) and value_register(v_elem) do
           {:ok, Instr.register(v_elem), widx}
@@ -807,7 +817,13 @@ defmodule Argus.Extractor.Resolve do
           :no
         end
 
-      _ ->
+      {:ok, instr, widx} ->
+        case copied_register(instr, reg) do
+          nil -> :no
+          src -> pair_from_reg(instrs, widx, src, key)
+        end
+
+      :no ->
         :no
     end
   end

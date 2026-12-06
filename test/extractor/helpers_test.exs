@@ -865,6 +865,20 @@ defmodule Argus.Extractor.HelpersTest do
       assert Resolve.keyword_value_register(instrs, 4, {:x, 0}, :name) == {:ok, {:y, 0}, 0}
     end
 
+    test "follows a swap of the list into its argument register" do
+      # `Agent.start_link(fn -> ... end, name: name)`: the fun is made
+      # into x1, the options built in x0, and the two swapped.
+      instrs = [
+        {:make_fun3, {M, :"-start/1-fun-0-", 0}, 0, 0, {:x, 1}, {:list, []}},
+        {:put_tuple2, {:x, 0}, {:list, [atom: :name, x: 0]}},
+        {:put_list, {:x, 0}, nil, {:x, 0}},
+        {:swap, {:x, 0}, {:x, 1}},
+        {:call_ext, 2, {:extfunc, Agent, :start_link, 2}}
+      ]
+
+      assert Resolve.keyword_value_register(instrs, 4, {:x, 1}, :name) == {:ok, {:x, 0}, 1}
+    end
+
     test "returns :no when the key's value is a literal (no register)" do
       instrs = [
         {:put_tuple2, {:x, 1}, {:list, [atom: :name, atom: :static]}},

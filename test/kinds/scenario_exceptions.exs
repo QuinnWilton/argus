@@ -43,18 +43,6 @@
         "the pair is reported."
   },
   %{
-    name: "an agent started under a looked-up name by a helper that hands the answer back",
-    property: :planted,
-    knobs: %{class: :name_claimed, start: :agent, where: :helper},
-    reason:
-      "A miss, its cause not found: `Agent.start_link(fn -> %{} end, name: name)` in " <>
-        "a helper that binds the answer, yields and returns it is not reported, " <>
-        "however its caller takes the answer. The same helper around " <>
-        "`Agent.start_link(Map, :new, [], name: name)`, which makes no fun, is " <>
-        "reported, as is the start with the fun spelled in the function that looks " <>
-        "the name up, and a `GenServer.start_link/3` in either place."
-  },
-  %{
     name: "a key looked up and registered in a registry the caller hands in",
     property: :planted,
     knobs: %{class: :child_claimed, registry: :variable, claim: :register},

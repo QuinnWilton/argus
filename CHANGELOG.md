@@ -1282,6 +1282,11 @@ and by relations between the fixtures, and each has a fixture pair.
     other check-then-act findings were reported for such a pair only
     where one function held both. Held by a generated scenario
     (`row_missing`).
+  - A start's `name:` option is read where the compiler swaps the
+    options into place, as it does after a fun
+    (`Agent.start_link(fn -> %{} end, name: name)` in a helper): the
+    lookup-then-start race was not reported there, the name being
+    taken for one the code does not show.
 - `shutdown`:
   - `kills_monitored_child` is reported for a monitored process stopped
     with `Agent.stop`, `:gen_server.stop`, `:gen_statem.stop`,
