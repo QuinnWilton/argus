@@ -226,7 +226,7 @@ decryption) establishes who wrote them.
 `fixed_file_decode` · the deserialization's own severity
 
 A deserialization no request reaches whose bytes are, on every path, a file read whole
-(`File.read/1`, `File.read!/1`, `:file.read_file/1`) at a path made of literals alone
+(`File.read/1,2`, `File.read!/1,2`, `:file.read_file/1,2`) at a path made of literals alone
 is reported as that, not as a caller's input: erlang_quic's interop client saves a
 session ticket to `/tmp/session_ticket.dat` and decodes it on the next run. The
 program chooses the file, not what is in it. Its bytes are whoever last wrote the

@@ -105,6 +105,9 @@ defmodule Argus.Rules.Clientlib.PropagatorTables do
           {":lists", "keyfind", {:arity, 3}, 2},
           {":lists", "zip", {:arity, 2}, 0},
           {":lists", "zip", {:arity, 2}, 1},
+          {":lists", "zip", {:arity, 3}, 0},
+          {":lists", "zip", {:arity, 3}, 1},
+          {":lists", "zip", {:arity, 3}, 2},
           {":lists", "join", {:arity, 2}, 0},
           {":lists", "join", {:arity, 2}, 1},
           {":lists", "split", {:arity, 2}, 1},
@@ -163,6 +166,8 @@ defmodule Argus.Rules.Clientlib.PropagatorTables do
           {"Enum", "join", {:any_arity}, 0},
           {"Enum", "join", {:any_arity}, 1},
           {"Stream", "with_index", {:any_arity}, 0},
+          {"Stream", "into", {:arity, 2}, 0},
+          {"Stream", "into", {:arity, 3}, 0},
           {"Enum", "into", {:arity, 2}, 0},
           {"Enum", "into", {:arity, 2}, 1},
           {"Enum", "into", {:arity, 3}, 1},
@@ -225,6 +230,13 @@ defmodule Argus.Rules.Clientlib.PropagatorTables do
           {"Keyword", "put", {:arity, 3}, 2},
           {"Keyword", "merge", {:arity, 2}, 0},
           {"Keyword", "merge", {:arity, 2}, 1},
+          {"Keyword", "merge", {:arity, 3}, 0},
+          {"Keyword", "merge", {:arity, 3}, 1},
+          {"Keyword", "new", {:arity, 1}, 0},
+          {"Keyword", "put_new", {:arity, 3}, 0},
+          {"Keyword", "put_new", {:arity, 3}, 2},
+          {"Keyword", "update", {:arity, 4}, 0},
+          {"Keyword", "update", {:arity, 4}, 2},
           {"Tuple", "to_list", {:any_arity}, 0},
           {"Tuple", "delete_at", {:any_arity}, 0},
           {":erlang", "insert_element", {:arity, 3}, 1},
@@ -236,8 +248,10 @@ defmodule Argus.Rules.Clientlib.PropagatorTables do
           {"Kernel", "inspect", {:any_arity}, 0},
           {"Kernel", "get_in", {:any_arity}, 0},
           {"Kernel", "then", {:any_arity}, 0},
+          {"Kernel", "struct", {:arity, 1}, 0},
           {"Kernel", "struct", {:arity, 2}, 0},
           {"Kernel", "struct", {:arity, 2}, 1},
+          {"Kernel", "struct!", {:arity, 1}, 0},
           {"Kernel", "struct!", {:arity, 2}, 0},
           {"Kernel", "struct!", {:arity, 2}, 1},
           {"Kernel", "put_in", {:arity, 3}, 0},
@@ -357,6 +371,10 @@ defmodule Argus.Rules.Clientlib.PropagatorTables do
   `base` as well as of the fun's returns. Either is absent where there
   is none. A call whose fun is a predicate is not here: what a predicate
   returns is not in the result.
+
+  The table has one fun for a call. `Enum.group_by/3`'s is its key
+  fun, whose returns are the keys of the result; what its value fun
+  returns is stood in for by the collection.
   """
   relation fun_result_api(
              mod: symbol,
@@ -369,6 +387,7 @@ defmodule Argus.Rules.Clientlib.PropagatorTables do
   facts fun_result_api: [
           {"Enum", "flat_map", 2, {:absent}, {:absent}},
           {"Enum", "group_by", 2, {:absent}, {:arg, 0}},
+          {"Enum", "group_by", 3, {:absent}, {:arg, 0}},
           {"Enum", "into", 3, {:absent}, {:arg, 1}},
           {"Enum", "map", 2, {:absent}, {:absent}},
           {"Enum", "map_join", 2, {:absent}, {:absent}},
@@ -438,6 +457,7 @@ defmodule Argus.Rules.Clientlib.PropagatorTables do
           {"Module", "split", 1, "conversion"},
           {":erlang", "++", 2, "conversion"},
           {":erlang", "binary_to_list", 1, "conversion"},
+          {":erlang", "binary_to_list", 3, "conversion"},
           {":erlang", "integer_to_binary", 1, "conversion"},
           {":erlang", "integer_to_binary", 2, "conversion"},
           {":erlang", "integer_to_list", 1, "conversion"},
@@ -476,8 +496,8 @@ defmodule Argus.Rules.Clientlib.PropagatorTables do
   An encoding a digest goes through before it is compared
   (`Argus.Extractors.VerificationGate`). Some are rows of
   `propagator_api` and some are not: `Base.encode16/1,2`,
-  `Base.url_encode64/1,2`, `:base64.encode/1` and `:base64.decode/1`
-  are followed here alone.
+  `Base.url_encode64/1,2`, `:base64.encode/1,2` and
+  `:base64.decode/1,2` are followed here alone.
   """
   relation digest_encoding_api(mod: symbol, name: symbol, arity: number)
 
@@ -497,7 +517,9 @@ defmodule Argus.Rules.Clientlib.PropagatorTables do
           {":binary", "encode_hex", 1},
           {":binary", "encode_hex", 2},
           {":base64", "encode", 1},
-          {":base64", "decode", 1}
+          {":base64", "encode", 2},
+          {":base64", "decode", 1},
+          {":base64", "decode", 2}
         ]
 
   @doc """

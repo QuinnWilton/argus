@@ -16,7 +16,14 @@ defmodule Argus.Rules.Clientlib.FileTables do
   @doc "A call that answers the contents of the file its first argument names."
   relation file_read_api(mod: symbol, name: symbol, arity: number)
 
-  facts file_read_api: [{"File", "read", 1}, {"File", "read!", 1}, {":file", "read_file", 1}]
+  facts file_read_api: [
+          {"File", "read", 1},
+          {"File", "read", 2},
+          {"File", "read!", 1},
+          {"File", "read!", 2},
+          {":file", "read_file", 1},
+          {":file", "read_file", 2}
+        ]
 
   @doc "A call that reads a build artifact: the chunks of a BEAM file, a loaded module's object code."
   relation artifact_read_api(mod: symbol, name: symbol, arity: number)
@@ -67,6 +74,8 @@ defmodule Argus.Rules.Clientlib.FileTables do
           {"File", "write!", 3, 0, "leaf"},
           {"File", "read", 1, 0, "leaf"},
           {"File", "read!", 1, 0, "leaf"},
+          {"File", "read", 2, 0, "leaf"},
+          {"File", "read!", 2, 0, "leaf"},
           {"File", "rm", 1, 0, "leaf"},
           {"File", "rm!", 1, 0, "leaf"},
           {"File", "cp_r", 2, 0, "tree"},

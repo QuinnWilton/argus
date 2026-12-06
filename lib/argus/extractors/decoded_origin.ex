@@ -315,8 +315,9 @@ defmodule Argus.Extractors.DecodedOrigin do
 
   # A file read whole is the build's own when its path is made of a
   # build directory and literals alone: any other part may climb out. A
-  # path of literals alone is a file at a fixed path.
-  defp file_contents([path], spelled) do
+  # path of literals alone is a file at a fixed path. The options a read
+  # may take after the path say how it is read, not which file.
+  defp file_contents([path | _options], spelled) do
     cond do
       path == MapSet.new([:build]) -> path
       MapSet.size(path) == 0 -> MapSet.new([{:file, spelled.()}])

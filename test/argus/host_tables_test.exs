@@ -97,7 +97,8 @@ defmodule Argus.HostTablesTest do
       assert paths[{File, :cp, 2}] == [[0, "leaf"], [1, "leaf"]]
       assert paths[{File, :rm_rf!, 1}] == [[0, "tree"]]
       assert paths[{File, :write, 3}] == [[0, "leaf"]]
-      refute Map.has_key?(paths, {File, :read, 2})
+      # The options a read takes after its path are no path.
+      assert paths[{File, :read, 2}] == [[0, "leaf"]]
     end
   end
 

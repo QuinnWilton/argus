@@ -61,7 +61,9 @@ defmodule Argus.PropagatorTableTest do
              {Base, :url_encode64, 1},
              {Base, :url_encode64, 2},
              {:base64, :decode, 1},
-             {:base64, :encode, 1}
+             {:base64, :decode, 2},
+             {:base64, :encode, 1},
+             {:base64, :encode, 2}
            ]
 
     assert fresh(PropagatorTable.byte_transforms()) ==

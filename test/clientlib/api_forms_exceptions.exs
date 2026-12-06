@@ -198,8 +198,13 @@
     forms: ["handle_use_api: :file.sendfile/2"]
   },
   %{
-    reason: "By design: `:ets.delete/2` deletes a key's rows and leaves the table.",
-    forms: ["release_api: :ets.delete/2"]
+    reason:
+      "By design: `:ets.delete/2` and `:dets.delete/2` delete a key's rows and leave " <>
+        "the table.",
+    forms: [
+      "release_api: :dets.delete/2",
+      "release_api: :ets.delete/2"
+    ]
   },
   %{
     reason: "By design: this arity takes no resolver.",
@@ -239,12 +244,14 @@
         "`fun_result_api` says, and carries no argument's data.",
     forms: [
       "propagator_api: Enum.map_join/2",
+      "propagator_api: Keyword.new/2",
       "propagator_api: Map.new/2"
     ]
   },
   %{
     reason: "By design: this arity takes no argument.",
     forms: [
+      "propagator_api: Keyword.new/0",
       "propagator_api: Map.new/0"
     ]
   },
@@ -315,32 +322,15 @@
       "rpc_forward_api: :rpc.multicall/3",
       "start_result_api: Supervisor.start_link/2",
       "node_operation_api: Node.monitor/3",
-      "element_call_api: Enum.find/3",
-      "element_call_api: Enum.group_by/3",
-      "element_call_api: Enum.sort_by/3",
       "exit_api: :erlang.exit/3",
       "link_api: :erlang.link/2",
-      "file_read_api: :file.read_file/2",
-      "file_read_api: File.read/2",
-      "file_read_api: File.read!/2",
-      "path_argument_api: File.read/2",
-      "path_argument_api: File.read!/2",
       "handle_open_api: :gen_tcp.connect/2",
       "handle_open_api: :socket.open/1",
       "handle_use_api: :socket.getopt/3",
       "handle_use_api: :socket.setopt/4",
-      "release_api: :file.delete/2",
       "never_nil_call_api: :erlang.node/1",
       "boundary_call_api: :erlang.exit/3",
       "boundary_call_api: :erlang.link/2",
-      "propagator_api: :lists.zip/3",
-      "propagator_api: Kernel.struct/1",
-      "propagator_api: Kernel.struct!/1",
-      "propagator_api: Keyword.merge/3",
-      "fun_result_api: Enum.group_by/3",
-      "bounded_call_api: :erlang.binary_to_list/3",
-      "digest_encoding_api: :base64.decode/2",
-      "digest_encoding_api: :base64.encode/2",
       "socket_option_api: :gen_tcp.connect/2",
       "socket_wait_api: :gen_tcp.connect/2",
       "spawn_api: :erlang.spawn_opt/3",
@@ -378,11 +368,6 @@
       "never_nil_call_api: Process.spawn/4",
       "boundary_call_api: :gen.stop/1",
       "boundary_call_api: :gen.stop/3",
-      "propagator_api: Keyword.new/1",
-      "propagator_api: Keyword.put_new/3",
-      "propagator_api: Keyword.update/4",
-      "propagator_api: Stream.into/2",
-      "propagator_api: Stream.into/3",
       "spawn_api: :erlang.spawn/1",
       "spawn_api: :erlang.spawn/3",
       "spawn_api: :erlang.spawn_link/1",

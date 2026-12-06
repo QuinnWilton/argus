@@ -1152,6 +1152,9 @@ and by relations between the fixtures, and each has a fixture pair.
     `:rpc.multicall` apart: it never answers `{:badrpc, _}`.
   - `unhandled_failure` (`erpc_transport`) is reported for a rescue
     around `:erpc.call/2,3`, the arities that take a fun.
+  - A catch-all around `:file.delete/2` alone guards a release, as one
+    around `:file.delete/1` does, and `unhandled_failure` is reported a
+    step down for it.
 - `mailbox`:
   - `unhandled_info` is reported where a `:DOWN` is flushed on one of
     two paths only, and where the one receive in the server's own code
@@ -1239,6 +1242,24 @@ and by relations between the fixtures, and each has a fixture pair.
   - A sink is no longer fed by "the request" for a verified cookie read
     with `Map.fetch!/2`; the route of a sink a controller action holds
     itself, and of a code or command sink, is reported.
+  - A file read whole with options (`:file.read_file/2`, and
+    `File.read/2` and `File.read!/2` under Elixir 1.20) is read as the
+    shorter arity is: a decode of one at a literal path is
+    `fixed_file_decode`, and an upload's file name joined into the path
+    one is handed is `upload_filename_path_traversal`.
+  - A function handed by name to `Enum.find/3`, `Enum.sort_by/3` or
+    `Enum.group_by/3` is called on each element, for every analysis
+    that reads call sites, and the keys `Enum.group_by/3` answers carry
+    what its key fun returns.
+  - A request's data is followed (`sink_reachable`, `fed`) through
+    `:lists.zip/3`, `Stream.into/2,3`, `Keyword.new/1`,
+    `Keyword.put_new/3`, `Keyword.merge/3`, `Keyword.update/4`,
+    `struct/1` and `struct!/1`. A slice of a bounded binary
+    (`:erlang.binary_to_list/3`) is bounded, so an atom made of one is
+    no longer reported.
+  - A MAC that goes through `:base64.encode/2` or `:base64.decode/2`
+    before its constant-time compare gates the decode
+    (`secret_gated_decode`).
 - A state a `gen_statem` helper is handed as a constant and builds its
   transition with is read as the state: a tuple's element that holds one
   atom or integer on every path is that constant to the readers of what

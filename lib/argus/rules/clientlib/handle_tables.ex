@@ -152,6 +152,7 @@ defmodule Argus.Rules.Clientlib.HandleTables do
           {":file", "close", 1},
           {":file", "del_dir", 1},
           {":file", "delete", 1},
+          {":file", "delete", 2},
           {":gen_sctp", "close", 1},
           {":gen_tcp", "close", 1},
           {":gen_udp", "close", 1},
