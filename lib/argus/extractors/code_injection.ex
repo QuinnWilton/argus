@@ -84,12 +84,11 @@ defmodule Argus.Extractors.CodeInjection do
       |> Enum.filter(fn {at, edge, _, _} ->
         SecurityValues.edge_covers?(cfg, at, edge, site.idx)
       end)
-      |> Enum.map(fn {_, _, param, value} -> {param, value} end)
+      |> Enum.map(fn {_, _, param, value} -> {:when_equal, param, value} end)
       |> Enum.sort()
-      |> List.first({-1, ""})
+      |> List.first({:ungated})
 
-    {param, value} = gate
-    add_fact(facts, :code_site_gate, [id, site.func_id, to_string(param), value])
+    add_fact(facts, :code_site_gate, [id, site.func_id, gate])
   end
 
   defp checks(instrs) do

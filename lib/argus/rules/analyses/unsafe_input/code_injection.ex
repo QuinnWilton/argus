@@ -13,134 +13,86 @@ defmodule Argus.Rules.Analyses.UnsafeInput.CodeInjection do
   relation template_source_need(
              func: func_id,
              param: number,
-             guard_param: number,
-             guard_value: symbol,
+             gate: site_gate,
              sink: instr_id,
              sink_func: func_id
            ),
            private: true
 
-  rule template_source_need(
-         func: func,
-         param: param,
-         guard_param: guard_param,
-         guard_value: guard_value,
-         sink: sink,
-         sink_func: func
-       ) do
+  rule template_source_need(func: func, param: param, gate: gate, sink: sink, sink_func: func) do
     code_template_site(id: sink, func: func)
     call_arg_param(id: sink, func: func, arg_pos: 0, param_pos: param)
-    code_site_gate(id: sink, func: func, param: guard_param, value: guard_value)
+    code_site_gate(id: sink, func: func, gate: gate)
   end
 
   @doc """
   Translate the callee's required literal at this exact invocation. Once a
-  literal satisfies it, the caller's own necessary condition may take its place.
+  literal satisfies it, the caller's own necessary condition (`outer`) may take
+  its place.
   """
-  relation template_gate_at(
-             id: instr_id,
-             caller: func_id,
-             param: number,
-             value: symbol,
-             outer_param: number,
-             outer_value: symbol
-           ),
-           private: true
+  relation template_gate_at(id: instr_id, caller: func_id, gate: site_gate, outer: site_gate),
+    private: true
 
+  @doc """
+  The site's own gate names a literal other than `value`, which some gate of the
+  program names: a parameter handed on from under it cannot be `value`.
+  """
   relation template_gate_conflict(id: instr_id, caller: func_id, param: number, value: symbol),
     private: true
 
   rule template_gate_conflict(id: id, caller: caller, param: param, value: value) do
-    code_site_gate(id: id, func: caller, param: param, value: required)
-    code_site_gate(value: value)
+    code_site_gate(id: id, func: caller, gate: {:when_equal, param, required})
+    code_site_gate(gate: {:when_equal, _, value})
     required != value
   end
 
-  rule template_gate_at(
-         id: id,
-         caller: caller,
-         param: -1,
-         value: "",
-         outer_param: outer_param,
-         outer_value: outer_value
-       ) do
-    code_site_gate(id: id, func: caller, param: outer_param, value: outer_value)
+  rule template_gate_at(id: id, caller: caller, gate: {:ungated}, outer: outer) do
+    code_site_gate(id: id, func: caller, gate: outer)
   end
 
-  rule template_gate_at(
-         id: id,
-         caller: caller,
-         param: param,
-         value: value,
-         outer_param: outer_param,
-         outer_value: outer_value
-       ) do
-    template_source_need(func: callee, guard_param: param, guard_value: value)
-    param >= 0
+  rule template_gate_at(id: id, caller: caller, gate: gate, outer: outer) do
+    template_source_need(func: callee, gate: gate)
+    gate = {:when_equal, param, value}
     code_call(id, caller, callee)
     code_arg_identity(id: id, func: caller, pos: param, value: {:literal, value})
-    code_site_gate(id: id, func: caller, param: outer_param, value: outer_value)
+    code_site_gate(id: id, func: caller, gate: outer)
   end
 
-  rule template_gate_at(
-         id: id,
-         caller: caller,
-         param: param,
-         value: value,
-         outer_param: outer,
-         outer_value: value
-       ) do
-    template_source_need(func: callee, guard_param: param, guard_value: value)
-    param >= 0
+  rule template_gate_at(id: id, caller: caller, gate: gate, outer: {:when_equal, outer, value}) do
+    template_source_need(func: callee, gate: gate)
+    gate = {:when_equal, param, value}
     code_call(id, caller, callee)
     call_arg_param(id: id, func: caller, arg_pos: param, param_pos: outer)
     code_arg_identity(id: id, func: caller, pos: param, value: {:param, outer})
     not template_gate_conflict(id: id, caller: caller, param: outer, value: value)
   end
 
-  rule template_gate_at(
-         id: id,
-         caller: caller,
-         param: param,
-         value: value,
-         outer_param: outer_param,
-         outer_value: outer_value
-       ) do
-    template_source_need(func: callee, guard_param: param, guard_value: value)
-    param >= 0
+  rule template_gate_at(id: id, caller: caller, gate: gate, outer: outer) do
+    template_source_need(func: callee, gate: gate)
+    gate = {:when_equal, param, _}
     code_call(id, caller, callee)
     code_arg_identity(id: id, func: caller, pos: param, value: {:derived})
-    code_site_gate(id: id, func: caller, param: outer_param, value: outer_value)
+    code_site_gate(id: id, func: caller, gate: outer)
   end
 
   rule template_source_need(
          func: caller,
          param: outer_source,
-         guard_param: outer_param,
-         guard_value: outer_value,
+         gate: outer,
          sink: sink,
          sink_func: sink_func
        ) do
     template_source_need(
       func: callee,
       param: source,
-      guard_param: param,
-      guard_value: value,
+      gate: gate,
       sink: sink,
       sink_func: sink_func
     )
 
     code_call(id, caller, callee)
     call_arg_param(id: id, func: caller, arg_pos: source, param_pos: outer_source)
-
-    template_gate_at(
-      id: id,
-      caller: caller,
-      param: param,
-      value: value,
-      outer_param: outer_param,
-      outer_value: outer_value
-    )
+    template_gate_at(id: id, caller: caller, gate: gate, outer: outer)
   end
 
   relation runtime_template_path(
@@ -170,8 +122,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput.CodeInjection do
     template_source_need(
       func: callee,
       param: source_param,
-      guard_param: guard_param,
-      guard_value: guard_value,
+      gate: gate,
       sink: sink,
       sink_func: sink_func
     )
@@ -186,7 +137,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput.CodeInjection do
       source_func: source_func
     )
 
-    template_gate_at(id: id, caller: caller, param: guard_param, value: guard_value)
+    template_gate_at(id: id, caller: caller, gate: gate)
   end
 
   relation runtime_template_evaluation(

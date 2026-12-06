@@ -23,8 +23,11 @@ defmodule Argus.Extractor.CodeInjectionTest do
       assert {_, ""} = Integer.parse(param)
     end
 
-    assert Enum.any?(facts.code_site_gate, fn [_, func, pos, value] ->
-             String.ends_with?(func, ":evaluate/3") and pos == "2" and value == "true"
+    assert Enum.any?(facts.code_site_gate, fn [_, func, gate] ->
+             String.ends_with?(func, ":evaluate/3") and gate == {:when_equal, 2, "true"}
            end)
+
+    # A site no test gates says so by name: it has a row as a gated one has.
+    assert Enum.any?(facts.code_site_gate, &match?([_, _, {:ungated}], &1))
   end
 end

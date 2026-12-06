@@ -381,10 +381,10 @@ defmodule Argus.Rules.Layer2 do
   input code_call(id: instr_id, func: func_id, callee: func_id)
 
   @doc """
-  One deterministic necessary literal condition on a function parameter for reaching this call. The accepting edge covers all paths to this operation. -1 means no such proof. When several conditions hold, retaining one weakens precision; it never proves an additional exclusion.
+  One deterministic necessary literal condition on a function parameter for reaching this call. The accepting edge covers all paths to this operation. `ungated()` means no such proof. When several conditions hold, retaining one weakens precision; it never proves an additional exclusion.
 
   """
-  input code_site_gate(id: instr_id, func: func_id, param: number, value: symbol)
+  input code_site_gate(id: instr_id, func: func_id, gate: site_gate)
 
   @doc "A string template is compiled or evaluated from argument zero."
   input code_template_site(id: instr_id, func: func_id, api: func_id)

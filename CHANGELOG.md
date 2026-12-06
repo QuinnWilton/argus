@@ -425,7 +425,7 @@ supervisor_site(m, {:at, site})
   | `ident` | `table(table)`, `part(index, of)` | `ets_table(table)`, `element_of(index, of)` |
 
   An id is computed from these names, so a facts directory an earlier
-  build wrote is extracted again (the facts format is 10, for this and
+  build wrote is extracted again (the facts format is 11, for this and
   for the fact columns below that changed what they hold).
 - A parameter's position and an arity are numbers wherever a relation
   holds one. Rules and host code that wrote
@@ -507,6 +507,7 @@ supervisor_site(m, {:at, site})
   | facts: `shorthand_arg`, `shorthand_option` | `at`, a position's text or a function's ID | `at`, a `start_place`: `listed(pos)` or `started_by(func)` |
   | facts: `sink_arg_bounded` | `list_param`, `""`, `atom`, `atoms` or a position's text | `bound`, an `argument_bound`: `by_values()`, `atom_name()`, `of_atoms()` or `by_list_param(pos)` |
   | facts: `code_arg_identity` | `kind`, one of `param`, `literal`, `unknown`, and `value`, a position's text, a literal or `""` | `value`, an `arg_identity`: `param(pos)`, `literal(value)` or `derived()` |
+  | facts: `code_site_gate` | `param`, a position or `-1`, and `value`, a literal or `""` | `gate`, a `site_gate`: `when_equal(param, value)` or `ungated()` |
   | facts: `continue_return` (`clause`, `tag`), `timeout_return` (`clause`), `statem_insert` (`clause`, `type`, `content`), `returned_update` (`tag`), `state_return` (`clause`) | a tag's text, or `*` for every clause or a tag not spelled | a `clause_tag`: `tag(name)` or `any()` |
   | facts: `quoted_call` | `arity`, or `-1` where the quote does not show the arguments | `arity`, an `arities`: `arity(n)` or `any_arity()` |
   | facts: `name_lookup`, `creating_operation` | `scope`, a Registry's name, `""` for the node's registered names or `dynamic` | `scope`, a `name_scope`: `registered()`, `registry(name)` or `dynamic()` |

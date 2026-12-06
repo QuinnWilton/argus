@@ -52,7 +52,10 @@ defmodule Argus.Facts.Format do
   # it takes in `catch_tag`, `catch_tuple_tag` and `catch_inner_tag`: a
   # directory of format 9 holds one row under `*` there, which is no
   # class a rule can ask those relations for.
-  @format 10
+  # 11: the condition a code call site needs is a union's value
+  # (`code_site_gate`'s `gate`): a directory of format 10 holds a
+  # parameter and a literal there, `-1` and `""` where none is proved.
+  @format 11
 
   @file_name "facts.format"
 

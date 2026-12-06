@@ -552,6 +552,37 @@ defmodule Argus.Schema.Types do
         ]
       },
       %{
+        name: :sink,
+        doc: """
+        What a sink does with its input: makes an atom of it, runs it as code, runs
+        it as a command of the operating system, inflates it, or decodes it as a
+        term, with how safe the decode's options are (one of `unsafe`, `atoms_only`, `dynamic`: a
+        constructor's field takes no closed type). Only a decode has a safety, so a
+        rule that asks one has named a decode.
+        """,
+        constructors: [
+          %{name: :makes_atom, fields: []},
+          %{name: :runs_code, fields: []},
+          %{name: :runs_command, fields: []},
+          %{name: :inflates, fields: []},
+          %{name: :decodes, fields: [safety: :symbol]}
+        ]
+      },
+      %{
+        name: :site_gate,
+        doc: """
+        The one literal condition a call site is known to need of its function's
+        parameters: the parameter at `param` equals the literal `value`
+        (`Argus.Extractor.Terms.spell/1`), or no such condition is proved. A site
+        with no proof has a value too, so "ungated" is asked by its name and not by
+        a row's absence.
+        """,
+        constructors: [
+          %{name: :when_equal, fields: [param: :number, value: :symbol]},
+          %{name: :ungated, fields: []}
+        ]
+      },
+      %{
         name: :socket_mode,
         doc: """
         What a socket call's options say of the `:active` mode: a word for what they

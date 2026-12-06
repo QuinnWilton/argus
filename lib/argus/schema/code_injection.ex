@@ -58,14 +58,14 @@ defmodule Argus.Schema.CodeInjection do
         fields: [
           {:id, :instr_id, "call instruction"},
           {:func, :func_id, "owning function"},
-          {:param, :number, "parameter required equal to literal, or -1"},
-          {:value, :symbol, "required Terms.spell literal, or empty"}
+          {:gate, {:value, :site_gate},
+           "the parameter required equal to a literal, or `ungated()`"}
         ],
         doc: """
         One deterministic necessary literal condition on a function parameter for \
         reaching this call. The accepting edge covers all paths to this operation. \
-        -1 means no such proof. When several conditions hold, retaining one weakens \
-        precision; it never proves an additional exclusion.
+        `ungated()` means no such proof. When several conditions hold, retaining one \
+        weakens precision; it never proves an additional exclusion.
         """
       }
     ])

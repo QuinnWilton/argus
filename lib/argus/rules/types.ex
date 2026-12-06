@@ -544,6 +544,20 @@ defmodule Argus.Rules.Types do
   # `source` and `ident` have for the same things.
   type arg_identity :: param(pos: number) | literal(value: symbol) | derived()
 
+  # What a sink does with its input: makes an atom of it, runs it as code, runs
+  # it as a command of the operating system, inflates it, or decodes it as a
+  # term, with how safe the decode's options are (one of `unsafe`, `atoms_only`, `dynamic`: a
+  # constructor's field takes no closed type). Only a decode has a safety, so a
+  # rule that asks one has named a decode.
+  type sink :: makes_atom() | runs_code() | runs_command() | inflates() | decodes(safety: symbol)
+
+  # The one literal condition a call site is known to need of its function's
+  # parameters: the parameter at `param` equals the literal `value`
+  # (`Argus.Extractor.Terms.spell/1`), or no such condition is proved. A site
+  # with no proof has a value too, so "ungated" is asked by its name and not by
+  # a row's absence.
+  type site_gate :: when_equal(param: number, value: symbol) | ungated()
+
   # What a socket call's options say of the `:active` mode: a word for what they
   # say (`true`, `false`, `once`, `n` for a count; `default` for an open that says
   # nothing and `unset` for a setopts that says nothing; `dynamic` where the
