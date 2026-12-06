@@ -183,7 +183,6 @@ defmodule Argus.Rules.Clientlib.EffectTables do
           # the current directory, the environment or the code path.
           {":filename", "absname", "io"},
           {":filename", "basedir", "port"},
-          {":filename", "find_src", "io"},
 
           # HTTP requests, from the clients whose other functions build
           # requests and parse URLs.
@@ -514,7 +513,6 @@ defmodule Argus.Rules.Clientlib.EffectTables do
           {":file", "get_cwd"},
           {":filename", "absname"},
           {":filename", "basedir"},
-          {":filename", "find_src"},
           {":erlang", "port_info"},
           {":init", "get_argument"},
           {":init", "get_arguments"},

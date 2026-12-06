@@ -73,7 +73,6 @@ defmodule Argus.Rules.Clientlib.LogTables do
           {":logger", "critical"},
           {":logger", "error"},
           {":logger", "warning"},
-          {":logger", "warn"},
           {":logger", "notice"},
           {":logger", "info"},
           {":logger", "debug"},

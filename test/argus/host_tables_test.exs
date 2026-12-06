@@ -129,7 +129,10 @@ defmodule Argus.HostTablesTest do
       logs = Tables.rows(Clientlib.LogTables)
       levels = for [level] <- logs["log_level"], do: level
       emitters = for [":logger", name] <- logs["log_emit_function"], do: name
-      assert Enum.sort(emitters) == Enum.sort(["log", "macro_log" | levels])
+
+      # `:warn` is Elixir's older word for `:warning`: a level a log call
+      # may be handed, and no function of `:logger`.
+      assert Enum.sort(emitters) == Enum.sort(["log", "macro_log" | levels -- ["warn"]])
       assert ["Logger"] in logs["reporter_module"]
     end
   end

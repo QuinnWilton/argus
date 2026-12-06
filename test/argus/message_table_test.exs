@@ -66,8 +66,7 @@ defmodule Argus.MessageTableTest do
 
     assert Enum.sort(out) == [
              {Registry, :register, 3},
-             {:gen_event, :add_handler, 3},
-             {:pg2, :join, 2}
+             {:gen_event, :add_handler, 3}
            ]
 
     assert Enum.sort(Map.keys(live) ++ out) ==

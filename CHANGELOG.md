@@ -492,7 +492,7 @@ supervisor_site(m, {:at, site})
   | staged: `socket_wait` | `timeout`, one of `infinity`, `bounded`, `dynamic`, `param`, and `param`, `-1` but for the last | `timeout`, a `timeout` (`dynamic` is `unread()`) |
   | staged: `socket_active` | `mode`, a word, and `param`, `-1` but under the word `param` | `mode`, a `socket_mode`: `says(mode)` or `param(pos)` |
   | tables: `sync_call_api` | `timeout`, an argument or `-1`, and `default`, milliseconds or `-1` | `timeout`, a `timeout_form`: `arg(pos)`, `ms(n)` or `forever()` |
-  | tables: `rpc_api`, `socket_wait_api` | `timeout`, an argument, `-1`, or `-2` and `-3` for a call of two forms | `timeout`, a `timeout_form`: also `unless_nodes(pos)`, `if_upgrade(pos)`, `unless_options(pos)` |
+  | tables: `rpc_api`, `socket_wait_api` | `timeout`, an argument, `-1`, or `-2` and `-3` for a call of two forms | `timeout`, a `timeout_form`: also `unless_nodes(pos)`, `if_upgrade(pos)`, `unless_options(pos)`, `if_address(pos)` |
   | tables: `deserialization_api`, `propagator_api` | `arity`, `-1` for every arity | `arity`, an `arities`: `arity(n)` or `any_arity()` |
   | tables: `propagator_api` | `name`, `*` for every function of the module | such a row is a row of `propagator_module(mod, from)` |
   | tables: `exit_api`, `message_send_api` | `target`, an argument or `-1` for the calling process | `target`, a `process_arg`: `arg(pos)` or `self()` |
@@ -1119,6 +1119,13 @@ and by relations between the fixtures, and each has a fixture pair.
     arm that raises.
   - `unbounded_wait` (`socket`) is reported for `:gen_tcp.connect/2`,
     which takes a socket address and its options and waits for ever.
+  - `:gen_tcp.connect/3` is read as either of its forms. A
+    `connect(socket_address, options, timeout)` waits as long as its
+    third argument says, so `unbounded_wait` is no longer reported for
+    one with a timeout, and its options are its second argument, so an
+    active socket's close is reported (`unhandled_info`). A call no
+    argument tells the form of is a `connect(address, port, options)`,
+    as before.
 - `coupling`:
   - `sibling_dependency` (`cached_pid`) knows a sibling by the name its
     own start registers (`GenServer.start_link(__MODULE__, arg, name:
@@ -1146,10 +1153,13 @@ and by relations between the fixtures, and each has a fixture pair.
     clients for no certificate: `disables_verification` is no longer
     reported for it, as it is not through the arities that take no fun.
 - `failure`:
-  - `unchecked_result` is reported at every arity of the calls whose
-    result is to be checked (`Agent.start/3,4`, `GenServer.stop/2`,
-    `File.open/3`, `File.read` and `:file.read_file` with options,
-    `:file.write_file/3`, `:gen_tcp.connect/2`).
+  - A dropped answer is noted (the facts `ignored_error_result` and
+    `result_lost`) at every arity of the calls whose result is to be
+    checked (`Agent.start/3,4`, `File.open/3`, `File.read` and
+    `:file.read_file` with options, `:file.write_file/3`,
+    `:gen_tcp.connect/2`). The finding that reads them is `startup`'s
+    `ignored_start_result`, for a start: it is reported for
+    `Agent.start/3,4` and `Agent.start_link/3,4`.
   - `rpc_undefined` is reported for an `rpc:multicall/4` to a function
     its module does not define.
   - A guard around `GenServer.stop/2` or a monitor taken with options is
@@ -1291,6 +1301,17 @@ and by relations between the fixtures, and each has a fixture pair.
   - A MAC that goes through `:base64.encode/2` or `:base64.decode/2`
     before its constant-time compare gates the decode
     (`secret_gated_decode`).
+- A dropped `GenServer.stop/1,2,3` is no longer noted as an ignored
+  result (`ignored_error_result`, `result_lost`), nor counted as an
+  unread call (`ignored_result_unknown_api`): a stop answers `:ok` or
+  exits. No finding read it.
+- The tables of calls drop the rows that named no function a compiler
+  writes a call to. Gone are `File.rename/3` and `File.rename!/3`,
+  `:erlang.cancel_timer/3`, `:gen_server.stop/2`, `:erlang.spawn/5`,
+  `:erlang.spawn_link/5`, `:erlang.spawn_monitor/5`,
+  `:erlang.spawn_opt/1`, `:lists.sublist/1`, `:logger.warn`,
+  `:filename.find_src`, and the removed `:crypto.hmac/3,4` and `:pg2`.
+  None matched a call, so nothing reported moves.
 - `Node.monitor/3` is a node operation (`node_operation`), as
   `Node.monitor/2` is. No finding reads a monitor of a node.
 - `PartitionSupervisor.stop/1,2,3` is a wait on the supervisor it names

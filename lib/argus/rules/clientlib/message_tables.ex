@@ -54,8 +54,7 @@ defmodule Argus.Rules.Clientlib.MessageTables do
           {"Process", "cancel_timer", 1},
           {"Process", "cancel_timer", 2},
           {":erlang", "cancel_timer", 1},
-          {":erlang", "cancel_timer", 2},
-          {":erlang", "cancel_timer", 3}
+          {":erlang", "cancel_timer", 2}
         ]
 
   @doc """
@@ -75,7 +74,6 @@ defmodule Argus.Rules.Clientlib.MessageTables do
           {":pg", "leave", 2, "unsubscribe"},
           {":pg", "leave", 3, "unsubscribe"},
           {"Registry", "register", 3, "subscribe"},
-          {":pg2", "join", 2, "subscribe"},
           {":gen_event", "add_handler", 3, "subscribe"}
         ]
 
@@ -88,7 +86,6 @@ defmodule Argus.Rules.Clientlib.MessageTables do
 
   facts pubsub_uncounted: [
           {"live_view", "Registry", "register", 3},
-          {"live_view", ":pg2", "join", 2},
           {"live_view", ":gen_event", "add_handler", 3}
         ]
 

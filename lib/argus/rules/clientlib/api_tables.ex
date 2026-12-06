@@ -170,7 +170,6 @@ defmodule Argus.Rules.Clientlib.ApiTables do
           {"GenServer", "stop", 2},
           {"GenServer", "stop", 3},
           {":gen_server", "stop", 1},
-          {":gen_server", "stop", 2},
           {":gen_server", "stop", 3},
           {"DynamicSupervisor", "start_child", 2},
           {"DynamicSupervisor", "terminate_child", 2},

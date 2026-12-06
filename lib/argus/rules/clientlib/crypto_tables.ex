@@ -29,8 +29,6 @@ defmodule Argus.Rules.Clientlib.CryptoTables do
 
   facts mac_api: [
           {":crypto", "mac", 3},
-          {":crypto", "mac", 4},
-          {":crypto", "hmac", 3},
-          {":crypto", "hmac", 4}
+          {":crypto", "mac", 4}
         ]
 end

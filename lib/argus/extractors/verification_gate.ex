@@ -24,7 +24,7 @@ defmodule Argus.Extractors.VerificationGate do
   #   `:public_key.verify/4,5`), or a constant-time compare (`Plug.Crypto.secure_compare/2`,
   #   `:crypto.hash_equals/2`) one of whose operands is a MAC or HMAC digest, directly or
   #   through a `Base` encoding, tested against `true`/`false`; and
-  # - a MAC or HMAC digest (`:crypto.mac/3,4`, `:crypto.hmac/3,4`) compared for exact
+  # - a MAC or HMAC digest (`:crypto.mac/3,4`) compared for exact
   #   equality against another value (the supplied digest).
   #
   # A constant-time compare of anything else is no gate: a checksum the sender

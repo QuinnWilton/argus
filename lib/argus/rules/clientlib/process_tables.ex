@@ -151,7 +151,6 @@ defmodule Argus.Rules.Clientlib.ProcessTables do
           {":global", "whereis_name", 1, "pid"},
           {":pg", "get_members", 1, "list"},
           {":pg", "get_members", 2, "list"},
-          {":pg2", "get_members", 1, "list"},
           {":syn", "get_members", 1, "list"},
           {":syn", "lookup", 2, "pair"},
           {":syn", "members", 2, "pairs"},

@@ -90,7 +90,6 @@ defmodule Argus.Rules.Clientlib.PropagatorTables do
           {":lists", "concat", {:arity, 1}, 0},
           {":lists", "last", {:arity, 1}, 0},
           {":lists", "droplast", {:arity, 1}, 0},
-          {":lists", "sublist", {:arity, 1}, 0},
           {":lists", "sublist", {:any_arity}, 0},
           {":lists", "reverse", {:arity, 2}, 0},
           {":lists", "reverse", {:arity, 2}, 1},
@@ -571,7 +570,6 @@ defmodule Argus.Rules.Clientlib.PropagatorTables do
 
   facts nonatom_call_api: [
           {"System", "monotonic_time", 0},
-          {":erlang", "spawn_link", 5},
           {":os", "system_time", 1},
           {":erlang", "spawn_link", 1},
           {"Process", "send_after", 3},
@@ -585,7 +583,6 @@ defmodule Argus.Rules.Clientlib.PropagatorTables do
           {"System", "system_time", 1},
           {"System", "unique_integer", 1},
           {"Process", "monitor", 2},
-          {":erlang", "spawn", 5},
           {":erlang", "spawn", 3},
           {"Process", "monitor", 1},
           {":erlang", "spawn_monitor", 1},
@@ -599,7 +596,6 @@ defmodule Argus.Rules.Clientlib.PropagatorTables do
           {":erlang", "open_port", 2},
           {":erlang", "monitor", 2},
           {":erlang", "timestamp", 0},
-          {":erlang", "spawn_monitor", 5},
           {":erlang", "send_after", 3},
           {":erlang", "spawn_opt", 5},
           {"Process", "send_after", 4},
@@ -617,7 +613,6 @@ defmodule Argus.Rules.Clientlib.PropagatorTables do
           {":erlang", "spawn_link", 4},
           {"System", "os_time", 0},
           {":os", "timestamp", 0},
-          {":erlang", "spawn_opt", 1},
           {":erlang", "system_time", 0},
           {":erlang", "send_after", 4},
           {"System", "system_time", 0}

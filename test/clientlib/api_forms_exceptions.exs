@@ -300,19 +300,6 @@
     ]
   },
   %{
-    reason: "By design: a stop answers `:ok` or exits, and has no `{:error, _}` to drop.",
-    forms: [
-      "checked_result_api: :gen_server.stop/1",
-      "checked_result_api: :gen_server.stop/3",
-      "checked_result_api: Agent.stop/1",
-      "checked_result_api: Agent.stop/2",
-      "checked_result_api: Agent.stop/3",
-      "checked_result_api: Supervisor.stop/1",
-      "checked_result_api: Supervisor.stop/2",
-      "checked_result_api: Supervisor.stop/3"
-    ]
-  },
-  %{
     reason:
       "By design: the host resolves `:erlang.spawn` and `:erlang.spawn_link` itself " <>
         "(`spawn_call`), and the table lists the starts beyond them. A row would start " <>

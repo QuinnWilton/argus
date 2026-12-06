@@ -195,7 +195,7 @@ defmodule Argus.Rules.Clientlib.StartTables do
   to be checked (`Argus.Extractors.ErrorHandling`): `ignored` where a
   result dropped in place is reported and so is one lost every way it
   goes on, `lost` where only the second is. Only widely used calls are
-  listed: starts, stops, files and sockets, each at every arity it has
+  listed: starts, files and sockets, each at every arity it has
   (an Agent started from a module and function, a file read or written
   with options, a connect to a socket address).
 
@@ -225,9 +225,6 @@ defmodule Argus.Rules.Clientlib.StartTables do
           {"GenServer", "start", 3, "ignored"},
           {"GenServer", "start_link", 2, "ignored"},
           {"GenServer", "start_link", 3, "ignored"},
-          {"GenServer", "stop", 1, "ignored"},
-          {"GenServer", "stop", 2, "ignored"},
-          {"GenServer", "stop", 3, "ignored"},
           {"Supervisor", "start_link", 2, "ignored"},
           {"Supervisor", "start_link", 3, "ignored"},
           {":file", "open", 2, "ignored"},
