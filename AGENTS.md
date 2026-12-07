@@ -3,9 +3,13 @@
 Argus extracts facts from compiled BEAM files and runs Datalog analyses over
 them. The rules are Elixir modules written in Herbrand, a typed Datalog
 library that lives in this tree (`lib/herbrand`) and is exported as a package
-of its own. Herbrand checks every program when argus compiles and lowers it
-to FlowLog, the incremental engine argus builds and keeps (`Argus.FlowLog`,
-`native/flowlog`). The Hex package and OTP application are `argus_beam`; the
+of its own by `pkg/herbrand/export.sh`, which takes the tip commit's
+`lib/herbrand`, the `:herbrand` compiler, `mix herbrand.nominal`,
+`test/herbrand` and `docs/herbrand`, and lays the package's own files
+(`pkg/herbrand/template`) over them. argus ships the same modules itself, so
+a project depends on `argus_beam` or on `herbrand`, never both. Herbrand
+checks every program when argus compiles and lowers it to FlowLog, the
+incremental engine argus builds and keeps (`Argus.FlowLog`, `native/flowlog`). The Hex package and OTP application are `argus_beam`; the
 modules are `Argus.*` and `Herbrand.*`.
 
 Read first, by what you are changing:

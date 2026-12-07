@@ -43,7 +43,9 @@ iex> Herbrand.solve(Stockroom.Rules.Parts, %{part_of: [["bolt", "hinge"], ["hing
 a library relation (see `library:` below).
 
 A formatter leaves the statements without parentheses when the project's
-`.formatter.exs` imports them from the package that brings Herbrand:
+`.formatter.exs` imports them from the package that brings Herbrand. That is
+`:herbrand` where the project depends on Herbrand itself, and `:argus_beam`
+where it has Herbrand from argus, which ships the same modules:
 
 ```elixir
 [import_deps: [:herbrand], inputs: ["{mix,.formatter}.exs", "{lib,test}/**/*.{ex,exs}"]]
@@ -265,7 +267,7 @@ argument that is not read, write `_`, `_owner`, or leave the field out.
 | Expression | Value |
 |---|---|
 | `1`, `-1`, `1.5`, `"text"`, `true`, `false` | A constant. A whole number takes the integer type its place asks for (`H0403` where it does not fit). |
-| `a + b`, `a - b`, `a * b`, `a ** b`, `-a` | Arithmetic of one number type (`H0407`). Integers wrap. |
+| `a + b`, `a - b`, `a * b`, `a ** b`, `-a` | Arithmetic of one number type (`H0407`). An integer result that leaves its type's width has no value: the rule derives no row for that binding. |
 | `a / b`, `div(a, b)`, `rem(a, b)` | Division, and its remainder. On integers `/` truncates toward zero and `rem` has the sign of `a`. A division by zero has no value: the rule derives no row for that binding. |
 | `band(a, b)`, `bor(a, b)`, `bxor(a, b)`, `bnot(a)` | Bitwise, on integers. `&&&` and `\|\|\|` spell `band` and `bor`. |
 | `bshl(a, n)`, `bshr(a, n)`, `bshru(a, n)` | Shifts: left, right keeping the sign, right filling with zeros. `<<<`, `>>>`, `bsl` and `bsr` spell the first two. |

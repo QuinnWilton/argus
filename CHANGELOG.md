@@ -9,7 +9,9 @@ The Datalog rules are Elixir modules. Every program argus solves is
 written in Herbrand, a typed Datalog library that ships inside this
 package (`Herbrand.Rules`, under `lib/herbrand`): the programs are linked
 and checked when argus compiles, and lowered to the FlowLog text an
-engine reads. The package holds no `priv/dl`, and no `.dl` file for a
+engine reads. `argus_beam` ships its own copy of the `Herbrand.*`
+modules, so a project depends on it or on a `herbrand` package, not
+both. The package holds no `priv/dl`, and no `.dl` file for a
 program of yours to include. With the types come values: a function, a
 module, where a value comes from and what names a table are union values
 in the rules, where each was text or a kind beside a payload, and an
@@ -92,8 +94,11 @@ Argus.analyze(modules, {:rules, MyApp.Rules.Wide})
   capture MyApp.Rules.Wide DIR`.
 - `{:custom, path}` is gone, and nothing takes its place: a rule module
   is the one way to give argus rules, and FlowLog text is the engine's
-  format, written from one. `Argus.analyze/3`, `Argus.run_analyses/2`
-  and `Argus.FactsDir` raise `ArgumentError` for a program's file. A
+  format, written from one. `Argus.analyze/3` and `Argus.FactsDir`'s
+  `extract/3`, `run_rules/3` and `input_relations/2` raise
+  `ArgumentError` for a program's file (`{:dl, path}`), and
+  `Argus.run_analyses/2` answers `{:error, {:unknown_analysis, {:dl,
+  path}}}` for one in `analyses:`. A
   debug bundle alone still takes text (`mix argus.debug capture
   path/to/program.dl DIR`, `Argus.Debug.capture!/4` with `{:dl, path}`),
   because a bundle holds its programs as text to be edited: such text
@@ -176,7 +181,7 @@ integer (`[_, 0]`), and a row interpolated into prose reads as it did.
 | `where` | `{:at, id}`, `{:nowhere}`, `{:somewhere}` | the ID, `""`, `"dynamic"` |
 | `span_end` | `{:ends_at, id}`, `{:unended}`, `{:wrapper, func}` | the ID, `""`, a function's ID |
 | `func_or_none` | `{:function, id}`, `{:none}` | the ID, `""` |
-| `source` | `{:param, "0"}`, `{:result, id}`, `{:self}`, ... | two columns, `var_kind` and `var` |
+| `source` | `{:param, 0}`, `{:result, id}`, `{:self}`, ... | two columns, `var_kind` and `var` |
 | `origin` | `{:param, 0}`, `{:call, func}`, `{:site, id}` | two columns, `kind` and `source` |
 | `ident` | `{:literal, ":cache"}`, `{:param, 0}`, `{:field, key}`, ... | two columns, a source word and a value |
 | `table_ident` | `{:named, name}`, `{:new, id}`, `{:handed_in, pos, func}`, ... | a kind and a glued text |
@@ -285,15 +290,31 @@ assemble. The facts' own text, ids and all, is the new
     (`site_depends`, `call_decided`, `call_arg_depends`,
     `returns_depends`, `returns_reads`, `site_reads`, `sink_reads`,
     `call_arg_reads`, `field_decides`, `field_compared`,
-    `effect_decided`);
-  - `ident` for a key, a table or a name in `ets_key`, `ets_key_element`,
-    `ets_value`, `ets_call_arg`, `ets_table_path`, `creating_operation`,
-    `mnesia_operation`, `name_lookup`, `name_release`, `arg_tuple`,
-    `timer_cancel` and the `shared_store_*` relations;
+    `effect_decided`). The column is named `origin`, and
+    `field_compared` holds a second one, `other`, where `other_kind` and
+    `other_source` stood;
+  - `ident` for a key, a table or a name, in one column where a source
+    word and a value stood. A reader of a decoded fact by key, and a
+    rule that names the argument, names the column that is left:
+
+    | Relation | Was | Is |
+    |---|---|---|
+    | `ets_key` | `source`, `key` | `key` |
+    | `ets_key_element` | `source`, `value` | `element` |
+    | `ets_value` | `source`, `value` | `value` |
+    | `ets_call_arg` | `source`, `value` | `value`; its `pos` is a number, where it was text |
+    | `ets_table_path` | `source`, `root` | `root` |
+    | `creating_operation`, `name_lookup`, `name_release` | `source`, `key` | `key` |
+    | `mnesia_operation` | `table_source`, `table`, `key_source`, `key` | `table`, `key` |
+    | `shared_store_operation`, `shared_store_lock` | `store_source`, `store`, `key_source`, `key` | `store`, `key` |
+    | `shared_store_argument` | `source`, `value` | `value` |
+    | `timer_cancel` | `source`, `key`, `param` | `ref`: the three columns are one |
+
+    The new fact `arg_tuple` holds one in `value`;
   - `where` in `supervisor_site.site`; `span_end` in
     `bare_rescue.guard_end`, `try_call.guard_end` and
     `catch_class.span_end`; `func_or_none` in
-    `shared_store_argument.transform` and `decoded_bytes_value.callee`;
+    `shared_store_argument.transform`;
     `acts_through` (`{:callee, func}`, `{:own_code}`, `{:dynamic}`) in
     `raise_source.via` and `statem_returns_call.callee`.
 
@@ -305,6 +326,8 @@ assemble. The facts' own text, ids and all, is the new
   **`literal_value`** spells the empty list `[]`, where it was `nil`.
   **`dynamic_call`** holds `call_fun` and `apply` alone; the
   `dot_dispatch` rows are the arguments stage's `dispatch_call`.
+  **`etf_decode_site`** has a fourth column, `bytes`: the argument that
+  holds the bytes decoded.
 - **Columns that hold one of a few words say which.** Such a column is
   declared `{:one_of, type}` (`Argus.Schema.closed/0`), and an extractor
   of yours that hands another word there fails where the fact is handed,
@@ -316,19 +339,24 @@ What a call is, by the name of what it calls, is no longer an
 extractor's verdict: the extractors write what each call is handed
 (`Argus.Extractors.Arguments`), and a new stage, the arguments stage,
 derives the rest from tables of facts. These relations keep their names
-and columns, and are outputs of that stage, not facts: `sync_call`,
+and are outputs of that stage, not facts. Their columns are as they
+were but where "Rules that read argus's relations" below lists a
+relation (`sync_call_site`, `sync_call_timeout`, `rpc_call`,
+`rpc_target`, `socket_wait`, `socket_active`, `unknown_call` and
+`exit_call` among them): `sync_call`,
 `sync_call_site`, `sync_call_timeout`, `async_cast`, `async_cast_site`,
 `supervisor_call`, `call_arg`, `call_arg_forward`, `call_arg_field`,
 `call_arg_element`, `call_arg_tuple`, `infinity_arg`, `mfa_arg`,
 `unsafe_atom_creation`, `unsafe_deserialization`,
 `unsafe_decompression`, `code_execution`, `rpc_call`, `rpc_target`,
-`rpc_timeout_param`, `rpc_arity`, `rpc_callee`, `rpc_mfa_param`,
+`rpc_arity`, `rpc_callee`, `rpc_mfa_param`,
 `global_register`, `global_operation`, `node_operation`,
 `distributed_store_operation`, `socket_active`, `socket_options_arg`,
 `socket_wait`, `impure_call`, `unknown_call`, `protocol_dispatch`,
 `trap_exit`, `untrap_exit`, `trap_flag_unread`, `exit_call`,
 `exit_reason`, `started_as`, `monitor_call` and `monitor_type`; `call_tag` and `call_tag_arity` moved to it from
-stage 0.
+stage 0. `rpc_timeout_param` is not among them: it is gone, and
+`rpc_call`'s `timeout` holds its position (`param(pos)`).
 
 - `Argus.Pipeline.extract/2` and a facts directory straight from the
   extractors do not hold them. Over a directory, derive the stage:
@@ -547,10 +575,11 @@ supervisor_site(m, {:at, site})
   constructor's tuple (`{:tagged, ":DOWN"}`), and
   `Argus.Findings.message_text/1` writes it as a finding does
   (`{:DOWN, …}`).
-- `try_takes.class` is a `catch_class`, and a rule that asks whether a
-  try takes what a call raises reads the class through
-  `raised_as(way, class)` (`Argus.Rules.Clientlib.Exceptions`), the one
-  place a call's `raise_way` meets a handler's `catch_class`.
+- `try_takes.class` is an `exception_class`, and a rule that asks
+  whether a try takes what a call raises reads `takes_raised(id, way)`
+  (`Argus.Rules.Clientlib.Exceptions`), the one place a call's
+  `raise_way` meets a handler's class. `raised_as` is private to that
+  module.
 - These output columns are closed types, which a rule cannot compare
   with another word: `receive_in_callback.bounded` (`receive_bound`),
   `sync_call_fan_in.waits` (`fan_in_wait`), and the `aware` of
@@ -613,6 +642,11 @@ supervisor_site(m, {:at, site})
   table.
 - `call_instr` is declared in `Argus.Rules.Clientlib.Functions`, which
   `Imports` includes as before.
+- These relations of 0.25.0's `clientlib` are gone, and no relation is
+  declared under their names: `table_source` and `has_known_table`
+  (`tables.dl`), `name_kind` (`processes.dl`), `global_identity` and
+  `module_identity` (`check_then_act.dl`), `store_identity_source`
+  (`shared_store_claim.dl`) and `hub_holders` (`hub_objects.dl`).
 - `raising_call_counted(reader, mod, name, arity)` is the calls a reader
   counts as raising, a rule of `Argus.Rules.Clientlib.RaiseTables` over
   its three tables. `Argus.Raises` reads its rows, where it joined the
@@ -694,16 +728,23 @@ analysis module with its inputs and options), `t:Argus.FlowLog.value/0`
 `Argus.FlowLog` documents what a caller of a solve uses (`run/3`,
 `solve/3`, `available?/0`, `availability/0`, `not_found_message/0`,
 `describe_error/1`, `decode_output/1`, the defaults of a run's
-`:workers` and `:timeout`); `program_digest/2`,
-`input_relations/2`, `input_files/2`, `builtin_programs/0` and
-`prebuild/2` are the engine host's own and are documented no more. The
+`:workers` and `:timeout`); `program_digest/2`, `manifest/2`,
+`input_relations/2`, `input_files/2`, `toolchain/1`, `engine/2`,
+`start_engine/2`, `builtin_programs/0` and `prebuild/2` are the engine
+host's own and are documented no more. The
 rows of a session a frontend keeps open are read with `Argus.facts/3`
 given the session's `:store` and `:manifest`; the graph's database is
 not API.
 
 #### Removed and renamed functions
 
-| 0.25.0 | Now |
+The left column holds 0.25.0's names, and beside them a few that only
+an earlier build of this release had (`mix argus.changes`, `mix
+argus.gen.rules`, `Argus.Changes`, `Argus.Analysis.valued?/1`,
+`derive_arguments/2`, `Argus.Graph.located_timed/4` and
+`stage_notices/3`), for code written against such a build.
+
+| 0.25.0, or an earlier build of this release | Now |
 |---|---|
 | `Argus.Dirs.dl/0` | `Argus.RuleTree.unpacked/0`: argus's own rules are unpacked beside the engine toolchain (`ARGUS_FLOWLOG_DIR`), not in the blob store |
 | `Argus.Dl`, `Argus.Dl.Embedded` | `Argus.RuleTree`, `Argus.RuleTree.Embedded`: where the tree of programs argus ships is on disk |

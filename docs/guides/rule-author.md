@@ -80,7 +80,9 @@ module's `output_relations/0`.
 
 The checker says what is wrong with a rule, with a code and what to write
 instead (`Herbrand.explain/1`). A function joined against an instruction
-does not compile:
+does not check. In argus, and in any project that lists the `:herbrand`
+compiler, that fails the compile; in a project without the compiler the
+module compiles, and `Herbrand.check/2` is what reports the fault:
 
 ```elixir
 defmodule Kiosk.Rules.Mixed do
@@ -174,9 +176,11 @@ helpers, beside a copy) and argus must report each rewrite alike
 **A named exception.** Where argus is known to get a scenario or a rewrite
 wrong, the case is listed with its reason, never skipped:
 `test/kinds/scenario_exceptions.exs` (knob values, the property they fail,
-why), `test/kinds/metamorphic_exceptions.exs` (fixture modules by relation)
-and `test/clientlib/api_forms_exceptions.exs` (forms of a call a table does
-not cover). A listed case must still fail: when it stops failing the test
+why), `test/kinds/metamorphic_exceptions.exs` (fixture modules by relation),
+`test/kinds/duplicates_exceptions.exs` (a helper and its only caller that
+hold two faults, not one said twice) and
+`test/clientlib/api_forms_exceptions.exs` (forms of a call a table does not
+cover). A listed case must still fail: when it stops failing the test
 fails, and the entry is narrowed or removed. A case that *starts* to differ
 is a finding about the change that made it differ: read it before listing
 it.

@@ -25,6 +25,14 @@ reading the fork and by running a program against it.
 The program meant is one `Herbrand.Check` accepts. A program it refuses has no
 meaning.
 
+Rules, types and expressions are written here as a rule module writes them,
+which [the reference](reference.md) lists: `rule head, do: body`, `rem(a, b)`,
+`a ** b`, `a <> b`, `count(body)`. FlowLog's text spells some of these
+otherwise (`head :- body.`, `a % b`, `a ^ b`, `cat(a, b)`, `count : body`,
+`True`), and the cases of `Herbrand.Conformance` are written in that text,
+which `Herbrand.Dl.Parser` reads. Where this document means FlowLog's text,
+it says so.
+
 ## Programs
 
 A program declares relations and types, and holds rules, facts, and the
@@ -47,8 +55,8 @@ program means what it means with every instance written out
 (`Herbrand.Program.flat/1`), which is the program the checker elaborates and
 every reader after it reads. <a id="component.bind"></a>An instance may give a member of its component a
 relation of the scope the instance is made in (`instance walk = Reach, edge:
-calls`), which means the rule `walk.edge(from, to) :- calls(from, to)`, with a
-variable for each column of the member: the member holds the relation's rows,
+calls`), which means the rule `rule walk.edge(from, to), do: calls(from, to)`,
+with a variable for each column of the member: the member holds the relation's rows,
 beside whatever other rules derive for it. <a id="names.case"></a>Names match without regard to case.
 
 <a id="solve.reached"></a>A solve computes the relations some output depends on, through any atom of a
@@ -66,7 +74,7 @@ each column's type.
 - A string (`symbol`) is a sequence of Unicode characters.
 - <a id="value.tuple"></a>A tuple type has a fixed number of typed fields. Two tuples are equal when
   their fields are.
-- <a id="value.subtype"></a>A subtype (`.type Id <: symbol`) has its parent's values. A cast changes no
+- <a id="value.subtype"></a>A subtype (`type id :: subtype(symbol)`) has its parent's values. A cast changes no
   value.
 - <a id="value.closed"></a>A closed type (`type restart :: one_of("permanent", "transient")`) is a
   subtype of `symbol` that lists its members, and its values are those. A
@@ -232,7 +240,7 @@ relation: a rule whose head computes there a value that has none (`x / 0`, a
 is given nothing by the `_`.
 
 - <a id="inline.reader"></a>A rule of an inline relation may leave variables of its head to the rule
-  that reads it: `small(x) :- x < 3.` holds of no rows that could be listed,
+  that reads it: `rule small(x), do: x < 3` holds of no rows that could be listed,
   and of every `x` a reader gives it that is less than 3. Each rule that
   comes of writing it in is held to "Rules" as any rule is. So a reader that
   gives no value to a variable the rule's body reads (`small(_)`) is refused,
@@ -251,10 +259,11 @@ is given nothing by the `_`.
   partial function such as `to_number`). What always has a value is a
   variable, a constant, a term or a record of such, `band`, `bor`, `bxor`,
   `bshr`, `bshru`, a division or a remainder by a constant above zero, and
-  `cat`, `strlen`, `to_string`, `hash`, `min` and `max` of such. A negated
+  `<>`, `strlen`, `to_string`, `hash`, `min` and `max` of such. A negated
   atom of one that gives every column a value (no `_`)
   holds where no rule of the relation holds of those values, and is read so,
-  with nothing computed: `not small(x)` with `small(x) :- x < 3.` is `x >= 3`.
+  with nothing computed: `not small(x)` with `rule small(x), do: x < 3` is
+  `x >= 3`.
   A rule fails where one of its tests fails, so the negation of a relation of
   several rules, or of a rule of several tests, means the same as the rules
   it is written out as (`Herbrand.Pass.Inline`).
@@ -294,8 +303,23 @@ rule with one literal more in its body: the demand relation's atom, over the
 values the rule's head has in the key columns. So the relation holds a row
 only where the demand relation holds the row's key, and a rule is asked
 nothing for any other. `demand: [:x]` on `reaches(x, y)` makes
-`reaches(x, z) :- edge(x, y), reaches(y, z).` the rule
-`reaches(x, z) :- reaches_asked(x), edge(x, y), reaches(y, z).`
+
+```elixir
+rule reaches(x, z) do
+  edge(x, y)
+  reaches(y, z)
+end
+```
+
+the rule
+
+```elixir
+rule reaches(x, z) do
+  reaches_asked(x)
+  edge(x, y)
+  reaches(y, z)
+end
+```
 
 - <a id="demand.value"></a>A variable or a constant of the head stands in the atom as it is. Any
   other value (`x + 1`, a term, an aggregate) is asked for by its value: the
@@ -304,8 +328,8 @@ nothing for any other. `demand: [:x]` on `reaches(x, y)` makes
   any other ("Terms"): where the value is a term, it takes the key apart, and
   a variable of the term has its value from the key. So a head may take a
   key apart with nothing in the body to bind what it names:
-  `appended([n | rest], right, [n | whole]) :- appended(rest, right, whole).`
-  under `demand: [:left, :right]` is asked `appended_asked([n | rest],
+  `rule appended([n | rest], right, [n | whole]), do: appended(rest, right,
+  whole)` under `demand: [:left, :right]` is asked `appended_asked([n | rest],
   right)`. A variable inside a computation is bound by the rest of the body
   or not at all.
 - <a id="demand.fact"></a>A fact is a rule with no body, so a fact of a demanded relation holds
@@ -370,7 +394,7 @@ nothing reads.
 
 The partial functions:
 
-- <a id="partial.division"></a>`a / b` and `a % b` have no value when `b` is 0.
+- <a id="partial.division"></a>`a / b`, `div(a, b)` and `rem(a, b)` have no value when `b` is 0.
 - <a id="partial.to-number"></a>`to_number(s)` has a value when `s` is an optional `+` or `-` and then ASCII
   digits, with nothing around them, and the number fits `int32`.
 - <a id="partial.substr"></a>`substr(s, start, len)` has a value when `start` is from 0 to the length of
@@ -389,8 +413,8 @@ The partial functions:
 ## Aggregates
 
 <a id="aggregate.body"></a>An aggregate is a value computed over the matches of its own body:
-`count : body`, or `sum`, `min` or `max` of a target expression. Its body is atoms and
-comparisons.
+`count(body)`, or `sum`, `min` or `max` of a target expression
+(`sum(x, over: body)`). Its body is atoms and comparisons.
 
 - <a id="aggregate.group"></a>A variable the aggregate shares with the rest of its rule selects a group.
   It has its value from outside the aggregate.
@@ -415,7 +439,7 @@ hold it, and no rule of argus's uses it.
 
 ## Lattice columns
 
-<a id="lattice.keeps"></a>A relation may have one column typed `min<t>` or `max<t>`, over numbers or
+<a id="lattice.keeps"></a>A relation may have one column typed `min(t)` or `max(t)`, over numbers or
 strings. Its other columns are its key. The relation holds one row for each
 key: of all the rows its inputs, facts and rules give for that key, the one
 whose lattice value is least (`min`) or greatest (`max`). <a id="lattice.readers"></a>Every reader of the
@@ -478,9 +502,9 @@ into a `min` column, and recursions whose rounds happen to settle, such as a
 value copied into a plain column and fed back unchanged.
 
 **FlowLog today.** FlowLog accepts a read that is not monotone. It computes
-rounds as written, and may not terminate on one: with `depth(y, d + 1) :-
-depth(x, d), edge(x, y), d < 5.` over a `max` column and a cycle of edges, no
-round equals the one before it.
+rounds as written, and may not terminate on one: with the rule `depth(y, d +
+1)` of the body `depth(x, d)`, `edge(x, y)` and `d < 5`, over a `max` column
+and a cycle of edges, no round equals the one before it.
 
 ### Witnesses
 
@@ -563,7 +587,7 @@ constant takes the type of what it is compared or combined with, or of the
 column it is written into.
 
 <a id="integer.overflow"></a>Arithmetic whose result leaves the type's width has no value, so the rule
-derives no row from that binding. This holds for `+`, `-`, `*`, `^`, a left
+derives no row from that binding. This holds for `+`, `-`, `*`, `**`, a left
 shift, the least integer divided by -1, a `sum`, and a `count` written into a
 type too narrow for it. A left shift leaves the width when the value times
 two to the count does. A `sum` is held to the width once, as a whole: one
@@ -573,16 +597,17 @@ whose number does not fit its column is refused by the solve.
 
 The operators:
 
-- <a id="integer.division"></a>`/` truncates toward zero and `%` takes the sign of its dividend: `-7 / 2`
-  is `-3` and `-7 % 2` is `-1`.
-- <a id="integer.power"></a>`a ^ b` is `a` to the power `b`. A negative power of 1 is 1, of -1 is 1 or
+- <a id="integer.division"></a>`/` (and `div`, the same division) truncates toward zero and `rem` takes
+  the sign of its dividend: `-7 / 2` is `-3` and `rem(-7, 2)` is `-1`.
+- <a id="integer.power"></a>`a ** b` is `a` to the power `b`. A negative power of 1 is 1, of -1 is 1 or
   -1 by the power's parity, and of any other integer is 0. Anything to the
   power 0 is 1.
 - <a id="integer.bits"></a>`band`, `bor` and `bxor` work on the two's complement bits.
 - <a id="integer.shift"></a>A shift's count is read modulo the type's width. `bshr` keeps the sign and
   `bshru` shifts in zeros.
-- <a id="integer.precedence"></a>`*`, `/` and `%` bind tighter than `+` and `-`, and each groups from the
-  left.
+- <a id="integer.precedence"></a>`*` and `/` bind tighter than `+` and `-`, and each groups from the
+  left. In FlowLog's text `%` binds as `*` and `/` do; a rule module writes
+  the remainder as a function, `rem(a, b)`.
 
 <a id="integer.order"></a>Integers order by value.
 
@@ -597,9 +622,9 @@ them takes it. Floats order as "Floats" says.
   string that extends it. `<`, `<=`, `>` and `>=` compare strings so.
 - <a id="string.strlen"></a>`strlen(s)` is the number of characters in `s` (Unicode scalar values), not
   of its bytes. A combining mark is a character.
-- <a id="string.cat"></a>`cat(a, b)` is `a` followed by `b`.
-- <a id="string.to-string"></a>`to_string(v)` is an integer in decimal with a `-` when negative, a boolean
-  as `true` or `false`, and a string as it is.
+- <a id="string.cat"></a>`a <> b` is `a` followed by `b`.
+- <a id="string.to-string"></a>`to_string(v)` is an integer in decimal with a `-` when negative, and a
+  boolean as `true` or `false`. A float's text is in "Floats".
 - <a id="string.contains"></a>`contains?(haystack, needle)` holds when `needle` occurs in `haystack`. The
   empty string occurs in every string.
 - <a id="string.substr"></a>`substr` counts characters, from 0.
@@ -626,11 +651,13 @@ inside the shared part.
 
 <a id="tuple.build"></a>A tuple is built by writing it, in a head or on one side of `=`, and is taken
 apart by `=` against a tuple of variables. Tuples compare with `=` and `!=`
-only. An atom's argument is never a tuple: a rule reads the column into a
-variable and takes that apart. A tuple may hold union values and lists, and
+only. A tuple written as a positive atom's argument means a variable there
+and the equality that takes the variable apart: the rule reads the column
+into a variable and takes that apart. A tuple may hold union values and lists, and
 a term may hold tuples: a tuple inside a term is matched with it.
 
-<a id="boolean.values"></a>Booleans are `True` and `False`. They compare with `=` and `!=` only.
+<a id="boolean.values"></a>Booleans are `true` and `false` (`True` and `False` in FlowLog's text). They
+compare with `=` and `!=` only.
 
 ## Floats
 
@@ -642,10 +669,10 @@ tells the two zeros apart, or two NaNs.
   infinity included. The NaN is equal to itself, so `=` and `!=` are of
   values as they are for any type, and a relation holds a row with a NaN
   once.
-- <a id="float.arithmetic"></a>`+`, `-`, `*`, `/` and `%` are IEEE 754's at the type's width, rounded to
+- <a id="float.arithmetic"></a>`+`, `-`, `*`, `/` and `rem` are IEEE 754's at the type's width, rounded to
   the nearest float, a tie to the one whose last bit is 0. They always have a
   value: a result past the greatest float is an infinity; a quotient by zero
-  is the infinity of the dividend's sign, and `0 / 0` the NaN; `a % b` has
+  is the infinity of the dividend's sign, and `0 / 0` the NaN; `rem(a, b)` has
   the sign of `a`, and is the NaN where `b` is 0.
 - <a id="float.constant"></a>A float constant is the float of its type nearest the decimal written. It
   takes the type of what it is compared or combined with, or of the column
@@ -662,7 +689,7 @@ tells the two zeros apart, or two NaNs.
   lattice column may be of floats.
 
 A float `sum`, and a `mean`, depend on the order of addition in their last
-bits, and no order is specified. A float `^` is the platform's `pow`, which is
+bits, and no order is specified. A float `**` is the platform's `pow`, which is
 not rounded the same everywhere. The reference engine holds neither.
 
 ## Numbers of two types
@@ -880,7 +907,7 @@ definition's, with the one assumption "Identity" states.
 
 ## What the reference engine leaves out
 
-`mean`, a `sum` of floats, a float `^` and external functions. It
+`mean`, a `sum` of floats, a float `**` and external functions. It
 answers `:unsupported` for a program that uses one. No rule argus ships uses
 any of them, so nothing is held to the reference engine on them, and they
 stay out until a program needs one: a float sum's last bits, and a float

@@ -49,7 +49,8 @@ defmodule Argus.Examples.Reachability do
   # Each walk follows the edge its instance names. An edge is an inline
   # relation: its rule is written into the walk, and it is no relation of
   # the solved program. argus's own analyses read these two from
-  # clientlib/runs_elsewhere.dl and clientlib/staged_processes.dl.
+  # `Argus.Rules.Clientlib.RunsElsewhere` and
+  # `Argus.Rules.Clientlib.StagedProcesses`.
   relation own_stack_edge(func: symbol, callee: symbol), inline: true
 
   rule own_stack_edge(f, g) do

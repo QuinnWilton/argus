@@ -25,16 +25,44 @@ Every example here runs (`test/docs/guides_test.exs`).
 - Optionally **extractors** of its own (`Argus.Extractor`), for facts argus
   does not write.
 
-The user's project names the package where it names its analyses, and the
-package checks its own programs on every compile with the `:herbrand`
-compiler. Both are options of a Mix project:
+A package and its user's project are two Mix projects, and each has settings
+of its own.
+
+**The package's `mix.exs`** depends on argus and lists the `:herbrand`
+compiler, which checks the package's programs on every compile:
 
 ```elixir
 [
   compilers: Mix.compilers() ++ [:herbrand],
+  deps: [{:argus_beam, "~> 0.25"}]
+]
+```
+
+The dependency is a plain one, with no `only:` and no `runtime: false`. The
+package's modules `use Herbrand.Rules` and implement `Argus.Analysis`, so
+they compile only where argus does, and a dependency a package limits with
+`only:` is not fetched for the project that depends on the package. argus
+brings Herbrand, so the package names no `:herbrand` dependency:
+`argus_beam` currently ships its own copy of the `Herbrand.*` modules, and a
+project depends on one or the other, not both.
+
+**The user's `mix.exs`** depends on the package as it would on argus, for
+development and tests alone, and names the package where it names its
+analyses:
+
+```elixir
+[
+  deps: [{:chrono, "~> 1.0", only: [:dev, :test], runtime: false}],
   argus: [analyses: [:default, {Chrono, allowed: [:audit]}]]
 ]
 ```
+
+A package's analyses run where the package's modules are loaded: under the
+`:argus` Mix compiler, `mix argus`, and a call of `Argus.run_analyses/2` or
+`Argus.analyze/3`. The `argus` escript and the rebar3 plugin cannot load a
+package. The escript holds argus's code alone and keeps the analyzed
+project's modules off its code path, so a package's module named in its
+configuration is an unknown analysis there.
 
 The statement macros are written without parentheses. A package's
 `.formatter.exs` takes them from argus, which exports them:
@@ -335,8 +363,9 @@ reads a private relation's rows.
 
 ## Types that refuse
 
-Argus's relations are typed so that a wrong join does not compile. Three
-things an author meets:
+Argus's relations are typed so that a wrong join does not check: with the
+`:herbrand` compiler listed that is a compile error, and without it only
+`Herbrand.check/2` says so. What an author meets:
 
 **Nominal types never meet.** A function is a `func_id`, an instruction an
 `instr_id`, a label a `label`. A variable used at two of them is an error
@@ -443,8 +472,12 @@ iex> Herbrand.solve(Chrono.Rules.Zones, inputs)
 
 **Check on every compile.** Declare each program (`use Herbrand.Program,
 entry: ...`) and list the `:herbrand` compiler: a fault is a compiler
-diagnostic at the rule's line, and only the diagnostics at your own modules
-are reported, so a warning in argus's rules never fails your build.
+diagnostic at the rule's line. The compiler reports every diagnostic of a
+program but one kind: a relation no output depends on (`H0311`) is reported
+only where your own modules declare it, so the parts of argus's library your
+program does not read never fail your build. Any other diagnostic at a
+module of argus's that your program includes is reported, and a warning
+among them fails a build run with `--warnings-as-errors`.
 
 ```elixir
 defmodule Chrono.Programs.WallClock do

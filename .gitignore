@@ -21,6 +21,7 @@ erl_crash.dump
 
 # Ignore package tarball (built via "mix hex.build").
 argus-*.tar
+argus_beam-*.tar
 
 # Dialyzer PLT cache.
 /priv/plts/

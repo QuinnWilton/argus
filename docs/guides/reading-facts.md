@@ -181,10 +181,11 @@ ask(server, request), do: GenServer.call(server, request, 5_000)`) or only
 answers (`defp options, do: [verify: :verify_none]`) as its callers' own
 code (`Argus.Pipeline.Forwarders`), and that is what the query graph
 extracts: `Argus.facts/3`, a debug bundle,
-and `Argus.Pipeline.extract/2` with `inline_helpers: true`. A call into the
-graph that says `inline_helpers: false` reads the modules as compiled. There
+and `Argus.Pipeline.extract/2` with `inline_helpers: true`. In that reading
 such a helper has no `function_def`, and each caller holds the helper's
-instructions where its call stood. Nothing of that is silent. The relation
+instructions where its call stood. A call into the graph that says
+`inline_helpers: false` reads the modules as compiled. Nothing of the
+inlining is silent. The relation
 `inlined` has a row for each instruction that is a helper's and not its
 function's own: the helper, the instruction's index there, and `at`, the
 index the caller's call has in the file. So the functions the file holds

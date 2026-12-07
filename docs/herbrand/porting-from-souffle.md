@@ -44,7 +44,7 @@ test runs it again. What Herbrand's own constructs mean is in
 | `1.5` | `1.5` | Soufflé has no exponent in a constant; Herbrand takes Elixir's (`3.4e38`) and writes it out. |
 | `[a, b]`, `nil`, `$C(a, b)` | `{a, b}` or a list, `[]`, `{:c, a, b}` | Records, lists and unions: `Herbrand.Rules`, "Union values and lists". |
 | `$Number(v)`, a constructor named as a primitive type is | `{:plain_number, v}`, under another name | A constructor takes no primitive's name (`number`, `symbol`, `float`). |
-| `r(x, [a, b])`, a plain record as a body atom's argument | `r(x, p)` and `p = {a, b}` | A body's atom takes a variable, a constant, a union value or a list. A record inside one of those stays where it is: `[{size, name} \| rest]`. |
+| `r(x, [a, b])`, a plain record as a body atom's argument | `r(x, {a, b})` | A record's tuple stands as a positive atom's argument, and means a variable there and the equality that takes it apart: `r(x, p)` and `p = {a, b}`, which may be written out. A record inside a union value or a list stays where it is: `[{size, name} \| rest]`. |
 | `h("x") :- !r(_).`, a body with no positive atom | `unit(0)` before the test, with `fact unit(0)` | See "Rules that only test" below. **tested** |
 | `!r(k, v + 1)`, and `w = v + 1, !r(k, w)` | a relation of the rest of the body with `w` a column, then `not r(k, w)` | See "Rules that only test" below. **tested** |
 | `a(...) <= a(...) :- c.` | a plain relation and an aggregate | See "Subsumption" below. **tested** |
@@ -152,8 +152,7 @@ for `-0`, a NaN and a float's text. Nothing writes six decimals.
 - `min` and `max` take numbers. Soufflé's also take symbols, by their bytes:
   write `(a <= b and (m = a)) or (a > b and (m = b))`.
 - `range(a, b, step)`, `ord`, `lnot`, `land`, `lor`, `lxor`, `$` (the
-  counter) and user-defined functors have no spelling. The Nx package uses
-  none of them.
+  counter) and user-defined functors have no spelling.
 - `match` holds the whole string to a regular expression in both. Soufflé
   reads the pattern as C++'s `std::regex` and FlowLog as Rust's `regex`; the
   part both read alike is in `semantics.md`, "Patterns".
@@ -267,9 +266,9 @@ end
 
 This keeps every row whose `last` is its key's greatest, which is what the
 subsumption leaves: a row gives way only to one that is strictly later.
-**tested**, on a recursion that builds its rows a step at a time as the
-package's `types_joined` does (`dtypes.dl`), and on a relation where two rows
-of a key share the greatest `last` and both stay.
+**tested**, on a recursion that builds its rows a step at a time (the
+fixture's `chain`), and on a relation where two rows of a key share the
+greatest `last` and both stay.
 
 A lattice column with a witness says nearly the same in one declaration:
 
@@ -287,5 +286,5 @@ in its own recursion may not be (`H0703`).
 The rewriting is exact where the subsumption only removes rows at the end.
 Soufflé applies it while the recursion runs, so a rule that could only fire
 from a row before it was subsumed, and not from the row that replaced it,
-would behave otherwise. The package's one subsumption is not of that kind:
-each row is extended once, to the row that subsumes it.
+would behave otherwise. The fixture's `chain` is not of that kind: each row
+is extended once, to the row that subsumes it.

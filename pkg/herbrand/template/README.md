@@ -25,6 +25,12 @@ end
 
 Herbrand needs Elixir 1.19 or later.
 
+argus (`argus_beam`) currently ships its own copy of the `Herbrand.*` modules.
+A project depends on `herbrand` or on `argus_beam`, not both: with both, every
+`Herbrand.*` module is defined twice. A project that has argus writes its
+rules against the copy argus brings, and takes the statement macros into its
+formatter with `import_deps: [:argus_beam]`.
+
 ## Writing rules
 
 A rule module holds declarations and rules:
@@ -104,7 +110,8 @@ lowers the program to what FlowLog has and writes its text and manifest
 (`prepare/1`), writes the inputs' rows as the engine reads them (`inputs/2`),
 and reads what the engine wrote back as the program's answer (`answer/2`), in
 the shape the reference engine answers in. argus builds and keeps the engines,
-and solves a program in one call (`Argus.FlowLog.solve/3`).
+and solves a program in one call (`Argus.FlowLog.solve/3`, a function of
+argus's, in a project that depends on `argus_beam`).
 
 ## The language, and what a program means
 

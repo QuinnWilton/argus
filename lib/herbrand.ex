@@ -33,11 +33,14 @@ defmodule Herbrand do
 
   Modules `include` one another. The statement macros are written
   without parentheses, and a project's `.formatter.exs` takes them from
-  the package that brings Herbrand, which exports them:
+  the package that brings Herbrand, which exports them. That is
+  `:herbrand` where the project depends on Herbrand itself:
 
-      [import_deps: [:argus_beam], ...]
+      [import_deps: [:herbrand], ...]
 
-  (`:herbrand` where Herbrand is a dependency of its own.)
+  and `:argus_beam` where the project has Herbrand from argus, which
+  ships the same modules. A project depends on one of the two, never
+  both: each defines every `Herbrand.*` module.
 
   What a program means, row for row, is `docs/herbrand/semantics.md`
   ("The meaning of a Herbrand program").
@@ -100,10 +103,12 @@ defmodule Herbrand do
   wrote back as the program's answer, in the shape the reference engine
   answers in.
 
-  The engine is a host's. argus, the analyzer Herbrand was written for,
-  builds and keeps FlowLog engines, and solves a program in one call,
-  `Argus.FlowLog.solve(program, inputs, opts)`, which is those three
-  functions around one run of its engine.
+  The engine is a host's, and nothing here builds or runs one. argus
+  (the package `argus_beam`), the analyzer Herbrand was written for, is
+  such a host: it builds and keeps FlowLog engines, and its
+  `Argus.FlowLog.solve(program, inputs, opts)` is those three functions
+  around one run of its engine. That function is argus's, and is there
+  only in a project that depends on argus.
 
   ## Which engines
 
