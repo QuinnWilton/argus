@@ -52,10 +52,15 @@ defmodule Argus.Project.Scan do
   the ones the build tool generates), every module more than one ebin
   defines, and the applications whose ebins were read.
   """
-  @spec scan(Argus.Config.t(), Argus.Project.t()) :: project_scan()
+  @spec scan(Argus.Config.t(), Argus.Driver.project()) :: project_scan()
   def scan(config, project \\ Argus.Project.Mix.current())
 
-  def scan(%Argus.Config{} = config, %Argus.Project{} = project) do
+  # The fields `t:Argus.Driver.project/0` documents, of an
+  # `Argus.Project` or of a map a frontend built.
+  def scan(
+        %Argus.Config{} = config,
+        %{apps: _, deps: _, siblings: _, generated: _} = project
+      ) do
     ebins = if config.include_deps, do: project.apps ++ project.deps, else: project.apps
 
     found =

@@ -27,6 +27,32 @@ defmodule Argus.Project.DriverTest do
 
   defp at(entry, root), do: {Path.relative_to(entry.file, root), entry.line}
 
+  # The fields `t:Argus.Driver.project/0` requires, read from the type
+  # itself: what a tool that follows the documentation would build.
+  defp documented_fields do
+    {:ok, types} = Code.Typespec.fetch_types(Argus.Driver)
+
+    [{:type, _, :map, fields}] =
+      for {:type, {:project, type, []}} <- types, do: type
+
+    for {:type, _, :map_field_exact, [{:atom, _, key}, _value]} <- fields, do: key
+  end
+
+  test "a project of the documented fields alone runs as the adapter's does", %{tmp_dir: dir} do
+    root = Projects.synthesize!(:rebar3_app, Path.join(dir, "app"))
+    {project, config, result, _entries} = run(root, :rebar3, analyses: [:coupling])
+
+    fields = documented_fields()
+    assert :root in fields and :state_dir in fields
+
+    by_hand = project |> Map.from_struct() |> Map.take(fields)
+    again = Argus.Driver.run(config, project: by_hand, force: true)
+
+    assert again.located == result.located
+    assert again.notices == result.notices
+    assert Argus.Driver.manifest_file(by_hand) == Argus.Driver.manifest_file(project)
+  end
+
   test "rebar3: an umbrella's coupling across its apps, its dependency never loaded", %{
     tmp_dir: dir
   } do

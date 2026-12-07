@@ -25,9 +25,10 @@ defmodule Argus.Driver do
   never analyzed, but their specs are read by their callers'
   extraction, which depends on their beams.
 
-  Without the engines (no Rust to build them: `Argus.FlowLog.available?/0`)
-  nothing is solved: no analysis is demanded, and the result says so
-  (`:engine_unavailable`). What failed is never kept — a
+  Without the engines (none can be built, fetched or run here:
+  `Argus.FlowLog.availability/0`) nothing is solved: no analysis is
+  demanded, and the result says so, with why
+  (`{:engine_unavailable, reason}`). What failed is never kept — a
   solve that failed, a module extraction lost to a timeout, and every
   query that read one (`transient:`, `Roux.Query`) — so the next run
   tries it again.
@@ -41,14 +42,35 @@ defmodule Argus.Driver do
   @program :project
 
   @typedoc """
-  The project a run analyzes: where it is (`root`, the `project_root`
-  input: where a beam compiled elsewhere finds its source) and where its
-  state lives (`state_dir`, the manifest's directory). A frontend's
-  project adapter builds it; a Mix project's is `mix_project/0`.
+  The project a run analyzes, every path absolute:
+
+    * `root` — where it is (the `project_root` input: where a beam
+      compiled elsewhere finds its source, and what a configured
+      `store:` is taken from);
+    * `state_dir` — where its state lives (the manifest's directory);
+    * `apps` — the program: each application of the project's own and
+      the directory its beams are in. Their modules are analyzed;
+    * `deps` — its dependencies, the same way: analyzed with
+      `include_deps`, and otherwise read only for the specs of the
+      functions the program calls;
+    * `siblings` — the dependencies that are applications of the
+      project's own, which its build analyzes apart (a Mix umbrella's
+      other children): analyzed with the program, their modules are
+      the program's code, not a fetched dependency's;
+    * `generated` — patterns of the modules the build tool writes
+      itself, which are watched and never analyzed.
+
+  A frontend's project adapter builds it; a Mix project's is
+  `mix_project/0`, and argus's own adapters answer a struct with these
+  fields. `manifest_file/1` and `state_files/1` read `state_dir` alone.
   """
   @type project :: %{
           required(:root) => Path.t(),
           required(:state_dir) => Path.t(),
+          required(:apps) => [{atom(), Path.t()}],
+          required(:deps) => [{atom(), Path.t()}],
+          required(:siblings) => [atom()],
+          required(:generated) => [Regex.t()],
           optional(atom()) => term()
         }
 
@@ -76,9 +98,9 @@ defmodule Argus.Driver do
 
   ## Options
 
-    * `:project` — the project (`t:project/0`: an `Argus.Project`, whose
-      program's and dependencies' ebins the scan reads), default the
-      current Mix project;
+    * `:project` — the project (`t:project/0`, whose program's and
+      dependencies' ebins the scan reads), default the current Mix
+      project;
     * `:manifest` — the manifest to keep the graph in, default
       `manifest_file/1`;
     * `:store` — the blob store, default the configuration's (`store:`,

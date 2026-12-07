@@ -41,8 +41,8 @@ defmodule Argus.Specs.Source do
   The source for a project (`Argus.Project`: its program's ebins, then
   its dependencies'), or for a list of ebins, in order.
   """
-  @spec new(Argus.Project.t() | [Path.t()]) :: t()
-  def new(%Argus.Project{apps: apps, deps: deps}), do: new(Enum.map(apps ++ deps, &elem(&1, 1)))
+  @spec new(Argus.Driver.project() | [Path.t()]) :: t()
+  def new(%{apps: apps, deps: deps}), do: new(Enum.map(apps ++ deps, &elem(&1, 1)))
 
   def new(ebins) when is_list(ebins) do
     # A directory's listing, not a wildcard: thousands of names, and
