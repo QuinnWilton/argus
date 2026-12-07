@@ -4,6 +4,8 @@ defmodule Argus.StoreTest do
   use ExUnit.Case, async: false
   use ExUnitProperties
 
+  alias Argus.Test.Peer
+
   # The run's own value is put back, whatever the test set.
   setup do
     before = System.get_env("ARGUS_NO_CACHE")
@@ -37,7 +39,6 @@ defmodule Argus.StoreTest do
 
     alias Argus.FlowLog.Toolchain
     alias Argus.Priors.Cache
-    alias Argus.Test.Peer
 
     test "XDG_CACHE_HOME places them, and only when it is not empty" do
       Peer.run(Peer.start!(), fn ->
@@ -288,7 +289,7 @@ defmodule Argus.StoreTest do
       idle = toolchain!(flowlog, String.duplicate("b", 24), now, 2 * @month)
 
       collected =
-        Argus.Test.Peer.run(Argus.Test.Peer.start!(), fn ->
+        Peer.run(Peer.start!(), fn ->
           System.put_env("ARGUS_CARGO", "/nonexistent/cargo")
           System.put_env("ARGUS_FLOWLOG_PREBUILT", "0")
           System.put_env("PATH", "/usr/bin:/bin")
@@ -485,7 +486,7 @@ defmodule Argus.StoreTest do
       home = Path.join(tmp, "home")
 
       {root, dirs} =
-        Argus.Test.Peer.run(Argus.Test.Peer.start!(), fn ->
+        Peer.run(Peer.start!(), fn ->
           System.put_env("ARGUS_HOME", home)
           root = Argus.Store.scratch_root()
 

@@ -359,6 +359,16 @@ defmodule Herbrand.Values do
     Value.float(float, primitive)
   end
 
+  defp held_integer(number, primitive, type) do
+    if Value.integer_type?(primitive) and not Value.fits?(number, primitive) do
+      raise ArgumentError,
+            "#{number} is no value of #{inspect(type)}: it is outside the width of " <>
+              "`#{primitive}`"
+    end
+
+    number
+  end
+
   defp column_new(term, type, context, given) do
     case {Schema.kind(context.schema, type), term} do
       # A string is text (`docs/herbrand/semantics.md`, "Values"). An
@@ -383,13 +393,7 @@ defmodule Herbrand.Values do
       # type, and its id would be the id of a number no solve holds there.
       {{:scalar, primitive}, number}
       when is_integer(number) and primitive not in [:symbol, :bool, :f32, :f64] ->
-        if Value.integer_type?(primitive) and not Value.fits?(number, primitive) do
-          raise ArgumentError,
-                "#{number} is no value of #{inspect(type)}: it is outside the width of " <>
-                  "`#{primitive}`"
-        end
-
-        {number, given}
+        {held_integer(number, primitive, type), given}
 
       # A float as its column, field or element holds it, which is what
       # an engine reads the text of a row as: the one zero, and an `f32`

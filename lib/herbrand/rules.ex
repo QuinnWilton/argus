@@ -729,7 +729,7 @@ defmodule Herbrand.Rules do
   end
 
   defp declared_fields(module, relation) do
-    case declared_in([module], relation, MapSet.new()) do
+    case declared_in([module], relation, %{}) do
       %IR.Relation{fields: fields} ->
         Enum.map(fields, & &1.name)
 
@@ -744,7 +744,7 @@ defmodule Herbrand.Rules do
   defp declared_in([], _relation, _seen), do: nil
 
   defp declared_in([module | rest], relation, seen) do
-    if MapSet.member?(seen, module) do
+    if is_map_key(seen, module) do
       declared_in(rest, relation, seen)
     else
       compiled_rules!(module)
@@ -756,7 +756,7 @@ defmodule Herbrand.Rules do
         )
 
       found ||
-        declared_in(module.__herbrand__(:includes) ++ rest, relation, MapSet.put(seen, module))
+        declared_in(module.__herbrand__(:includes) ++ rest, relation, Map.put(seen, module, true))
     end
   end
 
