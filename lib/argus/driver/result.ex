@@ -125,6 +125,17 @@ defmodule Argus.Driver.Result do
         do: entry
   end
 
+  @doc """
+  What extraction could not do: each module it could not read, and each
+  step that failed on one (an extractor that raised, a module that
+  outlived its time). The analyses ran on the facts there were, so the
+  report may lack a finding that needed the rest: a run that was asked
+  for the findings says so and does not end as one that gave them all.
+  """
+  @spec extraction_errors(t()) :: [extraction_error()]
+  def extraction_errors(%__MODULE__{notices: notices}),
+    do: for({:extraction_error, error} <- notices, do: error)
+
   @doc "Whether the run solved nothing: the toolchain is unavailable here."
   @spec engine_unavailable?(t()) :: boolean()
   def engine_unavailable?(%__MODULE__{notices: notices}),

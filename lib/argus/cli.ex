@@ -261,8 +261,9 @@ defmodule Argus.CLI do
   ask (`--format`, `--color`), and says how it went: the entries, and
   the exit status (1 when there are more findings than `--fail-above`,
   or one at the gating severity or above (`fail_on/2`), 3 when an analysis
-  degraded, its finding builder raised on a row, or the machine had no
-  engine to run one in, else 0). Ignored files are matched
+  degraded, its finding builder raised on a row, extraction failed on
+  a module, or the machine had no engine to run one in, else 0).
+  Ignored files are matched
   relative to `root`; paths are shown relative to `cwd`. With
   `--timings`, what each analysis took follows on stderr
   (`Argus.Report.Text.timings/1`). Shared by the escript and `mix
@@ -295,6 +296,7 @@ defmodule Argus.CLI do
       cond do
         Result.engine_unavailable(result) != [] -> 3
         Result.degraded(result) != [] -> 3
+        Result.extraction_errors(result) != [] -> 3
         Result.builder_failures(result) != [] -> 3
         over?(entries, options.fail_above) -> 1
         failing(entries, fail_on(config, options)) != [] -> 1

@@ -204,6 +204,50 @@ defmodule Argus.CLITest do
     end
   end
 
+  describe "report/6" do
+    # A run that gave fewer findings than there are does not end as one
+    # that gave them all, whatever kept it from the rest.
+    test "a run that could not report in full ends with status 3, and its last line says so" do
+      config = Argus.Config.load([])
+      {:ok, options} = Options.parse([], :escript)
+      extraction = %{module: Lost, name: "Lost", step: "Some.Extractor", reason: "boom"}
+
+      for {result, said} <- [
+            {%Argus.Driver.Result{located: %{}, notices: [], changed?: false}, nil},
+            {%Argus.Driver.Result{
+               located: %{},
+               notices: [{:extraction_error, extraction}],
+               changed?: false
+             }, "incomplete: the analyses ran without some modules' facts"},
+            {%Argus.Driver.Result{
+               located: %{mailbox: {:error, :flowlog_timeout}},
+               notices: [],
+               changed?: false
+             }, "incomplete: not every analysis reported"},
+            {%Argus.Driver.Result{
+               located: %{},
+               notices: [{:engine_unavailable, {:rust_missing, "no cargo"}}],
+               changed?: false
+             }, "incomplete: not every analysis reported"}
+          ] do
+        notices = Argus.Report.Notice.from_result(result, config, "/", :needed)
+
+        {%{status: status}, stderr} =
+          ExUnit.CaptureIO.with_io(:stderr, fn ->
+            Argus.CLI.report(result, notices, config, options, "/", "/")
+          end)
+
+        if said do
+          assert status == 3
+          assert stderr =~ "0 findings, " <> said
+        else
+          assert status == 0
+          assert stderr == "0 findings\n"
+        end
+      end
+    end
+  end
+
   describe "Options" do
     test "a misspelt option is answered with the one it resembles" do
       for mode <- [:escript, :mix] do

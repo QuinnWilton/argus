@@ -70,7 +70,12 @@ own, or calls into `Argus.*`.
   `Argus.FlowLog.available?/0` builds the toolchain where it is
   missing, where with Rust installed it answered `true` without trying.
 - A report that follows an analysis that did not report says so in its
-  last line (`0 findings, incomplete: ...`).
+  last line (`0 findings, incomplete: ...`), and so does one whose
+  analyses ran without some module's facts. A run asked for the
+  findings (`mix argus`, the escript) ends with status 3 when a step of
+  extraction failed on a module, where it printed the warning and
+  exited 0: it gave fewer findings than there are. The compiler's
+  diagnostic for it stays a warning, which fails no build.
 - `fail_on:` written in a configuration gates every run, where only
   the `:argus` compiler read it: `mix argus`, the escript and `rebar3
   argus` exit with status 1 on a finding at that severity or above,

@@ -206,7 +206,9 @@ defmodule Argus.Report.Notice do
   @doc """
   What extraction could not do on a module: the analyses ran on partial
   facts, so a finding that needed the rest may be missing. Distinct from
-  an analysis that degraded, which reported nothing.
+  an analysis that degraded, which reported nothing: a warning, which
+  fails no build, while a run asked for the findings ends with status 3
+  for it (`Argus.CLI.report/6`), since it gave fewer than there are.
   """
   @spec extraction_error(Result.extraction_error()) :: t()
   def extraction_error(%{name: name, step: "module", reason: reason}) do

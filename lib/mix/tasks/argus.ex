@@ -29,14 +29,18 @@ defmodule Mix.Tasks.Argus do
   project's configuration where it is written (`--fail-on` says
   otherwise for one run). The severity the `:argus` compiler fails a
   build on when none is written (`:error`) is the compiler's alone: a
-  finding at it is reported here like any other. An analysis that degraded, or whose finding
-  builder raised on a row, ends the task with exit status 3, as it does
-  the escript: the report says which. So does a machine that has no
-  engine to run the analyses in (no Rust, a build of the engines that
-  failed): a run that was asked for the findings has none to give, and
-  says why. (The `:argus` compiler warns and lets the build pass
-  instead, unless `engine: :require`.) A project that does not compile
-  is an error.
+  finding at it is reported here like any other.
+
+  A run that could not report in full ends the task with exit status 3,
+  as it does the escript, and the report says which it was: an analysis
+  that degraded, or whose finding builder raised on a row; a module
+  extraction failed on, so that the analyses ran without some of its
+  facts; or a machine that has no engine to run the analyses in (no
+  Rust, a build of the engines that failed), where a run that was asked
+  for the findings has none to give. (The `:argus` compiler fails the
+  build for the first, warns for the second, and for the third warns
+  and lets the build pass unless `engine: :require`.) A project that
+  does not compile is an error.
 
   The exit statuses are the escript's: 0, 1 for a gate, 2 for a command
   line or a configuration that is wrong, 3 for a run that could not

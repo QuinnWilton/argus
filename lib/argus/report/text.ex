@@ -44,9 +44,16 @@ defmodule Argus.Report.Text do
   # A count that follows notices of analyses that did not report would
   # read as the whole result: "0 findings" under seven that said nothing.
   defp incomplete(notices) do
-    if Enum.any?(notices, &(&1.kind in [:engine_unavailable, :degraded, :builder_crashed])),
-      do: ", incomplete: not every analysis reported (see above)",
-      else: ""
+    cond do
+      Enum.any?(notices, &(&1.kind in [:engine_unavailable, :degraded, :builder_crashed])) ->
+        ", incomplete: not every analysis reported (see above)"
+
+      Enum.any?(notices, &(&1.kind == :extraction_error)) ->
+        ", incomplete: the analyses ran without some modules' facts (see above)"
+
+      true ->
+        ""
+    end
   end
 
   @doc "Prints `format/4` to stderr."
