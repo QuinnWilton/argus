@@ -72,6 +72,20 @@ defmodule Argus.FactsDirTest do
       refute FactsDir.reads_points_to?(:structure)
     end
 
+    # An option nobody reads is refused where it is given, as the calls
+    # over the graph refuse one: a misspelt timeout is no timeout.
+    test "run_rules/3 and input_relations/2 refuse an option they do not take", %{tmp_dir: dir} do
+      error =
+        assert_raise ArgumentError, fn -> FactsDir.run_rules(dir, :startup, timout: 600_000) end
+
+      assert error.message =~ "Argus.FactsDir.run_rules/3 takes no option `:timout`"
+      assert error.message =~ "`:timeout`"
+
+      assert_raise ArgumentError, ~r/input_relations\/2 takes no option `:stor`/, fn ->
+        FactsDir.input_relations(:startup, stor: dir)
+      end
+    end
+
     test "stage0: :provided trusts the caller for it too", %{tmp_dir: dir} do
       assert :ok = FactsDir.ensure_points_to(dir, [:startup], stage0: :provided)
       assert File.ls!(dir) == []

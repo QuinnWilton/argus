@@ -175,6 +175,8 @@ defmodule Herbrand.Check do
       module (one built as data). An error at a module left out still
       refuses the program, and is said in one diagnostic where no error
       is among those asked for (`H1403`).
+
+  Any other option raises `ArgumentError`, naming it.
   """
   @type option ::
           {:interface, boolean()}
@@ -233,9 +235,33 @@ defmodule Herbrand.Check do
     of(diagnostics, linked, opts)
   end
 
+  # An option nobody reads changes nothing, and its writer goes on
+  # believing it does: `complet: true` would check a program as one that
+  # need not be complete.
+  @options [:interface, :complete, :of]
+
+  defp options!(opts) do
+    unless Keyword.keyword?(opts) do
+      raise ArgumentError, "a check takes its options as a keyword list, not #{inspect(opts)}"
+    end
+
+    case Enum.uniq(Keyword.keys(opts)) -- @options do
+      [] ->
+        :ok
+
+      unknown ->
+        raise ArgumentError,
+              "a check takes no option " <>
+                Enum.map_join(unknown, ", ", &"`#{inspect(&1)}`") <>
+                ": its options are " <> Enum.map_join(@options, ", ", &"`#{inspect(&1)}`")
+    end
+  end
+
   # The program elaborated, where nothing found is an error, and every
   # diagnostic.
   defp checked(%Linked{program: program, origins: origins} = linked, opts) do
+    options!(opts)
+
     ctx = %{
       program: program,
       origins: origins,

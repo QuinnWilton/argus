@@ -91,6 +91,7 @@ defmodule Argus.FactsDir do
   @spec input_relations(Analysis.analysis(), keyword()) :: {:ok, [String.t()]} | {:error, term()}
   def input_relations(analysis, opts \\ []) do
     Catalog.named!(analysis, "Argus.FactsDir.input_relations/2")
+    known!(opts, [:store, :progress], "input_relations/2")
     program_inputs(analysis, opts)
   end
 
@@ -128,6 +129,21 @@ defmodule Argus.FactsDir do
 
   defp with_program_store(_analysis, store, fun), do: fun.(store)
 
+  # What `run_rules/3` takes: its own two, whether the directory's
+  # stages are the caller's (`stage0: :provided`), and the solve's
+  # (`Argus.FlowLog.run/3`).
+  @run_options [
+    :inputs,
+    :store,
+    :stage0,
+    :timeout,
+    :workers,
+    :output_dir,
+    :profile,
+    :engine,
+    :progress
+  ]
+
   @doc """
   Runs a single analysis's Datalog rules against an existing facts directory.
 
@@ -143,6 +159,12 @@ defmodule Argus.FactsDir do
   store keeps nothing: the program is written in a temporary store that
   goes with the call.
 
+  The solve's own options are `Argus.FlowLog.run/3`'s (`:timeout`,
+  `:workers`, `:output_dir`, `:profile`), with `:engine` (`:auto`,
+  `:compiled` or `:generic`) and `:progress`. `stage0: :provided` says
+  the directory holds its stages' relations already, and none is
+  derived. Any other option raises `ArgumentError`, naming it.
+
   Returns `{:ok, results}`, `{:refused, refusal}` where the program's
   own limits say there is no answer (`Argus.FlowLog.Refusal`), or
   `{:error, reason}`.
@@ -151,7 +173,30 @@ defmodule Argus.FactsDir do
           Argus.FlowLog.Refusal.outcome(Analysis.result())
   def run_rules(facts_dir, analysis, opts \\ []) do
     Catalog.named!(analysis, "Argus.FactsDir.run_rules/3")
+    known!(opts, @run_options, "run_rules/3")
     run_program(facts_dir, analysis, opts)
+  end
+
+  # An option a call does not take is refused, as the calls over the
+  # graph refuse one (`Argus.Run.check_options!/2`): `timout: 600_000`
+  # would otherwise solve under the default timeout.
+  defp known!(opts, known, function) do
+    unless Keyword.keyword?(opts) do
+      raise ArgumentError,
+            "Argus.FactsDir.#{function} takes its options as a keyword list, not " <>
+              inspect(opts)
+    end
+
+    case Enum.uniq(Keyword.keys(opts)) -- known do
+      [] ->
+        :ok
+
+      unknown ->
+        raise ArgumentError,
+              "Argus.FactsDir.#{function} takes no option " <>
+                Enum.map_join(unknown, ", ", &"`#{inspect(&1)}`") <>
+                ": its options are " <> Enum.map_join(known, ", ", &"`#{inspect(&1)}`")
+    end
   end
 
   # `run_rules/3` for a program as argus's own code names it

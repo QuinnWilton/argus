@@ -68,8 +68,10 @@ defmodule Argus do
   call finds again (each module's facts by its content and the code
   extracting it, each solve by the digests of what it reads).
 
-  Besides `:analyses`, `:timeout`, `:workers`, `:concurrency`,
-  `:priors` and `:priors_opts` (`Argus.Findings.run/2`):
+  Besides `:timeout`, `:workers`, `:priors` and `:priors_opts`
+  (`Argus.Findings.run/2`), which every one of them takes, and
+  `:analyses` and `:concurrency`, which are `run_analyses/2`'s alone
+  (`analyze/3` solves the one analysis it is given):
 
     * `:store` — the blob store: a `Roux.Blob`, or the root of one.
       Everything the call keeps is under it ("What a run writes, and

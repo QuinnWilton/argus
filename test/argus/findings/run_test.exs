@@ -67,6 +67,37 @@ defmodule Argus.Findings.RunTest do
     test "an option of another call is none of this one's" do
       error = assert_raise ArgumentError, fn -> Argus.locate([:lists], [], concurrency: 2) end
       assert error.message =~ ":concurrency is no option of this call"
+
+      # `run_analyses/2`'s alone, which the documentation says too.
+      for option <- [concurrency: 2, analyses: [:effects]] do
+        error = assert_raise ArgumentError, fn -> Argus.analyze([:lists], :effects, [option]) end
+        assert error.message =~ "#{inspect(elem(option, 0))} is no option of this call"
+      end
+    end
+
+    # What `Argus`'s "Options" section says the calls take is what they
+    # take: an option it names that every call refuses is a false line.
+    test "every option the documentation names is one a call takes" do
+      {:docs_v1, _, _, _, %{"en" => doc}, _, _} = Code.fetch_docs(Argus)
+      [_before, options] = String.split(doc, "## Options", parts: 2)
+      [options, _after] = String.split(options, "\n## ", parts: 2)
+
+      named =
+        for [_, name] <- Regex.scan(~r/`:([a-z_]+)`/, options),
+            uniq: true,
+            do: String.to_atom(name)
+
+      assert :store in named and :concurrency in named
+
+      for option <- named do
+        assert Argus.Run.check_options!(
+                 [{option, nil}],
+                 [:analyses, :concurrency, :extractors, :inputs]
+               ) == :ok
+      end
+
+      # And it says whose the two are that only one call takes.
+      assert options =~ "`run_analyses/2`'s alone"
     end
   end
 end

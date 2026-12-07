@@ -65,6 +65,20 @@ defmodule HerbrandTest do
       assert {:ok, %Elaborated{}} = Reach |> Herbrand.Link.trace!() |> Herbrand.check()
     end
 
+    # An option nobody reads would check the program as the default
+    # says, and its writer would believe otherwise.
+    test "refuses an option it does not take, naming the ones it does" do
+      for call <- [
+            fn -> Herbrand.check(Reach, complet: true) end,
+            fn -> Herbrand.check!(Reach, complet: true) end,
+            fn -> Herbrand.Check.diagnostics(Herbrand.Link.trace!(Reach), complet: true) end
+          ] do
+        error = assert_raise ArgumentError, call
+        assert error.message =~ "a check takes no option `:complet`"
+        assert error.message =~ "`:complete`"
+      end
+    end
+
     test "checks a program module as it declares, and as the options say" do
       # It reads nothing from outside, which a program an engine hosts must.
       assert {:error, [%Diagnostic{code: code}]} = Herbrand.check(Hosted)

@@ -218,7 +218,7 @@ defmodule Herbrand do
   lints are the project's check, `Herbrand.Program.check/1`.
 
   Raises `ArgumentError` for a module that is neither a rule module nor
-  a program module.
+  a program module, and for an option that is none of those.
   """
   @spec check(program(), [Check.option()]) :: {:ok, Elaborated.t()} | {:error, [Diagnostic.t()]}
   def check(program, opts \\ [])
