@@ -14,15 +14,21 @@ defmodule Mix.Tasks.Argus.Gc do
       run used for a week. The store is the one this project's runs use:
       `store:` in its `argus:` configuration, else `ARGUS_CACHE_DIR`,
       else the user's;
-    * from the toolchain directory (`ARGUS_FLOWLOG_DIR`): the toolchains,
-      rule trees and prebuilt bundles of other versions of argus, and
-      under this version's the plans of programs no run solved for a
-      week and the logs as old;
-    * from the temporary directory: the scratch directories of argus
-      runs that were killed.
+    * from the toolchain directory (`ARGUS_FLOWLOG_DIR`): the toolchains
+      no run has used for a month, whichever version of argus or of
+      Rust built them (a toolchain another checkout runs on stays), the
+      rule trees of other versions, the prebuilt bundles of other
+      releases a month old, and under each toolchain the plans of
+      programs no run solved for a week and the logs as old;
+    * from the scratch directory (`scratch` under `ARGUS_HOME`) and the
+      store: the scratch directories of argus runs that were killed.
+
+  Each line says how many went and the directory they were in. Nothing
+  outside those directories is ever removed.
 
   No run of argus collects (`mix argus`, the `:argus` compiler): a
-  collection can take minutes, and this is where it happens. One holds
+  collection of a large store can take minutes (it reads every entry's
+  name), and this is where it happens. One holds
   the store's lock, so a second over the same store stops and says so,
   and stamps the store as it ends. A run over a store not collected for
   a month says so.
@@ -48,7 +54,7 @@ defmodule Mix.Tasks.Argus.Gc do
     roots = [
       store: Argus.CLI.store_of(raw, project.root) || Argus.Store.root(),
       flowlog: Argus.FlowLog.Toolchain.root(),
-      scratch: System.tmp_dir!()
+      scratch: Argus.Store.scratch_root()
     ]
 
     case Argus.CLI.collect(roots, opts) do

@@ -571,8 +571,8 @@ defmodule Mix.Tasks.Argus.Flowlog do
 
       stale ->
         info(
-          "stale:     #{length(stale)} toolchain(s) of other sources or another Rust " <>
-            "(#{megabytes(stale)} MB); `mix argus.gc` removes them"
+          "others:    #{length(stale)} toolchain(s) of other sources or another Rust " <>
+            "(#{megabytes(stale)} MB); `mix argus.gc` removes one no run has used for a month"
         )
     end
 

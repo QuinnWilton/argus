@@ -59,10 +59,20 @@ store on purpose: it is a build cache (the engines, and argus's own rules as fil
 keyed by the text of each program and holding nothing of the code analyzed.
 
 Both are under one directory, `~/.cache/argus` (`$XDG_CACHE_HOME/argus`), which
-`ARGUS_HOME` moves whole. No run removes anything from it: `mix argus.gc` (`argus gc`
-outside Mix) collects the store a project's runs use, the toolchains of earlier
-releases and what runs that were killed left behind, and a run over a store not
-collected for a month says so. `Argus.Env` lists every variable argus reads.
+`ARGUS_HOME` moves whole, and a run's scratch files are there too (`scratch/`).
+
+The store grows. Everything is kept by content, so each version of each module
+adds its facts, and a few large projects analyzed with their dependencies reach
+gigabytes and more than a million files; a toolchain built from source is some
+hundreds of megabytes more, most of it Cargo's build directory. No run removes
+anything: `mix argus.gc` (`argus gc` outside Mix) does, and says what went and
+from where. It collects the store a project's runs use (what no project's last
+run names any more, and kept solves unused for a week), the toolchains no run has
+used for a month and what runs that were killed left behind, and never touches a
+path outside those directories. Run it
+from whatever cleans the machine up, a weekly job or a CI cache step; on a large
+store it takes minutes. A run over a store not collected for a month says so.
+`Argus.Env` lists every variable argus reads.
 
 ### Mix
 

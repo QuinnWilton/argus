@@ -1013,17 +1013,7 @@ defmodule Argus.FlowLog do
     :ok
   end
 
-  defp scratch_dir do
-    dir =
-      Path.join(
-        System.tmp_dir!(),
-        "argus_flowlog_#{:os.getpid()}_#{System.unique_integer([:positive])}"
-      )
-
-    File.rm_rf(dir)
-    File.mkdir_p!(dir)
-    dir
-  end
+  defp scratch_dir, do: Argus.Store.scratch!("flowlog")
 
   @doc """
   The rows of one output file an engine wrote, sorted. An engine writes

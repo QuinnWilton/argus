@@ -31,8 +31,14 @@ defmodule Argus.CLIGcTest do
     flowlog = Path.join(dir, "flowlog")
     File.mkdir_p!(Path.join(flowlog, "dl"))
 
+    # ARGUS_HOME too: the command collects the scratch directory under
+    # it, and the machine's is not the test's to collect.
     previous =
-      for {name, value} <- [{"ARGUS_CACHE_DIR", store}, {"ARGUS_FLOWLOG_DIR", flowlog}] do
+      for {name, value} <- [
+            {"ARGUS_HOME", Path.join(dir, "home")},
+            {"ARGUS_CACHE_DIR", store},
+            {"ARGUS_FLOWLOG_DIR", flowlog}
+          ] do
         was = System.get_env(name)
         System.put_env(name, value)
         {name, was}
@@ -47,9 +53,21 @@ defmodule Argus.CLIGcTest do
     %{store: store, flowlog: flowlog}
   end
 
-  test "no store is nothing to collect", %{store: store} do
+  test "no store is no entry to collect, and none is made", %{store: store} do
     output = capture_io(fn -> assert Argus.CLI.run(["gc"]) == 0 end)
-    assert output == "argus gc: #{store}: nothing to collect\n"
+    assert output == "argus gc: #{store}: no store there, so no entry to collect\n"
+    refute File.exists?(store)
+  end
+
+  test "a store path that is a file is refused", %{store: store} do
+    File.write!(store, "not a store")
+
+    stderr =
+      capture_io(:stderr, fn ->
+        _stdout = capture_io(fn -> assert Argus.CLI.run(["gc"]) == 3 end)
+      end)
+
+    assert stderr =~ "refusing the blob store at #{store}: it is not a directory"
   end
 
   test "an unretained entry past its grace goes; another build's rules go", %{
@@ -80,8 +98,12 @@ defmodule Argus.CLIGcTest do
     output = capture_io(fn -> assert Argus.CLI.collect(roots, grace: 0) == 0 end)
 
     assert output =~ "argus gc: #{store}: removed 1 ("
-    assert output =~ "removed 1 unpacked rule trees of other versions"
-    assert output =~ "removed 1 written rule modules unused for a week"
+    assert output =~ "removed 1 unpacked rule trees of other versions from #{unpacked}"
+
+    assert output =~
+             "removed 1 written rule modules unused for a week from " <>
+               Path.join([store, "dl", "rules"])
+
     refute Roux.Blob.member?(blob, digest)
     refute File.exists?(stale)
     assert File.dir?(own)

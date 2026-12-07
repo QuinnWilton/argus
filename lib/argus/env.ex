@@ -3,8 +3,8 @@ defmodule Argus.Env do
   # key it is asked by here, its name, who sets it, and what it does.
   @variables [
     {:home, "ARGUS_HOME", :user,
-     "The directory everything argus keeps between runs goes under. " <>
-       "Default: `$XDG_CACHE_HOME/argus`, else `~/.cache/argus`."},
+     "The directory everything argus keeps between runs goes under, and its runs' " <>
+       "scratch files. Default: `$XDG_CACHE_HOME/argus`, else `~/.cache/argus`."},
     {:xdg_cache_home, "XDG_CACHE_HOME", :user,
      "Where a user's caches go, as the XDG base directory specification has it: " <>
        "read only for `ARGUS_HOME`'s default."},

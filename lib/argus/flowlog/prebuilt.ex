@@ -225,6 +225,9 @@ defmodule Argus.FlowLog.Prebuilt do
     case :persistent_term.get(memo, nil) do
       nil ->
         verdict = check_runs(dir)
+        # A bundle in use says so, once per VM: a collection keeps one
+        # of another release for as long as runs use it (`stale/2`).
+        _ = File.touch(dir)
         :persistent_term.put(memo, verdict)
         verdict
 
@@ -306,13 +309,15 @@ defmodule Argus.FlowLog.Prebuilt do
   end
 
   @doc """
-  The unpacked bundles under the toolchain root `root` other than the one this
-  package offers, and their failed downloads: those of other releases,
-  which nothing here uses again. And what a download stopped in the
-  middle (a VM killed) left, an hour on.
+  What a collection removes of the bundles under the toolchain root
+  `root`: the unpacked bundles other than the one this package offers
+  that no run has used since `unused_since` (seconds since the epoch;
+  another version of argus on this machine may be running on one), the
+  failed downloads of other releases an hour on, and what a download
+  stopped in the middle (a VM killed) left, an hour on.
   """
-  @spec stale(Path.t()) :: [Path.t()]
-  def stale(root) do
+  @spec stale(Path.t(), integer()) :: [Path.t()]
+  def stale(root, unused_since) do
     keep =
       case offer() do
         {:ok, offer} -> offer.sha256
@@ -326,12 +331,21 @@ defmodule Argus.FlowLog.Prebuilt do
         for(
           name <- Enum.sort(names),
           name not in [keep, "#{keep}.failed"],
-          name =~ @digest or name =~ @failure,
-          do: Path.join(dir, name)
+          path = Path.join(dir, name),
+          (name =~ @digest and modified(path) < unused_since) or
+            (name =~ @failure and idle?(path)),
+          do: path
         ) ++ abandoned(dir)
 
       {:error, _} ->
         []
+    end
+  end
+
+  defp modified(path) do
+    case File.lstat(path, time: :posix) do
+      {:ok, %File.Stat{mtime: at}} -> at
+      {:error, _} -> 0
     end
   end
 

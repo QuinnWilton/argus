@@ -675,12 +675,6 @@ defmodule Argus.Run do
   end
 
   defp work_dir do
-    dir =
-      Path.join(System.tmp_dir!(), "argus_#{:os.getpid()}_#{System.unique_integer([:positive])}")
-
-    case File.mkdir_p(dir) do
-      :ok -> {:ok, dir}
-      {:error, reason} -> {:error, {:mkdir_failed, reason}}
-    end
+    with {:error, reason} <- Argus.Store.scratch(), do: {:error, {:mkdir_failed, reason}}
   end
 end

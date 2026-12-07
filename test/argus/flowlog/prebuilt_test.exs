@@ -399,7 +399,10 @@ defmodule Argus.FlowLog.PrebuiltTest do
 
       assert {:error, {:download_failed, _, :enoent}} = Prebuilt.fetch(progress: false)
       File.write!(other, "another release's")
-      assert Prebuilt.stale(root) == [other]
+      # It stands for its hour, as this release's does.
+      assert Prebuilt.stale(root, 0) == []
+      File.touch!(other, System.os_time(:second) - 3600)
+      assert Prebuilt.stale(root, 0) == [other]
 
       File.cp!(archive, later)
       assert :ok = Prebuilt.forget_failures()
@@ -428,7 +431,7 @@ defmodule Argus.FlowLog.PrebuiltTest do
       System.put_env("ARGUS_FLOWLOG_DIR", root)
       Application.put_env(:argus_beam, :flowlog_prebuilt, offer)
 
-      assert Prebuilt.stale(root) == [
+      assert Prebuilt.stale(root, 0) == [
                Path.join(prebuilt, ".fetch-1-2"),
                Path.join(prebuilt, ".fetch-1-2.tar.gz")
              ]

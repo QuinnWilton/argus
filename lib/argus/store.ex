@@ -10,6 +10,8 @@ defmodule Argus.Store do
                          and the programs rule modules were written as (`dl/rules/`)
       <home>/flowlog/    the engine toolchain (`Argus.FlowLog.Toolchain`) and argus's
                          own rules as files (`Argus.RuleTree`)
+      <home>/scratch/    what a run writes for its own use and removes as it ends
+                         (`scratch/1`): the facts and outputs of a solve in flight
       <home>/priors/     the answers to priors' questions (`Argus.Priors.Cache`)
       <home>/corpus/     the corpus's checkouts (`Argus.Corpus`)
       <home>/changes/    what `mix argus.changes` recorded of a commit
@@ -29,12 +31,21 @@ defmodule Argus.Store do
   ## Collection
 
   Nothing is removed unless it is asked for: `argus gc`, or `mix
-  argus.gc` (`collect/1`). A run never collects, so none stalls on it; a
+  argus.gc` (`collect/2`). A run never collects, so none stalls on it; a
   run of a project whose store has not been collected for a month says
   so (`overdue?/2`). A collection holds the store's lock
   (`collect.lock`, a directory naming the process that made it), so two
   never run over one store, and stamps the store when it is done
   (`gc.stamp`).
+
+  What goes is decided by what is on the disk, never by who collects: a
+  thing's age since a run last used it, or the death of the process
+  that made it. The environment of the collecting process (its `PATH`,
+  its Rust, its version of argus) names nothing to keep or to remove,
+  so a collection from a job, another checkout or another version takes
+  nothing a run here still uses. And it removes only entries of the
+  roots it is given (`collect/2`), each directly under a directory
+  argus made: a path anywhere else is never touched.
   """
 
   require Logger
@@ -46,17 +57,22 @@ defmodule Argus.Store do
 
   @typedoc """
   What a collection removed: the blob store's entries (`Roux.Blob.gc/2`'s
-  answer), and counts of the rest.
+  answer; `nil` where no store has been made), counts of the rest, and
+  each path it removed outside the blob store's own entries (`removed`,
+  sorted).
   """
   @type collected :: %{
           store: Path.t(),
-          blobs: map(),
+          flowlog: Path.t() | nil,
+          scratch_root: Path.t() | nil,
+          blobs: map() | nil,
           programs: non_neg_integer(),
           rule_trees: non_neg_integer(),
           toolchains: non_neg_integer(),
           engines: non_neg_integer(),
           logs: non_neg_integer(),
-          scratch: non_neg_integer()
+          scratch: non_neg_integer(),
+          removed: [Path.t()]
         }
 
   @day 24 * 60 * 60
@@ -128,6 +144,65 @@ defmodule Argus.Store do
 
       uid ->
         uid
+    end
+  end
+
+  # ── Scratch ─────────────────────────────────────────────────────────
+
+  @doc """
+  Where runs make their scratch directories: `scratch` under `home/0`.
+  Under the directory argus keeps everything in, so that what a killed
+  run leaves is where a collection looks for it (`collect/2`) and
+  nowhere a collection has no business removing from.
+  """
+  @spec scratch_root() :: Path.t()
+  def scratch_root, do: Path.join(home(), "scratch")
+
+  @doc """
+  Makes a scratch directory of the caller's own, named for this VM's OS
+  process (`argus_<kind>_<pid>_<n>`, or `argus_<pid>_<n>` for no kind)
+  so that a collection can tell one whose maker is gone. The caller
+  removes it when it is done. Under `scratch_root/0`; where that cannot
+  be made (a home a build sandbox cannot write), under the system's
+  temporary directory, in a directory of the user's own.
+  """
+  @spec scratch(String.t() | nil) :: {:ok, Path.t()} | {:error, File.posix()}
+  def scratch(kind \\ nil) do
+    name =
+      Enum.join(
+        ["argus", kind, :os.getpid(), System.unique_integer([:positive])]
+        |> Enum.reject(&is_nil/1),
+        "_"
+      )
+
+    fallback = Path.join([System.tmp_dir!(), "argus-#{uid()}", "scratch"])
+
+    with {:error, _} <- make_scratch(scratch_root(), name),
+         do: make_scratch(fallback, name)
+  end
+
+  @doc "`scratch/1`, raising `File.Error` where the directory cannot be made."
+  @spec scratch!(String.t() | nil) :: Path.t()
+  def scratch!(kind \\ nil) do
+    case scratch(kind) do
+      {:ok, dir} ->
+        dir
+
+      {:error, reason} ->
+        raise File.Error,
+          reason: reason,
+          action: "make a scratch directory under",
+          path: scratch_root()
+    end
+  end
+
+  defp make_scratch(root, name) do
+    dir = Path.join(root, name)
+
+    with :ok <- File.mkdir_p(root),
+         _ = File.chmod(root, 0o700),
+         :ok <- File.mkdir(dir) do
+      {:ok, dir}
     end
   end
 
@@ -209,15 +284,16 @@ defmodule Argus.Store do
 
     * `:store` (required) — a blob store's directory: its entries that
       no manifest retains (`Roux.Blob.gc/2`, with `:grace` and `:keep`
-      of `opts`), and the programs rule modules were written as there
-      (`dl/rules/`) that no run used for a week;
+      of `opts`), the programs rule modules were written as there
+      (`dl/rules/`) that no run used for a week, and the scratch
+      directories and writes in flight of processes that are gone;
     * `:flowlog` — a toolchain directory (`Argus.FlowLog.Toolchain.root/0`):
-      the toolchains and rule trees of other builds of argus, the
-      prebuilt bundles of other releases, and under the current
-      toolchain the plans of programs no run solved for a week and the
-      logs as old;
-    * `:scratch` — a temporary directory: the scratch directories of
-      argus runs whose VM is gone.
+      the toolchains no run used for a month, the rule trees of other
+      builds of argus a day old, the prebuilt bundles of other releases
+      a month old, and under each toolchain that stays the plans of
+      programs no run solved for a week and the logs as old;
+    * `:scratch` — a scratch directory (`scratch_root/0`): the scratch
+      directories of argus runs whose VM is gone.
 
   The command gives the machine's roots; anything else that collects, a
   test among them, names roots of its own and touches no one else's.
@@ -225,53 +301,90 @@ defmodule Argus.Store do
   The collection holds the store's lock while it runs, and answers
   `{:error, {:locked, pid}}` where a collection by a live process
   holds it. It stamps the store as it ends. A store another user could
-  have written is `{:error, %Roux.Blob.TrustError{}}`.
+  have written is `{:error, %Roux.Blob.TrustError{}}`. Where no store
+  has been made at `:store`, none is: the other roots are collected,
+  and nothing is locked or stamped.
   """
   @spec collect(keyword(), keyword()) :: {:ok, collected()} | {:error, term()}
   def collect(roots, opts \\ []) when is_list(roots) and is_list(opts) do
     root = Keyword.fetch!(roots, :store)
     now = Keyword.get(opts, :now, System.os_time(:second))
 
-    with {:ok, store} <- Roux.Blob.open(root),
-         :ok <- lock(root) do
-      try do
-        blobs = Roux.Blob.gc(store, Keyword.take(opts, [:grace, :keep]))
-        programs = remove(older(ls(Path.join([root, "dl", "rules"])), now - @week))
-
-        flowlog = collect_flowlog(Keyword.get(roots, :flowlog), now)
-        scratch = collect_scratch(Keyword.get(roots, :scratch))
-        File.touch!(Path.join(root, "gc.stamp"), now)
-
-        {:ok,
-         Map.merge(flowlog, %{store: root, blobs: blobs, programs: programs, scratch: scratch})}
-      after
-        unlock(root)
+    if File.exists?(root) do
+      with {:ok, store} <- Roux.Blob.open(root),
+           :ok <- lock(root) do
+        try do
+          blobs = Roux.Blob.gc(store, Keyword.take(opts, [:grace, :keep]))
+          collected = collect_rest(roots, blobs, now)
+          File.touch!(Path.join(root, "gc.stamp"), now)
+          {:ok, collected}
+        after
+          unlock(root)
+        end
       end
+    else
+      # No store has been made there, and collecting is no reason to make
+      # one. The other roots are collected all the same: each removal is
+      # of a thing nothing uses, which two collections may both attempt.
+      {:ok, collect_rest(roots, nil, now)}
     end
   end
 
-  @doc "What a collection removed, as the lines a command prints."
+  defp collect_rest(roots, blobs, now) do
+    root = Keyword.fetch!(roots, :store)
+    flowlog = Keyword.get(roots, :flowlog)
+    scratch = Keyword.get(roots, :scratch)
+
+    going =
+      [programs: older(ls(Path.join([root, "dl", "rules"])), now - @week)] ++
+        flowlog_going(flowlog, now) ++
+        [scratch: scratch_going(root, scratch)]
+
+    removed =
+      for {_kind, paths} <- going,
+          path <- paths,
+          do: remove(path, Enum.reject([root, flowlog, scratch], &is_nil/1))
+
+    Map.merge(
+      Map.new(going, fn {kind, paths} -> {kind, length(paths)} end),
+      %{
+        store: root,
+        flowlog: flowlog,
+        scratch_root: scratch,
+        blobs: blobs,
+        removed: Enum.sort(removed)
+      }
+    )
+  end
+
+  @doc "What a collection removed, and where it was, as the lines a command prints."
   @spec describe(collected()) :: [String.t()]
   def describe(collected) do
-    %{blobs: blobs} = collected
+    blobs = collected.blobs || %{removed: 0, bytes: 0, kept: 0, partial: false}
 
     counted =
-      for {key, text} <- [
-            programs: "written rule modules unused for a week",
-            rule_trees: "unpacked rule trees of other versions",
-            toolchains: "toolchains and bundles of other versions",
-            engines: "plans of programs unsolved for a week",
-            logs: "engine logs older than a week",
-            scratch: "scratch directories of runs that are gone"
+      for {key, text, place} <- [
+            {:programs, "written rule modules unused for a week",
+             Path.join([collected.store, "dl", "rules"])},
+            {:rule_trees, "unpacked rule trees of other versions",
+             collected.flowlog && Path.join(collected.flowlog, "dl")},
+            {:toolchains, "toolchains unused for a month and bundles of other versions",
+             collected.flowlog},
+            {:engines, "plans of programs unsolved for a week", collected.flowlog},
+            {:logs, "engine logs older than a week", collected.flowlog},
+            {:scratch, "scratch directories of runs that are gone", scratch_places(collected)}
           ],
           count = Map.fetch!(collected, key),
           count > 0,
-          do: "removed #{count} #{text}"
+          do: "removed #{count} #{text} from #{place}"
 
-    [
-      "#{collected.store}: removed #{blobs.removed} (#{blobs.bytes} bytes), kept #{blobs.kept}"
-      | counted
-    ] ++
+    stored =
+      if collected.blobs,
+        do:
+          "#{collected.store}: removed #{blobs.removed} (#{blobs.bytes} bytes), kept #{blobs.kept}",
+        else: "#{collected.store}: no store there, so no entry to collect"
+
+    [stored | counted] ++
       if blobs.partial do
         [
           "a root or trace changed as it was read, so no stored entry was removed: " <>
@@ -282,16 +395,19 @@ defmodule Argus.Store do
       end
   end
 
-  defp collect_flowlog(nil, _now), do: %{rule_trees: 0, toolchains: 0, engines: 0, logs: 0}
+  defp scratch_places(%{store: store, scratch_root: nil}), do: store
+  defp scratch_places(%{store: store, scratch_root: scratch}), do: "#{scratch} and #{store}"
 
-  defp collect_flowlog(root, now) do
+  defp flowlog_going(nil, _now), do: [rule_trees: [], toolchains: [], engines: [], logs: []]
+
+  defp flowlog_going(root, now) do
     alias Argus.FlowLog.{Prebuilt, Toolchain}
 
-    current = Toolchain.current_key()
     tree = Argus.RuleTree.Embedded.digest()
 
-    # Another version's tree is never read again by this one, and a
-    # tree half unpacked by a VM that is gone is nobody's.
+    # Another version's tree is read by that version alone, which unpacks
+    # it again in a moment, and a tree half unpacked by a VM that is gone
+    # is nobody's.
     trees =
       for path <- ls(Path.join(root, "dl")),
           name = Path.basename(path),
@@ -299,27 +415,27 @@ defmodule Argus.Store do
           Regex.match?(~r/\A\.?[0-9a-f]{64}(\.\d+\.\d+)?\z/, name),
           do: path
 
+    # A toolchain is kept for as long as runs use it, whoever collects:
+    # the one this process would build is not what another checkout, an
+    # older argus or a job with another `PATH` runs on.
+    {unused, kept} =
+      Enum.split_with(Toolchain.all(root), &(Toolchain.used(&1) < now - @overdue))
+
     engines =
-      if current do
-        dir = Path.join(root, current)
-        logs = Path.join(dir, "logs")
+      for dir <- kept,
+          path <- ls(Path.join(dir, "engines")),
+          not compiled?(path),
+          used(path, Path.join([dir, "logs", "run-#{Path.basename(path)}.log"])) < now - @week,
+          do: path
 
-        for path <- ls(Path.join(dir, "engines")),
-            not compiled?(path),
-            used(path, Path.join(logs, "run-#{Path.basename(path)}.log")) < now - @week,
-            do: path
-      else
-        []
-      end
+    logs = for dir <- kept, path <- older(ls(Path.join(dir, "logs")), now - @week), do: path
 
-    logs = if current, do: older(ls(Path.join([root, current, "logs"])), now - @week), else: []
-
-    %{
-      rule_trees: remove(older(trees, now - @day)),
-      toolchains: remove(Toolchain.stale(root, current) ++ Prebuilt.stale(root)),
-      engines: remove(engines),
-      logs: remove(logs)
-    }
+    [
+      rule_trees: older(trees, now - @day),
+      toolchains: unused ++ Prebuilt.stale(root, now - @overdue),
+      engines: engines,
+      logs: logs
+    ]
   end
 
   # A compiled engine took minutes to build, and goes only with its
@@ -330,22 +446,33 @@ defmodule Argus.Store do
   # every run.
   defp used(dir, log), do: max(mtime(dir), mtime(log))
 
-  # A scratch directory of a run's, as each maker names its own: the OS
+  # A scratch directory of a run's, as `scratch/1` names it: the OS
   # process, then a number.
-  @scratch ~r/\Aargus_(?:flowlog_solve_|flowlog_|bench_)?(\d+)_\d+\z/
+  @scratch ~r/\Aargus_(?:[a-z_]+_)?(\d+)_\d+\z/
 
-  defp collect_scratch(nil), do: 0
+  # What a process of the blob store's names its own by
+  # (`Roux.Blob.IO.ospid/0`): its OS process and its VM's token, then a
+  # number.
+  @in_store ~r/\A(\d+)\.[0-9a-f]+-\d+\z/
 
-  # A run's scratch directory names the VM that made it by its OS
-  # process: one whose process is gone was left by a VM that was killed.
-  defp collect_scratch(tmp) do
-    gone =
-      for path <- ls(tmp),
-          [_, pid] <- [Regex.run(@scratch, Path.basename(path))],
-          not alive?(pid),
-          do: path
+  # What a VM that was killed left: a scratch directory names its maker
+  # by its OS process, and one whose process is gone is no run's. The
+  # blob store's own collection takes its leftovers a day on, whoever
+  # made them; here they go as soon as their maker has.
+  defp scratch_going(store, scratch) do
+    candidates =
+      for {dir, pattern} <- [
+            {scratch, @scratch},
+            {Path.join(store, "scratch"), @in_store},
+            {Path.join(store, "tmp"), @in_store}
+          ],
+          dir != nil,
+          path <- ls(dir),
+          [_, pid] <- [Regex.run(pattern, Path.basename(path))],
+          do: {path, pid}
 
-    remove(gone)
+    live = alive(candidates |> Enum.map(&elem(&1, 1)) |> Enum.uniq())
+    for {path, pid} <- candidates, not MapSet.member?(live, pid), do: path
   end
 
   # ── The lock ────────────────────────────────────────────────────────
@@ -401,9 +528,29 @@ defmodule Argus.Store do
 
   defp unlock(root), do: File.rm_rf(Path.join(root, "collect.lock"))
 
-  defp alive?(pid) do
-    Regex.match?(~r/\A\d+\z/, pid) and
-      match?({_, 0}, System.cmd("kill", ["-0", pid], stderr_to_stdout: true))
+  defp alive?(pid), do: Regex.match?(~r/\A\d+\z/, pid) and MapSet.member?(alive([pid]), pid)
+
+  # Those of `pids` that name a process here, asked of one shell however
+  # many there are: a store that thousands of killed runs left scratch
+  # in would otherwise start a program for each. `kill -0` signals
+  # nothing. When the shell cannot be asked, every process is taken to
+  # be there, and what is its stays.
+  defp alive([]), do: MapSet.new()
+
+  defp alive(pids) do
+    script = ~S(for pid do kill -0 "$pid" 2>/dev/null && echo "$pid"; done; true)
+
+    pids
+    |> Enum.chunk_every(1000)
+    |> Enum.flat_map(fn chunk ->
+      case System.cmd("/bin/sh", ["-c", script, "sh" | chunk]) do
+        {out, 0} -> String.split(out, "\n", trim: true)
+        {_out, _status} -> chunk
+      end
+    end)
+    |> MapSet.new()
+  rescue
+    _ -> MapSet.new(pids)
   end
 
   # ── Files ───────────────────────────────────────────────────────────
@@ -425,8 +572,17 @@ defmodule Argus.Store do
     end
   end
 
-  defp remove(paths) do
-    Enum.each(paths, &File.rm_rf/1)
-    length(paths)
+  # Every path a collection removes was listed from under one of its
+  # roots. Held here once more, where the removal is: a path that is
+  # under none of them is a bug in what listed it, and is not removed.
+  defp remove(path, roots) do
+    unless Enum.any?(roots, &String.starts_with?(Path.expand(path), Path.expand(&1) <> "/")) do
+      raise ArgumentError,
+            "argus gc: refusing to remove #{path}, which is under none of the roots " <>
+              "being collected (#{Enum.join(roots, ", ")})"
+    end
+
+    _ = File.rm_rf(path)
+    path
   end
 end

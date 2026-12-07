@@ -597,15 +597,5 @@ defmodule Argus.FlowLog.Hosted do
     end)
   end
 
-  defp scratch_dir do
-    dir =
-      Path.join(
-        System.tmp_dir!(),
-        "argus_flowlog_solve_#{:os.getpid()}_#{System.unique_integer([:positive])}"
-      )
-
-    File.rm_rf(dir)
-    File.mkdir_p!(dir)
-    dir
-  end
+  defp scratch_dir, do: Argus.Store.scratch!("flowlog_solve")
 end

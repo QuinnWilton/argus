@@ -379,7 +379,7 @@ defmodule Argus.CLI do
         [
           store: store || Argus.Store.root(),
           flowlog: Toolchain.root(),
-          scratch: System.tmp_dir!()
+          scratch: Argus.Store.scratch_root()
         ],
         Enum.reject([grace: options.grace, keep: options.keep], &is_nil(elem(&1, 1)))
       )
@@ -419,8 +419,10 @@ defmodule Argus.CLI do
   What `argus gc` and `mix argus.gc` do to the roots they are given
   (`Argus.Store.collect/2`), saying what went. Answers the command's
   exit status: 0 collected or nothing to collect, 3 a store that could
-  not be collected (another user could have written it, or another
-  collection holds it).
+  not be collected (another user could have written it, another
+  collection holds it, or what is there is no store). Where no store
+  has been made yet, the toolchains and the scratch directories are
+  collected all the same.
 
   The commands give the machine's roots, which every checkout on it
   shares. They are arguments so that anything else that collects, a
@@ -430,26 +432,26 @@ defmodule Argus.CLI do
   def collect(roots, opts \\ []) do
     dir = Keyword.fetch!(roots, :store)
 
-    if File.dir?(dir) do
-      case Argus.Store.collect(roots, opts) do
-        {:ok, collected} ->
-          IO.puts("argus gc: " <> Enum.join(Argus.Store.describe(collected), "; "))
-          0
+    case Argus.Store.collect(roots, opts) do
+      {:ok, collected} ->
+        IO.puts("argus gc: " <> Enum.join(Argus.Store.describe(collected), "; "))
+        0
 
-        {:error, {:locked, pid}} ->
-          error(3, "#{dir} is being collected by another process (#{pid})")
+      {:error, {:locked, pid}} ->
+        error(3, "#{dir} is being collected by another process (#{pid})")
 
-        {:error, %Roux.Blob.TrustError{} = trust} ->
-          error(3, Exception.message(trust))
+      {:error, %Roux.Blob.TrustError{} = trust} ->
+        error(3, Exception.message(trust))
 
-        {:error, reason} ->
-          error(3, "#{dir} is not a store argus can collect: #{inspect(reason)}")
-      end
-    else
-      IO.puts("argus gc: #{dir}: nothing to collect")
-      0
+      {:error, reason} ->
+        error(3, "#{dir} is not a store argus can collect: #{describe_store_error(reason)}")
     end
   end
+
+  defp describe_store_error(reason) when is_atom(reason),
+    do: reason |> :file.format_error() |> to_string()
+
+  defp describe_store_error(reason), do: inspect(reason)
 
   @doc "argus's version, the runtime's, and the engine toolchain's."
   @spec version() :: String.t()

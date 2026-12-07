@@ -329,9 +329,11 @@ defmodule Argus.CLI.Options do
     The blob store is the configuration's `store`, else $ARGUS_CACHE_DIR, else
     $ARGUS_HOME/store ($XDG_CACHE_HOME/argus/store, else ~/.cache/argus/store).
     The engine toolchain and argus's own rules are kept apart from it, in
-    $ARGUS_FLOWLOG_DIR ($ARGUS_HOME/flowlog). No run removes anything from
-    either: `argus gc` collects the store a run here would use, the toolchains
-    of other versions and what runs that were killed left behind.
+    $ARGUS_FLOWLOG_DIR ($ARGUS_HOME/flowlog), and a run's scratch files in
+    $ARGUS_HOME/scratch. No run removes anything from them: `argus gc`
+    collects the store a run here would use, the toolchains no run has used
+    for a month and what runs that were killed left behind, says what went
+    and from where, and removes nothing outside those directories.
     """
   end
 end

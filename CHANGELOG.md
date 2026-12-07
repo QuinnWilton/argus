@@ -833,9 +833,28 @@ nothing read.
 - `argus gc` and `mix argus.gc` collect the store the project they are
   run in names (`store:`), where they collected the environment's
   alone; they take the store's lock (`collect.lock`), stamp it, and
-  also remove the toolchains and rule trees of other versions, the
-  plans and logs of programs unsolved for a week, and the scratch
-  directories of runs that were killed.
+  also remove the toolchains no run has used for a month, the rule
+  trees of other versions, the plans and logs of programs unsolved for
+  a week, and the scratch directories of runs that were killed. Each
+  line of what they print says how many went and from which directory.
+- What a collection removes is decided by what is on the disk (when a
+  run last used a thing, whether the process that made it is alive),
+  never by the collecting process's own environment. A toolchain is
+  kept by its last use, whichever Rust or version of argus built it: a
+  collection from a job without Rust on its `PATH`, from another
+  checkout or under another `rustc` takes no toolchain a run here is
+  using. (Until this release's last builds, it removed every toolchain
+  but the one the collecting process would build.)
+- A run's scratch directories are under `ARGUS_HOME` (`scratch/`),
+  where they were in the system's temporary directory whatever
+  `ARGUS_HOME` said, and a collection removes those of runs that were
+  killed from there and from the store itself (the store's own
+  leftovers went only a day on). A collection removes nothing outside
+  the directories it is given: it no longer reads the temporary
+  directory at all. Scratch that earlier builds left there
+  (`$TMPDIR/argus_*`) is the system's to clean, or yours.
+- `argus gc` where no store has been made yet collects the toolchains
+  and the scratch directories all the same, and makes no store.
 - `ARGUS_HOME` moves everything argus keeps; unset, it is
   `$XDG_CACHE_HOME/argus`, else `~/.cache/argus`, where the store and
   the toolchain were. The priors' answers and the corpus's checkouts
@@ -843,7 +862,7 @@ nothing read.
   whatever it said): move `~/.cache/argus/priors` there, or set
   `ARGUS_PRIORS_DIR`. An empty variable is an unset one, for every
   variable (`Argus.Env` lists them).
-- A tree of rules an argus before 0.25 unpacked inside the store
+- A tree of rules 0.25 or an earlier argus unpacked inside the store
   (`<store>/dl/<digest>/`) is no longer removed by a collection:
   delete it by hand.
 

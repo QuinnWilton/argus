@@ -340,16 +340,7 @@ defmodule Argus.FlowLog.Bench do
     end)
   end
 
-  defp scratch_dir do
-    dir =
-      Path.join(
-        System.tmp_dir!(),
-        "argus_bench_#{:os.getpid()}_#{System.unique_integer([:positive])}"
-      )
-
-    File.mkdir_p!(dir)
-    dir
-  end
+  defp scratch_dir, do: Argus.Store.scratch!("bench")
 
   @doc "Writes `measures` to `path` as JSON."
   @spec write!(Path.t(), [measure()]) :: :ok
