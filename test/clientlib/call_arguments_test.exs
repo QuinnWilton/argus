@@ -21,6 +21,14 @@ defmodule Argus.Clientlib.CallArgumentsTest do
           end
         end
 
+        def made(scale) do
+          at = stamp(scale)
+          :ets.lookup(:stamps, {scale, at})
+          helper(at, {scale, at})
+        end
+
+        def stamp(scale), do: div(System.system_time(:millisecond), scale)
+
         def far(a, b, c, d, %{ref: ref}), do: wide(a, b, c, d, ref)
         def helper(x, y), do: {x, y}
         def wide(a, b, c, d, e), do: {a, b, c, d, e}
@@ -308,6 +316,28 @@ defmodule Argus.Clientlib.CallArgumentsTest do
                [["0", ":config"], ["1", "3"], ["1", ":config"]]
 
       assert from(facts, :call_arg_tuple, "row_key/1") == []
+    end
+
+    test "a value the caller made, by the name the caller's own operations give it",
+         %{facts: facts} do
+      # A tuple of named values is named by their spelling, whole.
+      assert Enum.sort(from(facts, :call_arg_made, "tuple/2")) == [
+               ["0", {:tuple, "{literal :users, param 0}"}],
+               ["1", {:tuple, "{field :table, literal 7, param 0}"}]
+             ]
+
+      # One call's result is the instruction that made it, and a tuple
+      # built around it names it so. Only at the call into the program:
+      # the lookup is the runtime's.
+      assert [["0", {:local, site}], ["1", {:tuple, spelled}]] =
+               Enum.sort(from(facts, :call_arg_made, "made/1"))
+
+      assert site =~ "Argus.CallArgsTest.Named:made/1#"
+      assert spelled == "{param 0, local #{site}}"
+
+      # A parameter, a field and an element are the other relations'.
+      assert from(facts, :call_arg_made, "field/1") == []
+      assert from(facts, :call_arg_made, "element/1") == []
     end
 
     test "nothing past the fourth position", %{facts: facts} do

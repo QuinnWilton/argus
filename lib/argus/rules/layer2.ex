@@ -62,6 +62,12 @@ defmodule Argus.Rules.Layer2 do
   input arg_field(id: instr_id, pos: number, key: symbol)
 
   @doc """
+  An argument that is a value the calling function made: a tuple it builds of values that each have a name, or the result of one instruction, named as a shared-state operation in that function on the same value is (`Argus.Extractor.Identity`). Only at a call of a function that is not the runtime's, and only an argument that is no parameter, literal, map field or element of a parameter, which the other argument relations name.
+
+  """
+  input arg_made(id: instr_id, pos: number, value: ident)
+
+  @doc """
   A call argument that is the calling function's own parameter on every path that reaches the call, through copies.
 
   """

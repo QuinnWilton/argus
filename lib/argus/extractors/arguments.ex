@@ -26,6 +26,10 @@ defmodule Argus.Extractors.Arguments do
   #   read from a map under a key, taken out of a parameter, matched out
   #   of a row a read found, and what a tuple argument's first elements
   #   are
+  # - `arg_made`: an argument that is a value the function made (a tuple
+  #   of named values, one instruction's result), at a call into the
+  #   program, by the name a shared-state operation on the same value has
+  #   in the function (`made/3`)
   # - `runtime_module`: a called module that belongs to the runtime
   # - `apply_site`: an `apply`, whose module and function are arguments
   # - `term_element`, `term_size`, `term_tail`, `term_fun`, `atom_name`,
@@ -37,6 +41,9 @@ defmodule Argus.Extractors.Arguments do
 
   alias Argus.Extractor.Captures
   alias Argus.Extractor.Handed
+  alias Argus.Extractor.Helpers
+  alias Argus.Extractor.Identity
+  alias Argus.Extractor.Runtime
   alias Argus.InstrId
   alias Argus.Kernels
 
@@ -47,6 +54,7 @@ defmodule Argus.Extractors.Arguments do
       :arg_cells,
       :arg_element,
       :arg_field,
+      :arg_made,
       :arg_param,
       :arg_result,
       :arg_row_key,
@@ -75,15 +83,18 @@ defmodule Argus.Extractors.Arguments do
     # The graph hands a function its own closure's captures alone; a
     # whole module's are worked out here.
     origins = Map.get_lazy(module_data, :capture_origins, fn -> Captures.origins(module_data) end)
+    made_by = Identity.origins_index(module_data)
 
     Enum.reduce(functions, %{}, fn {:function, name, arity, _entry, instrs} = function, facts ->
       if candidate_instructions?(instrs) do
+        func = InstrId.func_id(mod, name, arity)
         # The kernel's rows are the function's own, whoever calls it.
         rows = Handed.outside(fn -> Kernels.Arguments.rows(mod, function) end)
 
         rows
         |> handed(instrs)
-        |> Map.merge(captured(InstrId.func_id(mod, name, arity), origins))
+        |> Map.merge(captured(func, origins))
+        |> Map.merge(made(instrs, func, made_by))
         |> Enum.reduce(facts, fn {relation, rows}, facts ->
           encoded = encode(rows)
           Map.update(facts, relation, encoded, &(encoded ++ &1))
@@ -118,6 +129,50 @@ defmodule Argus.Extractors.Arguments do
           rows
       end
     end)
+  end
+
+  # The positions `call_arg` and its siblings answer for.
+  @tracked 4
+
+  # An argument that is a value the function made, by the name a
+  # shared-state operation on that value has in the function
+  # (`Identity.key_identity/4` with the function's origins): the tuple
+  # `{key, window(scale)}` handed to a helper that looks it up is the
+  # key the caller's own insert names, so a check in the helper and an
+  # act in the caller are on one key (`CheckThenAct.lift`). Asked of
+  # calls into the program alone: no rule translates an identity across
+  # a call of the runtime's, whose operations are named where they
+  # stand. The kernel's walks ask the same question without origins,
+  # which names a parameter, a literal, a field or an element and
+  # leaves a made value dynamic.
+  defp made(instrs, func, made_by) do
+    rows =
+      for {instr, idx} <- Enum.with_index(instrs),
+          {:ok, arity} <- [program_call(instr)],
+          pos <- 0..(min(arity, @tracked) - 1)//1,
+          value <- [made_value(instrs, idx, pos, {made_by, func})],
+          value != nil,
+          do: {InstrId.mint(func, idx), pos, value}
+
+    if rows == [], do: %{}, else: %{arg_made: rows}
+  end
+
+  # The arity of a call of a function that is not the runtime's.
+  defp program_call(instr) do
+    with :none <- Helpers.match_remote_call(instr),
+         :none <- Helpers.match_local_call(instr) do
+      :none
+    else
+      {:ok, mod, _name, arity} -> if Runtime.module?(mod), do: :none, else: {:ok, arity}
+    end
+  end
+
+  defp made_value(instrs, idx, pos, origins) do
+    case Identity.key_identity(instrs, idx, {:x, pos}, origins) do
+      {"local", _site} = identity -> Identity.value(identity)
+      {"tuple", _spelled} = identity -> Identity.value(identity)
+      _named_otherwise -> nil
+    end
   end
 
   # A closure's captured parameters, and the ones that are a parameter

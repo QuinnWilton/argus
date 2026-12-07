@@ -15,7 +15,7 @@ defmodule Argus.Rules.Clientlib.CallArguments do
   it is an atom, a number or a binary (`call_arg`); the caller's
   parameter it is (`call_arg_forward`); and otherwise `dynamic`, with
   what names it beside that (`call_arg_field`, `call_arg_element`,
-  `call_arg_tuple`).
+  `call_arg_tuple`, `call_arg_made`).
   """
 
   use Herbrand.Rules
@@ -97,6 +97,12 @@ defmodule Argus.Rules.Clientlib.CallArguments do
     arg_tuple(id: i, pos: p, index: n, value: v)
     tracked_position(p)
     not arg_row_key(id: i, pos: p)
+  end
+
+  rule call_arg_made(caller: f, callee: g, arg_pos: p, value: v) do
+    callee_site(id: i, caller: f, callee: g)
+    arg_made(id: i, pos: p, value: v)
+    tracked_position(p)
   end
 
   rule infinity_arg(caller: f, callee: g, arg_pos: p) do

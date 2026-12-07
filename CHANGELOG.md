@@ -393,7 +393,11 @@ relation (`sync_call_site`, `sync_call_timeout`, `rpc_call`,
 `trap_exit`, `untrap_exit`, `trap_flag_unread`, `exit_call`,
 `exit_reason`, `started_as`, `monitor_call` and `monitor_type`; `call_tag` and `call_tag_arity` moved to it from
 stage 0. `rpc_timeout_param` is not among them: it is gone, and
-`rpc_call`'s `timeout` holds its position (`param(pos)`).
+`rpc_call`'s `timeout` holds its position (`param(pos)`). The stage
+publishes one relation that is new, `call_arg_made(caller, callee,
+arg_pos, value)`: an argument that is a value its caller made (a tuple
+built of named values, one instruction's result), under the `ident`
+that names it in the caller, from the new fact `arg_made`.
 
 - `Argus.Pipeline.extract/2` and a facts directory straight from the
   extractors do not hold them. Over a directory, derive the stage:
@@ -490,9 +494,10 @@ supervisor_site(m, {:at, site})
   | `ident` | `table(table)`, `part(index, of)` | `ets_table(table)`, `element_of(index, of)` |
 
   An id is computed from these names, so a facts directory an earlier
-  build wrote is extracted again (the facts format is 12, for this, for
+  build wrote is extracted again (the facts format is 13, for this, for
   the fact columns below that changed what they hold, and for the facts
-  the rules now read that an earlier directory has none of).
+  the rules now read that an earlier directory has none of:
+  `untested_clause` and `arg_made`).
 - A parameter's position and an arity are numbers wherever a relation
   holds one. Rules and host code that wrote
   one as text (`arg_pos: "0"`, `{:param, "2"}`, `arity: "3"`) write the
@@ -1418,6 +1423,17 @@ and by relations between the fixtures, and each has a fixture pair.
     other check-then-act findings were reported for such a pair only
     where one function held both. Held by a generated scenario
     (`row_missing`).
+  - A check and an act under a key their function builds meet where
+    the key is handed to a helper that holds one of them, or to two
+    that hold both (a rate limiter's `full_key = {key, window(scale)}`
+    looked up by `read_row(full_key)` and inserted under): `ets_check_then_act`
+    and the other check-then-act findings were reported for such a
+    pair only where one function held the lookup and the write. A
+    callee's key that is its parameter was translated to the caller's
+    parameter, a literal, a field or an element, and to no value the
+    caller made. Helpers handed two keys the function builds are no
+    pair. Held by a generated scenario (`row_harm`) and a fixture's
+    twins.
   - A start's `name:` option is read where the compiler swaps the
     options into place, as it does after a fun
     (`Agent.start_link(fn -> %{} end, name: name)` in a helper): the

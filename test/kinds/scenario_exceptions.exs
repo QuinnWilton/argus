@@ -55,24 +55,6 @@
         "start_child's registry is any."
   },
   %{
-    name: "a row under a key its function builds, its read or its insert in a helper",
-    property: :planted,
-    knobs: %{class: :row_harm, harm: :clobber_array, helper: [:check, :act, :accessors]},
-    reason:
-      "A miss of `CheckThenAct.lift` (clientlib/check_then_act.ex), and nothing of " <>
-        "counters: the class's key is `{key, window(scale)}`, a tuple `hit/2` builds " <>
-        "and hands to the helper, where it is the helper's parameter. A callee's " <>
-        "parameter is translated to the caller's parameter it forwards, a literal, a " <>
-        "field or an element (`call_arg`, `call_arg_forward`, `call_arg_field`, " <>
-        "`call_arg_element`), and no fact says an argument is a tuple or a local " <>
-        "value the caller made, so the helper's check or act is never in `hit/2`'s " <>
-        "terms and the pair does not meet (measured: `rows.lift` has no row for the " <>
-        "parameter). With the lookup and the insert in one function it is reported " <>
-        "(`clobber`, races/ets_rows.ex), and the other harms, keyed by a parameter, " <>
-        "are reported through the same helpers. The fix is a fact of the argument's " <>
-        "identity where the caller builds it, and a `lift` rule that reads it."
-  },
-  %{
     name: "a rival's delete in an accessor handed its caller's own pid",
     property: :repaired,
     knobs: %{class: :row_rival, rival: :accessor, repair: :own_row},

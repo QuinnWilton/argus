@@ -137,6 +137,25 @@ defmodule Argus.Schema.Arguments do
         """
       },
       %{
+        name: :arg_made,
+        layer: 2,
+        fields: [
+          {:id, :instr_id, "instruction ID of the call"},
+          {:pos, :number, "0-based argument position (the first four)"},
+          {:value, {:value, :ident},
+           "what names the argument in the caller: `local`, the one instruction that " <>
+             "made it, or `tuple`, the spelling of a tuple of named values"}
+        ],
+        doc: """
+        An argument that is a value the calling function made: a tuple it builds of \
+        values that each have a name, or the result of one instruction, named as a \
+        shared-state operation in that function on the same value is \
+        (`Argus.Extractor.Identity`). Only at a call of a function that is not the \
+        runtime's, and only an argument that is no parameter, literal, map field or \
+        element of a parameter, which the other argument relations name.
+        """
+      },
+      %{
         name: :runtime_module,
         layer: 2,
         fields: [

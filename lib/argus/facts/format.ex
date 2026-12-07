@@ -59,7 +59,11 @@ defmodule Argus.Facts.Format do
   # (`untested_clause`), which the rule that reports such a clause reads
   # to name it: a directory of format 11 has none, and every such clause
   # would be reported without its head.
-  @format 12
+  # 13: an argument that is a value its caller made is a fact
+  # (`arg_made`), which the arguments stage publishes for the rule that
+  # translates a callee's key into its caller's terms: a directory of
+  # format 12 has none, and no pair meets across such a call.
+  @format 13
 
   @file_name "facts.format"
 

@@ -273,6 +273,17 @@ defmodule Argus.Rules.Staged.Arguments do
            shared: true
 
   @doc """
+  A call argument that is a value the caller made, as the `ident` that
+  names it in the caller: `tuple`, a tuple built of named values, or
+  `local`, one instruction's result. A shared-state operation the caller
+  makes on the same value has the same name, so a key the caller builds
+  and hands down is one key in the caller and under the call. Only at a
+  call of a function that is not the runtime's.
+  """
+  relation call_arg_made(caller: func_id, callee: func_id, arg_pos: number, value: ident),
+    shared: true
+
+  @doc """
   A literal module and function plus a list of known length, passed at
   consecutive positions starting at `pos` to a function that is not the
   runtime's. Identifies an MFA (`target`, `Mod:fun/arity`) for

@@ -156,6 +156,7 @@ defmodule Argus.Extractors.OTPTest do
       :call_arg_field,
       :call_arg_element,
       :call_arg_tuple,
+      :call_arg_made,
       :infinity_arg,
       :mfa_arg,
       :impure_call,

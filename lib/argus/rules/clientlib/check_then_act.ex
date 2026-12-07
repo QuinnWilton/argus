@@ -222,6 +222,16 @@ defmodule Argus.Rules.Clientlib.CheckThenAct do
       call_arg_tuple(caller: f, callee: g, arg_pos: n, index: i, value: s2)
     end
 
+    # A value the caller made and hands whole: the tuple `{key, window(scale)}` built
+    # once and handed to the helper that reads and to the one that writes is, in the
+    # caller, the key its own operation on that value names (call_arg_made). The name
+    # is the caller's alone, so it is lifted no further: a caller of the caller is
+    # handed its parts, or nothing.
+    rule lift(caller: f, callee: g, ident: {:param, n}, lifted: made) do
+      needs(g, {:param, n})
+      call_arg_made(caller: f, callee: g, arg_pos: n, value: made)
+    end
+
     # Check carriers
 
     @doc """

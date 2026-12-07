@@ -68,6 +68,7 @@ defmodule Argus.Rules.Arguments do
   output call_arg_field, file: "call_arg_field.facts"
   output call_arg_element, file: "call_arg_element.facts"
   output call_arg_tuple, file: "call_arg_tuple.facts"
+  output call_arg_made, file: "call_arg_made.facts"
   output mfa_arg, file: "mfa_arg.facts"
   output infinity_arg, file: "infinity_arg.facts"
 
