@@ -824,6 +824,48 @@ defmodule Herbrand.RulesTest do
                Herbrand.Rules.facts(Tables, :option_key)
     end
 
+    # However a fact is written, it is the same row: by position, by
+    # field in any order, of a relation the module declares or includes.
+    property "a fact written by field is the row written by position" do
+      check all(
+              rows <-
+                list_of(tuple({string(:alphanumeric), string(:alphanumeric), integer()}),
+                  min_length: 1,
+                  max_length: 4
+                ),
+              orders <- list_of(shuffle([:function, :key, :position]), length: length(rows)),
+              included? <- boolean(),
+              max_runs: 15
+            ) do
+        tag = System.unique_integer([:positive])
+        declaration = "relation option_key(function: symbol, key: symbol, position: number)"
+
+        facts =
+          for {{function, key, position}, order} <- Enum.zip(rows, orders) do
+            values = [function: inspect(function), key: inspect(key), position: position]
+            "fact option_key(" <> Enum.map_join(order, ", ", &"#{&1}: #{values[&1]}") <> ")"
+          end
+
+        source = """
+        defmodule Herbrand.RulesTest.Declares#{tag} do
+          use Herbrand.Rules
+          #{declaration}
+        end
+
+        defmodule Herbrand.RulesTest.ByField#{tag} do
+          use Herbrand.Rules
+          #{if included?, do: "include Herbrand.RulesTest.Declares#{tag}", else: declaration}
+          #{Enum.join(facts, "\n  ")}
+        end
+        """
+
+        [{_declares, _}, {by_field, _}] = Code.compile_string(source)
+
+        assert Herbrand.Rules.facts(by_field, :option_key) ==
+                 for({function, key, position} <- rows, do: [function, key, position])
+      end
+    end
+
     test "a union's value, a list and a record are read as a row is given" do
       rows = Herbrand.Rules.facts(Tables, :shaped)
 

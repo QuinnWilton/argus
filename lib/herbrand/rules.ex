@@ -676,6 +676,11 @@ defmodule Herbrand.Rules do
   `Herbrand.Program.given/2` takes for a row, so a table read here can
   be given back.
 
+  A fact written by field (`fact option_key(function: "sum", key:
+  "axes", position: 1)`) is read in the same order, which its
+  relation's declaration gives: the module's own, or that of a module
+  it includes.
+
   It reads the module's own statements, outside its components: a table
   a module includes is asked of the module that states it. A relation
   the module states no fact of has no rows. Host code that words a
@@ -686,7 +691,9 @@ defmodule Herbrand.Rules do
   attribute), it waits for the rule module to be compiled, in whatever
   order a build reaches the two.
 
-  Raises `ArgumentError` for a module that is no rule module.
+  Raises `ArgumentError` for a module that is no rule module, and for
+  a fact written by field of a relation nothing the module reaches
+  declares.
   """
   @spec facts(module(), atom() | String.t()) :: [[Herbrand.Values.value()]]
   def facts(module, relation)
@@ -695,7 +702,62 @@ defmodule Herbrand.Rules do
     name = to_string(relation)
 
     for %IR.Fact{relation: ^name, args: args} <- module.__herbrand__(:ir).statements,
-        do: Enum.map(args, &constant/1)
+        do: args |> in_declared_order(module, name) |> Enum.map(&constant/1)
+  end
+
+  # A fact's arguments in the order its relation declares its columns. A
+  # fact written by field (`fact edge(from: "a", to: "b")`) holds them as
+  # written, so the declaration is read: the module's own, or that of a
+  # module it includes.
+  defp in_declared_order(args, _module, _relation) when is_list(args), do: args
+
+  defp in_declared_order({:named, named}, module, relation) do
+    fields = declared_fields(module, relation)
+    given = Map.new(named)
+
+    for field <- fields do
+      case given do
+        %{^field => value} ->
+          value
+
+        _left_out ->
+          raise ArgumentError,
+                "a fact of `#{relation}` in #{inspect(module)} gives no value for " <>
+                  "`#{field}`, so it is no row: a fact names every column"
+      end
+    end
+  end
+
+  defp declared_fields(module, relation) do
+    case declared_in([module], relation, MapSet.new()) do
+      %IR.Relation{fields: fields} ->
+        Enum.map(fields, & &1.name)
+
+      nil ->
+        raise ArgumentError,
+              "#{inspect(module)} states a fact of `#{relation}` by field, and neither it " <>
+                "nor a module it includes declares the relation, so the fact's columns " <>
+                "have no order to be read in"
+    end
+  end
+
+  defp declared_in([], _relation, _seen), do: nil
+
+  defp declared_in([module | rest], relation, seen) do
+    if MapSet.member?(seen, module) do
+      declared_in(rest, relation, seen)
+    else
+      compiled_rules!(module)
+
+      found =
+        Enum.find(
+          module.__herbrand__(:ir).statements,
+          &match?(%IR.Relation{name: ^relation}, &1)
+        )
+
+      found ||
+        declared_in(module.__herbrand__(:includes) ++ rest, relation, MapSet.put(seen, module))
+    end
   end
 
   @doc """
