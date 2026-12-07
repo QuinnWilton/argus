@@ -379,8 +379,16 @@ defmodule Herbrand.Values do
       {{:scalar, :bool}, flag} when is_boolean(flag) ->
         {flag, given}
 
+      # An integer of its type's width: one outside it is no value of the
+      # type, and its id would be the id of a number no solve holds there.
       {{:scalar, primitive}, number}
       when is_integer(number) and primitive not in [:symbol, :bool, :f32, :f64] ->
+        if Value.integer_type?(primitive) and not Value.fits?(number, primitive) do
+          raise ArgumentError,
+                "#{number} is no value of #{inspect(type)}: it is outside the width of " <>
+                  "`#{primitive}`"
+        end
+
         {number, given}
 
       # A float as its column, field or element holds it, which is what

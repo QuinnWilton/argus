@@ -39,6 +39,26 @@ defmodule Herbrand.FlowLogTest.Wears do
   end
 end
 
+defmodule Herbrand.FlowLogTest.Typed do
+  @moduledoc false
+  use Herbrand.Rules
+
+  type shape :: circle(r: uint8) | square()
+  type sizes :: list(int16)
+
+  input edge(from: symbol, to: symbol)
+  input weight(node: symbol, weight: f32, many: uint8)
+  input shaped(node: symbol, shape: shape, sizes: sizes)
+  relation out(node: symbol, many: uint8)
+  output out
+
+  rule out(a, n) do
+    edge(a, _)
+    weight(node: a, many: n)
+    shaped(node: a, shape: {:circle, n})
+  end
+end
+
 defmodule Herbrand.FlowLogTest do
   @moduledoc """
   `Herbrand.FlowLog`: a program prepared for FlowLog, its inputs as the
@@ -53,6 +73,7 @@ defmodule Herbrand.FlowLogTest do
   """
 
   use ExUnit.Case, async: true
+  use ExUnitProperties
 
   alias Herbrand.Conformance.Bounds
   alias Herbrand.FlowLog
@@ -173,6 +194,77 @@ defmodule Herbrand.FlowLogTest do
                     ["e", "-inf"]
                   ]
                 }}
+    end
+
+    # What a FlowLog engine is given is what the reference engine would
+    # take: rows the one refuses as no rows of an input, the other
+    # refuses on the way to an engine, in a plain column and inside a
+    # value alike. Without it the two cannot be held to each other on a
+    # program whose inputs were wrong.
+    property "rows the reference engine refuses are refused on the way to an engine" do
+      text = one_of([constant("a"), constant("b"), constant("ünï")])
+      narrow = one_of([integer(0..255), constant(300), constant(-1)])
+
+      shape =
+        one_of([
+          map(narrow, &{:circle, &1}),
+          constant({:square}),
+          constant({:circle}),
+          constant({:oval, 1}),
+          constant("circle")
+        ])
+
+      sizes =
+        one_of([list_of(integer(-5..5), max_length: 3), constant([40_000]), constant(:none)])
+
+      # A value of the column, or what is none: a term of another type.
+      stray = one_of([constant(1), constant("x"), constant(1.5), constant(<<0xFF>>)])
+      maybe = fn value -> frequency([{6, value}, {1, stray}]) end
+
+      row = fn columns ->
+        gen all(
+              values <- fixed_list(Enum.map(columns, maybe)),
+              dropped <- frequency([{8, constant(0)}, {1, constant(1)}])
+            ) do
+          Enum.drop(values, dropped)
+        end
+      end
+
+      float = one_of([float(min: -10.0, max: 10.0), constant(:nan)])
+
+      check all(
+              edges <- list_of(row.([text, text]), max_length: 3),
+              weights <- list_of(row.([text, float, narrow]), max_length: 3),
+              shapes <- list_of(row.([text, shape, sizes]), max_length: 3)
+            ) do
+        inputs = %{"edge" => edges, "weight" => weights, "shaped" => shapes}
+        checked = Herbrand.check!(Herbrand.FlowLogTest.Typed)
+        {:ok, prepared} = FlowLog.prepare(checked)
+
+        case {Reference.solve(checked, inputs), FlowLog.inputs(prepared, inputs)} do
+          {{:error, %Reference.Error{kind: :bad_input}}, given} ->
+            assert {:error, {:bad_input, message}} = given
+            assert is_binary(message)
+
+          {{:ok, _rows}, given} ->
+            assert {:ok, _files} = given
+        end
+      end
+    end
+
+    test "an integer outside its column's width is no row, in a column or in a value" do
+      {:ok, prepared} = FlowLog.prepare(Herbrand.check!(Herbrand.FlowLogTest.Typed))
+
+      for {inputs, said} <- [
+            {%{"weight" => [["a", 1.0, 300]]}, ~s|["a", 1.0, 300] is not a row of `weight`|},
+            {%{"weight" => [["a", 1.0]]}, ~s|["a", 1.0] is not a row of `weight`|},
+            {%{"edge" => [["a", 7]]}, ~s|["a", 7] is not a row of `edge`|},
+            {%{"shaped" => [["a", {:circle, 300}, []]]}, "300 is no value of"},
+            {%{"shaped" => [["a", {:square}, [40_000]]]}, "40000 is no value of"}
+          ] do
+        assert {:error, {:bad_input, message}} = FlowLog.inputs(prepared, inputs)
+        assert message =~ said
+      end
     end
 
     test "refuses rows for a name that is no input of the program" do

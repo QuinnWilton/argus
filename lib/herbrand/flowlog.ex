@@ -203,16 +203,26 @@ defmodule Herbrand.FlowLog do
   Answers `{:bound, type}` for a given list longer than its type's
   `max:`, which is the solve's answer for such inputs, and for more
   given values of a type than its `bound:` where the solve counts none
-  (`Herbrand.Values.encode/2`). Answers `{:error, {:bad_input,
-  message}}` for a string that is no member of the closed type its
-  column holds, in a column or at any depth of a value, where an
-  output depends on the input: a closed type's values are its members,
-  and the rows an input is given are the one way another could come
-  in. The message names the input, the column and the string, as the
-  reference engine's does (`:bad_input`). Raises `ArgumentError` for a term that
-  is no value of its column's type, and for rows given under a name
-  that is no input of the program, which would otherwise be read by
-  nothing.
+  (`Herbrand.Values.encode/2`).
+
+  Answers `{:error, {:bad_input, message}}` for rows the reference
+  engine refuses as `:bad_input`, where an output depends on the input,
+  so that the two are held to each other on what they are given as on
+  what they answer:
+
+    * rows that are no list, a row that is no list of a value for each
+      column, and a term that is no value of its column's type: text
+      that is not UTF-8, a number in a string's column, an integer
+      outside its type's width (`300` in a `uint8`), in a column or at
+      any depth of a union's value or a list;
+    * a string that is no member of the closed type its column holds,
+      in a column or at any depth of a value: a closed type's values
+      are its members, and the rows an input is given are the one way
+      another could come in. The message names the input, the column
+      and the string.
+
+  Raises `ArgumentError` for rows given under a name that is no input
+  of the program, which would otherwise be read by nothing.
   """
   @spec inputs(Prepared.t(), Reference.rows()) ::
           {:ok, files()}
@@ -233,7 +243,8 @@ defmodule Herbrand.FlowLog do
             "rows are given for `#{name}`, which is no input of the program (#{inputs})"
     end
 
-    with :ok <- members(prepared, rows),
+    with :ok <- rows_of(prepared, rows),
+         :ok <- members(prepared, rows),
          {:ok, rows} <- given(rows, boundary) do
       by_key = Map.new(rows, fn {name, rows} -> {lowered_key(name), rows} end)
 
@@ -266,8 +277,74 @@ defmodule Herbrand.FlowLog do
     end)
   end
 
+  # The rows of each input an output depends on, held to its columns as
+  # the reference engine holds them (`:bad_input`): a list for the rows,
+  # a list of the columns' width for a row, and in each column that
+  # holds no union's value or list a value of the column's type. A
+  # column that holds one is held where its value is made an id
+  # (`given/2`).
+  defp rows_of(%Prepared{manifest: manifest, boundary: boundary}, rows) do
+    read = Map.new(manifest.inputs, &{lowered_key(&1.name), &1.columns})
+
+    Enum.find_value(Enum.sort(rows), :ok, fn {name, given} ->
+      case Map.fetch(read, lowered_key(name)) do
+        {:ok, _columns} when not is_list(given) ->
+          {:error, {:bad_input, "the rows given for `#{name}` are no list: #{inspect(given)}"}}
+
+        {:ok, columns} ->
+          valued = valued(boundary, name, length(columns))
+
+          Enum.find_value(given, fn row ->
+            if not row_of?(row, columns, valued),
+              do: {:error, {:bad_input, "#{inspect(row)} is not a row of `#{name}`"}}
+          end)
+
+        # An input no output depends on: its rows are read by nothing.
+        :error ->
+          nil
+      end
+    end)
+  end
+
+  # Whether each column of an input holds a union's value or a list.
+  defp valued(nil, _name, width), do: List.duplicate(false, width)
+
+  defp valued(%Values.Boundary{inputs: inputs, schema: schema}, name, width) do
+    key = Herbrand.Name.key(name)
+
+    case Enum.find(inputs, fn {given, _input} -> Herbrand.Name.key(given) == key end) do
+      {_name, {_relation, types, _encoded?}} -> Enum.map(types, &Values.Schema.holds?(schema, &1))
+      nil -> List.duplicate(false, width)
+    end
+  end
+
+  defp row_of?(row, columns, valued) do
+    is_list(row) and not List.improper?(row) and length(row) == length(columns) and
+      [row, columns, valued]
+      |> Enum.zip()
+      |> Enum.all?(fn {value, column, valued?} -> valued? or of_column?(value, column) end)
+  end
+
+  defp of_column?(value, "symbol"), do: is_binary(value) and String.valid?(value)
+  defp of_column?(value, float) when float in ["f32", "f64"], do: Value.float?(value)
+  defp of_column?(value, "id128"), do: Values.id?(value)
+
+  defp of_column?(value, type) do
+    type = String.to_existing_atom(type)
+    not Value.integer_type?(type) or (is_integer(value) and Value.fits?(value, type))
+  rescue
+    ArgumentError -> true
+  end
+
   defp given(rows, nil), do: {:ok, rows}
-  defp given(rows, %Values.Boundary{} = boundary), do: Values.encode(rows, boundary)
+
+  # A term that is no value of its column's type is refused where its
+  # id is made, and is the rows' fault as a plain column's is.
+  defp given(rows, %Values.Boundary{} = boundary) do
+    Values.encode(rows, boundary)
+  rescue
+    error in ArgumentError -> {:error, {:bad_input, Exception.message(error)}}
+  end
 
   @doc """
   What an engine did (`t:solved/0`) as the written program's answer
