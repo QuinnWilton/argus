@@ -99,6 +99,25 @@
   },
   %{
     relation: :extract_calls,
+    otp: "28",
+    moved: ["Map.put/3"],
+    reason:
+      "On Erlang/OTP 28 alone, and the same cause as the entry above: with " <>
+        "`Map.put(state.subs, ref, pid)` moved into a helper, `handle_call/3` loses " <>
+        "`monitor_leak/ended`; with the `Process.monitor/1` or the `Map.delete/2` " <>
+        "moved it keeps it (measured on Erlang/OTP 28.3 with Elixir 1.19.4, one call " <>
+        "moved at a time). That compiler writes the put in place, so the helper tests " <>
+        "its argument for a map and raises `badmap` in the other arm: a helper with a " <>
+        "branch is a function, and the monitor's reference handed to it is followed " <>
+        "to no record of the state, so there is no record whose drop leaves the " <>
+        "monitor. On Erlang/OTP 29 the put is a call, the helper forwards, and the " <>
+        "relation holds.",
+    modules: [
+      "Scenario.RecordForgotten.Planted"
+    ]
+  },
+  %{
+    relation: :extract_calls,
     moved: ["Process.exit/2"],
     reason:
       "A miss: with `Process.exit(pid, :kill)` moved into a helper, of any of the " <>
