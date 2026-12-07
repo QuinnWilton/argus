@@ -118,6 +118,19 @@ defmodule Argus.FlowLog.Hosted do
     end
   end
 
+  @doc """
+  The relations `entry`, or a module it includes, names in an `input`
+  (`Herbrand.Rules.inputs/1`), or `:error` for a module that is no rule
+  module: read from the modules as compiled, with nothing linked.
+  """
+  @spec declared_inputs(module()) :: {:ok, [atom()]} | :error
+  def declared_inputs(entry) when is_atom(entry) do
+    if Herbrand.Rules.rules?(entry), do: {:ok, Herbrand.Rules.inputs(entry)}, else: :error
+  rescue
+    # A module it includes that is no rule module: the link says so.
+    ArgumentError -> :error
+  end
+
   @doc "See `Argus.FlowLog.identity/2`."
   @spec identity(module(), keyword()) :: {:ok, term()} | :error
   def identity(entry, opts \\ []) when is_atom(entry) do

@@ -113,6 +113,38 @@ defmodule Argus.Analysis.PackageTest.Analysis do
   end
 end
 
+defmodule Argus.Analysis.PackageTest.Two do
+  @moduledoc """
+  A package of two programs whose inputs differ: `Wide` declares
+  `at_least` and `skipped`, the suite's package's `at_least` alone.
+  `misspelt:` names a relation neither declares, and `rows:` answers
+  what is no map.
+  """
+
+  @behaviour Argus.Package
+
+  @impl true
+  def analyses(options) do
+    _ = options!(options)
+    [Argus.Analysis.PackageTest.Analysis, Argus.Test.Package.Shapes]
+  end
+
+  @impl true
+  def inputs(options) do
+    options = options!(options)
+    skipped = for name <- options[:skip], do: [Atom.to_string(name)]
+
+    cond do
+      options[:rows] == :none -> []
+      options[:misspelt] -> %{at_least: [[options[:least]]], skiped: skipped}
+      true -> %{at_least: [[options[:least]]], skipped: skipped}
+    end
+  end
+
+  defp options!(options),
+    do: Keyword.validate!(options, least: 3, skip: [], misspelt: false, rows: :map)
+end
+
 defmodule Argus.Analysis.PackageTest.Exits do
   @moduledoc "The same analysis under another name, whose builder exits on a row."
 
@@ -453,20 +485,53 @@ defmodule Argus.Analysis.PackageTest do
       assert reported(fewer.findings) == funcs(wide(3, []))
     end
 
-    # Found only where the program is linked, in the run: the analysis
-    # says so and reports nothing, and the one beside it still reports.
-    test "rows for a relation its program does not declare cost that analysis alone",
-         %{tmp_dir: dir} do
-      assert {:ok, found} =
-               Argus.run_analyses(@modules,
-                 analyses: [:structure, {__MODULE__.Analysis, inputs: %{at_lest: [[3]]}}],
-                 store: Path.join(dir, "store")
-               )
+    # A relation's name is read from the rule modules as compiled, so a
+    # misspelt one is refused where the module is selected, with the
+    # module, the name as written and the input it resembles. It was
+    # found where the program is linked, in the run, as an analysis
+    # that reported nothing.
+    test "rows for a relation its program does not declare are refused where it is named" do
+      spec = {__MODULE__.Analysis, inputs: %{at_lest: [[3]]}}
 
-      assert [%{analysis: :wide, detail: detail}] = found.degraded
-      assert detail =~ "the program declares no relation `at_lest` to give rows to"
-      refute detail =~ "ArgumentError"
-      assert [:structure] = for(entry <- found.ran, do: entry.analysis)
+      error =
+        assert_raise ArgumentError, fn ->
+          Argus.run_analyses(@modules, analyses: [:structure, spec])
+        end
+
+      assert error.message =~ inspect(__MODULE__.Analysis)
+      assert error.message =~ "gives rows to `at_lest`, which is no input of the program"
+      assert error.message =~ "did you mean `at_least`?"
+      assert error.message =~ "(its inputs are `at_least`, `skipped`)"
+
+      error =
+        assert_raise Argus.ConfigError, ~r/`at_lest`/, fn ->
+          Argus.Config.load(analyses: [:structure, spec])
+        end
+
+      assert error.key == [:analyses, __MODULE__.Analysis]
+      assert error.message =~ "did you mean `at_least`?"
+
+      # A name near none of the inputs is answered all of them, and a
+      # relation of argus's own facts is still said to be argus's.
+      far =
+        assert_raise ArgumentError, fn ->
+          Analysis.Packaged.given({__MODULE__.Analysis, inputs: %{threshold: [[3]]}})
+        end
+
+      assert far.message =~ "whose inputs are `at_least`, `skipped`"
+      refute far.message =~ "did you mean"
+
+      assert_raise ArgumentError, ~r/`function_def` is a relation of argus's facts/, fn ->
+        Analysis.Packaged.given({__MODULE__.Analysis, inputs: %{function_def: []}})
+      end
+    end
+
+    test "the inputs of its own are read from its rule modules, with nothing linked" do
+      # The extractor's relation and argus's facts are inputs of the
+      # linked program and none of the module's own.
+      assert Analysis.Packaged.own_inputs(__MODULE__.Analysis) == ["at_least", "skipped"]
+      assert Analysis.Packaged.own_inputs(Package.Shapes) == ["at_least"]
+      assert Analysis.Packaged.own_inputs(__MODULE__.Unwritten) == :unknown
     end
 
     # Whatever an analysis's own code does on a row, it costs that
@@ -970,6 +1035,50 @@ defmodule Argus.Analysis.PackageTest do
       wide = fn found -> Enum.count(found.findings, &(&1.analysis == :wide_shapes)) end
       assert wide.(wider) > wide.(found)
       assert wide.(found) > 0
+    end
+
+    test "each of its modules is given the rows of the inputs its own program declares" do
+      # One relation both programs declare, and one only the first does.
+      assert Argus.Package.analyses({__MODULE__.Two, least: 4, skip: [:init]}) == [
+               {__MODULE__.Analysis,
+                inputs: %{at_least: [[4]], skipped: [["init"]]},
+                options: [least: 4, skip: [:init]]},
+               {Package.Shapes, inputs: %{at_least: [[4]]}, options: [least: 4, skip: [:init]]}
+             ]
+
+      assert {:ok, found} = Argus.run_analyses(@modules, analyses: [{__MODULE__.Two, least: 2}])
+      assert found.degraded == []
+      assert Enum.sort(for entry <- found.ran, do: entry.analysis) == [:shapes, :wide]
+    end
+
+    test "a relation its inputs name that none of its programs declares is refused" do
+      error =
+        assert_raise ArgumentError, fn ->
+          Argus.Package.analyses({__MODULE__.Two, misspelt: true})
+        end
+
+      assert error.message =~ "#{inspect(__MODULE__.Two)}.inputs/1 gives rows to `skiped`"
+      assert error.message =~ "did you mean `skipped`?"
+      assert error.message =~ "(its inputs are `at_least`, `skipped`)"
+      assert error.message =~ inspect(Package.Shapes)
+
+      # Where the package is selected: a configuration's error at its
+      # entry, before anything runs.
+      error =
+        assert_raise Argus.ConfigError, ~r/`skiped`/, fn ->
+          Argus.Config.load(analyses: [:default, {__MODULE__.Two, misspelt: true}])
+        end
+
+      assert error.key == [:analyses, __MODULE__.Two]
+      assert error.message =~ "at: :argus → :analyses → #{inspect(__MODULE__.Two)}"
+
+      assert_raise ArgumentError, ~r/`skiped`/, fn ->
+        Argus.run_analyses(@modules, analyses: [{__MODULE__.Two, misspelt: true}])
+      end
+
+      assert_raise ArgumentError, ~r/answers rows by relation/, fn ->
+        Argus.Package.analyses({__MODULE__.Two, rows: :none})
+      end
     end
 
     test "refuses options it does not take, where it is named" do

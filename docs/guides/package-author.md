@@ -201,6 +201,27 @@ defmodule Chrono do
 end
 ```
 
+`inputs/1` answers the rows of all the package's programs together. Each
+analysis module is given the rows of the relations its own program declares as
+inputs, so a package of two programs whose inputs differ writes one map. A
+relation that is an input of none of them is a name misspelt, and is refused
+where the package is selected, before anything runs: a configuration reports
+it at the entry (`Argus.ConfigError`), and `Argus.run_analyses/2` raises
+`ArgumentError`, with the module, the relation as written and the inputs
+nearest it.
+
+```elixir
+iex> Argus.Package.declared_inputs(Chrono.Analyses.WallClock)
+["allowed"]
+iex> spec = {Chrono.Analyses.WallClock, inputs: %{alowed: [["audit"]]}}
+iex> try do
+...>   Argus.Config.load(analyses: [spec])
+...> rescue
+...>   error in Argus.ConfigError -> error.message |> String.split("\n") |> hd()
+...> end
+"argus: Chrono.Analyses.WallClock (`inputs:`, or its `inputs/0`) gives rows to `alowed`, which is no input of the program: did you mean `allowed`? (its inputs are `allowed`) (Chrono.Rules.WallClock)"
+```
+
 It runs, reports and is selected as argus's own analyses are:
 
 ```elixir

@@ -206,14 +206,16 @@ defmodule Argus.Analysis.Packaged do
   The analysis ready to run: its program written with its inputs.
 
   `{:error, reason}` when the program cannot be written
-  (`Argus.Analysis.Catalog.written/2`), rows that are no rows of an
-  input of the program's own among the reasons (a relation it does not
-  declare, a value that is none of its column's): the program is linked
-  to find that out, which a run does and reading a configuration does
-  not. Raises `ArgumentError` for a module that cannot stand beside
-  argus's analyses (its name is one of theirs, or a set's), an option
-  that is not `inputs:`, an extractor that is none, or rows for a
-  relation argus's facts or a stage give.
+  (`Argus.Analysis.Catalog.written/2`), a row that is no row of the
+  input it is given to among the reasons (a value that is none of its
+  column's): the program is linked to find that out, which a run does
+  and reading a configuration does not. Raises `ArgumentError` for a
+  module that cannot stand beside argus's analyses (its name is one of
+  theirs, or a set's), an option that is not `inputs:`, an extractor
+  that is none, rows for a relation argus's facts or a stage give, and
+  rows for a relation the program does not declare as an input
+  (`own_inputs/1`), which is read from the rule modules without linking
+  them and so is found where the module is selected.
 
   `store:` is the blob store of the run (a `Roux.Blob`, or the root of
   one): the program is written under it, and under the default store
@@ -314,7 +316,89 @@ defmodule Argus.Analysis.Packaged do
     Argus.Run.check_extractors!(extractors)
     inputs = inputs(module, Keyword.get(opts, :inputs))
     if inputs, do: Argus.Run.check_inputs!(inputs, extractors)
+    if inputs, do: declared_inputs!(module, inputs)
     {spec, extractors, inputs}
+  end
+
+  @doc """
+  `Argus.Package.declared_inputs/1`: the inputs of the module's program
+  that are its own (`Herbrand.Rules.inputs/1`, less what argus's facts,
+  a stage or an extractor of the module's gives), or `:unknown` for a
+  module whose rules are no rule module, which `load/2` says of it.
+  Nothing is linked, so it is asked where a configuration is read.
+  """
+  @spec own_inputs(module()) :: [String.t()] | :unknown
+  def own_inputs(module) when is_atom(module) do
+    with {:ok, inputs} <- Argus.FlowLog.declared_inputs(module.rules()) do
+      given =
+        MapSet.new(
+          Enum.map(Argus.Schema.names(), &Atom.to_string/1) ++
+            for(
+              extractor <- module.extractors(),
+              relation <- extractor.relations(),
+              do: Atom.to_string(relation)
+            )
+        )
+
+      for relation <- inputs,
+          name = Atom.to_string(relation),
+          not MapSet.member?(given, name),
+          Argus.Staged.columns(name) == :error,
+          do: name
+    else
+      :error -> :unknown
+    end
+  end
+
+  @doc """
+  The message for rows given to `relation`, which is none of `declared`
+  (the inputs a program declares): whose rows they are (`giver`), the
+  relation as written, and the declared names nearest it, or all of
+  them where none is near.
+  """
+  @spec undeclared_input(String.t(), String.t(), [String.t()]) :: String.t()
+  def undeclared_input(giver, relation, declared) do
+    near =
+      declared
+      |> Enum.map(&{String.jaro_distance(relation, &1), &1})
+      |> Enum.filter(fn {distance, _name} -> distance >= 0.8 end)
+      |> Enum.sort(:desc)
+      |> Enum.map(&elem(&1, 1))
+
+    names = fn names -> Enum.map_join(names, ", ", &"`#{&1}`") end
+
+    hint =
+      cond do
+        declared == [] -> "which declares no input of its own"
+        near == [] -> "whose inputs are #{names.(Enum.sort(declared))}"
+        true -> "did you mean #{names.(near)}? (its inputs are #{names.(Enum.sort(declared))})"
+      end
+
+    "#{giver} gives rows to `#{relation}`, which is no input of the program: #{hint}"
+  end
+
+  # Rows for a relation the module's program does not declare as an
+  # input are a name misspelt. Found here, where the entry is known,
+  # they are a configuration's error at that entry; left to the run,
+  # they were found when the program was linked, as an analysis that
+  # reported nothing.
+  defp declared_inputs!(module, inputs) do
+    case own_inputs(module) do
+      :unknown ->
+        :ok
+
+      declared ->
+        for {relation, _rows} <- Enum.sort(inputs), relation not in declared do
+          raise ArgumentError,
+                undeclared_input(
+                  "#{inspect(module)} (`inputs:`, or its `inputs/0`)",
+                  relation,
+                  declared
+                ) <> " (#{inspect(module.rules())})"
+        end
+
+        :ok
+    end
   end
 
   @doc """

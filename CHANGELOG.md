@@ -966,7 +966,15 @@ there was no entry.
     user's words: `analyses: [:default, {MyPkg, unsupported_types:
     [:c128]}]`. `analyses/1` lists its analysis modules, one for each
     program, and `inputs/1` turns the options into rows once for all of
-    them. The options reach each module's own `analyses/1`, so whether
+    them: each module is given the rows of the inputs its own program
+    declares, and a relation that is an input of none of them is refused
+    where the package is selected (an `Argus.ConfigError` at the entry,
+    with the module, the relation as written and the inputs nearest
+    it), as rows written beside an analysis module (`inputs:`) for a
+    relation its program does not declare are. The names are read from
+    the rule modules as compiled (`Argus.Package.declared_inputs/1`,
+    `Herbrand.Rules.inputs/1`), with nothing linked. The options reach
+    each module's own `analyses/1`, so whether
     a name is default may follow them; a name that is not runs when it
     is named (`mix argus NAME`, `--all`, or beside the package in
     `analyses:`).
@@ -1042,8 +1050,8 @@ there was no entry.
     defines and reports each fault at the rule it is in, and `mix
     herbrand.nominal`, which infers the nominal types of a project's
     derived columns;
-  - `Herbrand.Rules.facts/2` and `relations/1`, which read a rule
-    module's tables and declarations for host code, and
+  - `Herbrand.Rules.facts/2`, `relations/1` and `inputs/1`, which read
+    a rule module's tables, declarations and inputs for host code, and
     `Herbrand.Program.given/2`, which writes rows into a program as
     facts;
   - `Herbrand.Vocabulary`, the language's words as data (statements

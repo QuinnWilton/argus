@@ -211,7 +211,13 @@ argus: [analyses: [:default, {MyPkg, unsupported_types: [:c128]}]]
   options mean and the options themselves.
 - Rows are the rules' vocabulary and options the user's; `inputs/1` is
   where the package converts one to the other, once for all its
-  modules.
+  modules. Each module is given the rows of the relations its own
+  program declares as inputs, read from its rule modules as compiled
+  (`Herbrand.Rules.inputs/1`: nothing is linked), so two programs with
+  different inputs each get theirs. A relation that is an input of none
+  of them is a name misspelt, and is refused where the entry is
+  expanded, as rows written beside an analysis module (`inputs:`) for a
+  relation its program does not declare are.
 - `analyses/1` answers a module for each program the package has: a
   package that wants two solves has two rule modules, and a module for
   each.

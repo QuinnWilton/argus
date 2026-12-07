@@ -921,6 +921,18 @@ defmodule Argus.FlowLog do
     hosted.identity(module, opts)
   end
 
+  # The relations a rule module, or one it includes, names in an
+  # `input`, read as compiled with nothing linked, or `:error` for a
+  # module that is no rule module: what a configuration checks the names
+  # of a package's rows against.
+  @doc false
+  @spec declared_inputs(module()) :: {:ok, [atom()]} | :error
+  def declared_inputs(module) when is_atom(module) do
+    # Named at run time, as in `solve/3`.
+    hosted = Module.concat(__MODULE__, "Hosted")
+    hosted.declared_inputs(module)
+  end
+
   # An option a function does not know is refused where it is given: one
   # read by nobody changes nothing, and a caller that passes it (an
   # option since removed, a misspelling) goes on believing it does.
