@@ -62,8 +62,10 @@ defmodule Argus.Test.Scenarios.UnsafeInput do
       # control on one of two paths to the start; a count compared with
       # the start on the side above it; a comparison of the request's
       # own data; a count compared with a bound that is no number; an
-      # admission function that also answers `:ok` beside its count.
-      flaw: [:none, :one_path, :lower, :param, :infinite, :answers_beside],
+      # admission function that also answers `:ok` beside its count; a
+      # control asked once for a start made for each of the request's
+      # jobs.
+      flaw: [:none, :one_path, :lower, :param, :infinite, :answers_beside, :once_for_many],
       # The repair: a count compared with a limit, a semaphore asked, a
       # pool's worker held around the start, or the answer of an
       # admission function that compares a count with its limit.
@@ -81,8 +83,9 @@ defmodule Argus.Test.Scenarios.UnsafeInput do
   @doc """
   Every form of an admission control the extractor reads: each count
   read under the plainest comparison, each other spelling of the
-  comparison over the plainest read, each pool call, and each answer of
-  an admission function, private or in a module of its own.
+  comparison over the plainest read, each pool call, each answer of an
+  admission function, private or in a module of its own, and a count
+  asked for each of the request's jobs, inside the loop over them.
   """
   @spec admission_forms() :: [term()]
   def admission_forms do
@@ -94,7 +97,7 @@ defmodule Argus.Test.Scenarios.UnsafeInput do
       for(call <- pool_calls(), do: {:pool, call}) ++
       for(answer <- [:ok, :truthy, :tagged], limiter <- [:private, :module]) do
         {:answered, answer, limiter}
-      end
+      end ++ [:each_counted]
   end
 
   @doc "The count reads the admission extractor knows."
@@ -316,6 +319,11 @@ defmodule Argus.Test.Scenarios.UnsafeInput do
   defp controlled({:flaw, :infinite}, action, low),
     do: "if #{count({:counters, :get, 2}, low)} < :infinity, do: #{action}, else: :busy"
 
+  defp controlled({:flaw, :once_for_many}, action, low) do
+    "if #{count({:counters, :get, 2}, low)} < 100 do\n" <>
+      "  Enum.each(List.wrap(job), fn job -> #{action} end)\nelse\n  :busy\nend"
+  end
+
   defp controlled({:flaw, :answers_beside}, action, _low),
     do: "case admit(job) do\n  :ok -> #{action}\n  {:error, :busy} -> :busy\nend"
 
@@ -353,6 +361,12 @@ defmodule Argus.Test.Scenarios.UnsafeInput do
       :tagged ->
         "case #{admit}() do\n  {:ok, _slot} -> #{action}\n  {:error, :busy} -> :busy\nend"
     end
+  end
+
+  # The twin of `once_for_many`: the control under the loop.
+  defp controlled({:repair, :each_counted}, action, low) do
+    "Enum.each(List.wrap(job), fn job ->\n" <>
+      "  if #{count({:counters, :get, 2}, low)} < 100, do: #{action}, else: :busy\nend)"
   end
 
   defp controlled({:repair, :acquire}, action, low),

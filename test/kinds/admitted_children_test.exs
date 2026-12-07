@@ -32,6 +32,11 @@ defmodule Argus.Kinds.AdmittedChildrenTest do
     assert_reports(found, Fixture.AdmitsOneEvent, {:launch, 1}, @kind)
   end
 
+  test "a limiter asked once admits one pass, not a start for each of many", %{found: found} do
+    assert_reports(found, Fixture.AdmitsOnceForMany, {:launch, 1}, @kind)
+    refute_reports(found, Fixture.AdmitsEachOfMany)
+  end
+
   test "a count of the supervisor's own children, the start below the limit", %{found: found} do
     refute_reports(found, Fixture.CountsItsChildren)
   end

@@ -57,6 +57,22 @@ defmodule Argus.Test.Fixtures.Kinds.AdmittedChildren do
     def init(_), do: DynamicSupervisor.init(strategy: :one_for_one)
   end
 
+  defmodule BatchTasks do
+    @moduledoc "A supervisor with no `max_children`, for one module below."
+    use DynamicSupervisor
+    def start_link(o), do: DynamicSupervisor.start_link(__MODULE__, o, name: __MODULE__)
+    @impl DynamicSupervisor
+    def init(_), do: DynamicSupervisor.init(strategy: :one_for_one)
+  end
+
+  defmodule EachTasks do
+    @moduledoc "A supervisor with no `max_children`, for one module below."
+    use DynamicSupervisor
+    def start_link(o), do: DynamicSupervisor.start_link(__MODULE__, o, name: __MODULE__)
+    @impl DynamicSupervisor
+    def init(_), do: DynamicSupervisor.init(strategy: :one_for_one)
+  end
+
   defmodule Limiter do
     @moduledoc """
     The admission control: a counter of what runs, compared with a
@@ -163,6 +179,58 @@ defmodule Argus.Test.Fixtures.Kinds.AdmittedChildren do
     defp launch(job) do
       :erlang.yield()
       DynamicSupervisor.start_child(OneEventTasks, {Task, fn -> send(:collector, job) end})
+    end
+
+    def render(assigns), do: assigns
+  end
+
+  defmodule AdmitsOnceForMany do
+    @moduledoc """
+    Reported: the limiter is asked once, and a task is started for each
+    of the jobs the request names. One admission bounds nothing of a
+    list the request chooses the length of.
+    """
+    @behaviour Phoenix.LiveView
+
+    alias Argus.Test.Fixtures.Kinds.AdmittedChildren.{BatchTasks, Limiter}
+
+    def mount(_params, _session, socket), do: {:ok, socket}
+
+    def handle_event("run", %{"jobs" => jobs}, socket) do
+      case Limiter.admit() do
+        :ok -> Enum.each(jobs, &launch/1)
+        {:error, :overloaded} -> :busy
+      end
+
+      {:noreply, socket}
+    end
+
+    defp launch(job) do
+      :erlang.yield()
+      DynamicSupervisor.start_child(BatchTasks, {Task, fn -> send(:collector, job) end})
+    end
+
+    def render(assigns), do: assigns
+  end
+
+  defmodule AdmitsEachOfMany do
+    @moduledoc "Quiet: the limiter is asked for each job, under the loop."
+    @behaviour Phoenix.LiveView
+
+    alias Argus.Test.Fixtures.Kinds.AdmittedChildren.{EachTasks, Limiter}
+
+    def mount(_params, _session, socket), do: {:ok, socket}
+
+    def handle_event("run", %{"jobs" => jobs}, socket) do
+      Enum.each(jobs, &launch/1)
+      {:noreply, socket}
+    end
+
+    defp launch(job) do
+      case Limiter.admit() do
+        :ok -> DynamicSupervisor.start_child(EachTasks, {Task, fn -> send(:collector, job) end})
+        {:error, :overloaded} -> :busy
+      end
     end
 
     def render(assigns), do: assigns

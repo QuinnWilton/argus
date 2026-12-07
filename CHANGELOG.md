@@ -1627,7 +1627,8 @@ and by relations between the fixtures, and each has a fixture pair.
     the program that gives it only on the admitting side of such a
     count (`case Limiter.admit() do :ok -> start ... end`). The control
     is read in the function that starts or around a call on the way to
-    it; a control on one of two paths admits nothing.
+    it; a control on one of two paths admits nothing, and neither does
+    one asked once above a loop that starts a child for each element.
   - Where it is reported, it says what was established: the title is
     "Request starts children under a supervisor with no child limit"
     (it was "Dynamic supervisor starts children without limit, on

@@ -1954,18 +1954,9 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   # (admitted_start, admitted_call: `Argus.Extractors.Admission`, one function at a
   # time). The start is reported only where some path from the request passes none:
   # where every path does, the children are bounded by the control, whatever the
-  # supervisor's own cap.
-
-  @doc """
-  A call edge some path takes under no admission control of the caller's: every edge
-  but those whose every call site, or whose every build of the fun, the caller admits.
-  """
-  relation open_call(func: func_id, callee: func_id), private: true
-
-  rule open_call(f, g) do
-    call_edge(f, g)
-    not admits_call(f, g)
-  end
+  # supervisor's own cap. A control admits one pass of what it guards, so one above a
+  # loop (a fun run for each element, a function that calls itself) bounds nothing below
+  # it: the start is asked for a control under the loop.
 
   @doc """
   Every call of `callee` by `caller` is under an admission control: one `caller`
@@ -1991,8 +1982,40 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
     admits_by_answer(func: gate, answer: answer)
   end
 
-  # From a function whose start no control admits, back through the calls no control
-  # admits: the functions from which some path reaches the start freely.
+  @doc """
+  A call edge whose callee may run many times for one pass of the caller: a fun the
+  caller builds, which the call it is handed to may run for each element of a
+  collection, or later, any number of times (but for a fun a pool's checkout runs,
+  which the pool bounds); and a function that calls itself, as a loop over a list is
+  written and a comprehension is compiled.
+  """
+  relation repeats(func: func_id, callee: func_id), private: true
+
+  rule repeats(f, g) do
+    fun_built(f, g)
+    not admitted_call(caller: f, callee: g, control: "pool")
+  end
+
+  rule repeats(f, g) do
+    call_edge(f, g)
+    call_edge(g, g)
+  end
+
+  @doc """
+  A call edge some pass of the caller takes freely, once: not every site of it is under
+  a control, and the callee runs once for it.
+  """
+  relation open_call(func: func_id, callee: func_id), private: true
+
+  rule open_call(f, g) do
+    call_edge(f, g)
+    not admits_call(f, g)
+    not repeats(f, g)
+  end
+
+  # The functions that reach the start in `via` freely, once for each pass of theirs:
+  # `via` starts under no control of its own, and no call on the way is under one or
+  # repeats.
   instance open_start = Backward[target: func_id], edge: open_call
 
   rule open_start.seed(via, via) do
@@ -2000,16 +2023,31 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
     not admits_start(via)
   end
 
+  # The functions that reach the start in `via` through a loop under which no control
+  # stands: from the loop up, a control admits one pass and the starts below it are
+  # many, so every caller reaches it.
+  instance looped_start = Backward[target: func_id], edge: call_edge
+
+  rule looped_start.seed(f, via) do
+    open_start.reaches(g, via)
+    repeats(f, g)
+  end
+
   @doc """
   A request entry of `kind` reaches the function that starts the child by a path no
-  admission control admits (open_start). A start every path from the request reaches
-  through one has no row, and is not reported.
+  admission control bounds (open_start, looped_start). A start every path from the
+  request reaches through one has no row, and is not reported.
   """
   relation started_unadmitted(via: func_id, kind: symbol)
 
   rule started_unadmitted(via, kind) do
     request_entry(entry, kind)
     open_start.reaches(entry, via)
+  end
+
+  rule started_unadmitted(via, kind) do
+    request_entry(entry, kind)
+    looped_start.reaches(entry, via)
   end
 
   @doc """

@@ -46,6 +46,12 @@ defmodule Argus.Extractors.Admission do
   #   (`admits_by_answer`): `Limiter.admit/0`, which compares a counter
   #   with its limit and answers `:ok` below it.
   #
+  # A control admits one pass of what it guards. A fun built under one,
+  # which a call may then run for each element of a collection, has a
+  # row all the same: that the control bounds nothing under a loop is
+  # the rules' to say (`repeats`), which know what is a fun and what
+  # calls itself.
+  #
   # What this does not establish is stated where the finding is worded
   # and in `docs/analyses/unsafe-input.md`: that the count is of the
   # children started, that the bound is finite, that a slot is given

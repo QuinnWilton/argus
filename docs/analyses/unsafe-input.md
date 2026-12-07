@@ -442,7 +442,11 @@ A start is not reported where every path from the request to it passes one of:
 
 The control may be in the function that starts, or around a call on the way
 down: each call edge is asked whether every site of it is under one. A control
-on one of two paths admits nothing.
+on one of two paths admits nothing, and neither does one above a loop: a control
+admits one pass of what it guards, so a limiter asked once before a start for
+each element of a list the request names bounds nothing. The start is then asked
+for a control under the loop (a fun the function builds, but for one a pool's
+checkout runs, or a function that calls itself).
 
 What a recognized control does not establish: that the count is of the children
 this request starts, that the bound it is compared with is finite (a literal that
