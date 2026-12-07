@@ -156,10 +156,7 @@ defmodule Argus.Schema.GenStatem do
            "the clause's last pattern test, or the first return of a clause that tests nothing of the call"},
           {:tag, :symbol,
            "the literal that test compares against, as inspect/1 spells it (':cancel'), " <>
-             "empty when it has none; for a clause that tests nothing of the call '_', " <>
-             "followed by a space and the clause's head as the source spells it " <>
-             "('_ handle_event(_type, _event, _state, _data)') where the module's debug " <>
-             "information holds it"}
+             "empty when it has none, '_' for a clause that tests nothing of the call"}
         ],
         doc:
           "A {:call, from} clause returns without a reply action, without " <>
@@ -167,6 +164,22 @@ defmodule Argus.Schema.GenStatem do
             "Pattern tests carry the previous clause's line, so `tag` is what a " <>
             "consumer with the source finds the clause head by; a clause taking " <>
             "the call by `_` has no line of its own."
+      },
+      %{
+        name: :untested_clause,
+        layer: 2,
+        fields: [
+          {:func, :func_id, "a function a gen_statem may hand an event"},
+          {:head, :symbol,
+           "the clause's head as the source spells it: " <>
+             "'handle_event(_type, _event, _state, _data)'"}
+        ],
+        doc:
+          "The first clause of a state function or of handle_event/4 that tests nothing " <>
+            "of a call: every argument a variable, the event type a variable or " <>
+            "`{:call, variable}`, and no guard (`Argus.Extractors.ClauseHeads`, read from " <>
+            "the debug information). The bytecode has no line for such a clause, so its " <>
+            "head is what a consumer with the source finds it by."
       },
       %{
         name: :statem_enter_stops,

@@ -490,8 +490,9 @@ supervisor_site(m, {:at, site})
   | `ident` | `table(table)`, `part(index, of)` | `ets_table(table)`, `element_of(index, of)` |
 
   An id is computed from these names, so a facts directory an earlier
-  build wrote is extracted again (the facts format is 11, for this and
-  for the fact columns below that changed what they hold).
+  build wrote is extracted again (the facts format is 12, for this, for
+  the fact columns below that changed what they hold, and for the facts
+  the rules now read that an earlier directory has none of).
 - A parameter's position and an arity are numbers wherever a relation
   holds one. Rules and host code that wrote
   one as text (`arg_pos: "0"`, `{:param, "2"}`, `arity: "3"`) write the
@@ -1568,9 +1569,11 @@ and by relations between the fixtures, and each has a fixture pair.
     which in `handle_event_function` mode is whichever clause was
     written first, and worded as "a clause that takes any call", so it
     read as a report of a clause that answers. The head is read from the
-    module's debug information (the fact's tag is `_`, a space and the
-    head); a module without it keeps the function's place and says the
-    clause is another.
+    module's debug information, by an extractor that is handed the beam
+    (the new fact `untested_clause(func, head)`, and `reply_defect`'s tag
+    is `_`, a space and the head); a module without it keeps the
+    function's place and says the clause is another. A facts directory
+    is of format 12.
   - A clause named by a literal of its head (`:draining`) is looked for
     among the lines that head a clause. The first line that spelled the
     literal was taken, which is often the body of the clause before.

@@ -40,6 +40,7 @@ defmodule Argus.Graph.Functions do
   # The producers that read chunks of the beam the disassembly does not
   # carry: its debug info, compile info or docs.
   @chunk_readers [
+    Argus.Extractors.ClauseHeads,
     Argus.Extractors.Docs,
     Argus.Extractors.Generated,
     Argus.Extractors.Specs,

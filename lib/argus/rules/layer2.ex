@@ -1725,6 +1725,9 @@ defmodule Argus.Rules.Layer2 do
   """
   input unmodeled_use(id: instr_id, func: func_id, source: source)
 
+  @doc "The first clause of a state function or of handle_event/4 that tests nothing of a call: every argument a variable, the event type a variable or `{:call, variable}`, and no guard (`Argus.Extractors.ClauseHeads`, read from the debug information). The bytecode has no line for such a clause, so its head is what a consumer with the source finds it by."
+  input untested_clause(func: func_id, head: symbol)
+
   @doc """
   Every modeled occurrence of this filename in this operation's path has passed through basename and remains the final path component, with no unknown reaching alternative. Only file-leaf operations qualify: a final dot or dot-dot names a directory and those operations fail. This is not a general path-containment or symlink proof, and does not clear operations accepting directories, appended suffixes, or arbitrary path normalization.
 

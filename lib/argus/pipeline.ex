@@ -970,7 +970,11 @@ defmodule Argus.Pipeline do
   # An Elixir module's chunk holds its whole definition, and inflating and
   # decoding it cost each of them as much as the rest of its work; it is
   # read once when any of them runs, and not at all when none does.
-  @debug_info_readers [Argus.Extractors.Generated, Argus.Extractors.Specs]
+  @debug_info_readers [
+    Argus.Extractors.ClauseHeads,
+    Argus.Extractors.Generated,
+    Argus.Extractors.Specs
+  ]
 
   defp with_debug_info(data, extractors) do
     if Enum.any?(extractors, &(&1 in @debug_info_readers)) do

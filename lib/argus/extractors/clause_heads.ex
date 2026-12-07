@@ -1,9 +1,9 @@
-defmodule Argus.Extractors.GenStatem.ClauseHeads do
+defmodule Argus.Extractors.ClauseHeads do
   @moduledoc false
 
   # The head of a clause the bytecode cannot place.
   #
-  # A clause that tests nothing of a call and calls nothing
+  # A gen_statem clause that tests nothing of a call and calls nothing
   # (`handle_event(_type, _event, _state, _data)`, a state's last
   # `state(_type, _event, _data)`) compiles to a move and a return: no
   # pattern test names it and no line marker is its own. Its function's
@@ -17,11 +17,63 @@ defmodule Argus.Extractors.GenStatem.ClauseHeads do
   # event type a variable or `{:call, variable}`, and no guard. Its head,
   # spelled as the formatter and `erl_pp` spell one, is a fragment of the
   # source for `Argus.Locate.Source` to find, as a tested clause's
-  # literal is. A module without debug information, a head spelled over
-  # several lines, and a clause whose patterns the compiler knew could
-  # not fail have none: the caller keeps the function's place and says so.
+  # literal is. A module without debug information, and a function with
+  # no such clause, have no row: the finding keeps the function's place
+  # and says the clause is another.
+  #
+  # The debug information is a chunk of the beam, which the bytecode's
+  # readers are not handed: this is a producer of its own, so that an
+  # edit which renames a variable moves these rows and no other
+  # extractor's.
+  #
+  # ## Emitted facts
+  #
+  # - `untested_clause(func, head)` — the head of the first clause of
+  #   `func` that tests nothing of a call, for each function a gen_statem
+  #   may hand an event: the exported functions of three arguments and
+  #   `handle_event/4`, in a module that defines `callback_mode/0`.
+
+  @behaviour Argus.Extractor
 
   alias Argus.Extractor.Helpers
+  alias Argus.InstrId
+
+  import Argus.Extractor.Facts, only: [add_fact: 3]
+
+  @impl true
+  def relations, do: [:untested_clause]
+
+  @impl true
+  @spec extract(Argus.Extractor.module_data()) :: Argus.Facts.raw()
+  def extract(%{module: module, functions: functions} = module_data) do
+    names = for {:function, name, arity, _entry, _instrs} <- functions, do: {name, arity}
+
+    # Every gen_statem callback module defines callback_mode/0, and no
+    # other module's chunk is decoded.
+    if {:callback_mode, 0} in names do
+      exports = exported(module_data)
+
+      for {name, arity} <- names,
+          arity == 3 or {name, arity} == {:handle_event, 4},
+          MapSet.member?(exports, {name, arity}),
+          head = untested(module_data, name, arity),
+          reduce: %{} do
+        facts ->
+          add_fact(facts, :untested_clause, [InstrId.func_id(module, name, arity), head])
+      end
+    else
+      %{}
+    end
+  end
+
+  defp exported(module_data) do
+    for export <- Map.get(module_data, :exports, []), into: MapSet.new() do
+      case export do
+        {name, arity, _label} -> {name, arity}
+        {:atom, name, arity, _label} -> {name, arity}
+      end
+    end
+  end
 
   @doc """
   The head of the first clause of `name/arity` that takes any call and

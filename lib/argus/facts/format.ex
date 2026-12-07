@@ -55,7 +55,11 @@ defmodule Argus.Facts.Format do
   # 11: the condition a code call site needs is a union's value
   # (`code_site_gate`'s `gate`): a directory of format 10 holds a
   # parameter and a literal there, `-1` and `""` where none is proved.
-  @format 11
+  # 12: the head of a gen_statem clause that tests nothing is a fact
+  # (`untested_clause`), which the rule that reports such a clause reads
+  # to name it: a directory of format 11 has none, and every such clause
+  # would be reported without its head.
+  @format 12
 
   @file_name "facts.format"
 

@@ -88,6 +88,9 @@ defmodule Argus.Analyses.Mailbox do
       Argus.Extractors.CallbackTag,
       Argus.Extractors.Monitor,
       Argus.Extractors.GenStatem,
+      # The head of a gen_statem clause that tests nothing, which the
+      # bytecode cannot place (untested_clause).
+      Argus.Extractors.ClauseHeads,
       Argus.Extractors.Reply,
       # Where a send goes: points-to (Argus.Rules.Clientlib.Processes,
       # Argus.Rules.Clientlib.Sends), and the names servers are started under.

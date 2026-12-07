@@ -259,5 +259,26 @@ defmodule Argus.Rules.Analyses.Mailbox.Replies do
   rule reply_defect(mod: mod, func: func, site: {:at, site}, kind: "statem_unreplied", tag: tag) do
     statem_call_unreplied(mod: mod, func: func, site: site, tag: tag)
     not statem_enter_stops(mod, func)
+    not headed_untested(func, tag)
   end
+
+  # A clause that tests nothing of the call (the tag `_`) has no instruction of its own,
+  # and its function's line is another clause's. Where the debug information spells its
+  # head, the tag carries it after the `_`, for the finding to name the clause and the
+  # source to be searched for it.
+  rule reply_defect(
+         mod: mod,
+         func: func,
+         site: {:at, site},
+         kind: "statem_unreplied",
+         tag: "_ " <> head
+       ) do
+    statem_call_unreplied(mod: mod, func: func, site: site, tag: "_")
+    not statem_enter_stops(mod, func)
+    untested_clause(func, head)
+  end
+
+  relation headed_untested(func: func_id, tag: symbol), private: true
+
+  rule headed_untested(func, "_"), do: untested_clause(func: func)
 end
