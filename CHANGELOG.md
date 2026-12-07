@@ -803,7 +803,7 @@ argus.gen.rules`, `Argus.Changes`, `Argus.Analysis.valued?/1`,
 | `mix argus.flowlog clean` | `mix argus.gc`, which collects the toolchains of other versions with the store |
 | `mix argus.changes`, `mix argus.corpus`, `mix argus.gen.rules`, `Argus.Corpus`, `Argus.Changes` in a project that depends on argus | gone from such a build: they are argus's own tools, compiled in argus's repository alone. `mix argus.flowlog facts --checkout` says so there |
 | `Mix.Tasks.Argus.Gen.Rules.targets/0` | `Argus.Rules.generated/0` |
-| `Argus.FlowLog.Toolchain.stale/1`, `Argus.FlowLog.Prebuilt.stale/0` | `stale/2` and `stale/1`, each given the toolchain root it reads |
+| `Argus.FlowLog.Toolchain.stale/1`, `Argus.FlowLog.Prebuilt.stale/0` | `Toolchain.all/1` and `used/1` (a collection goes by when a toolchain was last used; `stale/2` is what a status reports) and `Prebuilt.stale/2`, each given the toolchain root it reads |
 | `Argus.Graph.located/4`, `located_timed/4`, `stage_notices/3` | `Argus.Run.Core.run/4`: a session's analyses run, built and placed, with the rows a builder raised on, what each cost and what the stages ran as, in one answer |
 | `Argus.Analysis.extract_facts/3`, `run_rules/3`, `input_relations/2`, `valued?/1` | `Argus.FactsDir.extract/3`, `run_rules/3`, `input_relations/2`, `valued?/1`: the facts-directory route is a module of its own |
 | `Argus.Analysis.derive_stage0/2`, `derive_arguments/2`, `derive_points_to/2`, `derive_values/2` and each stage's `*_relations/0` and `*_rules_path/0` | the same names on `Argus.FactsDir`; `arguments_rules_path/0`, `points_to_field_insensitive_rules_path/0` and `values_unknown_rules_path/0`, which nothing read, are gone |
@@ -811,8 +811,11 @@ argus.gen.rules`, `Argus.Changes`, `Argus.Analysis.valued?/1`,
 | `Argus.Analysis.filter_to_outputs/2` | gone from the API: take the relations `Argus.Analysis.output_relations/1` names (`Map.take/2`) |
 
 An option a call does not take (`Argus.run_analyses/2`, `analyze/3`,
-`locate/3`, `facts/3`, `Argus.FactsDir.extract/3`) raises
-`ArgumentError`, naming the ones it takes. The options the batch
+`locate/3`, `facts/3`, `Argus.FactsDir.extract/3`, `run_rules/3` and
+`input_relations/2`) raises `ArgumentError`, naming the ones it takes.
+`Argus.FactsDir.extract/3` answers `{:error, {:unknown_analysis,
+name}}` for a name that is no analysis's, as `run_analyses/2` does,
+where it extracted the base facts alone. The options the batch
 pipeline and Soufflé took are no longer answered with what replaced
 each, and neither is a name argus retired in 0.17 in `analyses:`, a
 `@pure` check's name or a `souffle:` key: each is an unknown name or
