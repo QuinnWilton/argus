@@ -113,6 +113,67 @@ defmodule Argus.Analysis.PackageTest.Analysis do
   end
 end
 
+defmodule Argus.Analysis.PackageTest.Exits do
+  @moduledoc "The same analysis under another name, whose builder exits on a row."
+
+  @behaviour Argus.Analysis
+
+  alias Argus.Analysis.PackageTest
+
+  @impl true
+  def name, do: :wide_exits
+
+  @impl true
+  def description, do: "a builder that exits"
+
+  @impl true
+  defdelegate rules, to: PackageTest.Analysis
+
+  @impl true
+  defdelegate extractors, to: PackageTest.Analysis
+
+  @impl true
+  defdelegate inputs, to: PackageTest.Analysis
+
+  @impl true
+  defdelegate output_relations, to: PackageTest.Analysis
+
+  @impl true
+  def finding(:wide_function, _row), do: exit(:gone)
+end
+
+defmodule Argus.Analysis.PackageTest.OddKind do
+  @moduledoc "The same analysis under another name, whose `kind/2` raises what nobody expects."
+
+  @behaviour Argus.Analysis
+
+  alias Argus.Analysis.PackageTest
+
+  @impl true
+  def name, do: :wide_odd_kind
+
+  @impl true
+  def description, do: "a kind that raises"
+
+  @impl true
+  defdelegate rules, to: PackageTest.Analysis
+
+  @impl true
+  defdelegate extractors, to: PackageTest.Analysis
+
+  @impl true
+  defdelegate inputs, to: PackageTest.Analysis
+
+  @impl true
+  defdelegate output_relations, to: PackageTest.Analysis
+
+  @impl true
+  defdelegate finding(relation, row), to: PackageTest.Analysis
+
+  @impl true
+  def kind(:wide_function, row), do: raise(KeyError, key: :width, term: row)
+end
+
 defmodule Argus.Analysis.PackageTest.Unwritten do
   @moduledoc "An analysis whose program cannot be written: it names no rule module."
 
@@ -406,6 +467,28 @@ defmodule Argus.Analysis.PackageTest do
       assert detail =~ "the program declares no relation `at_lest` to give rows to"
       refute detail =~ "ArgumentError"
       assert [:structure] = for(entry <- found.ran, do: entry.analysis)
+    end
+
+    # Whatever an analysis's own code does on a row, it costs that
+    # analysis and no other: an exit as a raise does, and a `kind/2`
+    # that raises costs only the kind's own words.
+    test "a builder that exits, and a kind that raises, cost no other analysis its report",
+         %{tmp_dir: dir} do
+      assert {:ok, found} =
+               Argus.run_analyses(@modules,
+                 analyses: [__MODULE__.Analysis, __MODULE__.Exits, __MODULE__.OddKind],
+                 store: Path.join(dir, "store")
+               )
+
+      assert [%{analysis: :wide_exits, detail: detail}] = found.degraded
+      assert detail =~ "exit"
+      assert detail =~ ":gone"
+
+      wide = for %{analysis: :wide} = finding <- found.findings, do: finding.mfa
+      odd = for %{analysis: :wide_odd_kind} = finding <- found.findings, do: finding
+      assert wide != []
+      assert Enum.map(odd, & &1.mfa) == wide
+      assert Enum.all?(odd, &(&1.kind == "wide_function"))
     end
 
     test "analyze/3 answers its rows, with its extractors and its inputs" do

@@ -147,8 +147,9 @@ defmodule Argus.Findings.Build do
 
   # A finding's kind: its relation, and what its analysis reads off the
   # row to tell it from the relation's other kinds. A `kind/2` that
-  # raises on a row leaves the relation alone to name it: a kind is a
-  # name, and the finding itself is built whole.
+  # raises on a row, whatever it raises, leaves the relation alone to
+  # name it: a kind is a name, and the finding itself is built whole.
+  # (One that escaped here cost the module every finding it had.)
   defp kind(mod, relation, row) do
     name = Atom.to_string(relation.name)
 
@@ -157,7 +158,7 @@ defmodule Argus.Findings.Build do
         try do
           mod.kind(relation.name, row)
         rescue
-          _error in [FunctionClauseError, ArgumentError, MatchError] -> nil
+          _error -> nil
         end
       end
 

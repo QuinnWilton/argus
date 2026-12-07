@@ -216,6 +216,12 @@ defmodule Argus.Run.Core do
     end
   rescue
     exception -> {:error, {:crashed, Exception.format_banner(:error, exception, __STACKTRACE__)}}
+  catch
+    # An exit or a throw of the analysis's own code (a call to a process
+    # that is gone) costs it its report as a raise does, and not the
+    # run: uncaught, it would take down the caller every other analysis
+    # answers to.
+    kind, reason -> {:error, {:crashed, Exception.format_banner(kind, reason, __STACKTRACE__)}}
   end
 
   # The program a unit's solve is of.
