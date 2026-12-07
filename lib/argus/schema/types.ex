@@ -1057,6 +1057,15 @@ defmodule Argus.Schema.Types do
         members: ["explicit", "shorthand"]
       },
       %{
+        name: :admission_control,
+        doc: """
+        What lets a call through only while less than some amount of work runs
+        (`Argus.Extractors.Admission`): a count compared with a bound, a semaphore
+        that answered true, or a pool's worker held while a fun runs.
+        """,
+        members: ["count", "acquire", "pool"]
+      },
+      %{
         name: :socket_transport_kind,
         doc: """
         A Phoenix socket's transport.

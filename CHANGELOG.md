@@ -494,10 +494,10 @@ supervisor_site(m, {:at, site})
   | `ident` | `table(table)`, `part(index, of)` | `ets_table(table)`, `element_of(index, of)` |
 
   An id is computed from these names, so a facts directory an earlier
-  build wrote is extracted again (the facts format is 13, for this, for
+  build wrote is extracted again (the facts format is 14, for this, for
   the fact columns below that changed what they hold, and for the facts
   the rules now read that an earlier directory has none of:
-  `untested_clause` and `arg_made`).
+  `untested_clause`, `arg_made` and the admission facts).
 - A parameter's position and an arity are numbers wherever a relation
   holds one. Rules and host code that wrote
   one as text (`arg_pos: "0"`, `{:param, "2"}`, `arity: "3"`) write the
@@ -1614,6 +1614,33 @@ and by relations between the fixtures, and each has a fixture pair.
     kept timer two helpers down (`cleanup(state)`, which calls
     `release(state)`, which cancels) before it arms. A helper that
     reaches the cancel on one branch alone is still no cancel.
+- `unsafe_input`, a request's children under a supervisor with no
+  `max_children` (#19):
+  - The finding is not reported where every path from the request to
+    the start passes an admission control: a count compared with a
+    bound with the start below it (a `:counters` or `:atomics` cell, an
+    ETS counter or a table's size, a supervisor's count of its
+    children, a registry's count), a `Semaphore.acquire/2` that
+    answered true, a fun run under a pool's worker
+    (`:poolboy.transaction/2,3`, `NimblePool.checkout!/3,4`,
+    `Semaphore.call/3`, `:jobs.run/2`), or the answer of a function of
+    the program that gives it only on the admitting side of such a
+    count (`case Limiter.admit() do :ok -> start ... end`). The control
+    is read in the function that starts or around a call on the way to
+    it; a control on one of two paths admits nothing.
+  - Where it is reported, it says what was established: the title is
+    "Request starts children under a supervisor with no child limit"
+    (it was "Dynamic supervisor starts children without limit, on
+    request"), and the detail says that the supervisor sets no
+    `max_children`, that no admission control of a kind argus reads was
+    found on some path, and that a limit of another kind (a rate
+    limiter, a limiter process, a bound outside the program) was not
+    evaluated. The kind is unchanged; whatever matches findings by
+    title (a baseline, a script over the JSON report) sees the new one.
+  - New facts, of `Argus.Extractors.Admission`: `admitted_start`,
+    `admitted_call`, `admitted_start_if`, `admitted_call_if` and
+    `admits_by_answer`, with the closed type `admission_control`. A
+    facts directory is of format 14.
 
 ## 0.25.0 — 2026-10-22
 

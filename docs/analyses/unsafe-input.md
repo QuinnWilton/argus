@@ -421,17 +421,43 @@ callback value to sinks in unsupported helpers limit coverage.
 
 `unbounded_children_from_request` · **error**
 
-A request can start children under a supervisor with no recognized finite cap and
-without waiting for them to finish. Repeated requests can accumulate processes.
-Use an explicit concurrency/lifetime bound appropriate to the service.
+A request can start children under a supervisor with no recognized finite cap,
+without waiting for them to finish, by a path that passes no admission control
+the analysis reads. Repeated requests can then accumulate processes.
+
+The finding says what was established and no more: the request reaches the start,
+the supervisor sets no `max_children`, the request does not wait the child out,
+and on at least one path from the request to the start no admission control of a
+kind listed below stands. It does not say that nothing bounds the children: a limit
+of a kind the analysis does not evaluate may.
+
+A start is not reported where every path from the request to it passes one of:
+
+| Control | Read as |
+|---|---|
+| A count compared with a bound | A branch on `<`, `>=`, `>` or `=<` with the start on the side where the count is below the other operand. The count is a `:counters` or `:atomics` cell, an ETS counter updated (`:ets.update_counter/3,4`), a table's size or `:ets.select_count/2`, a supervisor's `count_children/1` or the length of its `which_children/1` (`Task.Supervisor.children/1`), or a `Registry.count*`, directly or through a map key, `length/1` or arithmetic. |
+| A semaphore asked | A branch on `Semaphore.acquire/2`, the start where it answered `true`. |
+| A pool's worker held | The start inside a fun handed to `:poolboy.transaction/2,3`, `NimblePool.checkout!/3,4`, `Semaphore.call/3` or `:jobs.run/2`, and to nothing else. |
+| An admission function's answer | A branch on what a function of the program answered (`:ok`, `true`, a `{:ok, _}` tuple, or any answer but `false` and `nil`), where that function gives the answer only on the admitting side of a count or a semaphore of its own, and every answer it gives is an atom or a tagged tuple. |
+
+The control may be in the function that starts, or around a call on the way
+down: each call edge is asked whether every site of it is under one. A control
+on one of two paths admits nothing.
+
+What a recognized control does not establish: that the count is of the children
+this request starts, that the bound it is compared with is finite (a literal that
+is no number is refused; a configured value is not read), or that a slot taken is
+given back. Not evaluated, and so still reported: a comparison for equality, a
+rate limit (it bounds arrivals in a window, not what runs at once), a limiter that
+keeps its count in a process's state, an admission function that answers through
+a tail call, and a limit enforced outside the program.
 
 Task streams enumerated by the request's own process and starts followed by a
 recognized wait for child exit are excluded. Detached enumeration, a timeout or an
 early reply can break that lifetime bound. The analysis recognizes selected cap
 locations, a DynamicSupervisor's and a Task.Supervisor's spec alike, and a cap a call
 reads at start (`max_children: Config.pool_size()`) as one; unread cap options are
-unknown, not evidence of no cap. Dynamic supervisor identities and deployment-specific
-admission control can limit the finding.
+unknown, not evidence of no cap. Dynamic supervisor identities can limit the finding.
 
 ## Implementation
 

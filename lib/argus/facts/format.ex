@@ -63,7 +63,11 @@ defmodule Argus.Facts.Format do
   # (`arg_made`), which the arguments stage publishes for the rule that
   # translates a callee's key into its caller's terms: a directory of
   # format 12 has none, and no pair meets across such a call.
-  @format 13
+  # 14: the calls a function makes only once an admission control lets it
+  # are facts (`admitted_start`, `admitted_call`), which the rule that
+  # reports a request's children reads: a directory of format 13 has
+  # none, and every start would be reported as one no control admits.
+  @format 14
 
   @file_name "facts.format"
 

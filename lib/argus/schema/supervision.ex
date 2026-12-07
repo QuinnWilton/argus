@@ -281,6 +281,86 @@ defmodule Argus.Schema.Supervision do
         """
       },
       %{
+        name: :admitted_start,
+        layer: 2,
+        fields: [
+          {:func, :func_id, "a function that starts a child of a supervisor at run time"},
+          {:control, {:one_of, :admission_control}, "'count' | 'acquire' | 'pool'"}
+        ],
+        doc: """
+        Every call in the function that starts a child at run time \
+        (`DynamicSupervisor.start_child/2`, a `Task.Supervisor` start) is reached only \
+        through an admission control the function itself applies \
+        (`Argus.Extractors.Admission`): the edge of a comparison on which a count it read \
+        is below a bound, or the edge on which a semaphore it asked answered true. A \
+        function with a start that some path reaches otherwise has no row.
+        """
+      },
+      %{
+        name: :admitted_call,
+        layer: 2,
+        fields: [
+          {:caller, :func_id, "the calling function"},
+          {:callee, :func_id, "the function it calls, or a fun it builds"},
+          {:control, {:one_of, :admission_control}, "'count' | 'acquire' | 'pool'"}
+        ],
+        doc: """
+        Every call of `callee` in `caller`, and every fun `caller` builds that is \
+        `callee`, is reached only through an admission control `caller` applies, as \
+        `admitted_start`'s are, or is a fun handed to a pool's checkout and to nothing \
+        else, which runs it while it holds one of the pool's workers (`pool`). Only a \
+        callee that is not the runtime's.
+        """
+      },
+      %{
+        name: :admitted_start_if,
+        layer: 2,
+        fields: [
+          {:func, :func_id, "a function that starts a child of a supervisor at run time"},
+          {:gate, :func_id, "the function whose answer the starts are under"},
+          {:answer, :symbol,
+           "the answer: an atom or a tuple's tag as inspect/1 spells it (':ok', 'true'), " <>
+             "'truthy' for any answer but false and nil, or 'not' and a term " <>
+             "('not {:error, :busy}') for any answer but that term"}
+        ],
+        doc: """
+        Every call in the function that starts a child at run time is reached only on \
+        the edge of a branch where a call of `gate`, a function that is not the \
+        runtime's, answered `answer`. It is an admission control where `gate` gives \
+        that answer only when one admits (`admits_by_answer`).
+        """
+      },
+      %{
+        name: :admitted_call_if,
+        layer: 2,
+        fields: [
+          {:caller, :func_id, "the calling function"},
+          {:callee, :func_id, "the function it calls, or a fun it builds"},
+          {:gate, :func_id, "the function whose answer the calls are under"},
+          {:answer, :symbol, "the answer, as admitted_start_if's"}
+        ],
+        doc: """
+        `admitted_call`, where the control is that a call of `gate` answered `answer`, \
+        as `admitted_start_if`'s is.
+        """
+      },
+      %{
+        name: :admits_by_answer,
+        layer: 2,
+        fields: [
+          {:func, :func_id, "the function"},
+          {:answer, :symbol, "an answer of its, as admitted_start_if's"},
+          {:control, {:one_of, :admission_control}, "'count' | 'acquire'"}
+        ],
+        doc: """
+        The function gives `answer` only where an admission control of its own admits: \
+        every place that makes the answer is reached only through the control's edge, \
+        and every return of the function answers an atom or a tagged tuple the \
+        extractor reads (`Limiter.admit/0`, which answers `:ok` below its limit and \
+        `{:error, :busy}` at it). A function that may hand back anything else has no row.
+        """
+      },
+      %{
         name: :socket_transport,
         layer: 2,
         fields: [

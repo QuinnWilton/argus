@@ -174,6 +174,11 @@ defmodule Argus.Rules.Types do
   # How a child is listed: a spec written out, or a module's shorthand.
   type child_form :: one_of("explicit", "shorthand")
 
+  # What lets a call through only while less than some amount of work runs
+  # (`Argus.Extractors.Admission`): a count compared with a bound, a semaphore
+  # that answered true, or a pool's worker held while a fun runs.
+  type admission_control :: one_of("count", "acquire", "pool")
+
   # A Phoenix socket's transport.
   type socket_transport_kind :: one_of("websocket", "longpoll")
 

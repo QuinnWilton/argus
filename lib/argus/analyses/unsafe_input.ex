@@ -73,7 +73,8 @@ defmodule Argus.Analyses.UnsafeInput do
   #   reachable from, when the router literal names one.
   # - `unbounded_children_from_request(supervisor, child, via, kind)` —
   #   `start_child` on an uncapped DynamicSupervisor, reachable from a
-  #   request: processes an outside party can create without limit.
+  #   request by a path no admission control admits: processes an
+  #   outside party can create, under no limit argus found.
   #
   # Severity follows proximity, calibrated against hand-verified findings:
   # every direct finding in the corpus was real (livebook's `tag`, taken
@@ -135,6 +136,9 @@ defmodule Argus.Analyses.UnsafeInput do
       Argus.Extractors.PathTraversal,
       Argus.Extractors.Router,
       Argus.Extractors.Supervision,
+      # A start every path reaches through an admission control
+      # (admitted_start, admitted_call and their kin).
+      Argus.Extractors.Admission,
       # A start whose caller waits for the child's :DOWN (awaits_child_exit).
       Argus.Extractors.Monitor,
       # Where a start hands its fun to a new process (process_start):
@@ -677,26 +681,40 @@ defmodule Argus.Analyses.UnsafeInput do
     )
   end
 
+  # What is established: a request reaches the start, the supervisor has
+  # no cap of its own, the request does not wait the child out, and some
+  # path from the request passes no admission control argus recognizes
+  # (`Argus.Extractors.Admission`). That nothing else bounds the children
+  # is not established, and the prose does not say it (issue 19).
   def finding(:unbounded_children_from_request, [sup, child, via, kind]) do
     Findings.new(
       :error,
-      "Dynamic supervisor starts children without limit, on request",
+      "Request starts children under a supervisor with no child limit",
       "#{via} calls DynamicSupervisor.start_child/2 against #{sup}, and #{via} " <>
         "is reachable from a #{kind} entry point. #{sup} sets no max_children, " <>
-        "so it takes the DynamicSupervisor default of :infinity. " <>
-        "That makes the number of live #{child} processes a function of how many " <>
-        "requests arrive, with no ceiling. Each costs a PID, a mailbox and a " <>
-        "heap, so the node runs out of memory — and it does so looking like " <>
-        "ordinary load rather than like an attack. " <>
-        "Nothing here is wrong on its own line, which is why the supervisor and " <>
-        "the handler each read fine in isolation.",
+        "so it takes the default of :infinity and never refuses a start itself. " <>
+        "On at least one path from that entry point to the start, argus found no " <>
+        "admission control of a kind it reads: a count compared with a bound " <>
+        "(a :counters or :atomics cell, an ETS counter, the supervisor's own " <>
+        "count of children) with the start on the side below the bound, a " <>
+        "semaphore asked first, or a pool's worker held around the start. " <>
+        "A limit of another kind was not evaluated: a rate limiter, a limiter " <>
+        "process the request calls, a bound enforced before the request " <>
+        "reaches this node. If nothing bounds the starts, the number of live " <>
+        "#{child} processes follows the number of requests that arrive, each " <>
+        "costs a PID, a mailbox and a heap, and the node runs out of memory " <>
+        "looking like ordinary load.",
       at: Findings.at_func(via),
-      at_label: "starts a child per request",
+      at_label: "starts a child per request, under no supervisor-level limit",
       related: [Findings.related("supervisor", Findings.at_module(sup))],
       help: [
-        "set `max_children` on #{sup}",
-        "decide what start_child returning `{:error, :max_children}` means for the " <>
-          "caller — refusing one request is what stops it becoming an outage for all"
+        "set `max_children` on #{sup}, and decide what start_child returning " <>
+          "`{:error, :max_children}` means for the caller: refusing one request is " <>
+          "what stops it becoming an outage for all",
+        "or bound the starts where argus can read it: compare a count with a limit " <>
+          "on every path to the start, and start only below it",
+        "if a limit argus does not evaluate already bounds them, ignore this finding " <>
+          "for #{via}"
       ]
     )
   end

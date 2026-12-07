@@ -1888,11 +1888,13 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   #
   # A request can reach start_child under a supervisor without a cap and leave the child
   # running after the request. Repeated requests can accumulate processes. An uncapped
-  # supervisor alone is not a finding.
+  # supervisor alone is not a finding, and neither is a start every path from the request
+  # reaches through an admission control (started_unadmitted).
 
   @doc """
   Each request starts a child under an uncapped dynamic supervisor without waiting for
-  completion, allowing processes to accumulate.
+  completion, by a path that passes no admission control: nothing argus reads bounds
+  the processes that accumulate.
   """
   relation unbounded_request_child(
              supervisor: module_name,
@@ -1904,7 +1906,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   rule unbounded_request_child(supervisor: sup, child: child, via: via, kind: kind) do
     dynamic_child({:mod, sup}, child, via)
     uncapped_supervisor(sup)
-    started_by_request(via, kind)
+    started_unadmitted(via, kind)
     not disabled_transport(sup)
     not waits_for_child(via, child)
   end
@@ -1945,15 +1947,69 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
     limit != "infinity"
   end
 
-  @doc """
-  A request entry of `kind` reaches the function that starts the child
-  (reaches_child_start, `Argus.Rules.Clientlib.Supervision`).
-  """
-  relation started_by_request(via: func_id, kind: symbol)
+  # Admission control
+  #
+  # A program may bound what a request starts before the supervisor is reached: a
+  # count compared with a limit, a semaphore, a pool's worker held around the start
+  # (admitted_start, admitted_call: `Argus.Extractors.Admission`, one function at a
+  # time). The start is reported only where some path from the request passes none:
+  # where every path does, the children are bounded by the control, whatever the
+  # supervisor's own cap.
 
-  rule started_by_request(via, kind) do
+  @doc """
+  A call edge some path takes under no admission control of the caller's: every edge
+  but those whose every call site, or whose every build of the fun, the caller admits.
+  """
+  relation open_call(func: func_id, callee: func_id), private: true
+
+  rule open_call(f, g) do
+    call_edge(f, g)
+    not admits_call(f, g)
+  end
+
+  @doc """
+  Every call of `callee` by `caller` is under an admission control: one `caller`
+  applies itself, or the answer of a function that gives it only where a control of
+  its own admits (`Limiter.admit/0` answering `:ok`).
+  """
+  relation admits_call(caller: func_id, callee: func_id), private: true
+
+  rule admits_call(f, g), do: admitted_call(caller: f, callee: g)
+
+  rule admits_call(f, g) do
+    admitted_call_if(caller: f, callee: g, gate: gate, answer: answer)
+    admits_by_answer(func: gate, answer: answer)
+  end
+
+  @doc "Every start in `func` is under an admission control, as admits_call's calls are."
+  relation admits_start(func: func_id), private: true
+
+  rule admits_start(f), do: admitted_start(func: f)
+
+  rule admits_start(f) do
+    admitted_start_if(func: f, gate: gate, answer: answer)
+    admits_by_answer(func: gate, answer: answer)
+  end
+
+  # From a function whose start no control admits, back through the calls no control
+  # admits: the functions from which some path reaches the start freely.
+  instance open_start = Backward[target: func_id], edge: open_call
+
+  rule open_start.seed(via, via) do
+    dynamic_child(caller_func: via)
+    not admits_start(via)
+  end
+
+  @doc """
+  A request entry of `kind` reaches the function that starts the child by a path no
+  admission control admits (open_start). A start every path from the request reaches
+  through one has no row, and is not reported.
+  """
+  relation started_unadmitted(via: func_id, kind: symbol)
+
+  rule started_unadmitted(via, kind) do
     request_entry(entry, kind)
-    reaches_child_start(entry, via)
+    open_start.reaches(entry, via)
   end
 
   @doc """
