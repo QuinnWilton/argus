@@ -64,10 +64,12 @@ defmodule Mix.Tasks.Compile.Herbrand do
       an earlier run found that still stands.
     * `--all-warnings` (`--no-all-warnings`) — print, and return, the
       warnings of programs this run did not check again as well as
-      those it did (the default). Without it a run reports the warnings
-      of the programs it checked alone. An error is reported, and fails
-      the build, on every run whichever is given: a program that does
-      not check is not made to by the next run's leaving it alone.
+      those it did (the default). Without it a run that checks some
+      programs reports the warnings of those alone, and one that checks
+      none returns what stands without printing it. An error is
+      reported, printed, and fails the build on every run whichever is
+      given: a program that does not check is not made to by the next
+      run's leaving it alone.
   """
 
   use Mix.Task.Compiler
@@ -117,9 +119,9 @@ defmodule Mix.Tasks.Compile.Herbrand do
       {:current, kept, project} ->
         # Nothing was compiled, so nothing is checked: what stands is
         # returned, and printed again as Mix prints a standing warning.
-        warned = if all?, do: Map.keys(kept), else: []
+        print = if all?, do: Map.keys(kept), else: []
         together = if all?, do: project.diagnostics, else: errors(project.diagnostics)
-        status(diagnostics(kept, warned) ++ together(together), [], opts)
+        status(diagnostics(kept, Map.keys(kept), print) ++ together(together), [], opts)
 
       read ->
         {kept, kept_project} =
@@ -139,14 +141,14 @@ defmodule Mix.Tasks.Compile.Herbrand do
         project = project(entries, kept_project, force?)
         write_manifest(stamp, entries, project)
 
-        warned = if all?, do: Map.keys(entries), else: checked
+        reported = if all?, do: Map.keys(entries), else: checked
 
         together =
           if all? or project != kept_project,
             do: project.diagnostics,
             else: errors(project.diagnostics)
 
-        status(diagnostics(entries, warned) ++ together(together), checked, opts)
+        status(diagnostics(entries, reported, reported) ++ together(together), checked, opts)
     end
   end
 
@@ -383,10 +385,12 @@ defmodule Mix.Tasks.Compile.Herbrand do
   # Diagnostics
   # ---------------------------------------------------------------------------
 
-  # The diagnostics of the programs as Mix's, each once, with every
-  # program read as one of the project's, printed as they are returned:
-  # every error, and the warnings of the programs in `warned`.
-  defp diagnostics(entries, warned) do
+  # The diagnostics of the programs in `reported` as Mix's, each once,
+  # with every program read as one of the project's; those of the
+  # programs in `printed` are printed. An error of any program is
+  # reported and printed whichever lists name it: it fails the build,
+  # and a build does not fail without saying why.
+  defp diagnostics(entries, reported, printed) do
     cwd = File.cwd!()
 
     found =
@@ -398,16 +402,22 @@ defmodule Mix.Tasks.Compile.Herbrand do
 
     own = own_modules()
 
-    all =
+    of = fn modules ->
       for module <- Enum.sort(Map.keys(entries)),
           diagnostic <- found[module],
-          module in warned or Diagnostic.error?(diagnostic),
+          module in modules or Diagnostic.error?(diagnostic),
           not foreign_unreached?(diagnostic, own),
           uniq: true,
           do: diagnostic
+    end
 
+    case of.(printed) do
+      [] -> :ok
+      printed -> print(printed, sources(printed, cwd))
+    end
+
+    all = of.(reported)
     sources = sources(all, cwd)
-    if all != [], do: print(all, sources)
     all |> Enum.map(&mix_diagnostic(&1, sources, cwd)) |> Enum.uniq()
   end
 
