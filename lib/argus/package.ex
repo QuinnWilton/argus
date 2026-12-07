@@ -85,8 +85,10 @@ defmodule Argus.Package do
   @doc """
   The rows of the package's programs' own inputs, for the options its
   user gave (`t:Argus.Analysis.inputs/0`): the same for every module
-  `c:analyses/1` answers. Optional: without it each module has the rows
-  it declares.
+  `c:analyses/1` answers, so each module's program declares every
+  relation named here as an input (one that does not reports nothing,
+  and says which relation it lacks). Optional: without it each module
+  has the rows it declares.
   """
   @callback inputs(options :: keyword()) :: Argus.Analysis.inputs()
 

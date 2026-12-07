@@ -185,6 +185,30 @@ defmodule Argus.Analysis.PackageTest.Named do
   def output_relations, do: []
 end
 
+defmodule Argus.Analysis.PackageTest.Unbuilt do
+  @moduledoc "An analysis that declares the names it reports under, and has no builder."
+
+  @behaviour Argus.Analysis
+
+  @impl true
+  def name, do: :unbuilt
+
+  @impl true
+  def description, do: "names without a builder"
+
+  @impl true
+  def analyses(_options), do: [unbuilt_wide: [doc: "wide"], unbuilt_narrow: [doc: "narrow"]]
+
+  @impl true
+  def rules, do: Argus.Analysis.PackageTest.Wide
+
+  @impl true
+  def extractors, do: []
+
+  @impl true
+  def output_relations, do: []
+end
+
 defmodule Argus.Analysis.PackageTest do
   @moduledoc """
   A package that brings an extractor and options with its rule module:
@@ -368,6 +392,22 @@ defmodule Argus.Analysis.PackageTest do
       assert reported(fewer.findings) == funcs(wide(3, []))
     end
 
+    # Found only where the program is linked, in the run: the analysis
+    # says so and reports nothing, and the one beside it still reports.
+    test "rows for a relation its program does not declare cost that analysis alone",
+         %{tmp_dir: dir} do
+      assert {:ok, found} =
+               Argus.run_analyses(@modules,
+                 analyses: [:structure, {__MODULE__.Analysis, inputs: %{at_lest: [[3]]}}],
+                 store: Path.join(dir, "store")
+               )
+
+      assert [%{analysis: :wide, detail: detail}] = found.degraded
+      assert detail =~ "the program declares no relation `at_lest` to give rows to"
+      refute detail =~ "ArgumentError"
+      assert [:structure] = for(entry <- found.ran, do: entry.analysis)
+    end
+
     test "analyze/3 answers its rows, with its extractors and its inputs" do
       assert {:ok, rows} = Argus.analyze(@modules, __MODULE__.Analysis)
       assert sorted(rows)["wide_function"] == wide(2, [])
@@ -395,6 +435,18 @@ defmodule Argus.Analysis.PackageTest do
         Argus.run_analyses(@modules,
           analyses: [{__MODULE__.Analysis, inputs: %{function_def: []}}]
         )
+      end
+
+      # Names declared and no builder to say which a row is reported
+      # under: refused here, where every row would otherwise fail.
+      assert_raise ArgumentError,
+                   ~r/declares the names it reports under.*has no `finding\/2`/s,
+                   fn ->
+                     Argus.run_analyses(@modules, analyses: [__MODULE__.Unbuilt])
+                   end
+
+      assert_raise Argus.ConfigError, ~r/has no `finding\/2`/, fn ->
+        Argus.Config.load(analyses: [__MODULE__.Unbuilt])
       end
 
       # A module that is no analysis is a name nobody has.
@@ -799,7 +851,9 @@ defmodule Argus.Analysis.PackageTest do
             {[plain: [], plain: []], ~r/declares a name twice: \[:plain\]/},
             {[refused: []], ~r/declares :refused, which is its own name/},
             {[mailbox: []], ~r/declares :mailbox, which is one of argus's own/},
-            {[default: []], ~r/declares :default, which is a set of argus's/}
+            {[default: []], ~r/declares :default, which is a set of argus's/},
+            # Well formed, and nothing to say which name a row goes under.
+            {[plain: []], ~r/has no `finding\/2`/}
           ] do
         Process.put({Refused, :declared}, declared)
         assert_raise ArgumentError, message, fn -> Analysis.Packaged.declared!(Refused) end
@@ -1036,6 +1090,7 @@ defmodule Argus.Analysis.PackageTest do
         def rules, do: Package.Rules
         def extractors, do: []
         def output_relations, do: []
+        def finding(_relation, _row), do: {:wide_shapes, %{}}
       end
 
       assert_raise Argus.ConfigError, ~r/both report under :wide_shapes/, fn ->

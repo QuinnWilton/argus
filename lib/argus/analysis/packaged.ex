@@ -148,13 +148,26 @@ defmodule Argus.Analysis.Packaged do
                   inspect(Enum.uniq(names -- Enum.uniq(names)))
 
         true ->
-          for {name, opts} <- declared do
-            %{
-              name: free!(module, name, "declares"),
-              doc: Keyword.get_lazy(opts, :doc, &module.description/0),
-              default: Keyword.get(opts, :default, true)
-            }
+          declared =
+            for {name, opts} <- declared do
+              %{
+                name: free!(module, name, "declares"),
+                doc: Keyword.get_lazy(opts, :doc, &module.description/0),
+                default: Keyword.get(opts, :default, true)
+              }
+            end
+
+          # Nothing but the builder says which name a row is reported
+          # under: without one every row would be a builder's failure.
+          unless function_exported?(module, :finding, 2) do
+            raise ArgumentError,
+                  "#{inspect(module)} declares the names it reports under (`analyses/1`) " <>
+                    "and has no `finding/2`, which is what says the name each row is " <>
+                    "reported under: implement `finding/2`, or leave `analyses/1` out and " <>
+                    "report under the module's one `name/0`"
           end
+
+          declared
       end
     else
       [%{name: own, doc: module.description(), default: true}]
@@ -193,11 +206,14 @@ defmodule Argus.Analysis.Packaged do
   The analysis ready to run: its program written with its inputs.
 
   `{:error, reason}` when the program cannot be written
-  (`Argus.Analysis.Catalog.written/2`). Raises `ArgumentError` for a
-  module that cannot stand beside argus's analyses (its name is one of
-  theirs, or a set's), an option that is not `inputs:`, an extractor
-  that is none, or rows that are no rows of an input of the program's
-  own.
+  (`Argus.Analysis.Catalog.written/2`), rows that are no rows of an
+  input of the program's own among the reasons (a relation it does not
+  declare, a value that is none of its column's): the program is linked
+  to find that out, which a run does and reading a configuration does
+  not. Raises `ArgumentError` for a module that cannot stand beside
+  argus's analyses (its name is one of theirs, or a set's), an option
+  that is not `inputs:`, an extractor that is none, or rows for a
+  relation argus's facts or a stage give.
 
   `store:` is the blob store of the run (a `Roux.Blob`, or the root of
   one): the program is written under it, and under the default store
@@ -237,8 +253,7 @@ defmodule Argus.Analysis.Packaged do
               {program, 0, written}
 
             _ ->
-              {load_us, program} =
-                :timer.tc(fn -> Catalog.written({:rules, module.rules()}, inputs, run) end)
+              {load_us, program} = :timer.tc(fn -> written(module.rules(), inputs, run) end)
 
               {program, load_us, Map.put(written, key, program)}
           end
@@ -259,6 +274,17 @@ defmodule Argus.Analysis.Packaged do
       end)
 
     loaded
+  end
+
+  # Rows that are no rows of an input of the program's own are found
+  # where the program is written, which is in the run, after the
+  # configuration was read: the entry's own failure, answered as one,
+  # where a raise would take down every analysis beside it.
+  defp written(rules, inputs, run) do
+    Catalog.written({:rules, rules}, inputs, run)
+  rescue
+    error in ArgumentError ->
+      {:error, {:rules_not_written, rules, {:bad_input, Exception.message(error)}}}
   end
 
   @doc """

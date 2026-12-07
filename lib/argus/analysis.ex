@@ -85,7 +85,7 @@ defmodule Argus.Analysis do
       end
 
   Without `finding/2`, each row is a generic `:info` finding carrying the
-  relation's `doc` and the row's columns.
+  relation's `doc` and the row's columns, under the module's name.
 
   The built-ins are the modules of the `:argus_beam` application, and are
   selected by name. A module defined elsewhere is selected as itself,
@@ -397,9 +397,11 @@ defmodule Argus.Analysis do
   overridden and ignored under its own name, as an analysis is.
 
   Optional. Without it the module reports under its one `c:name/0`, as
-  every built-in does. With it, `c:finding/2` says which name each
-  finding is reported under, and a finding for a name that is not
-  declared here is a fault of that row. The names are atoms, each once,
+  every built-in does. With it, the module implements `c:finding/2`,
+  which says which name each finding is reported under (a module that
+  declares names and has no builder is refused where it is selected),
+  and a finding for a name that is not declared here is a fault of that
+  row. The names are atoms, each once,
   none of them the module's `c:name/0`, one of argus's analyses or a
   set's name.
 
@@ -445,8 +447,10 @@ defmodule Argus.Analysis do
   type). Implementations
   assign a severity, write title/detail prose, and attach the most precise
   anchor the row allows — see `Argus.Findings` for the construction
-  helpers. Optional: analyses without it fall back to a generic
-  `:info`-severity rendering of the relation's declared doc.
+  helpers. Optional for a module that reports under its one `c:name/0`:
+  without it each row falls back to a generic `:info`-severity
+  rendering of the relation's declared doc. A module that declares its
+  names (`c:analyses/1`) implements it.
 
   Relations that carry witness columns (a call site that evidences the
   defect) can produce several rows for one logical finding — one per
