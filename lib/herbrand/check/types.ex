@@ -2060,6 +2060,22 @@ defmodule Herbrand.Check.Types do
   defp operator(:pow), do: "^"
   defp operator(op), do: Atom.to_string(op)
 
+  # What to say of a constant its place cannot hold: the type that does
+  # hold it, only where one does. A constant past every integer type is
+  # told so, where the code's own advice would send it to `int64`.
+  defp wider(value, target) do
+    cond do
+      Enum.all?(@integers, fn {_type, range} -> value not in range end) ->
+        "no integer type holds it: write a number the column's type holds"
+
+      target == :int32 and value in @integers.int64 ->
+        "an `int64` column holds it"
+
+      true ->
+        nil
+    end
+  end
+
   # Gives every integer constant of a value the width `target` asks, which
   # it must fit. A function's arguments take their own types' widths.
   defp pin!(%IR.Int{value: value} = constant, target, _bindings, path) do
@@ -2079,22 +2095,6 @@ defmodule Herbrand.Check.Types do
 
       _not_an_integer_type ->
         :ok
-    end
-  end
-
-  # What to say of a constant its place cannot hold: the type that does
-  # hold it, only where one does. A constant past every integer type is
-  # told so, where the code's own advice would send it to `int64`.
-  defp wider(value, target) do
-    cond do
-      Enum.all?(@integers, fn {_type, range} -> value not in range end) ->
-        "no integer type holds it: write a number the column's type holds"
-
-      target == :int32 and value in @integers.int64 ->
-        "an `int64` column holds it"
-
-      true ->
-        nil
     end
   end
 
