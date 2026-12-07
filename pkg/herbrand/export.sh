@@ -102,13 +102,13 @@ else
 exported by export.sh."
 fi
 
+# The commit is the script's: it says the argus commit it is of, and
+# names no author or session of its own, which would be whoever last
+# edited this file and not whoever ran it.
 git -C "$package" commit -q -F - <<MESSAGE
 $subject
 
 $body
-
-Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_016c3dqvom6TLuBtnvYxf6pz
 MESSAGE
 
 git -C "$package" log --oneline -1
