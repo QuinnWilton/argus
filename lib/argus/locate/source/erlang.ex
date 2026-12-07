@@ -98,19 +98,29 @@ defmodule Argus.Locate.Source.Erlang do
   def refine(_path, line, nil), do: line
 
   def refine(path, line, fragment) when is_binary(fragment) and fragment != "" do
-    case content(path) do
-      {:ok, content} ->
-        content
-        |> String.split("\n")
-        |> Enum.drop(line - 1)
-        |> Enum.find_index(&contains_token?(&1, fragment))
-        |> case do
-          nil -> line
-          offset -> line + offset
-        end
+    find(path, line, &contains_token?(&1, fragment)) || line
+  end
 
-      {:error, _} ->
-        line
+  # A clause's head starts its line with the function's name, an atom.
+  @impl true
+  @spec clause_head(String.t(), pos_integer(), String.t()) :: pos_integer() | nil
+  def clause_head(path, line, fragment) when is_binary(fragment) and fragment != "" do
+    find(
+      path,
+      line,
+      &(Regex.match?(~r/^([a-z][A-Za-z0-9_@]*|'[^']+')\s*\(/, &1) and
+          contains_token?(&1, fragment))
+    )
+  end
+
+  # The first line at or after `line` that `wanted?` holds of.
+  defp find(path, line, wanted?) do
+    with {:ok, content} <- content(path),
+         offset when is_integer(offset) <-
+           content |> String.split("\n") |> Enum.drop(line - 1) |> Enum.find_index(wanted?) do
+      line + offset
+    else
+      _ -> nil
     end
   end
 

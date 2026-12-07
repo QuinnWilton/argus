@@ -156,7 +156,10 @@ defmodule Argus.Schema.GenStatem do
            "the clause's last pattern test, or the first return of a clause that tests nothing of the call"},
           {:tag, :symbol,
            "the literal that test compares against, as inspect/1 spells it (':cancel'), " <>
-             "empty when it has none, '_' for a clause that tests nothing of the call"}
+             "empty when it has none; for a clause that tests nothing of the call '_', " <>
+             "followed by a space and the clause's head as the source spells it " <>
+             "('_ handle_event(_type, _event, _state, _data)') where the module's debug " <>
+             "information holds it"}
         ],
         doc:
           "A {:call, from} clause returns without a reply action, without " <>

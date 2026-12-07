@@ -10,6 +10,8 @@ defmodule Argus.Locate.Source do
   #   * `refine/3` — the line of a fragment the finding names
   #     (`at_source`: the field of a schema, whose generated functions all
   #     carry the `schema` line), at or after the bytecode's line;
+  #   * `clause_head/3` — that line among the lines that head a function
+  #     clause, for an anchor that heads one;
   #   * `block_end/3` — the last line of the block the finding says its
   #     anchor sits in (`to_block`), for a span the bytecode left open;
   #   * `guard_keyword/2` — the keyword of the guard the anchor sits in,
@@ -30,6 +32,15 @@ defmodule Argus.Locate.Source do
   @doc "The line of `fragment` at or after `line`, or `line`."
   @callback refine(path :: String.t(), line :: pos_integer(), fragment :: String.t() | nil) ::
               pos_integer()
+
+  @doc """
+  The first line at or after `line` that heads a function clause and
+  holds `fragment`, or nil: where an anchor that heads a clause
+  (`to_block: :clause`) is looked for, since a literal of the clause's
+  head is often in the body of the clause before it too.
+  """
+  @callback clause_head(path :: String.t(), line :: pos_integer(), fragment :: String.t()) ::
+              pos_integer() | nil
 
   @doc "The last line of the `block` the anchor at `line` sits in, or nil."
   @callback block_end(

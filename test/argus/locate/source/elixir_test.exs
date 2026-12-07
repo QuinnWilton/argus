@@ -42,6 +42,37 @@ defmodule Argus.Locate.Source.ElixirTest do
     assert Source.Elixir.refine(Path.join(path, "nope"), 5, ":api_key") == 5
   end
 
+  test "a clause head is looked for among the lines that head a clause", %{tmp_dir: dir} do
+    path = Path.join(dir, "machine.ex")
+
+    File.write!(path, """
+    defmodule Machine do
+      def handle_event({:call, from}, :drain, :running, data),
+        do: {:next_state, {:draining, :asked}, data, [{:reply, from, :ok}]}
+
+      def handle_event({:call, _from}, _event, {:draining, _reason}, _data) do
+        :keep_state_and_data
+      end
+
+      def handle_event(
+            _type,
+            _event,
+            {:closing, _reason},
+            _data
+          ),
+          do: :keep_state_and_data
+    end
+    """)
+
+    # The clause before spells the literal in its body, which is no head.
+    assert Source.Elixir.refine(path, 2, ":draining") == 3
+    assert Source.Elixir.clause_head(path, 2, ":draining") == 5
+    assert Source.Elixir.clause_head(path, 6, ":draining") == nil
+    # A head written over several lines holds its literal on none that heads.
+    assert Source.Elixir.clause_head(path, 2, ":closing") == nil
+    assert Source.Elixir.clause_head(Path.join(dir, "nope.ex"), 2, ":draining") == nil
+  end
+
   test "a whole token has no identifier character on either side" do
     assert Source.Elixir.contains_token?("field :api_key, :string", ":api_key")
     assert Source.Elixir.contains_token?("[:api_key]", ":api_key")

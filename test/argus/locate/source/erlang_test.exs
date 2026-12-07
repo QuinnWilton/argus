@@ -125,6 +125,22 @@ defmodule Argus.Locate.Source.ErlangTest do
     assert Erlang.refine(path, 20, nil) == 20
   end
 
+  test "a clause head is looked for among the lines that head a clause", %{tmp_dir: dir} do
+    path = Path.join(dir, "machine.erl")
+
+    File.write!(path, """
+    handle_event({call, From}, drain, running, Data) ->
+        {next_state, {draining, asked}, Data, [{reply, From, ok}]};
+    handle_event({call, _From}, _Event, {draining, _Reason}, _Data) ->
+        keep_state_and_data.
+    """)
+
+    assert Erlang.refine(path, 1, "draining") == 2
+    assert Erlang.clause_head(path, 1, "draining") == 3
+    assert Erlang.clause_head(path, 4, "draining") == nil
+    assert Erlang.clause_head(Path.join(dir, "missing.erl"), 1, "draining") == nil
+  end
+
   test "a file that does not scan or cannot be read keeps the bytecode's place", %{
     tmp_dir: dir
   } do

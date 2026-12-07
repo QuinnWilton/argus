@@ -18,9 +18,10 @@ defmodule Argus.Extractors.GenStatem.CallClauses do
   # whether the path has replied (a `:reply` action built, `:postpone`
   # named, `:gen_statem.reply/2` called) and whether `from` — read with
   # `get_tuple_element {x,0} 1` — has been handed to anything else (put
-  # into a map, tuple or list, passed to a call), which counts as kept. A
-  # test on `{x,0}` other than the call tag is another event type's clause
-  # and ends the path. A return of the bare atom `:keep_state_and_data`, or
+  # into a map, tuple, list or record, captured by a fun, passed to a
+  # call), which counts as kept. A test on `{x,0}` other than the call
+  # tag, while it still holds the event type, is another event type's
+  # clause and ends the path. A return of the bare atom `:keep_state_and_data`, or
   # of a `{:keep_state, data}` / `{:next_state, state, data}` /
   # `{:repeat_state, data}` tuple with no actions element, on a path that
   # neither replied nor kept `from`, is an unreplied call.
@@ -185,7 +186,7 @@ defmodule Argus.Extractors.GenStatem.CallClauses do
         {seen, found}
       else
         Enum.reduce(block.succs, {seen, found}, fn {to, kind}, {s, f} ->
-          if follow?(elem(instrs, last), kind),
+          if follow?(elem(instrs, last), kind, path.event),
             do:
               walk(to, entered(path, kind, last, elem(instrs, last), to, fun), fun, instrs, s, f),
             else: {s, f}
@@ -238,79 +239,6 @@ defmodule Argus.Extractors.GenStatem.CallClauses do
 
   # ── One instruction along a path ────────────────────────────────────
 
-  # `from` is element 1 of the event, read from {x,0} or from a register
-  # the event was saved to (a clause with a multi-line body keeps it in
-  # a y register and reads `from` from there).
-  defp step({:get_tuple_element, src, 1, dst}, _idx, path) do
-    if slot(src) in path.event,
-      do: {:continue, %{forget(path, dst) | from: [slot(dst) | path.from]}},
-      else: {:continue, forget(path, dst)}
-  end
-
-  defp step({:move, src, dst}, _idx, path) do
-    cond do
-      slot(src) in path.from ->
-        {:continue, %{forget(path, dst) | from: [slot(dst) | path.from]}}
-
-      slot(src) in path.event ->
-        {:continue, %{forget(path, dst) | event: [slot(dst) | path.event]}}
-
-      literal_atom(src) == :postpone ->
-        {:continue, %{path | replied: true}}
-
-      slot(dst) == @x0 and literal_atom(src) == :keep_state_and_data ->
-        {:continue, %{forget(path, dst) | x0: :bare}}
-
-      true ->
-        {:continue, forget(path, dst)}
-    end
-  end
-
-  defp step({:call_ext, _arity, {:extfunc, mod, :reply, 2}}, _idx, path)
-       when mod in [:gen_statem, GenStateMachine],
-       do: {:continue, %{path | replied: true}}
-
-  defp step({:put_tuple2, dst, {:list, [head | rest]}}, _idx, path) do
-    cond do
-      literal_atom(head) == :reply ->
-        {:continue, forget(%{path | replied: true}, dst)}
-
-      # `from` anywhere in the tuple, its head included: `{from, expected}`.
-      uses_from?([head | rest], path) ->
-        {:continue, forget(%{path | kept: true}, dst)}
-
-      slot(dst) == @x0 and Map.get(@stateful_tags, literal_atom(head)) == length(rest) + 1 ->
-        # A state tuple of exactly the arity that carries no actions.
-        {:continue, %{forget(path, dst) | x0: :bare}}
-
-      true ->
-        {:continue, forget(path, dst)}
-    end
-  end
-
-  defp step({:put_list, head, tail, dst}, _idx, path) do
-    cond do
-      literal_atom(head) == :postpone -> {:continue, forget(%{path | replied: true}, dst)}
-      uses_from?([head, tail], path) -> {:continue, forget(%{path | kept: true}, dst)}
-      true -> {:continue, forget(path, dst)}
-    end
-  end
-
-  defp step({op, _fail, src, dst, _live, {:list, kvs}}, _idx, path)
-       when op in [:put_map_assoc, :put_map_exact] do
-    if uses_from?([src | kvs], path),
-      do: {:continue, forget(%{path | kept: true}, dst)},
-      else: {:continue, forget(path, dst)}
-  end
-
-  defp step({call, arity, _}, _idx, path) when call in [:call, :call_ext] do
-    path = %{path | x0: nil}
-
-    if Enum.any?(0..(arity - 1)//1, &({:x, &1} in path.from)),
-      do: {:continue, %{path | kept: true, from: []}},
-      else: {:continue, %{path | from: Enum.reject(path.from, &match?({:x, _}, &1))}}
-  end
-
   defp step({call, _arity, _}, _idx, _path) when call in [:call_only, :call_ext_only], do: :stop
   defp step({call, _, _, _}, _idx, _path) when call in [:call_last, :call_ext_last], do: :stop
   defp step({:apply_last, _, _}, _idx, _path), do: :stop
@@ -322,47 +250,138 @@ defmodule Argus.Extractors.GenStatem.CallClauses do
       else: {:continue, path}
   end
 
-  # A clause's own line, for a clause no pattern test names.
-  defp step({:line, _}, idx, %{head: nil} = path), do: {:continue, %{path | line: idx}}
-
-  defp step(_instr, _idx, path), do: {:continue, path}
-
-  # A write to a register drops it from the `from` set; a write to x0 also
-  # forgets what x0 held, until a bare state value is put there.
-  defp forget(path, dst) do
+  # What the instruction says of the call, then where `from`, the event
+  # and a bare state value are after it.
+  defp step(instr, idx, path) do
     path = %{
       path
-      | from: List.delete(path.from, slot(dst)),
-        event: List.delete(path.event, slot(dst))
+      | replied: path.replied or replies?(instr),
+        kept: path.kept or hands_off?(instr, path),
+        line: line(instr, idx, path)
     }
 
-    if slot(dst) == @x0, do: %{path | x0: nil}, else: path
+    {:continue, carried(instr, path)}
   end
+
+  # A `:reply` action built, `:postpone` named, `:gen_statem.reply/2`
+  # called.
+  defp replies?({:move, src, _dst}), do: literal_atom(src) == :postpone
+
+  defp replies?({:call_ext, _arity, {:extfunc, mod, :reply, 2}}),
+    do: mod in [:gen_statem, GenStateMachine]
+
+  defp replies?({:put_tuple2, _dst, {:list, [head | _rest]}}), do: literal_atom(head) == :reply
+  defp replies?({:put_list, head, _tail, _dst}), do: literal_atom(head) == :postpone
+  defp replies?(_instr), do: false
+
+  # The instructions that read a register and hand its value nowhere: a
+  # copy, which `carried/2` follows, a test, and what takes a term apart
+  # or computes from it in a guard.
+  @readers [
+    :move,
+    :fmove,
+    :swap,
+    :trim,
+    :test,
+    :select_val,
+    :select_tuple_arity,
+    :get_tuple_element,
+    :get_hd,
+    :get_tl,
+    :get_list,
+    :bif,
+    :gc_bif
+  ]
+
+  # `from` handed to anything else is kept: put into a tuple, a list, a
+  # map or a record (`Data#data{from = From}` is an `update_record`),
+  # captured by a fun (a reply sent from a spawned process), passed to a
+  # call or to a fun that is called. Whatever reads a register that
+  # holds it and is none of `@readers` hands it on, so an instruction of
+  # a later compiler is read as keeping, and a clause is reported only
+  # where `from` is seen to go nowhere. An instruction `Argus.Instr`
+  # cannot read may have taken it too.
+  defp hands_off?(instr, path) do
+    cond do
+      path.from == [] -> false
+      not Instr.known?(instr) -> true
+      is_tuple(instr) and elem(instr, 0) in @readers -> false
+      true -> Enum.any?(Instr.uses(instr), &(&1 in path.from))
+    end
+  end
+
+  # A clause's own line, for a clause no pattern test names.
+  defp line({:line, _}, idx, %{head: nil}), do: idx
+  defp line(_instr, _idx, path), do: path.line
+
+  # `from` is element 1 of the event, read from {x,0} or from a register
+  # the event was saved to (a clause with a multi-line body keeps it in
+  # a y register and reads `from` from there). Both are followed through
+  # every copy (`Argus.Instr.carry/2`: a move, a swap, a trimmed frame)
+  # and lost where their register is written or a call destroys it.
+  defp carried(instr, path) do
+    from = Instr.carry(instr, path.from)
+
+    from =
+      case instr do
+        {:get_tuple_element, src, 1, dst} ->
+          if slot(src) in path.event, do: Enum.uniq([slot(dst) | from]), else: from
+
+        _other ->
+          from
+      end
+
+    %{path | from: from, event: Instr.carry(instr, path.event), x0: x0(instr, path)}
+  end
+
+  # What {x,0} holds for a return: a bare state value once one is put
+  # there, until {x,0} is written again.
+  defp x0({:move, src, dst}, path) do
+    cond do
+      slot(dst) != @x0 -> path.x0
+      literal_atom(src) == :keep_state_and_data -> :bare
+      true -> nil
+    end
+  end
+
+  # A state tuple of exactly the arity that carries no actions.
+  defp x0({:put_tuple2, dst, {:list, [head | rest]}}, path) do
+    cond do
+      slot(dst) != @x0 -> path.x0
+      Map.get(@stateful_tags, literal_atom(head)) == length(rest) + 1 -> :bare
+      true -> nil
+    end
+  end
+
+  defp x0(instr, path), do: if(Instr.clobbers?(instr, @x0), do: nil, else: path.x0)
 
   defp unreplied_return?(path), do: path.x0 == :bare
 
   # ── Edges ────────────────────────────────────────────────────────────
 
   # The call tag test is passed; any other test on the event type belongs
-  # to another clause and is not followed on its success edge.
-  defp follow?(instr, :branch_pass), do: not x0_test?(instr) or call_head?(instr)
-  defp follow?(instr, :branch_fail), do: not call_head?(instr)
+  # to another clause and is not followed on its success edge. The event
+  # type is {x,0} until the clause's body writes it: a test on what a
+  # call answered there is the body's own, and both its edges are.
+  defp follow?(instr, :branch_pass, event), do: not event_test?(instr, event) or call_head?(instr)
+  defp follow?(instr, :branch_fail, _event), do: not call_head?(instr)
 
-  defp follow?({op, src, _, _}, {:select_arm, _}) when op in [:select_val, :select_tuple_arity],
-    do: slot(src) != @x0
+  defp follow?({op, src, _, _}, {:select_arm, _}, event)
+       when op in [:select_val, :select_tuple_arity],
+       do: slot(src) != @x0 or @x0 not in event
 
-  defp follow?(_instr, _kind), do: true
+  defp follow?(_instr, _kind, _event), do: true
 
   defp call_head?({:test, :is_tagged_tuple, _f, [src, 2, {:atom, :call}]}), do: slot(src) == @x0
   defp call_head?(_), do: false
+
+  defp event_test?(instr, event), do: @x0 in event and x0_test?(instr)
 
   defp x0_test?({:test, _op, _f, args}), do: @x0 in Enum.map(args, &slot/1)
   defp x0_test?({:test, _op, _f, src, _fields}), do: slot(src) == @x0
   defp x0_test?(_), do: false
 
   # ── Registers and literals ──────────────────────────────────────────
-
-  defp uses_from?(terms, path), do: Enum.any?(terms, &(slot(&1) in path.from))
 
   defp literal_atom({:atom, a}), do: a
   defp literal_atom(_), do: nil

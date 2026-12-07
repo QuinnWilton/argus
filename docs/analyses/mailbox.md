@@ -185,7 +185,11 @@ the actual task protocol.
 A deferred reply needs an address retained for later use. A missing reply leaves the
 caller waiting until its timeout, potentially forever for gen_statem calls. A gen_statem
 call no clause expects falls to a clause that takes it by `_`: the finding is placed at
-a line its body passes, or at the state function when the clause calls nothing. With
+a line its body passes, or, when the clause calls nothing, at the clause's head as the
+module's debug information spells it, and names that head, so it is not read as being
+about a clause of the same function that answers. A module without debug information
+keeps the function's place and says the clause is another. `from` captured by a fun,
+kept in a record field or handed to a fun that is called counts as kept. With
 state enter calls, a state whose every enter call stops the machine handles no call
 and is not reported. Reading
 or forwarding from is only evidence that a later reply is possible, not proof it

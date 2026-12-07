@@ -302,7 +302,8 @@ defmodule Argus.Analyses.Mailbox do
           {:kind, :symbol, "unhandled_call | unhandled_cast | dropped_from | statem_unreplied"},
           {:tag, :symbol,
            "the message tag, for a self message; for statem_unreplied, the literal " <>
-             "naming the clause, '_' for a clause that tests nothing of the call"}
+             "naming the clause; for a clause that tests nothing of the call '_', " <>
+             "followed by its head where the debug information spells it"}
         ],
         # A self message is one finding per tag, whoever sends it.
         key:
@@ -800,22 +801,59 @@ defmodule Argus.Analyses.Mailbox do
     )
   end
 
+  # A clause that tests nothing of the call. The bytecode has no line for
+  # it, and its function's line is the first clause's, which in
+  # `handle_event_function` mode is whichever clause was written first,
+  # often one that answers (issue 18): the head the debug information
+  # spells is what the source is searched for, and the prose names the
+  # clause by it, so the finding is read as that clause's wherever its
+  # frame lands.
+  def finding(:reply_defect, [mod, func, _site, "statem_unreplied", "_ " <> head]) do
+    Findings.new(
+      :error,
+      "A {:call, from} clause never replies",
+      "#{func} takes in its clause `#{head}` every {:call, from} event that no " <>
+        "clause before it takes, and that clause returns without a " <>
+        "{:reply, from, _} action, without postponing the event, and without " <>
+        "keeping `from` for a later reply. The clauses of #{func} that answer " <>
+        "their calls are not at fault: a call none of them expects falls " <>
+        "through to this one. The caller of :gen_statem.call/2 waits :infinity " <>
+        "by default, so such a call blocks it for as long as #{mod} lives.",
+      at: Findings.at_func(func),
+      at_source: head,
+      to_block: :clause,
+      at_label: "`#{head}` takes any call and never replies",
+      help: [
+        "put a `{:call, from}` clause before it that replies, " <>
+          "`{:keep_state_and_data, [{:reply, from, {:error, :unexpected}}]}`, or that " <>
+          "`:postpone`s the call until a state that can answer",
+        "if the caller must not wait, give the call a timeout"
+      ]
+    )
+  end
+
+  # The same clause in a module with no debug information to spell its
+  # head: the frame is the function's, and says that the clause is
+  # another.
   def finding(:reply_defect, [mod, func, _site, "statem_unreplied", "_"]) do
     Findings.new(
       :error,
       "A {:call, from} clause never replies",
-      "#{func} has a clause that takes any {:call, from} event its other " <>
-        "clauses do not (`_`) and returns without a {:reply, from, _} " <>
-        "action, without postponing the event, and without keeping `from` " <>
-        "for a later reply. The caller of :gen_statem.call/2 " <>
-        "waits :infinity by default, so a call this state does not expect " <>
-        "blocks it for as long as #{mod} lives.",
+      "#{func} has a clause that tests nothing of a {:call, from} event (its " <>
+        "patterns are variables or `_`), which takes every call no clause " <>
+        "before it takes, and returns without a {:reply, from, _} action, " <>
+        "without postponing the event, and without keeping `from` for a later " <>
+        "reply. The clauses of #{func} that answer their calls are not at " <>
+        "fault: a call none of them expects falls through to that one. The " <>
+        "caller of :gen_statem.call/2 waits :infinity by default, so such a " <>
+        "call blocks it for as long as #{mod} lives.",
       # A clause matching by `_` has no pattern test, and so no line.
       at: Findings.at_func(func),
-      at_label: "a clause of this state takes any call and never replies",
+      at_label: "a clause of this function that tests nothing takes any call and never replies",
       help: [
-        "reply in the catch-all, `{:keep_state_and_data, [{:reply, from, {:error, :unexpected}}]}`, " <>
-          "or `:postpone` the call until a state that can answer",
+        "put a `{:call, from}` clause before it that replies, " <>
+          "`{:keep_state_and_data, [{:reply, from, {:error, :unexpected}}]}`, or that " <>
+          "`:postpone`s the call until a state that can answer",
         "if the caller must not wait, give the call a timeout"
       ]
     )

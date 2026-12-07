@@ -60,7 +60,9 @@ defmodule Argus.Located do
 
     * `line` is moved to the fragment the anchor names (`at_source`)
       when the source has it at or after the bytecode's line (a
-      generated Erlang file's `-file` directives renumber lines first);
+      generated Erlang file's `-file` directives renumber lines first),
+      on a line that heads a function clause where the anchor heads one
+      (`to_block: :clause`) and such a line holds it;
     * `end_line`, when the bytecode left the span open, is the end of
       the block the anchor sits in (`to_block`), else nil;
     * `{guard}` in the finding's title, detail, label and help (a
@@ -103,8 +105,8 @@ defmodule Argus.Located do
 
   defp refine_place(%{file: file} = place, anchored) do
     rules = Source.for(file)
-    line = rules.refine(file, rules.line(file, place.line), anchored.at_source)
     to_block = anchored.to_block
+    line = fragment_line(rules, file, rules.line(file, place.line), anchored.at_source, to_block)
 
     guard =
       if to_block == :guard,
@@ -119,6 +121,14 @@ defmodule Argus.Located do
 
     {%{file: file, line: line, end_line: end_line}, guard}
   end
+
+  # An anchor that heads a clause is looked for among the lines that
+  # head one: the literal that names a clause is often in the body of
+  # the clause before it, which is where the bytecode's line is.
+  defp fragment_line(rules, file, line, fragment, :clause) when is_binary(fragment),
+    do: rules.clause_head(file, line, fragment) || rules.refine(file, line, fragment)
+
+  defp fragment_line(rules, file, line, fragment, _block), do: rules.refine(file, line, fragment)
 
   defp fill_fields(map, _fields, nil), do: map
 

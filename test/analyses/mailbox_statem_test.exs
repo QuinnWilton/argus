@@ -88,16 +88,22 @@ defmodule Argus.Analyses.MailboxStatemTest do
       assert [
                ["Argus.Test.Fixtures.CatchAllCallStatem:logging/3", ""],
                ["Argus.Test.Fixtures.CatchAllCallStatem:sharing/3", ":get"],
-               ["Argus.Test.Fixtures.CatchAllCallStatem:sharing/3", "_"],
-               ["Argus.Test.Fixtures.CatchAllCallStatem:waiting/3", "_"]
+               [
+                 "Argus.Test.Fixtures.CatchAllCallStatem:sharing/3",
+                 "_ sharing(_type, _event, _data)"
+               ],
+               [
+                 "Argus.Test.Fixtures.CatchAllCallStatem:waiting/3",
+                 "_ waiting(_type, _event, _data)"
+               ]
              ] = Enum.sort(rows)
     end
 
     test "a state whose every enter call stops takes no call; one that may stay does", ctx do
-      assert [["Argus.Test.Fixtures.StoppingEnterStatem:draining/3", "_"]] =
+      assert [["Argus.Test.Fixtures.StoppingEnterStatem:draining/3", "_ draining(" <> _]] =
                unreplied(ctx, Argus.Test.Fixtures.StoppingEnterStatem)
 
-      assert [["Argus.Test.Fixtures.NoEnterCallsStatem:closed/3", "_"]] =
+      assert [["Argus.Test.Fixtures.NoEnterCallsStatem:closed/3", "_ closed(" <> _]] =
                unreplied(ctx, Argus.Test.Fixtures.NoEnterCallsStatem)
     end
 
@@ -111,7 +117,11 @@ defmodule Argus.Analyses.MailboxStatemTest do
                unreplied(ctx, Argus.Test.Fixtures.KeyEnterStatem)
     end
 
-    test "an untested clause is placed at its own line, else at its function", ctx do
+    # A clause that tests and calls nothing has no instruction of its
+    # own: it is placed at its function, with its head for the source to
+    # be searched for (`Argus.Kinds.CallAnsweredTest` holds where that
+    # lands).
+    test "an untested clause is placed at its own line, else at its function by its head", ctx do
       assert {:ok, results} = Batch.analyze(ctx.batch, [Argus.Test.Fixtures.CatchAllCallStatem])
 
       findings =
@@ -124,6 +134,8 @@ defmodule Argus.Analyses.MailboxStatemTest do
       waiting = findings["Argus.Test.Fixtures.CatchAllCallStatem:waiting/3"]
       assert waiting.instr == nil
       assert waiting.mfa == {Argus.Test.Fixtures.CatchAllCallStatem, :waiting, 3}
+      assert waiting.at_source == "waiting(_type, _event, _data)"
+      assert waiting.to_block == :clause
 
       logging = findings["Argus.Test.Fixtures.CatchAllCallStatem:logging/3"]
       assert %Argus.InstrId{func: "logging"} = logging.instr

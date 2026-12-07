@@ -23,7 +23,9 @@ defmodule Argus.Extractors.GenStatem do
   # - `statem_event_clause(mod, func, event_type)` — a clause head matches this event type
   # - `statem_call_unreplied(mod, func, site, tag)` — a `{:call, from}` clause
   #   whose last pattern test is `site` (comparing against `tag`) returns
-  #   without replying, postponing, or keeping `from`
+  #   without replying, postponing, or keeping `from`; a clause that tests
+  #   nothing of the call has the tag `_`, followed by its head where the
+  #   debug information spells it
   # - `statem_enter_stops(mod, func)` — the machine runs state enter calls
   #   and every one into this state stops it
   #   (`Argus.Extractors.GenStatem.EnterClauses`)
@@ -66,7 +68,7 @@ defmodule Argus.Extractors.GenStatem do
   alias Argus.Extractor.GenStarts
   alias Argus.Extractor.Resolve
   alias Argus.Extractors.CallbackTag.MessageClauses
-  alias Argus.Extractors.GenStatem.{CallClauses, EnterClauses, EventClauses}
+  alias Argus.Extractors.GenStatem.{CallClauses, ClauseHeads, EnterClauses, EventClauses}
   alias Argus.Instr
   alias Argus.Instr.Reaching
   alias Argus.InstrId
@@ -661,7 +663,7 @@ defmodule Argus.Extractors.GenStatem do
         acc
         |> extract_transitions(mod_str, state_name, instrs, func_id)
         |> extract_timeouts(mod_str, state_name, instrs, func_id)
-        |> emit_event_clauses(mod_str, func_id, fun, instrs)
+        |> emit_event_clauses(mod_str, func_id, fun, instrs, {module_data, name, arity})
         |> emit_enter_stops(mod_str, func_id, state_enter, fun, instrs)
       end)
 
@@ -810,7 +812,7 @@ defmodule Argus.Extractors.GenStatem do
     end
   end
 
-  defp emit_event_clauses(facts, mod_str, func_id, fun, instrs) do
+  defp emit_event_clauses(facts, mod_str, func_id, fun, instrs, {module_data, name, arity}) do
     clauses = EventClauses.analyse(fun, instrs)
 
     facts =
@@ -841,8 +843,22 @@ defmodule Argus.Extractors.GenStatem do
       |> Enum.reduce(facts, &add_fact(&2, :statem_info_open, [mod_str, func_id, to_string(&1)]))
 
     Enum.reduce(CallClauses.analyse(fun, instrs), facts, fn {idx, tag}, acc ->
+      tag = if tag == "_", do: untested_tag(module_data, name, arity), else: tag
       add_fact(acc, :statem_call_unreplied, [mod_str, func_id, InstrId.mint(func_id, idx), tag])
     end)
+  end
+
+  # The tag of a clause that tests nothing of a call: `_`, followed by
+  # the clause's head where the module's debug information spells it
+  # (`ClauseHeads.untested/3`). The bytecode has no line for a clause
+  # that tests and calls nothing, and its function's line is its first
+  # clause's, which may be one that answers: the head is what a reader
+  # with the source finds the clause by.
+  defp untested_tag(module_data, name, arity) do
+    case ClauseHeads.untested(module_data, name, arity) do
+      nil -> "_"
+      head -> "_ " <> head
+    end
   end
 
   # gen_statem callback-result atoms. A real state function's body always
@@ -954,7 +970,8 @@ defmodule Argus.Extractors.GenStatem do
           mod_str,
           "#{mod_str}:handle_event/4",
           cfg(module_data, :handle_event, 4),
-          instrs
+          instrs,
+          {module_data, :handle_event, 4}
         )
     end
   end

@@ -1552,6 +1552,26 @@ and by relations between the fixtures, and each has a fixture pair.
   read, a notice each and no rows, though no module's content causes
   it. An extractor that raises on a module, or hands a term that is no
   value at all, is still that module's extraction error.
+- `mailbox`, "A {:call, from} clause never replies" (#18):
+  - A `gen_statem` call that falls to a clause testing nothing
+    (`handle_event(_type, _event, _state, _data)`, a state's last
+    `state(_type, _event, _data)`) is placed at that clause, and the
+    finding names its head. It was placed at the function's first line,
+    which in `handle_event_function` mode is whichever clause was
+    written first, and worded as "a clause that takes any call", so it
+    read as a report of a clause that answers. The head is read from the
+    module's debug information (the fact's tag is `_`, a space and the
+    head); a module without it keeps the function's place and says the
+    clause is another.
+  - A clause named by a literal of its head (`:draining`) is looked for
+    among the lines that head a clause. The first line that spelled the
+    literal was taken, which is often the body of the clause before.
+  - `from` captured by a fun (a reply sent from a spawned process), kept
+    in a field of an Erlang record (`Data#data{from = From}`) or handed
+    to a fun that is called is kept, and its clause is not reported.
+    `from` and the event are followed through every copy, and a test on
+    what a call answered into the event type's register is the clause's
+    own, both of whose arms are read.
 
 ## 0.25.0 — 2026-10-22
 

@@ -15,6 +15,9 @@ defmodule Argus.Locate.Source.Opaque do
   def refine(_path, line, _fragment), do: line
 
   @impl true
+  def clause_head(_path, _line, _fragment), do: nil
+
+  @impl true
   def block_end(_path, _line, _block), do: nil
 
   @impl true
