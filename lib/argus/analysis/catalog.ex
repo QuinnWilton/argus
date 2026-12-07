@@ -27,8 +27,10 @@ defmodule Argus.Analysis.Catalog do
   @type program :: Analysis.analysis() | {:dl, Path.t()}
 
   @doc """
-  Raises `ArgumentError` for a program's file where a caller names an
-  analysis: `function` is the call that was given it.
+  Raises `ArgumentError` for what names no analysis where a caller
+  names one: a program's file (`{:dl, path}`, and `{:custom, path}`,
+  which named one until 0.25), or any term that is neither a name nor
+  `{:rules, module}`. `function` is the call that was given it.
   """
   @spec named!(term(), String.t()) :: :ok
   def named!({:dl, path}, function) do
@@ -38,7 +40,27 @@ defmodule Argus.Analysis.Catalog do
             "module (`Herbrand.Rules`)"
   end
 
-  def named!(_analysis, _function), do: :ok
+  # What 0.25 called a program of the caller's own: the first call an
+  # upgrade makes, answered with what to write instead.
+  def named!({:custom, path}, function) do
+    raise ArgumentError,
+          "#{function} takes an analysis by its name or a rule module (`{:rules, module}`), " <>
+            "and `{:custom, #{inspect(path)}}` is gone: argus reads no program from a file. " <>
+            "Write the program as a rule module (`use Herbrand.Rules`) that includes " <>
+            "argus's own, and pass `{:rules, module}` (the changelog's \"A Datalog program " <>
+            "of your own\" shows the change)"
+  end
+
+  def named!(analysis, _function) when is_atom(analysis) and not is_nil(analysis), do: :ok
+  def named!({:rules, module}, _function) when is_atom(module), do: :ok
+  # An analysis module of a package's own, with what its user gives it.
+  def named!({module, opts}, _function) when is_atom(module) and is_list(opts), do: :ok
+
+  def named!(other, function) do
+    raise ArgumentError,
+          "#{function} takes an analysis by its name or a rule module (`{:rules, module}`), " <>
+            "not #{inspect(other)}"
+  end
 
   @doc "The names of the built-in analyses, sorted."
   @spec names() :: [atom()]

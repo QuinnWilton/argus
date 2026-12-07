@@ -78,6 +78,34 @@ defmodule Argus.Analysis.CatalogTest do
     end
   end
 
+  # The spelling the release before had, and the "before" of the
+  # changelog's own example: the first call an upgrade makes.
+  test "0.25's {:custom, path} is answered with what to write instead" do
+    program = {:custom, "rules/wide.dl"}
+
+    for call <- [
+          fn -> Argus.analyze([:lists], program) end,
+          fn -> Argus.FactsDir.extract([:lists], [:startup, program]) end,
+          fn -> Argus.FactsDir.run_rules("/nonexistent/facts", program) end,
+          fn -> Argus.FactsDir.input_relations(program) end
+        ] do
+      error = assert_raise ArgumentError, call
+      assert error.message =~ ~s|`{:custom, "rules/wide.dl"}` is gone|
+      assert error.message =~ "{:rules, module}"
+      assert error.message =~ "use Herbrand.Rules"
+    end
+  end
+
+  # Whatever names no analysis is refused by name, never by a clause
+  # that does not match somewhere below.
+  test "a term that names no analysis is refused where it is given" do
+    for program <- [{:souffle, "x.dl"}, "startup", 7, {:rules, "Mod"}, nil] do
+      error = assert_raise ArgumentError, fn -> Argus.analyze([:lists], program) end
+      assert error.message =~ "Argus.analyze/3 takes an analysis by its name"
+      assert error.message =~ inspect(program)
+    end
+  end
+
   describe "rules_path/1" do
     test "a built-in's program is its rules file under the shipped tree" do
       {:ok, mod} = Catalog.fetch(:startup)
