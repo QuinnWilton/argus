@@ -805,6 +805,53 @@ defmodule Herbrand.Rules do
     end
   end
 
+  @doc """
+  The relations a rule module or a module it includes names in an
+  `input` statement, each once, in the order the modules are reached
+  (the module itself, then what it includes, in the order written): the
+  inputs a host may give rows to (`Herbrand.Program.given/2`) in the
+  program the module links to.
+
+      Herbrand.Rules.inputs(MyApp.Rules.Options)
+      #=> [:threshold, :edge]
+
+  It reads each module's own statements, as `relations/1` does, and
+  links nothing, so a host can check the names of the rows it was
+  handed before it runs anything: a row for a relation that is not
+  here is a name misspelt. An input the linker adds for a shared
+  relation another program derives (`Herbrand.Link`, "Computed
+  inputs") is not written in any module and is not listed. Inputs
+  declared inside a component are a member's, and are not listed
+  either.
+
+  Raises `ArgumentError` for a module that is no rule module, as for
+  one it includes.
+  """
+  @spec inputs(module()) :: [atom()]
+  def inputs(module) when is_atom(module) do
+    {names, _seen} = inputs_of([module], [], %{})
+    names |> Enum.reverse() |> Enum.uniq() |> Enum.map(&String.to_atom/1)
+  end
+
+  defp inputs_of([], names, seen), do: {names, seen}
+
+  defp inputs_of([module | rest], names, seen) when is_map_key(seen, module),
+    do: inputs_of(rest, names, seen)
+
+  defp inputs_of([module | rest], names, seen) do
+    compiled_rules!(module)
+
+    own =
+      for %IR.Input{relation: name} <- module.__herbrand__(:ir).statements, reduce: names do
+        names -> [name | names]
+      end
+
+    {names, seen} =
+      inputs_of(module.__herbrand__(:includes), own, Map.put(seen, module, true))
+
+    inputs_of(rest, names, seen)
+  end
+
   # A rule module, compiled: inside a compilation this waits for a
   # module the build has not reached yet (`Code.ensure_compiled/1`),
   # where `Code.ensure_loaded?/1` answers that there is none, so that a

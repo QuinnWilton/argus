@@ -931,6 +931,48 @@ defmodule Herbrand.RulesTest do
       end
     end
 
+    test "a module's inputs are its own and those of the modules it includes, each once" do
+      n = System.unique_integer([:positive])
+
+      entry = Module.concat(Herbrand.RulesTest, "Entry#{n}")
+
+      [_ | _] =
+        Code.compile_string("""
+        defmodule Herbrand.RulesTest.Entry#{n} do
+          use Herbrand.Rules
+          include Herbrand.RulesTest.Shared#{n}
+          include Herbrand.RulesTest.Base#{n}
+          input threshold(least: number)
+          relation found(name: symbol)
+          output found
+
+          rule found(name) do
+            edge(from: name)
+            threshold(n)
+            limit(n)
+          end
+        end
+
+        defmodule Herbrand.RulesTest.Shared#{n} do
+          use Herbrand.Rules
+          include Herbrand.RulesTest.Base#{n}
+          input limit(most: number)
+        end
+
+        defmodule Herbrand.RulesTest.Base#{n} do
+          use Herbrand.Rules
+          input edge(from: symbol, to: symbol)
+          relation derived(name: symbol)
+        end
+        """)
+
+      assert Herbrand.Rules.inputs(entry) == [:threshold, :limit, :edge]
+
+      assert_raise ArgumentError, ~r/String is no rule module/, fn ->
+        Herbrand.Rules.inputs(String)
+      end
+    end
+
     @tag :tmp_dir
     test "a module body that reads a rule module's tables waits for it, in any build order", %{
       tmp_dir: dir
