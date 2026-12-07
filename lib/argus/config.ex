@@ -123,8 +123,14 @@ defmodule Argus.Config do
   solves and written programs in: a directory, taken from the project's
   root when it is relative. Without it a run uses the one every project
   of the user shares (`$ARGUS_CACHE_DIR`, else `store` under `$ARGUS_HOME`:
-  `Argus.Store.root/0`). "What a run writes, and where" in
-  `Argus.Run` says what else a run writes.
+  `Argus.Store.root/0`). "What a run writes, and where" in `Argus`
+  says what else a run writes.
+
+  `priors:` asks a model questions the bytecode cannot answer and gives
+  the analyses the answers as facts (`t:priors/0`): `:off` (the
+  default) asks nothing, `:cached_only` reads the answers a run before
+  kept, and `:live` asks the service, which needs its key
+  (`TYPESAFE_API_KEY`, `Argus.Env`) and the network.
   """
 
   alias Argus.Analysis.Packaged
@@ -463,15 +469,45 @@ defmodule Argus.Config do
           [:analyses],
           unknown,
           "unknown analyses #{show(ctx, unknowns)}; available: #{show(ctx, Enum.sort(known))}, " <>
-            "or a set: #{show(ctx, Enum.sort(Map.keys(Argus.Analysis.sets())))}",
+            "or a set: #{show(ctx, Enum.sort(Map.keys(Argus.Analysis.sets())))}" <>
+            unloaded(unknowns),
           known
         )
     end
   end
 
+  # One name stands for a list of it, as `Argus.run_analyses/2` takes
+  # it (`analyses: :all`).
+  defp select!(ctx, entry, packaged) when is_atom(entry) and not is_nil(entry),
+    do: select!(ctx, [entry], packaged)
+
   defp select!(ctx, other, _packaged),
     do:
       fail(ctx, [:analyses], other, "analyses must be a list of atoms, got: #{show(ctx, other)}")
+
+  # A module named where an analysis goes, and not loaded here: a
+  # package's analysis whose package is not compiled in this
+  # environment reads as a name nobody has, and the list of argus's own
+  # names says nothing of why.
+  defp unloaded(unknowns) do
+    modules =
+      for entry <- unknowns,
+          is_atom(entry),
+          match?("Elixir." <> _, Atom.to_string(entry)),
+          not Code.ensure_loaded?(entry),
+          do: inspect(entry)
+
+    case modules do
+      [] ->
+        ""
+
+      modules ->
+        ". #{Enum.join(modules, ", ")} #{if length(modules) == 1, do: "is a module that is", else: "are modules that are"} " <>
+          "not loaded here: a package's analysis is named by its module, which the " <>
+          "environment the run is in must compile (a dependency limited with `only:` " <>
+          "is not compiled in the others)"
+    end
+  end
 
   # Where a refused entry is: under `analyses:`, at its module, which
   # is how a reader finds it in a list that names several.

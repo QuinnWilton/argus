@@ -317,11 +317,24 @@ defmodule Argus.Run do
     Argus.Priors.check!(opts)
 
     with_store(opts, fn store, opts ->
-      with {:ok, analyses} <- Analysis.Catalog.written_each(analyses, store: store) do
+      with :ok <- known(analyses),
+           {:ok, analyses} <- Analysis.Catalog.written_each(analyses, store: store) do
         in_session(modules, analyses, extractors, opts, fn db ->
           materialize(db, analyses, extractors, opts)
         end)
       end
+    end)
+  end
+
+  # A name that is no analysis's would otherwise extract the base facts
+  # alone and answer `{:ok, dir}`, where `run_analyses/2` refuses it.
+  defp known(analyses) do
+    Enum.find_value(analyses, :ok, fn
+      name when is_atom(name) ->
+        if Analysis.Catalog.fetch(name) == :error, do: {:error, {:unknown_analysis, name}}
+
+      _program ->
+        nil
     end)
   end
 

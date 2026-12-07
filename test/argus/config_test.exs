@@ -32,6 +32,31 @@ defmodule Argus.ConfigTest do
     assert e.message =~ "did you mean :blocking?"
   end
 
+  # A package's analysis is named by its module: one that is not
+  # compiled in this environment reads as a name nobody has, and the
+  # message says which it is.
+  test "a module that is not loaded where an analysis goes is said to be one" do
+    e =
+      assert_raise(Argus.ConfigError, fn -> Config.load(analyses: [:default, No.Such.Package]) end)
+
+    assert e.message =~ "unknown analyses [No.Such.Package]"
+    assert e.message =~ "No.Such.Package is a module that is not loaded here"
+    assert e.message =~ "`only:`"
+
+    # A misspelt name is no module, and is told nothing of modules.
+    e = assert_raise(Argus.ConfigError, fn -> Config.load(analyses: [:mailbx]) end)
+    refute e.message =~ "not loaded"
+  end
+
+  test "one name stands for a list of it, as a run takes it" do
+    assert Config.load(analyses: :all).analyses == Config.load(analyses: [:all]).analyses
+    assert Config.load(analyses: :mailbox).analyses == [:mailbox]
+
+    assert_raise Argus.ConfigError, ~r/analyses must be a list of atoms/, fn ->
+      Config.load(analyses: "mailbox")
+    end
+  end
+
   test "a name resembling a relation names the relation and its analysis" do
     e = assert_raise(Argus.ConfigError, fn -> Config.load(severity: [call_cycles: :error]) end)
     assert e.key == [:severity, :call_cycles]

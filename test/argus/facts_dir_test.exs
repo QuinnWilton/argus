@@ -86,6 +86,14 @@ defmodule Argus.FactsDirTest do
       end
     end
 
+    test "extract/3 refuses a name that is no analysis's, as a run does" do
+      assert FactsDir.extract([:lists], [:startup, :nonsense]) ==
+               {:error, {:unknown_analysis, :nonsense}}
+
+      assert Argus.run_analyses([:lists], analyses: [:nonsense]) ==
+               {:error, {:unknown_analysis, :nonsense}}
+    end
+
     test "stage0: :provided trusts the caller for it too", %{tmp_dir: dir} do
       assert :ok = FactsDir.ensure_points_to(dir, [:startup], stage0: :provided)
       assert File.ls!(dir) == []
