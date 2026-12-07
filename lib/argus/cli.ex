@@ -260,7 +260,7 @@ defmodule Argus.CLI do
   Renders a driver run — the notices, then the findings — as `options`
   ask (`--format`, `--color`), and says how it went: the entries, and
   the exit status (1 when there are more findings than `--fail-above`,
-  or one at `--fail-on`'s severity or above, 3 when an analysis
+  or one at the gating severity or above (`fail_on/2`), 3 when an analysis
   degraded, its finding builder raised on a row, or the machine had no
   engine to run one in, else 0). Ignored files are matched
   relative to `root`; paths are shown relative to `cwd`. With
@@ -297,7 +297,7 @@ defmodule Argus.CLI do
         Result.degraded(result) != [] -> 3
         Result.builder_failures(result) != [] -> 3
         over?(entries, options.fail_above) -> 1
-        failing(entries, options.fail_on) != [] -> 1
+        failing(entries, fail_on(config, options)) != [] -> 1
         true -> 0
       end
 
@@ -306,6 +306,22 @@ defmodule Argus.CLI do
 
   defp over?(_entries, nil), do: false
   defp over?(entries, threshold), do: length(entries) > threshold
+
+  @doc """
+  The severity a run that reports once gates on: `--fail-on`, else the
+  configuration's `fail_on:` where its source wrote one, else none. The
+  default the `:argus` compiler fails a build on (`:error`) is the
+  compiler's: a run asked for the findings reports them and exits 0
+  unless it was told what fails it.
+  """
+  @spec fail_on(Argus.Config.t(), Options.t()) :: Argus.Findings.severity() | nil
+  def fail_on(%Argus.Config{} = config, %Options{} = options) do
+    cond do
+      options.fail_on -> options.fail_on
+      config.fail_on_set? -> config.fail_on
+      true -> nil
+    end
+  end
 
   @doc """
   The entries at `severity` or above (`--fail-on`): none for `nil`.

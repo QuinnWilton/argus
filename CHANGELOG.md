@@ -71,6 +71,18 @@ own, or calls into `Argus.*`.
   missing, where with Rust installed it answered `true` without trying.
 - A report that follows an analysis that did not report says so in its
   last line (`0 findings, incomplete: ...`).
+- `fail_on:` written in a configuration gates every run, where only
+  the `:argus` compiler read it: `mix argus`, the escript and `rebar3
+  argus` exit with status 1 on a finding at that severity or above,
+  and `--fail-on` says otherwise for one run. A `rebar.config` or an
+  `argus.config` that named it was validated and then ignored. A
+  configuration that does not write the key gates nothing there, as
+  before: the compiler's default (`:error`) is the compiler's.
+  `engine:` stays the compiler's alone, and its documentation says so.
+- `mix argus` ends with the escript's exit statuses: 2 for a command
+  line or a configuration that is wrong (it raised, status 1, and a
+  configuration error came with a stack trace), 3 for a run that could
+  not report. A misspelt option is answered with the one it resembles.
 
 #### A Datalog program of your own
 

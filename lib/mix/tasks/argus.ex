@@ -25,9 +25,11 @@ defmodule Mix.Tasks.Argus do
   what Mix decides (the project, its ebins, its state), and the report is
   the escript's, byte for byte.
 
-  A finding at or above the compiler's `fail_on` fails `mix compile`, not
-  this task: it is reported here like any other, and `--fail-above` and
-  `--fail-on` are the gates. An analysis that degraded, or whose finding
+  The gates are `--fail-above` and `--fail-on`, and `fail_on:` in the
+  project's configuration where it is written (`--fail-on` says
+  otherwise for one run). The severity the `:argus` compiler fails a
+  build on when none is written (`:error`) is the compiler's alone: a
+  finding at it is reported here like any other. An analysis that degraded, or whose finding
   builder raised on a row, ends the task with exit status 3, as it does
   the escript: the report says which. So does a machine that has no
   engine to run the analyses in (no Rust, a build of the engines that
@@ -56,8 +58,11 @@ defmodule Mix.Tasks.Argus do
   def run(args) do
     options =
       case Options.parse(args, :mix) do
-        {:ok, options} -> options
-        {:error, message} -> Mix.raise("argus: " <> message)
+        {:ok, options} ->
+          options
+
+        {:error, message} ->
+          stop(2, message <> "\nRun `mix help argus` for the usage.")
       end
 
     {:ok, _apps} = Application.ensure_all_started(:telemetry)
@@ -74,6 +79,22 @@ defmodule Mix.Tasks.Argus do
         Project.Mix.compile!()
         analyze(options)
     end
+  end
+
+  # Ends the task as the escript ends (`Argus.CLI`): the message on
+  # stderr, and the status the same failure has there.
+  @spec stop(pos_integer(), String.t()) :: no_return()
+  defp stop(status, message) do
+    IO.puts(:stderr, "argus: " <> message)
+    exit({:shutdown, status})
+  end
+
+  # A configuration that is wrong is the escript's status 2.
+  defp config(options) do
+    Argus.CLI.override(Argus.Config.load(), options)
+  rescue
+    error in Argus.ConfigError ->
+      stop(2, String.replace_prefix(Exception.message(error), "argus: ", ""))
   end
 
   # The analyses of packages the project's configuration names
@@ -96,7 +117,7 @@ defmodule Mix.Tasks.Argus do
   defp module_entry?(_entry), do: false
 
   defp analyze(options) do
-    config = Argus.CLI.override(Argus.Config.load(), options)
+    config = config(options)
     cwd = File.cwd!()
 
     result =
@@ -114,7 +135,7 @@ defmodule Mix.Tasks.Argus do
         :ok
 
       1 ->
-        gate!(entries, options)
+        gate!(entries, config, options)
 
       # An analysis degraded, its finding builder raised on a row, or
       # there is no engine here: the report said so, and the task ends as
@@ -125,13 +146,15 @@ defmodule Mix.Tasks.Argus do
   end
 
   # Status 1 is one of the two gates, and says which.
-  @spec gate!([Argus.Report.Entry.t()], Options.t()) :: no_return()
-  defp gate!(entries, options) do
+  @spec gate!([Argus.Report.Entry.t()], Argus.Config.t(), Options.t()) :: no_return()
+  defp gate!(entries, config, options) do
     if options.fail_above && length(entries) > options.fail_above do
       Mix.raise("argus: #{length(entries)} findings exceed --fail-above #{options.fail_above}")
     end
 
-    failing = Argus.CLI.failing(entries, options.fail_on)
-    Mix.raise("argus: #{length(failing)} findings at --fail-on #{options.fail_on} or above")
+    severity = Argus.CLI.fail_on(config, options)
+    failing = Argus.CLI.failing(entries, severity)
+    named = if options.fail_on, do: "--fail-on #{severity}", else: "fail_on: #{inspect(severity)}"
+    Mix.raise("argus: #{length(failing)} findings at #{named} or above")
   end
 end

@@ -174,9 +174,25 @@ defmodule Mix.Tasks.ArgusTest do
       refute output =~ "argus.coupling"
       assert output =~ "2 findings (1 warning, 1 info)"
 
-      assert_raise Argus.ConfigError, ~r/unknown analyses \[:nonsense\]/, fn ->
-        capture_io(:stderr, fn -> Mix.Task.rerun("argus", ["nonsense"]) end)
-      end
+      # A name that is wrong is a configuration that is wrong: the
+      # escript's status for it, and its message.
+      {status, stderr} =
+        with_io(:stderr, fn -> catch_exit(Mix.Task.rerun("argus", ["nonsense"])) end)
+
+      assert status == {:shutdown, 2}
+      assert stderr =~ "argus: unknown analyses [:nonsense]"
+    end)
+  end
+
+  test "a command line that is wrong ends with the escript's status for it", context do
+    in_project(context, fn _log ->
+      {status, stderr} =
+        with_io(:stderr, fn -> catch_exit(Mix.Task.rerun("argus", ["--fail-abov", "0"])) end)
+
+      assert status == {:shutdown, 2}
+      assert stderr =~ "argus: unknown or malformed options: --fail-abov"
+      assert stderr =~ "did you mean --fail-above?"
+      assert stderr =~ "Run `mix help argus` for the usage."
     end)
   end
 
@@ -223,6 +239,30 @@ defmodule Mix.Tasks.ArgusTest do
         mailbox = Enum.filter(entries, &(&1["analysis"] == "mailbox"))
         assert length(mailbox) == 2
         assert Enum.all?(mailbox, &(&1["severity"] == "error"))
+      end)
+    end
+
+    test "fail_on written in the configuration gates the task; --fail-on says otherwise",
+         %{peer: peer} do
+      app = :depot_task_gated
+
+      copy =
+        Fixture.checkout!(
+          Path.join(System.tmp_dir!(), "argus_#{app}"),
+          [fail_on: :warning] ++ @quick,
+          app
+        )
+
+      Fixture.in_peer(peer, copy, app, fn _log ->
+        Mix.Task.clear()
+
+        capture_io(:stderr, fn ->
+          assert_raise Mix.Error, ~r/findings at fail_on: :warning or above/, fn ->
+            Mix.Task.rerun("argus", [])
+          end
+
+          assert Mix.Task.rerun("argus", ["--fail-on", "error"]) != :failed
+        end)
       end)
     end
 

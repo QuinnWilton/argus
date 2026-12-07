@@ -101,6 +101,15 @@ defmodule Argus.Config do
   relation written where its analysis goes (`:registry_race`) names the
   analysis that reports it.
 
+  `fail_on:` is the severity at or above which a finding fails the run:
+  `:error` (the default) or `:warning`. The `:argus` Mix compiler fails
+  the build on it. A run that reports once (`mix argus`, the `argus`
+  escript, `rebar3 argus`) exits with status 1 on it where the
+  configuration writes the key, and `--fail-on` on the command line
+  says otherwise for one run; where the key is not written, such a run
+  reports every finding and gates only on what its command line asks
+  (`--fail-on`, `--fail-above`).
+
   `engine:` says what the `:argus` Mix compiler makes of a machine that
   has no engine to run the analyses in (no Rust, or one too old, where
   there is no prebuilt engine; a build or a download of the engines
@@ -134,7 +143,7 @@ defmodule Argus.Config do
     :priors,
     :origin
   ]
-  defstruct @enforce_keys ++ [packaged: %{}, store: nil]
+  defstruct @enforce_keys ++ [packaged: %{}, store: nil, fail_on_set?: false]
 
   @typedoc """
   An `ignore: [findings: ...]` entry: as written (`entry`), and the
@@ -179,6 +188,9 @@ defmodule Argus.Config do
           ignore_findings: [ignored_finding()],
           include_deps: boolean(),
           fail_on: :error | :warning,
+          # Whether the source wrote `fail_on:`, which a run that reports
+          # once (`mix argus`, the escript) gates on only then.
+          fail_on_set?: boolean(),
           engine: :warn | :require,
           store: Path.t() | nil,
           priors: priors(),
@@ -243,6 +255,7 @@ defmodule Argus.Config do
       ignore_findings: ignore_findings!(ctx, Keyword.get(ignore, :findings, []), packaged),
       include_deps: boolean!(ctx, :include_deps, Keyword.get(raw, :include_deps, false)),
       fail_on: enum!(ctx, [:fail_on], Keyword.get(raw, :fail_on, :error), [:error, :warning]),
+      fail_on_set?: Keyword.has_key?(raw, :fail_on),
       engine: enum!(ctx, [:engine], Keyword.get(raw, :engine, :warn), [:warn, :require]),
       store: store!(ctx, Keyword.get(raw, :store)),
       priors: priors!(ctx, Keyword.get(raw, :priors, :off)),

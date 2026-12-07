@@ -128,7 +128,28 @@ defmodule Argus.CLI.Options do
         end
 
       {_opts, _positional, invalid} ->
-        {:error, "unknown or malformed options: " <> Enum.map_join(invalid, ", ", &flag/1)}
+        {:error,
+         "unknown or malformed options: " <>
+           Enum.map_join(invalid, ", ", &flag/1) <> suggestion(invalid, switches)}
+    end
+  end
+
+  # The option a misspelt one most resembles, as a misspelt
+  # configuration key is answered.
+  defp suggestion(invalid, switches) do
+    known = for {name, _type} <- switches, do: "--" <> String.replace("#{name}", "_", "-")
+
+    meant =
+      for {name, _value} <- invalid,
+          name not in known,
+          best = Enum.max_by(known, &String.jaro_distance(name, &1)),
+          String.jaro_distance(name, best) > 0.85,
+          uniq: true,
+          do: best
+
+    case meant do
+      [] -> ""
+      meant -> " (did you mean #{Enum.join(meant, ", ")}?)"
     end
   end
 
@@ -317,7 +338,9 @@ defmodule Argus.CLI.Options do
       --color auto|always|never
       --fail-above N       exit 1 when there are more than N findings
       --fail-on SEVERITY   exit 1 on a finding at error, warning or info
-                           severity or above (as configured)
+                           severity or above, as the configuration's
+                           severities have them (default: the
+                           configuration's fail_on, where it names one)
       --timings            after the report, on stderr: what each analysis took
 
     Exit status: 0 done, 1 findings over --fail-above or --fail-on, 2 a usage, project

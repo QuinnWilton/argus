@@ -118,9 +118,10 @@ List `:argus` only in the environments that have the dependency: in any other,
 such as a `MIX_ENV=prod` release build, Mix stops with "The task compile.argus
 could not be found".
 
-By default, error findings fail the compiler run, and so does an analysis that
-failed to run. `mix argus` uses `--fail-above` and `--fail-on` to decide whether
-findings fail the run.
+By default, error findings fail the compiler run (`fail_on: :warning` in `argus:`
+makes warnings fail it too), and so does an analysis that failed to run.
+`mix argus` reports and exits 0 unless it is told what fails it: `--fail-above`,
+`--fail-on`, or a `fail_on:` written in the configuration.
 
 A machine that has no engine does not fail your build: where there is no prebuilt
 engine and no Rust, or the build or the download failed, the compiler says so in

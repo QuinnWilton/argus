@@ -120,6 +120,25 @@ defmodule Argus.CLITest do
       assert %{status: 0} = run([root | analyses] ++ ["--fail-on", "error"])
     end
 
+    # A gate written in the configuration is the run's, whichever
+    # frontend reads it: the escript is the only one a rebar3 or Gleam
+    # project has. The command line says otherwise for one run, and a
+    # configuration that names none leaves the run ungated.
+    test "the configuration's fail_on decides the status where it is written", %{
+      root: root,
+      tmp_dir: dir
+    } do
+      gated = Path.join(dir, "gated.config")
+      File.write!(gated, "[{analyses, [coupling, failure]}, {fail_on, warning}].\n")
+      plain = Path.join(dir, "plain.config")
+      File.write!(plain, "[{analyses, [coupling, failure]}].\n")
+
+      assert %{status: 1} = run([root, "--config", gated])
+      assert %{status: 0} = run([root, "--config", gated, "--fail-on", "error"])
+      assert %{status: 0} = run([root, "--config", plain])
+      assert %{status: 1} = run([root, "--config", plain, "--fail-on", "warning"])
+    end
+
     test "--format json: the findings on stdout", %{root: root} do
       assert %{status: 0, stdout: json} =
                run(["analyze", "--root", root, "--analyses", "coupling", "--format", "json"])
@@ -186,6 +205,21 @@ defmodule Argus.CLITest do
   end
 
   describe "Options" do
+    test "a misspelt option is answered with the one it resembles" do
+      for mode <- [:escript, :mix] do
+        assert {:error, message} = Options.parse(["--fail-abov", "0"], mode)
+        assert message =~ "unknown or malformed options: --fail-abov"
+        assert message =~ "(did you mean --fail-above?)"
+      end
+
+      # A known option with a bad value is not a misspelling, and one
+      # that resembles nothing gets no guess.
+      assert {:error, message} = Options.parse(["--fail-above", "many"], :mix)
+      refute message =~ "did you mean"
+      assert {:error, message} = Options.parse(["--bogus"], :escript)
+      refute message =~ "did you mean"
+    end
+
     test "mix argus takes the analyses as arguments, and no project options" do
       assert {:ok, %Options{analyses: [:coupling, :ets]}} =
                Options.parse(["coupling", "ets"], :mix)
