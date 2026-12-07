@@ -288,7 +288,9 @@ defmodule Herbrand do
   checked with `interface: false`: it need have no input, and its
   columns may be of any type. An elaborated program (`check/2`'s) is
   solved as it is. The options are the reference engine's
-  (`t:Herbrand.Reference.option/0`).
+  (`t:Herbrand.Reference.option/0`). An input named twice, once by an
+  atom and once by a string, is refused as the reference engine refuses
+  rows that are none of an input's (`:bad_input`).
   """
   @spec solve(program() | Elaborated.t(), inputs(), [Reference.option()]) ::
           {:ok, Reference.rows()}
@@ -298,11 +300,24 @@ defmodule Herbrand do
   def solve(program, inputs, opts \\ [])
 
   def solve(%Elaborated{} = elaborated, inputs, opts) when is_map(inputs) and is_list(opts) do
-    Reference.solve(
-      elaborated,
-      Map.new(inputs, fn {name, rows} -> {to_string(name), rows} end),
-      opts
-    )
+    named = for {name, rows} <- inputs, do: {to_string(name), rows}
+    counts = named |> Enum.map(&elem(&1, 0)) |> Enum.frequencies()
+
+    # A relation named by an atom and by a string is given twice: one
+    # of the two would be dropped, and nothing would say which.
+    case Enum.find(Enum.sort(counts), fn {_name, count} -> count > 1 end) do
+      nil ->
+        Reference.solve(elaborated, Map.new(named), opts)
+
+      {twice, _count} ->
+        {:error,
+         %Reference.Error{
+           kind: :bad_input,
+           message:
+             "rows are given for `#{twice}` twice, by an atom and by a string: name each " <>
+               "input once"
+         }}
+    end
   end
 
   def solve(program, inputs, opts) when is_map(inputs) and is_list(opts) do

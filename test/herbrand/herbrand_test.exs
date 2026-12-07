@@ -189,6 +189,13 @@ defmodule HerbrandTest do
       assert Herbrand.solve(elaborated, %{edge: [["a", "b"], ["b", "c"]]}) == expected
     end
 
+    test "an input named by an atom and by a string is given twice, and refused" do
+      assert {:error, %Herbrand.Reference.Error{kind: :bad_input, message: message}} =
+               Herbrand.solve(Reach, %{:edge => [["a", "b"]], "edge" => [["b", "c"]]})
+
+      assert message =~ "rows are given for `edge` twice"
+    end
+
     test "solves a program no engine could host, and one a program module declares" do
       assert Herbrand.solve(Constant, %{}) == {:ok, %{"out" => [["a"]]}}
       assert Herbrand.solve(Hosted, %{}) == {:ok, %{"out" => [["a"]]}}
