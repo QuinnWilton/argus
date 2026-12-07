@@ -465,8 +465,15 @@ defmodule Argus.Test.Metamorphic.Relations do
   # The findings in the modules of one program of several solved together.
   defp in_program(findings, %Program{root: root}) do
     Enum.filter(findings, fn
-      %{mfa: {module, _function, _arity}} -> String.contains?(inspect(module), root <> ".")
-      _other -> false
+      %{mfa: {module, _function, _arity}} ->
+        String.contains?(inspect(module), root <> ".")
+
+      # A finding of a module and no function of it is that module's.
+      %{mfa: nil, module: module} when module != nil ->
+        String.contains?(inspect(module), root <> ".")
+
+      _of_no_module ->
+        false
     end)
   end
 

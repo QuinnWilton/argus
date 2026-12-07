@@ -1640,7 +1640,6 @@ defmodule Argus.Test.Scenarios do
     places =
       findings
       |> Metamorphic.places(program.root)
-      |> Enum.concat(module_places(findings, program.root))
       |> Enum.reject(fn {_analysis, _kind, _module, function, _arity} ->
         String.starts_with?(Atom.to_string(function), @noise_prefix)
       end)
@@ -1735,16 +1734,6 @@ defmodule Argus.Test.Scenarios do
 
       stands(data, kept, callers ++ rest, found)
     end
-  end
-
-  # A finding of a module and no function of it (a supervisor listed
-  # as a worker) has no place as `Argus.Test.Metamorphic` reads one:
-  # here it is at the function `:module`, which no program defines by
-  # that arity.
-  defp module_places(findings, root) do
-    for %{analysis: analysis, kind: kind, mfa: nil, module: module} <- findings,
-        module != nil,
-        do: {analysis, kind, Metamorphic.local_name(module, root), :module, -1}
   end
 
   # A closure's name without its number among its function's closures:

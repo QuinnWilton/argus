@@ -47,9 +47,10 @@ defmodule Argus.Test.Metamorphic do
   @typedoc """
   Where a finding is and what it is: its analysis, its kind, its module
   as the fixtures name it under their root (`"FieldNamesake.Keeps"`),
-  and its function.
+  and its function (`:module` and `-1` for a finding of the module and
+  no function of it).
   """
-  @type place :: {atom(), Argus.Findings.kind(), String.t(), atom(), arity()}
+  @type place :: {atom(), Argus.Findings.kind(), String.t(), atom(), arity() | -1}
 
   @typedoc "The same without the function: for a rewriting that moves code between functions."
   @type module_place :: {atom(), Argus.Findings.kind(), String.t()}
@@ -425,15 +426,25 @@ defmodule Argus.Test.Metamorphic do
   end
 
   @doc """
-  The places of `findings` over a program rooted at `root`. A finding
-  with no function has none, and is left out: the analyses' findings
-  over the fixtures all have one.
+  The places of `findings` over a program rooted at `root`: every
+  finding has one, so none can appear or vanish under a rewriting
+  unseen. A finding of a module and no function of it (a supervisor
+  listed as a worker, a wait argus places in no function) is at the
+  function `:module`, which no program defines by that arity, and one
+  of no module at all is at the module `"(none)"`.
   """
   @spec places([Argus.Findings.finding()], String.t()) :: MapSet.t(place())
   def places(findings, root) do
-    for %{analysis: analysis, kind: kind, mfa: {module, function, arity}} <- findings,
-        into: MapSet.new(),
-        do: {analysis, kind, local_name(module, root), function, arity}
+    MapSet.new(findings, fn
+      %{analysis: analysis, kind: kind, mfa: {module, function, arity}} ->
+        {analysis, kind, local_name(module, root), function, arity}
+
+      %{analysis: analysis, kind: kind, mfa: nil, module: nil} ->
+        {analysis, kind, "(none)", :module, -1}
+
+      %{analysis: analysis, kind: kind, mfa: nil, module: module} ->
+        {analysis, kind, local_name(module, root), :module, -1}
+    end)
   end
 
   @doc "Places without their functions (`t:module_place/0`)."
