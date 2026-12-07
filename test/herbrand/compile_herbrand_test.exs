@@ -95,14 +95,14 @@ defmodule Herbrand.CompileHerbrandTest do
   # `mix compile`, with what the `:herbrand` compiler said. The tasks a
   # compile runs are let run again for this project alone:
   # `Mix.Task.clear/0` would forget what the suite's own project ran.
-  defp compile! do
+  defp compile!(args \\ []) do
     compilers = for compiler <- Mix.Project.config()[:compilers], do: "compile.#{compiler}"
     Enum.each(["compile", "compile.all" | compilers], &Mix.Task.reenable/1)
 
     {{{status, diagnostics}, _stdout}, _stderr} =
       ExUnit.CaptureIO.with_io(:stderr, fn ->
         ExUnit.CaptureIO.with_io(fn ->
-          Mix.Task.run("compile", ["--return-errors", "--no-prune-code-paths"])
+          Mix.Task.run("compile", ["--return-errors", "--no-prune-code-paths" | args])
         end)
       end)
 
@@ -132,6 +132,77 @@ defmodule Herbrand.CompileHerbrandTest do
       assert checks(program) == 2
 
       assert {:noop, []} = compile!()
+      assert checks(program) == 2
+    end)
+  end
+
+  # A build is not made to pass by being run again: an error stands on
+  # every run, whether or not the run was asked for the warnings of
+  # programs it did not check.
+  test "a standing error fails every run, with --no-all-warnings too", ctx do
+    %{project: project, program: program, rename: rename} = ctx
+    {_app, dir} = project
+
+    in_project(project, fn ->
+      assert {:error, [message]} = compile!()
+      assert message =~ "[H0312]"
+
+      # Nothing compiled: the error is what stands.
+      assert {:error, [^message]} = compile!(["--no-all-warnings"])
+      assert checks(program) == 1
+
+      # Another program is added and checked, and the first is not: its
+      # error is still the build's.
+      File.write!(
+        Path.join(dir, "lib/other.ex"),
+        rename.("""
+        defmodule HerbrandCompiled.Other do
+          use Herbrand.Rules
+          input seen(node: symbol)
+          relation kept(node: symbol)
+          output kept
+          rule kept(n), do: seen(n)
+        end
+
+        defmodule HerbrandCompiled.OtherProgram do
+          use Herbrand.Program, entry: HerbrandCompiled.Other
+        end
+        """)
+      )
+
+      assert {:error, [^message]} = compile!(["--no-all-warnings"])
+      assert checks(program) == 1
+    end)
+  end
+
+  # A rule module of another application is compiled again without a
+  # module of this project being: an include is no compile-time
+  # dependency. The Elixir compiler's manifest stands, and the program
+  # is another program.
+  test "a program whose rule module moved under a standing manifest is checked again", ctx do
+    %{project: project, program: program, rename: rename} = ctx
+
+    in_project(project, fn ->
+      assert {:error, [_message]} = compile!()
+      assert checks(program) == 1
+      assert {:error, [_message]} = compile!()
+      assert checks(program) == 1
+
+      # The module as its own application's compile would leave it: in
+      # the VM, with another digest, and no file of this project touched.
+      fixed =
+        rename.(@rules)
+        |> String.replace("    loose(f)\n", "")
+        |> String.replace("  relation loose(node: symbol)\n", "")
+
+      refute fixed =~ "loose"
+
+      {_modules, _warnings} =
+        Code.with_diagnostics(fn ->
+          ExUnit.CaptureIO.with_io(:stderr, fn -> Code.compile_string(fixed) end)
+        end)
+
+      assert {:ok, []} = compile!()
       assert checks(program) == 2
     end)
   end

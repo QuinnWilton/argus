@@ -40,8 +40,10 @@ defmodule Mix.Tasks.Compile.Herbrand do
 
   The task keeps a manifest: for each program, the digest of every rule
   module it was linked from, and what its check found. A run before which
-  the project's modules were not compiled again does nothing. Otherwise
-  each program's modules are asked their digests, and only a program one
+  the project's modules were not compiled again, and every rule module a
+  program reaches is still the one it was checked at (one of another
+  application's is compiled without this project's knowing), does
+  nothing. Otherwise each program's modules are asked their digests, and only a program one
   of whose modules changed (a statement, or the line of one) is linked
   and checked again. What an unchanged program's last check found is
   returned again, as the Elixir compiler returns a module's warnings
@@ -62,8 +64,10 @@ defmodule Mix.Tasks.Compile.Herbrand do
       an earlier run found that still stands.
     * `--all-warnings` (`--no-all-warnings`) — print, and return, the
       warnings of programs this run did not check again as well as
-      those it did (the default). Without it a run that checks some
-      programs reports those alone, and so fails on those alone.
+      those it did (the default). Without it a run reports the warnings
+      of the programs it checked alone. An error is reported, and fails
+      the build, on every run whichever is given: a program that does
+      not check is not made to by the next run's leaving it alone.
   """
 
   use Mix.Task.Compiler
@@ -109,13 +113,13 @@ defmodule Mix.Tasks.Compile.Herbrand do
 
     all? = Keyword.get(opts, :all_warnings, true)
 
-    case read_manifest() do
-      {^stamp, kept, project} when not force? ->
+    case current(read_manifest(), stamp, force?) do
+      {:current, kept, project} ->
         # Nothing was compiled, so nothing is checked: what stands is
         # returned, and printed again as Mix prints a standing warning.
-        print = if all?, do: Map.keys(kept), else: []
-        together = if all?, do: project.diagnostics, else: []
-        status(diagnostics(kept, Map.keys(kept), print) ++ together(together), [], opts)
+        warned = if all?, do: Map.keys(kept), else: []
+        together = if all?, do: project.diagnostics, else: errors(project.diagnostics)
+        status(diagnostics(kept, warned) ++ together(together), [], opts)
 
       read ->
         {kept, kept_project} =
@@ -135,11 +139,42 @@ defmodule Mix.Tasks.Compile.Herbrand do
         project = project(entries, kept_project, force?)
         write_manifest(stamp, entries, project)
 
-        reported = if all?, do: Map.keys(entries), else: checked
-        together = if all? or project != kept_project, do: project.diagnostics, else: []
-        status(diagnostics(entries, reported, reported) ++ together(together), checked, opts)
+        warned = if all?, do: Map.keys(entries), else: checked
+
+        together =
+          if all? or project != kept_project,
+            do: project.diagnostics,
+            else: errors(project.diagnostics)
+
+        status(diagnostics(entries, warned) ++ together(together), checked, opts)
     end
   end
+
+  # The manifest as one that needs no check: the project's modules are
+  # the ones it was written after, and every rule module its programs
+  # reached is the one they were checked at. The second is asked of the
+  # modules themselves: one of another application's (a path dependency,
+  # an umbrella sibling) is compiled again without a module of this
+  # project being, since an include is no compile-time dependency, and
+  # the Elixir compiler's manifest then stands while the program moved.
+  defp current({stamp, kept, project}, stamp, false) do
+    if Enum.all?(kept, fn {_program, entry} -> reached_stand?(entry) end),
+      do: {:current, kept, project},
+      else: {stamp, kept, project}
+  end
+
+  defp current(read, _stamp, _force?), do: read
+
+  # A program that did not link has no digests, and is checked again.
+  defp reached_stand?(%{digests: nil}), do: false
+
+  defp reached_stand?(%{digests: digests}) do
+    Enum.all?(digests, fn {module, digest} ->
+      Herbrand.Rules.rules?(module) and module.__herbrand__(:digest) == digest
+    end)
+  end
+
+  defp errors(diagnostics), do: Enum.filter(diagnostics, &Diagnostic.error?/1)
 
   # An error fails the build on every run, as a module that does not
   # compile does; a warning fails it when the build was asked to treat
@@ -348,10 +383,10 @@ defmodule Mix.Tasks.Compile.Herbrand do
   # Diagnostics
   # ---------------------------------------------------------------------------
 
-  # The diagnostics of the programs in `reported` as Mix's, each once,
-  # with every program read as one of the project's; those of the
-  # programs in `printed` are printed.
-  defp diagnostics(entries, reported, printed) do
+  # The diagnostics of the programs as Mix's, each once, with every
+  # program read as one of the project's, printed as they are returned:
+  # every error, and the warnings of the programs in `warned`.
+  defp diagnostics(entries, warned) do
     cwd = File.cwd!()
 
     found =
@@ -363,21 +398,16 @@ defmodule Mix.Tasks.Compile.Herbrand do
 
     own = own_modules()
 
-    of = fn modules ->
-      for module <- Enum.sort(modules),
+    all =
+      for module <- Enum.sort(Map.keys(entries)),
           diagnostic <- found[module],
+          module in warned or Diagnostic.error?(diagnostic),
           not foreign_unreached?(diagnostic, own),
           uniq: true,
           do: diagnostic
-    end
 
-    case of.(printed) do
-      [] -> :ok
-      printed -> print(printed, sources(printed, cwd))
-    end
-
-    all = of.(reported)
     sources = sources(all, cwd)
+    if all != [], do: print(all, sources)
     all |> Enum.map(&mix_diagnostic(&1, sources, cwd)) |> Enum.uniq()
   end
 
