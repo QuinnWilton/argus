@@ -88,6 +88,11 @@ end
 
 `only:` and `runtime: false` keep Argus out of production builds and releases.
 
+Argus needs `telemetry` 1.x, as its query engine (roux) does. A project that an
+older dependency holds to `telemetry` 0.4 either updates it (`mix deps.update
+telemetry` and the dependency that pins it) or runs the escript (below), which
+carries its own dependencies and shares none with the project.
+
 Then fetch dependencies and run an analysis. `mix argus` compiles the project first.
 
 ```sh
