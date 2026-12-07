@@ -80,6 +80,17 @@ defmodule Argus.Pipeline.Emit.FunRefs do
     |> Enum.sort()
   end
 
+  @doc """
+  Whether the call at `idx` of `instrs` is handed a fun the function
+  builds (`make_fun3`: a closure or a local capture), in a position the
+  call's result does not carry: the calls `handed_rows/3` has a row of a
+  closure for.
+  """
+  @spec hands_closure?([tuple() | atom()], non_neg_integer()) :: boolean()
+  def hands_closure?(instrs, idx) do
+    Enum.any?(handed(instrs, idx, Enum.at(instrs, idx)), &match?({:closure, _callee, _pos}, &1))
+  end
+
   # The funs a call at `idx` is handed in argument positions its result
   # does not carry, as `{kind, callee, pos}`: `:closure` for a
   # `make_fun3`, `:external` for a literal or `erlang:make_fun/3`

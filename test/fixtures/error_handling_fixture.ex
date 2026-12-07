@@ -880,12 +880,26 @@ end
 defmodule Argus.Test.Fixtures.ReturnsCall do
   @moduledoc false
   # `arm/1` returns what the local helper returns; `log/1` calls it and
-  # returns something else.
+  # returns something else. `held/1` returns it after other work, across
+  # which it waits in a stack slot; `counted/1` does the same work and
+  # returns what it was handed.
   def arm(ms), do: schedule(ms)
 
   def log(ms) do
     schedule(ms)
     :ok
+  end
+
+  def held(ms) do
+    ref = schedule(ms)
+    :erlang.yield()
+    ref
+  end
+
+  def counted(ms) do
+    schedule(ms)
+    :erlang.yield()
+    ms
   end
 
   defp schedule(ms), do: Process.send_after(self(), :tick, ms)

@@ -173,6 +173,15 @@ defmodule Argus.Extractors.ErrorHandlingTest do
       log = "#{mod}:log/1"
       refute Enum.any?(facts[:returns_call], &match?([^log, _], &1))
     end
+
+    test "and from a return of the result it held across other work" do
+      facts = ErrorHandling.extract(disassemble(Argus.Test.Fixtures.ReturnsCall))
+      mod = "Argus.Test.Fixtures.ReturnsCall"
+
+      assert ["#{mod}:held/1", "#{mod}:schedule/1"] in facts[:returns_call]
+      counted = "#{mod}:counted/1"
+      refute Enum.any?(facts[:returns_call], &match?([^counted, _], &1))
+    end
   end
 
   describe "extract/1 — try_call" do

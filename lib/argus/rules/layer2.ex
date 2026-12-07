@@ -1060,7 +1060,7 @@ defmodule Argus.Rules.Layer2 do
   input returned_update(func: func_id, key: symbol, value: symbol, tag: clause_tag)
 
   @doc """
-  A function returning a callee's result, by tail call or a subsequent return. Supports chains of result-forwarding wrappers.
+  A function returning a callee's result: by tail call, by a return that follows the call, or by a return of the result kept across other work. Supports chains of result-forwarding wrappers.
 
   """
   input returns_call(func: func_id, callee: func_id)

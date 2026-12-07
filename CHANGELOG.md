@@ -1583,6 +1583,21 @@ and by relations between the fixtures, and each has a fixture pair.
     `from` and the event are followed through every copy, and a test on
     what a call answered into the event type's register is the clause's
     own, both of whose arms are read.
+- `mailbox`, three cases its generated shapes listed:
+  - `repeated_subscription` is not reported for a subscription a fun
+    makes (`Enum.each(state.topics, fn topic -> subscribe(topic) end)`)
+    under a test of the callback's state: a call that is handed a fun
+    the function builds is decided by a parameter as a call into the
+    program is (`param_decided`).
+  - `timer_cancel_without_flush` is reported where the timer is armed
+    under a helper that holds the reference across other work before it
+    returns it (`ref = schedule(); log(); ref`): `returns_call` has a
+    row for a result returned after it waited in a stack slot, where it
+    had one for a tail call and for a call just before the return.
+  - `timer_loop_rearmed` is not reported where the request cancels the
+    kept timer two helpers down (`cleanup(state)`, which calls
+    `release(state)`, which cancels) before it arms. A helper that
+    reaches the cancel on one branch alone is still no cancel.
 
 ## 0.25.0 — 2026-10-22
 

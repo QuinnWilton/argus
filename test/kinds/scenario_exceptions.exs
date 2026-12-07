@@ -108,21 +108,6 @@
         "does nothing), which the rule would have to read."
   },
   %{
-    name: "a subscription made by a closure, under a test of the state",
-    property: :repaired,
-    knobs: %{class: :subscribes_again, via: :each, repair: :asks_state},
-    reason:
-      "A false positive: `Enum.each(state.topics, fn topic -> subscribe(topic) end)` " <>
-        "on the arm of `MapSet.member?(state.joined, :topics)` that does not hold the " <>
-        "subscription is reported as `repeated_subscription`. `param_decided` is " <>
-        "written for a call into the program, a subscription and a monitor " <>
-        "(`decidable?/1`, extractors/live_view.ex), and `Enum.each/2` is none of " <>
-        "them, so the call that hands the closure over is not `subscription_decided` " <>
-        "and the walk crosses it. The subscription spelled on that arm, and one in a " <>
-        "helper called there, are not reported, and neither is the closure behind a " <>
-        "gate the clause closes (`repair: :closes_gate`)."
-  },
-  %{
     name: "an rpc with no timeout whose closure makes one of its own",
     property: :once,
     knobs: %{class: :rpc_unbounded, work: :relay},
@@ -177,34 +162,5 @@
         "stays reportable since a client's connect may take it too, and nothing " <>
         "reads that this helper's one caller is a listener. The same fault as " <>
         "`SocketForms` under the metamorphic `extract_calls`."
-  },
-  %{
-    name: "a timer armed by a working helper under another that holds its answer across a call",
-    property: :planted,
-    knobs: %{class: :timer_cancel, schedule: :helper_wrapped},
-    reason:
-      "A miss, a limit of `returns_call` (extractors/error_handling.ex, " <>
-        "`returned_callee/3`): a function returns a callee's result where the call is " <>
-        "its tail call or the instruction before its `return`. `start/0` binds " <>
-        "`schedule()`, yields and returns the reference, which waits in a stack slot " <>
-        "across the yield, so no `returns_call(start, schedule)` is written, " <>
-        "`returns_to_key` never reaches the arming helper, and the key has no " <>
-        "message. With `start/0` ending by the call (`schedule: :relayed`, a wrapper " <>
-        "that tail-calls) the cancel is reported."
-  },
-  %{
-    name: "a cancel two calls under the callback that arms again, read as no cancel by the loop",
-    property: :quiet,
-    knobs: %{class: :timer_cancel, terminate: :shares_cleanup},
-    reason:
-      "A false positive of `timer_loop_rearmed` beside the flaw, a stated limit of " <>
-        "`cancel_call` (timer_loops.ex): a cancel is the callback's where the callback " <>
-        "spells it, hands the reference down, or calls the one helper that reads the " <>
-        "field and cancels (`helper_cancels_field`), and no deeper. Here the callback " <>
-        "calls `cleanup/1`, which calls `release/1`, which cancels, so " <>
-        "`cancels_before` does not hold and the arm that follows is reported as a " <>
-        "second loop, planted and repaired alike. With the callback calling " <>
-        "`release/1` itself (`terminate: :shares_helper`) nothing is reported beside " <>
-        "the flaw."
   }
 ]

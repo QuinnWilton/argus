@@ -540,8 +540,9 @@ defmodule Argus.Schema.ErrorHandling do
           {:callee, :func_id, "the function whose result it returns"}
         ],
         doc: """
-        A function returning a callee's result, by tail call or a subsequent return. \
-        Supports chains of result-forwarding wrappers.
+        A function returning a callee's result: by tail call, by a return that follows \
+        the call, or by a return of the result kept across other work. Supports chains \
+        of result-forwarding wrappers.
         """
       },
       %{

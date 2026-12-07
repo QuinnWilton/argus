@@ -415,6 +415,38 @@ defmodule Argus.Rules.Analyses.Mailbox.TimerLoops do
   # infer cancellation from arbitrary deeper calls, which may belong to another clause.
   rule cancel_call(f, s, key), do: helper_cancels_field(caller: f, site: s, key: key)
 
+  # A deeper helper counts where the cancel is no other clause's: the helper the callback
+  # calls hands a parameter on, on every path through it, to the one that cancels.
+  rule cancel_call(f, s, key) do
+    hands_state_to_cancel(g, key)
+    call_instr(f, g, s)
+    function_def(func: g, mod: mod)
+    function_def(func: f, mod: mod)
+  end
+
+  @doc """
+  The function cancels the timer its state keeps under key by handing a parameter on,
+  on every path through it, to a function of its module that reads the field and
+  cancels, or that hands it on so in turn (`cleanup(state)`, which calls
+  `release(state)`, which cancels). A call on one branch of the function is not
+  followed: the cancel may be another clause's.
+  """
+  relation hands_state_to_cancel(func: func_id, key: symbol), private: true
+
+  rule hands_state_to_cancel(g, key) do
+    cancels_state_field(c, key)
+    call_instr(g, c, s)
+    not conditional_call(s)
+    call_arg_forward(caller: g, callee: c)
+    function_def(func: c, mod: mod)
+    function_def(func: g, mod: mod)
+  end
+
+  relation cancels_state_field(func: func_id, key: symbol), private: true
+
+  rule cancels_state_field(c, key), do: timer_cancel(func: c, ref: {:field, key})
+  rule cancels_state_field(g, key), do: hands_state_to_cancel(g, key)
+
   @doc """
   Call sites share a clause tag, or both lack one. Untagged map/struct clauses are
   merged, so cancellation in one can suppress an arm in another. Periodic loop clauses

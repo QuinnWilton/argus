@@ -43,6 +43,7 @@ defmodule Argus.Extractors.LiveView do
   alias Argus.Instr
   alias Argus.Instr.Reaching
   alias Argus.InstrId
+  alias Argus.Pipeline.Emit.FunRefs
   alias Argus.Pipeline.Normalize
 
   import Argus.Extractor.Facts, only: [add_fact: 3]
@@ -85,8 +86,11 @@ defmodule Argus.Extractors.LiveView do
   # compared with the current scope's pid). A test whose other arms only
   # raise (a match that fails with a badmatch, a clause head that fails
   # with a function_clause) decides nothing. Recorded for the calls into
-  # the program, the subscriptions and the monitors: what a rule asks of
-  # a process's state, when the callback hands the state down.
+  # the program, the subscriptions and the monitors, and for a call that
+  # is handed a fun the function builds (`Enum.each(state.topics, fn
+  # topic -> subscribe(topic) end)`, which runs the fun's subscription
+  # where the call stands): what a rule asks of a process's state, when
+  # the callback hands the state down.
 
   defp param_decided(facts, module_data, sites) do
     sites
@@ -117,13 +121,16 @@ defmodule Argus.Extractors.LiveView do
 
   # A call into the program, a subscription, or a monitor. A monitor,
   # like a subscription, is a registration a process asks for again each
-  # time the code runs, unless its state says it holds one.
+  # time the code runs, unless its state says it holds one. A call of
+  # the runtime's that is handed a fun of the program is a call into the
+  # program through the fun: a walk that reaches the fun's body crosses
+  # the call it is handed to (`fun_handed`), and asks this of it.
   defp decidable?(%{remote?: false}), do: true
 
-  defp decidable?(%{mfa: {m, f, a} = mfa}),
+  defp decidable?(%{mfa: {m, f, a} = mfa, instrs: instrs, idx: idx}),
     do:
       Map.has_key?(@pubsub, mfa) or Map.has_key?(@endpoint_ops, {f, a}) or
-        Argus.Apis.monitor?(mfa) or not Runtime.module?(m)
+        Argus.Apis.monitor?(mfa) or not Runtime.module?(m) or FunRefs.hands_closure?(instrs, idx)
 
   # The blocks ending in a test that decides something (two of its
   # successors can go on to return), each with the parameters its

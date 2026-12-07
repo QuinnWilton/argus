@@ -1495,15 +1495,54 @@ defmodule Argus.Extractors.ErrorHandling do
     |> Enum.zip(Enum.drop(instrs, 1) ++ [nil])
     |> Enum.reduce(facts, fn {instr, next}, acc ->
       case returned_callee(instr, next, mod) do
-        {:ok, callee} ->
-          if String.contains?(callee, ":-"),
-            do: acc,
-            else: add_fact(acc, :returns_call, [func_id, callee])
-
-        :none ->
-          acc
+        {:ok, callee} -> returns_call(acc, func_id, callee)
+        :none -> acc
       end
     end)
+    |> emit_held_returns(mod, func_id, instrs)
+  end
+
+  defp returns_call(facts, func_id, callee) do
+    if String.contains?(callee, ":-"),
+      do: facts,
+      else: add_fact(facts, :returns_call, [func_id, callee])
+  end
+
+  # A result held across other work before it is returned: `ref =
+  # schedule(); log(); ref` keeps the reference in a stack slot over the
+  # second call and moves it back for the return, so no call stands
+  # before the `return`. The returned register is followed back through
+  # its copies to the calls into this module that wrote it
+  # (`callee_walk/4`), on any path, as the rows above are of any return.
+  # Asked only of a function that makes such a call and returns what a
+  # copy put in {x,0}: the walk solves the function's reaching
+  # definitions, which a function with neither has no use for.
+  defp emit_held_returns(facts, mod, func_id, instrs) do
+    if Enum.any?(instrs, &match?({:call, _, {^mod, _, _}}, &1)) do
+      instrs
+      |> Enum.with_index()
+      |> Enum.filter(&(elem(&1, 0) == :return))
+      |> Enum.reduce(facts, fn {:return, idx}, acc ->
+        for {:callee, {^mod, f, a}} <- held_callees(instrs, idx), reduce: acc do
+          inner -> returns_call(inner, func_id, InstrId.func_id(mod, f, a))
+        end
+      end)
+    else
+      facts
+    end
+  end
+
+  # The calls whose result a copy carried to the `return` at `idx`.
+  defp held_callees(instrs, idx) do
+    copied? =
+      instrs
+      |> Reaching.sources(idx, {:x, 0})
+      |> Enum.any?(fn
+        {:param, _k} -> false
+        at -> Instr.copy_source(Reaching.at(instrs, at), {:x, 0}) != nil
+      end)
+
+    if copied?, do: instrs |> callee_walk(idx, {:x, 0}, %{}) |> Enum.uniq(), else: []
   end
 
   # A gen_statem's event functions, `{name, arity}`.
