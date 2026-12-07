@@ -728,6 +728,14 @@ caller's line. Where several callers are reported alike for the one
 call, it is one finding, at the first caller, and each other caller is
 a related frame of it.
 
+`ignore: [findings: ...]` names the caller, since that is where the
+finding is reported: an entry that named the helper itself
+(`{:blocking, {MyApp.Client, :ask, 2}}`) matches nothing now, which the
+unused-entry warning says, and the finding is back at the helper's
+callers. An entry leaves out the caller it names and no other: where
+the finding is one for several callers, it is reported at the first
+caller that is not ignored, with the rest as its frames.
+
 #### What is the API
 
 The documentation holds the modules a caller is meant to rest on and no

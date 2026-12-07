@@ -98,8 +98,16 @@ defmodule Argus.Report.Notice do
         not Enum.any?(outcomes, &match?({:error, _}, &1)),
         reported = for({:ok, located} <- outcomes, do: located),
         reported != [],
-        not Enum.any?(List.flatten(reported), &Argus.Config.ignore_matches?(ignored, &1.finding)),
+        not Enum.any?(List.flatten(reported), &matched?(ignored, &1.finding)),
         do: ignored
+  end
+
+  # At any place the finding is reported: its own, or a caller folded
+  # into it, which the entry leaves out as it does a finding of its own.
+  defp matched?(ignored, finding) do
+    finding
+    |> Argus.Findings.Inlined.places()
+    |> Enum.any?(&Argus.Config.ignore_matches?(ignored, &1))
   end
 
   defp of({:extraction_error, error}, _cwd), do: extraction_error(error)

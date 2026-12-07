@@ -16,6 +16,11 @@ defmodule Argus.Findings.Inlined do
   # `inlined` at depth 0, and alike when their analysis, kind, severity
   # and title are the same. A finding at a caller's own instruction, or
   # one with no instruction, is left as it is.
+  #
+  # A folded finding is still a finding at each of its callers, and what
+  # a configuration leaves out it leaves out caller by caller
+  # (`without/2`): ignoring the caller that happened to come first must
+  # not hide the others, which nobody looked at.
 
   alias Argus.Findings
   alias Argus.InstrId
@@ -69,6 +74,88 @@ defmodule Argus.Findings.Inlined do
       end)
 
     Enum.reverse(kept)
+  end
+
+  @doc """
+  Every place `finding` is reported at: its own, and each caller folded
+  into it (`once/2`), as what an `ignore: [findings: ...]` entry is
+  matched against.
+  """
+  @spec places(Findings.finding()) :: [
+          %{analysis: atom(), module: module() | nil, mfa: mfa() | nil}
+        ]
+  def places(%{analysis: analysis} = finding) do
+    [
+      %{analysis: analysis, module: finding.module, mfa: finding.mfa}
+      | for(
+          %{label: @label} = frame <- finding.related,
+          do: %{analysis: analysis, module: frame.module, mfa: frame.mfa}
+        )
+    ]
+  end
+
+  @doc """
+  `located` without the places `left_out?` says to leave out
+  (`places/1`), or `nil` when it is left out at every one.
+
+  A folded caller left out loses its frame. The finding's own place
+  left out, the first caller that stays takes it: the finding is
+  reported there, with the callers after it as its frames. What the
+  finding says (its detail, its other frames) is as it was folded, the
+  callers being reported alike.
+  """
+  @spec without(Argus.Located.t(), (map() -> boolean())) :: Argus.Located.t() | nil
+  def without(%Argus.Located{finding: finding} = located, left_out?) do
+    [own | folded] = places(finding)
+    framed = pair(finding.related, located.related)
+
+    {callers, others} = Enum.split_with(framed, fn {frame, _place} -> frame.label == @label end)
+
+    staying =
+      callers
+      |> Enum.zip(folded)
+      |> Enum.reject(fn {_framed, place} -> left_out?.(place) end)
+      |> Enum.map(&elem(&1, 0))
+
+    cond do
+      not left_out?.(own) and length(staying) == length(callers) ->
+        located
+
+      not left_out?.(own) ->
+        relate(located, finding, others ++ staying)
+
+      staying == [] ->
+        nil
+
+      true ->
+        [{frame, place} | rest] = staying
+
+        promoted = %{
+          finding
+          | module: frame.module,
+            mfa: frame.mfa,
+            instr: frame.instr,
+            to_instr: frame.to_instr,
+            to_block: frame.to_block,
+            at_source: frame.at_source
+        }
+
+        relate(
+          %{located | file: place.file, line: place.line, end_line: place.end_line},
+          promoted,
+          others ++ rest
+        )
+    end
+  end
+
+  # A finding's frames beside their places, which a located finding
+  # holds in step; one that holds none (not yet placed) has each nowhere.
+  defp pair(frames, places) when length(frames) == length(places), do: Enum.zip(frames, places)
+  defp pair(frames, _places), do: Enum.map(frames, &{&1, Argus.Located.nowhere()})
+
+  defp relate(located, finding, framed) do
+    {frames, places} = Enum.unzip(framed)
+    %{located | finding: %{finding | related: frames}, related: places}
   end
 
   defp key(%{instr: %InstrId{} = instr} = finding, written) do

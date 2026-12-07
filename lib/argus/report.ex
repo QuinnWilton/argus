@@ -12,9 +12,11 @@ defmodule Argus.Report do
     2. leaves out the findings the configuration ignores: in a file
        (`ignore: [files: globs]`, matched against the path relative to
        where the run was asked from), or of one analysis in a module or
-       a function (`ignore: [findings: ...]`). Their facts still feed
-       every cross-module analysis, so reports are suppressed, truth is
-       not;
+       a function (`ignore: [findings: ...]`). A finding folded
+       across the callers of a helper (`Argus.Findings.Inlined`) is
+       left out at the callers the configuration names, and reported
+       at the rest. Their facts still feed every cross-module analysis,
+       so reports are suppressed, truth is not;
     3. applies the configuration's severity overrides;
     4. sorts, most severe first, then by file, line, analysis and title;
        findings no key tells apart stay in their analysis's order.
@@ -28,6 +30,7 @@ defmodule Argus.Report do
   frontend.
   """
 
+  alias Argus.Findings.Inlined
   alias Argus.Report.Entry
 
   @doc """
@@ -44,8 +47,11 @@ defmodule Argus.Report do
     # Every source read once for the whole report (`Argus.Locate.Source.within/1`).
     Argus.Locate.Source.within(fn ->
       for {_analysis, {:ok, placed}} <- Enum.sort(located),
-          one <- placed,
-          not Argus.Config.ignores_finding?(config, one.finding),
+          folded <- placed,
+          # A finding folded across the callers of a helper is left out
+          # caller by caller: the first one ignored does not hide the rest.
+          %Argus.Located{} = one <-
+            [Inlined.without(folded, &Argus.Config.ignores_finding?(config, &1))],
           %Entry{} = entry <- [Entry.from_located(one)],
           not ignored_file?(entry.file, config, cwd) do
         %{

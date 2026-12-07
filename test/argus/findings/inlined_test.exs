@@ -164,4 +164,147 @@ defmodule Argus.Findings.InlinedTest do
       assert Inlined.once(findings, written) == findings
     end
   end
+
+  describe "without/2" do
+    alias Argus.Located
+
+    # A finding of its own frame and place, at line `index`.
+    defp placed(function, index) do
+      frame = %{
+        label: "its own frame",
+        module: Demo,
+        mfa: {Demo, function, 1},
+        instr: nil,
+        to_instr: nil,
+        to_block: nil,
+        at_source: nil
+      }
+
+      finding =
+        Map.merge(finding(function, index), %{related: [frame], to_instr: nil, to_block: nil})
+
+      %Located{
+        finding: finding,
+        file: "lib/demo.ex",
+        line: index,
+        end_line: nil,
+        related: [%{file: "lib/demo.ex", line: 100 + index, end_line: nil}]
+      }
+    end
+
+    # The callers folded as the query folds them, with each frame's place.
+    defp folded(callers) do
+      placed = for {function, index} <- callers, do: placed(function, index)
+
+      written =
+        Inlined.written(for {f, i} <- callers, do: ["Demo:#{f}/1##{i}", "h", "5", "0", "3"])
+
+      [finding] = Inlined.once(Enum.map(placed, & &1.finding), written)
+
+      %{
+        hd(placed)
+        | finding: finding,
+          related:
+            hd(placed).related ++
+              for(one <- tl(placed), do: Map.take(one, [:file, :line, :end_line]))
+      }
+    end
+
+    # Ignoring is by caller, whichever came first: what is left reported
+    # is the callers nobody ignored, each at its own line, and nothing at
+    # all only when every caller is ignored.
+    property "a folded finding is left out at the callers ignored, and at no other" do
+      check all(
+              count <- integer(1..5),
+              ignored <- list_of(boolean(), length: count)
+            ) do
+        callers = for index <- 1..count, do: {:"caller_#{index}", index}
+        located = folded(callers)
+
+        out =
+          for {{function, _index}, true} <- Enum.zip(callers, ignored), do: {Demo, function, 1}
+
+        result = Inlined.without(located, &(&1.mfa in out))
+
+        expected =
+          for {function, index} <- callers, {Demo, function, 1} not in out, do: {function, index}
+
+        case expected do
+          [] ->
+            assert result == nil
+
+          [{function, index} | rest] ->
+            assert result.finding.mfa == {Demo, function, 1}
+            assert result.line == index
+            assert result.finding.instr.idx == index
+
+            callers_left =
+              for {%{label: label, mfa: {Demo, function, 1}}, place} <-
+                    Enum.zip(result.finding.related, result.related),
+                  label == Inlined.label(),
+                  do: {function, place.line}
+
+            assert callers_left == rest
+            assert length(result.finding.related) == length(result.related)
+
+            assert Enum.map(Inlined.places(result.finding), & &1.mfa) ==
+                     for({function, _index} <- expected, do: {Demo, function, 1})
+        end
+      end
+    end
+
+    test "a finding of one caller is left out or stands whole" do
+      located = placed(:only, 3)
+      assert Inlined.without(located, fn _place -> false end) == located
+      assert Inlined.without(located, fn _place -> true end) == nil
+    end
+  end
+
+  describe "the report" do
+    alias Argus.Located
+
+    test "ignoring the first caller reports the helper's call at the next" do
+      callers = [a: 4, b: 7]
+      located = folded(callers)
+
+      finding =
+        Map.merge(located.finding, %{
+          detail: "a detail",
+          help: [],
+          at_label: nil,
+          provenance: :structural,
+          confidence: nil
+        })
+
+      result = %{unsafe_input: {:ok, [%{located | finding: finding}]}}
+      config = fn ignore -> Argus.Config.load(ignore: [findings: ignore]) end
+
+      assert [%{line: 4}] = Argus.Report.build(result, config.([]), File.cwd!())
+
+      assert [%{line: 7}] =
+               Argus.Report.build(result, config.([{:unsafe_input, {Demo, :a, 1}}]), File.cwd!())
+
+      assert [] =
+               Argus.Report.build(
+                 result,
+                 config.([{:unsafe_input, {Demo, :a, 1}}, {:unsafe_input, {Demo, :b, 1}}]),
+                 File.cwd!()
+               )
+
+      # An entry for a folded caller left something out: it is not unused.
+      driven = %Argus.Driver.Result{located: result, notices: [], changed?: false}
+
+      for {entry, unused?} <- [
+            {{:unsafe_input, {Demo, :b, 1}}, false},
+            {{:unsafe_input, {Demo, :go, 1}}, true}
+          ] do
+        kinds =
+          driven
+          |> Argus.Report.Notice.from_result(config.([entry]), File.cwd!())
+          |> Enum.map(& &1.kind)
+
+        assert :unused_ignore in kinds == unused?
+      end
+    end
+  end
 end
