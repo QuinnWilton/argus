@@ -157,7 +157,7 @@ defmodule Herbrand.Diagnostic.Codes do
         "`+ - * /` take numbers of one type, `<>` strings, and the bit operators whole numbers.",
         "apply the operator to values of the type it takes"},
        {"H0410", :function_arity, :error, "a function is given the wrong number of arguments",
-        "Each function takes a fixed number of values, and `min` and `max` two or more.",
+        "Each function takes a fixed number of values, but `min` and `max` take two or more and `hash` and `hash128` one or more.",
         "give the function the arguments it takes"},
        {"H0411", :function_types, :error,
         "a function is given a value of a type it does not take",
@@ -165,7 +165,7 @@ defmodule Herbrand.Diagnostic.Codes do
         "convert the argument first (`to_string(n)`, `to_float(n)`, `trunc(x)`)"},
        {"H0412", :unknown_function, :error,
         "an expression calls a function the language does not have",
-        "The functions are `to_string`, `to_number`, `to_float`, `trunc`, `strlen`, `substr`, `min`, `max`, `range` and the arithmetic and bit operators.",
+        "The functions are `to_string`, `to_number`, `to_float`, `trunc`, `strlen`, `substr`, `cat`, `hash`, `hash128`, `id_with`, `id_low`, `min`, `max`, `range` and the arithmetic and bit operators.",
         "call one of the language's functions; a relation is read as a literal of the body, not as a value"},
        {"H0413", :tuple_shape, :error,
         "a tuple does not have the shape of the record it stands for",
@@ -606,6 +606,12 @@ defmodule Herbrand.Diagnostic.Codes do
       %{^code => entry} -> entry
       _none -> raise ArgumentError, "no diagnostic has the code #{inspect(code)}"
     end
+  end
+
+  def fetch!(other) do
+    raise ArgumentError,
+          "a diagnostic is asked for by its name (`:unknown_relation`) or its code " <>
+            "(`\"H0101\"`), not by #{inspect(other)}"
   end
 
   @doc "A name's code."

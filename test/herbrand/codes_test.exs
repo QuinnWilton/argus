@@ -221,6 +221,57 @@ defmodule Herbrand.CodesTest do
 
       assert Codes.name("MY001") == nil
       assert_raise ArgumentError, fn -> Codes.fetch!(:no_such_diagnostic) end
+
+      # What is neither a name nor a code is refused as one that is none.
+      for other <- [101, {:h, 101}, ~c"H0101"] do
+        assert_raise ArgumentError, ~r/by its name .* or its code/, fn -> Codes.explain(other) end
+        assert_raise ArgumentError, fn -> Herbrand.explain(other) end
+      end
+    end
+
+    # A text that lists the language's functions lists the ones the
+    # checker knows (`Herbrand.Vocabulary`), so the two cannot drift.
+    test "what the function diagnostics say is what the vocabulary holds" do
+      functions =
+        Map.keys(Herbrand.Vocabulary.functions()) ++
+          Map.keys(Herbrand.Vocabulary.own_type_functions())
+
+      unknown = Codes.fetch!(:unknown_function).explanation
+      for function <- functions, do: assert(unknown =~ "`#{function}`", function)
+
+      # Every function that takes any number of values is said to.
+      arity = Codes.fetch!(:function_arity).explanation
+
+      variadic =
+        for {name, {:variadic, _types, _result}} <- Herbrand.Vocabulary.functions(), do: name
+
+      assert variadic != []
+      for function <- variadic ++ ~w(min max), do: assert(arity =~ "`#{function}`", function)
+    end
+
+    test "a constant too wide for any column is not told an int64 column holds it" do
+      past = Integer.pow(2, 70)
+
+      diagnostics = fn value ->
+        Herbrand.Check.diagnostics(
+          Herbrand.Dl.Parser.parse_string!("""
+          .decl n(x: number)
+          .decl out(x: number)
+          .input n
+          .output out
+          out(x) :- n(x), x = #{value}.
+          """).program
+        )
+      end
+
+      assert [%{help: none}] = for(%{code: "H0403"} = d <- diagnostics.(past), do: d)
+      assert none =~ "no integer type holds it"
+      refute none =~ "int64"
+
+      assert [%{help: help}] =
+               for(%{code: "H0403"} = d <- diagnostics.(Integer.pow(2, 40)), do: d)
+
+      assert help =~ "int64"
     end
 
     test "is the only place the library spells a code" do
