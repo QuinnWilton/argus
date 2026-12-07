@@ -206,7 +206,7 @@ defmodule Argus.Analyses.Startup do
 
   # The call in init/1 on the way to its wait, or init/1 itself when the
   # rule found none (a closure it hands on).
-  defp init_site("", mod), do: Findings.at_mfa(mod, :init, 1)
+  defp init_site({:nowhere}, mod), do: Findings.at_mfa(mod, :init, 1)
   defp init_site(site, mod), do: Findings.at_site(site, mod)
 
   # A receive the model is sure waits on something inside the node that
