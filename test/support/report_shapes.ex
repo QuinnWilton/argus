@@ -35,7 +35,7 @@ defmodule Argus.Test.ReportShapes do
   @spec notices() :: [Argus.Driver.Result.notice()]
   def notices do
     [
-      :engine_unavailable,
+      {:engine_unavailable, {:rust_missing, "cargo was not found on PATH or in ~/.cargo/bin"}},
       {:extraction_error,
        %{module: Shapes.Lost, name: "Shapes.Lost", step: "module", reason: "bad chunk"}},
       {:extraction_error,

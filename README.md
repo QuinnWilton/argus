@@ -32,9 +32,9 @@ compiles engines for argus's own, which solve a large project up to twice as fas
 `ARGUS_FLOWLOG_PREBUILT=0` turns the download off, so argus builds everything itself.
 On Linux the prebuilt engines are linked static, so they run on any distribution:
 glibc or musl (Alpine), old or new, and NixOS. Where argus builds its own, it needs
-Rust and a C compiler (on NixOS, `nix-shell -p cargo rustc gcc`). A download that
-fails is tried again an hour later (or at once by `mix argus.flowlog build`), not
-at every compile.
+Rust and a C compiler (on NixOS, `nix-shell -p cargo rustc gcc`). A download or a
+build that fails is tried again an hour later (or at once by `mix argus.flowlog
+build`), not at every compile.
 
 `ARGUS_OFFLINE=1` (or `--offline` on `mix argus`, `mix argus.flowlog`, the escript
 and `rebar3 argus`) makes no network call: argus uses prebuilt engines only once
@@ -108,8 +108,16 @@ List `:argus` only in the environments that have the dependency: in any other,
 such as a `MIX_ENV=prod` release build, Mix stops with "The task compile.argus
 could not be found".
 
-By default, error findings fail the compiler run. `mix argus` uses `--fail-above`
-to decide whether findings fail the run.
+By default, error findings fail the compiler run, and so does an analysis that
+failed to run. `mix argus` uses `--fail-above` and `--fail-on` to decide whether
+findings fail the run.
+
+A machine that has no engine does not fail your build: where there is no prebuilt
+engine and no Rust, or the build or the download failed, the compiler says so in
+one warning and `mix compile`, `mix test` and `iex -S mix` go on without argus's
+findings. `engine: :require` in `argus:` makes that an error, for a CI job that
+must not pass unanalyzed. `mix argus` was asked for the findings and has none to
+give, so there it is an error (exit status 3), with the reason.
 
 ### rebar3
 

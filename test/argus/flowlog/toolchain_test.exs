@@ -201,6 +201,75 @@ defmodule Argus.FlowLog.ToolchainTest do
     end)
   end
 
+  # A VM that never saw the build fail: what `ensure/1` keeps of it, forgotten.
+  defp new_vm do
+    for {{Toolchain, :ensured, _, _, _, _} = memo, _} <- :persistent_term.get(),
+        do: :persistent_term.erase(memo)
+  end
+
+  test "a build that failed is not tried again by a later run for an hour, and says its cause",
+       %{peer: peer, tmp_dir: tmp} do
+    runs = Path.join(tmp, "cargo-runs")
+    bin = Path.join(tmp, "bin")
+    File.mkdir_p!(bin)
+
+    # A machine that cannot fetch FlowLog: Cargo names what it was
+    # fetching first, and what went wrong last.
+    File.write!(Path.join(bin, "cargo"), """
+    #!/bin/sh
+    echo run >> "#{runs}"
+    echo "    Updating git repository"
+    echo "error: failed to get \\`flowlog-build\\` as a dependency of package \\`tool\\`"
+    echo
+    echo "Caused by:"
+    echo "  unable to update https://example.invalid/flowlog"
+    echo
+    echo "Caused by:"
+    echo "  revision 0123abcd not found"
+    exit 101
+    """)
+
+    File.write!(Path.join(bin, "rustc"), "#!/bin/sh\necho 'release: 1.90.0'\n")
+    for exe <- ~w(cargo rustc), do: File.chmod!(Path.join(bin, exe), 0o755)
+    root = Path.join(tmp, "root")
+
+    Peer.run(peer, fn ->
+      System.put_env("ARGUS_FLOWLOG_DIR", root)
+      System.put_env("ARGUS_CARGO", Path.join(bin, "cargo"))
+      System.put_env("ARGUS_FLOWLOG_PREBUILT", "0")
+
+      assert {:error, {:build_failed, :tool, log, tail} = reason} =
+               Toolchain.ensure(progress: false)
+
+      assert tail ==
+               "error: failed to get `flowlog-build` as a dependency of package `tool`\n" <>
+                 "  caused by: unable to update https://example.invalid/flowlog\n" <>
+                 "  caused by: revision 0123abcd not found"
+
+      message = Toolchain.describe(reason)
+      assert message =~ log
+      assert message =~ "`mix argus.flowlog build` tries at once"
+
+      # Another run, within the hour: the same answer, and no build.
+      new_vm()
+      assert {:error, ^reason} = Toolchain.ensure(progress: false)
+      assert File.read!(runs) == "run\n"
+
+      # An hour on, a run builds again.
+      [failed] = Path.wildcard(Path.join(root, "*/tool.failed"))
+      File.touch!(failed, System.os_time(:second) - 3600)
+      new_vm()
+      assert {:error, ^reason} = Toolchain.ensure(progress: false)
+      assert File.read!(runs) == "run\nrun\n"
+
+      # And at once when asked to forget, as `mix argus.flowlog build` does.
+      assert :ok = Toolchain.forget_failures()
+      assert Path.wildcard(Path.join(root, "*/tool.failed")) == []
+      assert {:error, ^reason} = Toolchain.ensure(progress: false)
+      assert File.read!(runs) == "run\nrun\nrun\n"
+    end)
+  end
+
   test "a cache root that cannot be made says so, and where to put it instead",
        %{peer: peer, tmp_dir: tmp} do
     locked = Path.join(tmp, "locked")

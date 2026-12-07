@@ -1,7 +1,8 @@
 defmodule Mix.Tasks.Compile.ArgusEngineGateTest do
   @moduledoc """
-  The engine gate: a machine without Rust, a failed solve and a failed
-  stage 0, each against its own fixture checkout, in this module's peer
+  The engine gate: a machine without Rust, one whose build of the
+  engines fails, a failed solve and a failed stage 0, each against its
+  own fixture checkout, in this module's peer
   (`Argus.Test.Peer`): `ARGUS_CARGO` and `ARGUS_FLOWLOG_DIR` are VM-wide,
   and here they move.
   """
@@ -114,18 +115,7 @@ defmodule Mix.Tasks.Compile.ArgusEngineGateTest do
           assert codes(diags) == ["coupling"]
 
           # `mix argus` reports the same and ends as the escript does.
-          Mix.Task.clear()
-
-          {status, report} =
-            ExUnit.CaptureIO.with_io(:stderr, fn ->
-              ExUnit.CaptureIO.capture_io(fn ->
-                send(self(), {:exit, catch_exit(Mix.Task.rerun("argus", []))})
-              end)
-
-              receive do
-                {:exit, status} -> status
-              end
-            end)
+          {status, report} = mix_argus()
 
           assert status == {:shutdown, 3}
           assert report =~ "the mailbox analysis degraded"
@@ -174,6 +164,109 @@ defmodule Mix.Tasks.Compile.ArgusEngineGateTest do
         diags = Enum.filter(diagnostics, &(&1.compiler_name == "argus"))
         assert length(diags) == 3
         assert {:project, :stage0} in QueryLog.executions(log, :stage)
+      end)
+    end
+
+    # A Rust whose build of the toolchain fails as it does on a machine
+    # that cannot fetch FlowLog: Cargo's first line names what the fetch
+    # was for, and the last `Caused by:` what went wrong.
+    defp with_failing_build(dir, fun) do
+      bin = Path.join(dir, "bin")
+      runs = Path.join(dir, "cargo-runs")
+      File.mkdir_p!(bin)
+
+      File.write!(Path.join(bin, "cargo"), """
+      #!/bin/sh
+      echo run >> "#{runs}"
+      echo "error: failed to get \\`flowlog-build\\` as a dependency of package \\`argus_flowlog_tool\\`"
+      echo
+      echo "Caused by:"
+      echo "  failed to load source for dependency \\`flowlog-build\\`"
+      echo
+      echo "Caused by:"
+      echo "  revision b2e9e6f2 not found"
+      exit 101
+      """)
+
+      File.write!(Path.join(bin, "rustc"), "#!/bin/sh\necho 'release: 1.90.0'\n")
+      for exe <- ~w(cargo rustc), do: File.chmod!(Path.join(bin, exe), 0o755)
+
+      env("ARGUS_FLOWLOG_DIR", Path.join(dir, "flowlog"), fn ->
+        env("ARGUS_CARGO", Path.join(bin, "cargo"), fn ->
+          env("ARGUS_FLOWLOG_PREBUILT", "0", fn -> fun.(runs) end)
+        end)
+      end)
+    end
+
+    defp mix_argus do
+      Mix.Task.clear()
+
+      ExUnit.CaptureIO.with_io(:stderr, fn ->
+        ExUnit.CaptureIO.capture_io(fn ->
+          send(self(), {:exit, catch_exit(Mix.Task.rerun("argus", []))})
+        end)
+
+        receive do
+          {:exit, status} -> status
+        end
+      end)
+    end
+
+    # However the machine comes to have no engine, the build is not what
+    # is broken: one warning, whatever `fail_on` is, and the build passes.
+    for {name, fail_on} <- [default: :error, strict: :warning] do
+      @tag flowlog: false
+      test "an engine that cannot be built is one warning and the build passes (#{name})",
+           %{peer: peer} do
+        {copy, _app} =
+          project = checkout!([fail_on: unquote(fail_on)], :"depot_nobuild_#{unquote(name)}")
+
+        in_project(peer, project, fn _log ->
+          with_failing_build(Path.join(copy, ".rust"), fn runs ->
+            assert {status, diagnostics} = compile!()
+            assert status in [:ok, :noop]
+
+            assert [notice] = Enum.filter(diagnostics, &(&1.compiler_name == "argus"))
+            assert notice.severity == :warning
+            assert notice.message =~ "argus ran no analysis: this machine has no FlowLog engine"
+            assert notice.message =~ "building the FlowLog toolchain failed"
+            # The cause, and not only what Cargo was fetching it for.
+            assert notice.message =~ "caused by: revision b2e9e6f2 not found"
+            assert notice.message =~ "engine: :require"
+            refute notice.message =~ "degraded"
+
+            # The next compile says the same, and does not build again.
+            assert {status, diagnostics} = compile!()
+            assert status in [:ok, :noop]
+            assert [_one] = Enum.filter(diagnostics, &(&1.compiler_name == "argus"))
+            assert File.read!(runs) == "run\n"
+
+            # A run asked for the findings has none to give: it says why,
+            # once, and ends as a run that could not report does.
+            {status, report} = mix_argus()
+            assert status == {:shutdown, 3}
+            assert [_once] = Regex.scan(~r/building the FlowLog toolchain failed/, report)
+            assert report =~ "caused by: revision b2e9e6f2 not found"
+            assert report =~ "incomplete"
+            refute report =~ "engine: :require"
+          end)
+        end)
+      end
+    end
+
+    @tag flowlog: false
+    test "a machine without Rust is one warning and the build passes", %{peer: peer} do
+      project = checkout!([fail_on: :warning], :depot_norust)
+
+      in_project(peer, project, fn _log ->
+        without_rust(fn ->
+          assert {status, diagnostics} = compile!()
+          assert status in [:ok, :noop]
+
+          assert [notice] = Enum.filter(diagnostics, &(&1.compiler_name == "argus"))
+          assert notice.severity == :warning
+          assert notice.message =~ "https://rustup.rs"
+        end)
       end)
     end
 

@@ -115,10 +115,12 @@ defmodule Argus.FlowLog do
   end
 
   @doc """
-  Whether argus can solve: Rust is installed and new enough to build the
-  toolchain, or, without it, the release's prebuilt bundle supplies one
-  (`Argus.FlowLog.Prebuilt`, downloaded once per release). Without Rust
-  this fetches the bundle, as the first solve would.
+  Whether argus can solve: the toolchain is installed, or can be (Rust
+  builds it, or, without Rust, the release's prebuilt bundle supplies
+  one: `Argus.FlowLog.Prebuilt`). Asking builds or fetches it where it
+  is missing, as the first solve would: Rust being installed does not
+  say its build succeeds (a machine that cannot fetch FlowLog has no
+  engine either).
   """
   @spec available?() :: boolean()
   def available?, do: availability() == :ok
@@ -143,14 +145,32 @@ defmodule Argus.FlowLog do
   """
   @spec availability() :: :ok | {:error, reason :: term()}
   def availability do
-    with {:error, _} <- Toolchain.rust(),
-         {:ok, _toolchain} <- Toolchain.ensure() do
-      :ok
-    else
-      {:ok, _rust} -> :ok
-      {:error, _} = error -> error
-    end
+    with {:ok, _toolchain} <- Toolchain.ensure(), do: :ok
   end
+
+  @doc """
+  Whether `reason`, which a solve or a run answered, says this machine
+  has no engine to run the program in (none can be built, fetched or
+  run), rather than that the program's solve went wrong: the toolchain
+  is unavailable, a build failed, or the program needs a compiled
+  engine and there is no Rust. A stage's failure is its reason's.
+
+  A frontend tells the two apart (`Argus.Report.Notice`): an analysis
+  that degraded fails a build, and a machine without engines does so
+  only where the configuration requires them.
+  """
+  @spec engine_unavailable?(term()) :: boolean()
+  def engine_unavailable?({:flowlog_unavailable, _reason}), do: true
+  def engine_unavailable?({:build_failed, _what, _log, _tail}), do: true
+  def engine_unavailable?({:needs_rust, _program}), do: true
+  def engine_unavailable?({:no_engines, _rust, _prebuilt}), do: true
+  def engine_unavailable?({:rust_missing, _detail}), do: true
+  def engine_unavailable?({:rust_too_old, _found, _needed}), do: true
+
+  def engine_unavailable?({stage, reason}) when stage in [:points_to, :values],
+    do: engine_unavailable?(reason)
+
+  def engine_unavailable?(_reason), do: false
 
   @doc """
   A description of an error a solve or a run answers, for a report:

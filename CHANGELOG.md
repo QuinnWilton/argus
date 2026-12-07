@@ -51,6 +51,26 @@ own, or calls into `Argus.*`.
   it exited 0; and the `:argus` compiler fails the build, where it
   passed with a warning. A build that must pass while an analysis
   cannot run leaves that analysis out of its configuration.
+- A machine that has no engine is not an analysis that degraded, and
+  does not fail a build. No Rust where there is no prebuilt engine, a
+  build of the toolchain that failed (a FlowLog that cannot be fetched,
+  no C compiler) or a download that did: the `:argus` compiler reports
+  one warning (`:engine_unavailable`, which was an info and covered a
+  missing Rust alone) and `mix compile`, `mix test` and `mix run` go on,
+  whatever `fail_on:` is; `engine: :require` makes it an error. A
+  failed build used to degrade every analysis, which failed the build
+  of every project that lists the compiler. `mix argus` and the escript
+  report it once and exit with status 3 (`mix argus` raised, status 1).
+  The message carries Cargo's `Caused by:` chain, where it had only the
+  first line of the error, once for each analysis. A build of the
+  toolchain that failed is not tried again for an hour (`mix
+  argus.flowlog build` tries at once), as a download is not.
+  `Argus.Driver.Result`'s notice is `{:engine_unavailable, reason}`,
+  and `engine_unavailable/1` lists what had no engine;
+  `Argus.FlowLog.available?/0` builds the toolchain where it is
+  missing, where with Rust installed it answered `true` without trying.
+- A report that follows an analysis that did not report says so in its
+  last line (`0 findings, incomplete: ...`).
 
 #### A Datalog program of your own
 

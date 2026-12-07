@@ -101,10 +101,15 @@ defmodule Argus.Config do
   relation written where its analysis goes (`:registry_race`) names the
   analysis that reports it.
 
-  `engine:` says how loud a machine that cannot run the engines is (no
-  Rust, or one too old to build them; `Argus.FlowLog.Toolchain`):
-  `:warn` (the default) reports it and skips the analyses, `:require`
-  fails the run.
+  `engine:` says what the `:argus` Mix compiler makes of a machine that
+  has no engine to run the analyses in (no Rust, or one too old, where
+  there is no prebuilt engine; a build or a download of the engines
+  that failed; `Argus.FlowLog.Toolchain`): `:warn` (the default) is one
+  warning, and the build passes without argus's findings; `:require` is
+  an error, and the build fails. The setting is the compiler's alone: a
+  run that was asked for the findings (`mix argus`, the `argus`
+  escript, `rebar3 argus`) has none to give without an engine, and ends
+  with exit status 3 whatever `engine:` says.
   `store:` names the blob store the project's runs keep their facts,
   solves and written programs in: a directory, taken from the project's
   root when it is relative. Without it a run uses the one every project

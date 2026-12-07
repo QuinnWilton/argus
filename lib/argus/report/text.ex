@@ -3,7 +3,8 @@ defmodule Argus.Report.Text do
   The report for a person at a terminal, on stderr: each notice on a
   line of its own (`argus: ...`), then each finding's pentiment frame
   (`Argus.Report.Pentiment`) followed by a blank line, then the summary
-  (`N findings (x errors, y warnings, z infos)`).
+  (`N findings (x errors, y warnings, z infos)`), which says so when an
+  analysis did not report.
 
   Stdout stays free for what a pipe wants (`Argus.Report.Json`).
 
@@ -34,9 +35,18 @@ defmodule Argus.Report.Text do
         Enum.map(notices, &[notice(&1), "\n"]),
         Enum.map(entries, &[Report.Pentiment.format(&1, cwd, colors: color != :never), "\n\n"]),
         Report.summary(entries),
+        incomplete(notices),
         "\n"
       ])
     end)
+  end
+
+  # A count that follows notices of analyses that did not report would
+  # read as the whole result: "0 findings" under seven that said nothing.
+  defp incomplete(notices) do
+    if Enum.any?(notices, &(&1.kind in [:engine_unavailable, :degraded, :builder_crashed])),
+      do: ", incomplete: not every analysis reported (see above)",
+      else: ""
   end
 
   @doc "Prints `format/4` to stderr."

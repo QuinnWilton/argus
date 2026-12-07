@@ -153,22 +153,22 @@ defmodule Argus.Driver do
           specs_source: Argus.Specs.Source.new(project)
         )
 
-      solver? = Argus.FlowLog.available?()
-
       # The run itself is `Argus.Run.Core`'s, which `Argus.run_analyses/2`
       # shares: a session without the engines demands nothing, and sets
       # no extension (clearing a kept one would only cost the next run
       # what it kept).
       {located, failures, timings, notices} =
-        if solver? do
-          :ok = Graph.set_priors(db, @program, config.priors)
-          entries = Argus.Analysis.Selection.entries(config.analyses, config.packaged)
-          run = Core.run(db, @program, entries)
+        case Argus.FlowLog.availability() do
+          :ok ->
+            :ok = Graph.set_priors(db, @program, config.priors)
+            entries = Argus.Analysis.Selection.entries(config.analyses, config.packaged)
+            run = Core.run(db, @program, entries)
 
-          {run.located, run.failures, run.timings,
-           extraction_notices(run.extraction_errors, discovered) ++ run.notices}
-        else
-          {%{}, %{}, [], [:engine_unavailable]}
+            {run.located, run.failures, run.timings,
+             extraction_notices(run.extraction_errors, discovered) ++ run.notices}
+
+          {:error, reason} ->
+            {%{}, %{}, [], [{:engine_unavailable, reason}]}
         end
 
       changed? = force? or moved?(session)

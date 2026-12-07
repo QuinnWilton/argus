@@ -8,8 +8,10 @@ defmodule Argus.Report.Notice do
 
   The kinds:
 
-    * `:engine_unavailable` — this machine cannot build or run the
-      FlowLog engines (no Rust, or one too old), so nothing was solved;
+    * `:engine_unavailable` — this machine has no FlowLog engine to run
+      the analyses in (no Rust, one too old, a build or a download that
+      failed), so they were not run. One notice for the run, however
+      many analyses it names;
     * `:degraded` — an analysis failed and reported nothing (its engine
       failed or timed out, a stage it reads failed, its rules and argus's
       code are out of step);
@@ -60,21 +62,28 @@ defmodule Argus.Report.Notice do
         }
 
   @doc """
-  The notices of a driver run: its own (`Argus.Driver.Result` notices),
-  one for each analysis that degraded, one for each whose finding
-  builder raised on a row, and one for each `ignore:
-  [findings: ...]` entry that left out none of its analysis's findings,
-  in that order. An entry whose analysis did not report (not run, or
-  degraded) is not judged. `config`
-  decides how loud a machine without the engines is (`engine: :warn`
-  makes it an `:info`, `:require` an `:error`); `cwd` is what the paths
-  in a duplicate's notice are relative to.
-  """
-  @spec from_result(Result.t(), Argus.Config.t(), String.t()) :: [t()]
-  def from_result(%Result{} = result, %Argus.Config{} = config, cwd) do
-    {unavailable, rest} = Enum.split_with(result.notices, &(&1 == :engine_unavailable))
+  The notices of a driver run: one for each reason the machine had no
+  engine (`Argus.Driver.Result.engine_unavailable/1`), one for each
+  analysis that degraded, one for each whose finding builder raised on
+  a row, the run's own (`Argus.Driver.Result` notices), and one for
+  each `ignore: [findings: ...]` entry that left out none of its
+  analysis's findings, in that order. An entry whose analysis did not
+  report (not run, or degraded) is not judged.
 
-    Enum.map(unavailable, fn :engine_unavailable -> engine_unavailable(config.engine) end) ++
+  `engine` says how loud a machine without the engines is: `:warn` a
+  warning, `:require` an error (the two values of the configuration's
+  `engine:`, which is the default), and `:needed` an error worded for a
+  run that was asked for the findings and has none to give (`mix
+  argus`, the escript). `cwd` is what the paths in a duplicate's notice
+  are relative to.
+  """
+  @spec from_result(Result.t(), Argus.Config.t(), String.t(), :warn | :require | :needed | nil) ::
+          [t()]
+  def from_result(%Result{} = result, %Argus.Config{} = config, cwd, engine \\ nil) do
+    engine = engine || config.engine
+    rest = Enum.reject(result.notices, &match?({:engine_unavailable, _reason}, &1))
+
+    Enum.map(Result.engine_unavailable(result), &engine_unavailable(engine, &1)) ++
       Enum.map(Result.degraded(result), &degraded/1) ++
       Enum.map(Result.builder_failures(result), &builder_crashed/1) ++
       Enum.map(rest, &of(&1, cwd)) ++
@@ -104,29 +113,62 @@ defmodule Argus.Report.Notice do
   defp of({:uncollected, root}, _cwd), do: uncollected(root)
 
   @doc """
-  The engines cannot be built here (`Argus.FlowLog.Toolchain`). Under
-  `engine: :warn` (the default) the run goes on without the Datalog
-  analyses; under `:require` it fails. The message says what is missing
-  and how to install it.
+  This machine has no engine for the whole run (`analyses: :all`) or
+  for some analyses (`Argus.FlowLog.Toolchain`): what was not run, why,
+  and what to do about it. A warning under `engine: :warn`, which lets
+  a build go on without argus's findings; an error under `:require`,
+  and for a run that was asked for the findings (`:needed`).
+
+  Not a degradation (`degraded/1`): nothing went wrong in an analysis,
+  and a project is not broken by the machine it is built on.
   """
-  @spec engine_unavailable(:warn | :require) :: t()
-  def engine_unavailable(:warn) do
-    notice(
-      :engine_unavailable,
-      :info,
-      "Datalog analyses skipped: " <>
-        Argus.FlowLog.not_found_message() <>
-        " Set engine: :require in argus's configuration to make this an error."
-    )
+  @spec engine_unavailable(:warn | :require | :needed, %{
+          analyses: :all | [atom()],
+          reason: term()
+        }) :: t()
+  def engine_unavailable(mode, %{analyses: analyses, reason: reason}) do
+    why = reason |> Argus.FlowLog.describe_error() |> sentence()
+    what = "#{not_run(analyses)}: this machine has no FlowLog engine#{for_them(analyses)}. "
+
+    case mode do
+      :warn ->
+        notice(
+          :engine_unavailable,
+          :warning,
+          "argus " <>
+            what <>
+            why <>
+            " The build goes on without #{its(analyses)} findings; set engine: :require " <>
+            "in argus's configuration to make this an error."
+        )
+
+      :require ->
+        notice(
+          :engine_unavailable,
+          :error,
+          "argus is configured with engine: :require, and " <> what <> why
+        )
+
+      :needed ->
+        notice(:engine_unavailable, :error, "argus " <> what <> why)
+    end
   end
 
-  def engine_unavailable(:require) do
-    notice(
-      :engine_unavailable,
-      :error,
-      "argus is configured with engine: :require, and cannot run its analyses: " <>
-        Argus.FlowLog.not_found_message()
-    )
+  defp not_run(:all), do: "ran no analysis"
+  defp not_run([analysis]), do: "did not run the #{analysis} analysis"
+  defp not_run(analyses), do: "did not run the #{Enum.join(analyses, ", ")} analyses"
+
+  defp for_them(:all), do: ""
+  defp for_them([_analysis]), do: " for it"
+  defp for_them(_analyses), do: " for them"
+
+  defp its(:all), do: "argus's"
+  defp its([_analysis]), do: "its"
+  defp its(_analyses), do: "their"
+
+  # What follows the reason (a notice's advice) starts a sentence.
+  defp sentence(message) do
+    if String.ends_with?(message, [".", "!", "?"]), do: message, else: message <> "."
   end
 
   @doc """

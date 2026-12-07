@@ -3,10 +3,11 @@ defmodule Argus.Driver.Result do
   What one run of the driver found, for a frontend to render.
 
     * `located` — each analysis run: its findings placed in the source
-      (`Argus.Located`), or why it degraded and reported nothing (the
+      (`Argus.Located`), or why it reported nothing: it degraded (the
       engine failed or timed out, a stage it reads failed, its rules
-      and argus's code are out of step). An analysis the run did not
-      solve (no engines here, `engine: :warn`) is not there.
+      and argus's code are out of step: `degraded/1`), or this machine
+      has no engine for it (`engine_unavailable/1`). Where the machine
+      has no toolchain at all, no analysis is there.
     * `failures` — by analysis, the rows its finding builder raised on
       (`t:Argus.Findings.failure/0`): the analysis reported, each
       such row among its findings with its raw columns, and a notice
@@ -25,8 +26,9 @@ defmodule Argus.Driver.Result do
 
   ## Notices
 
-    * `:engine_unavailable` — the FlowLog engines cannot be built or run
-      on this machine (`Argus.FlowLog.Toolchain`): nothing was solved.
+    * `{:engine_unavailable, reason}` — the FlowLog toolchain cannot be
+      built, fetched or run on this machine (`Argus.FlowLog.Toolchain`),
+      and why: nothing was solved.
     * `{:extraction_error, error}` — a step of extraction failed on a
       module (`step: "module"` when the module could not be extracted at
       all): the analyses ran without those facts, and a finding that
@@ -64,7 +66,7 @@ defmodule Argus.Driver.Result do
   @type duplicate :: %{module: module(), used: String.t(), shadowed: [String.t()]}
 
   @type notice ::
-          :engine_unavailable
+          {:engine_unavailable, reason :: term()}
           | {:extraction_error, extraction_error()}
           | {:duplicate, duplicate()}
           | {:uncollected, Path.t()}
@@ -78,11 +80,37 @@ defmodule Argus.Driver.Result do
           timings: [Argus.Findings.ran_entry()]
         }
 
-  @doc "The analyses that degraded, with why."
+  @doc """
+  The analyses that degraded, with why: each was solved, or should have
+  been, and something went wrong. One this machine has no engine for is
+  not among them (`engine_unavailable/1`).
+  """
   @spec degraded(t()) :: [%{analysis: atom(), reason: term()}]
   def degraded(%__MODULE__{located: located}) do
     for {analysis, {:error, reason}} <- Enum.sort(located),
+        not Argus.FlowLog.engine_unavailable?(reason),
         do: %{analysis: analysis, reason: reason}
+  end
+
+  @doc """
+  What this machine had no engine for, each reason once: the whole run
+  (`analyses: :all`, the toolchain itself being unavailable), or the
+  analyses whose program needed an engine that could not be built
+  (`Argus.FlowLog.engine_unavailable?/1`). Empty when every analysis
+  had an engine.
+  """
+  @spec engine_unavailable(t()) :: [%{analyses: :all | [atom()], reason: term()}]
+  def engine_unavailable(%__MODULE__{located: located, notices: notices}) do
+    whole = for {:engine_unavailable, reason} <- notices, do: %{analyses: :all, reason: reason}
+
+    some =
+      for({analysis, {:error, reason}} <- Enum.sort(located), do: {analysis, reason})
+      |> Enum.filter(fn {_analysis, reason} -> Argus.FlowLog.engine_unavailable?(reason) end)
+      |> Enum.group_by(&elem(&1, 1), &elem(&1, 0))
+      |> Enum.sort_by(fn {_reason, analyses} -> analyses end)
+      |> Enum.map(fn {reason, analyses} -> %{analyses: analyses, reason: reason} end)
+
+    whole ++ some
   end
 
   @doc """
@@ -97,7 +125,8 @@ defmodule Argus.Driver.Result do
         do: entry
   end
 
-  @doc "Whether the run could not solve: the engines are unavailable here."
+  @doc "Whether the run solved nothing: the toolchain is unavailable here."
   @spec engine_unavailable?(t()) :: boolean()
-  def engine_unavailable?(%__MODULE__{notices: notices}), do: :engine_unavailable in notices
+  def engine_unavailable?(%__MODULE__{notices: notices}),
+    do: Enum.any?(notices, &match?({:engine_unavailable, _reason}, &1))
 end

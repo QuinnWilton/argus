@@ -322,8 +322,9 @@ defmodule Argus.CLI.Options do
 
     Exit status: 0 done, 1 findings over --fail-above or --fail-on, 2 a usage, project
     or configuration error, 3 the analyses could not run or did not finish
-    (no Rust to build the engines with, an analysis that degraded or whose
-    finding builder raised on a row).
+    (no engine on this machine: no Rust to build one with, or a build or a
+    download that failed; an analysis that degraded or whose finding builder
+    raised on a row). The report says which, and why.
 
     The blob store is the configuration's `store`, else $ARGUS_CACHE_DIR, else
     $ARGUS_HOME/store ($XDG_CACHE_HOME/argus/store, else ~/.cache/argus/store).

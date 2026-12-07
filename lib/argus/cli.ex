@@ -89,11 +89,7 @@ defmodule Argus.CLI do
          {:ok, kind} <- kind(root, options),
          {:ok, project} <- load(kind, root, options),
          {:ok, config} <- config(root, kind, options) do
-      if Argus.FlowLog.available?() do
-        drive(project, config, options, cwd)
-      else
-        error(3, Argus.FlowLog.not_found_message())
-      end
+      drive(project, config, options, cwd)
     else
       {:error, status, message} -> error(status, message)
     end
@@ -208,7 +204,7 @@ defmodule Argus.CLI do
     if moved?, do: keep_identity(project, identity)
 
     notices =
-      stale_notice(stale, project) ++ Notice.from_result(result, config, cwd)
+      stale_notice(stale, project) ++ Notice.from_result(result, config, cwd, :needed)
 
     %{status: status} = report(result, notices, config, options, project.root, cwd)
     status
@@ -265,7 +261,8 @@ defmodule Argus.CLI do
   ask (`--format`, `--color`), and says how it went: the entries, and
   the exit status (1 when there are more findings than `--fail-above`,
   or one at `--fail-on`'s severity or above, 3 when an analysis
-  degraded or its finding builder raised on a row, else 0). Ignored files are matched
+  degraded, its finding builder raised on a row, or the machine had no
+  engine to run one in, else 0). Ignored files are matched
   relative to `root`; paths are shown relative to `cwd`. With
   `--timings`, what each analysis took follows on stderr
   (`Argus.Report.Text.timings/1`). Shared by the escript and `mix
@@ -296,6 +293,7 @@ defmodule Argus.CLI do
 
     status =
       cond do
+        Result.engine_unavailable(result) != [] -> 3
         Result.degraded(result) != [] -> 3
         Result.builder_failures(result) != [] -> 3
         over?(entries, options.fail_above) -> 1

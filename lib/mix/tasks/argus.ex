@@ -29,10 +29,16 @@ defmodule Mix.Tasks.Argus do
   this task: it is reported here like any other, and `--fail-above` and
   `--fail-on` are the gates. An analysis that degraded, or whose finding
   builder raised on a row, ends the task with exit status 3, as it does
-  the escript: the report says which. A project that does not compile is an
-  error, and so is a machine that cannot build the FlowLog engines (no
-  Rust): a one-shot run without them has nothing to say (the compiler
-  degrades with a notice instead).
+  the escript: the report says which. So does a machine that has no
+  engine to run the analyses in (no Rust, a build of the engines that
+  failed): a run that was asked for the findings has none to give, and
+  says why. (The `:argus` compiler warns and lets the build pass
+  instead, unless `engine: :require`.) A project that does not compile
+  is an error.
+
+  The exit statuses are the escript's: 0, 1 for a gate, 2 for a command
+  line or a configuration that is wrong, 3 for a run that could not
+  report.
 
   Project configuration (`argus:` — severity overrides, ignores)
   applies to this task too; positional analyses and
@@ -96,11 +102,7 @@ defmodule Mix.Tasks.Argus do
     result =
       Argus.Driver.run(config, force: options.force)
 
-    if Argus.Driver.Result.engine_unavailable?(result) do
-      Mix.raise("argus: " <> Argus.FlowLog.not_found_message())
-    end
-
-    notices = Argus.Report.Notice.from_result(result, config, cwd)
+    notices = Argus.Report.Notice.from_result(result, config, cwd, :needed)
     # An umbrella child's report, under its `==> app` header; JSON stays JSON.
     if options.format == :text, do: Mix.shell().print_app()
 
@@ -114,8 +116,9 @@ defmodule Mix.Tasks.Argus do
       1 ->
         gate!(entries, options)
 
-      # An analysis degraded, or its finding builder raised on a row: the
-      # report said so, and the task ends as the escript does.
+      # An analysis degraded, its finding builder raised on a row, or
+      # there is no engine here: the report said so, and the task ends as
+      # the escript does.
       3 ->
         exit({:shutdown, 3})
     end

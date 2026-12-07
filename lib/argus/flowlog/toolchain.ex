@@ -102,7 +102,10 @@ defmodule Argus.FlowLog.Toolchain do
   (`Argus.FlowLog.Program`).
 
   A build of the tool that fails is not tried again by the same VM (each
-  analysis of a run asks), until `forget_failures/0`.
+  analysis of a run asks), nor by any run for an hour after it (the
+  failure is kept beside the toolchain, `tool.failed`: a machine that
+  cannot fetch FlowLog would otherwise wait out Cargo's retries at every
+  compile), until `forget_failures/0`.
   """
   @spec ensure(keyword()) :: {:ok, t()} | {:error, reason()}
   def ensure(opts \\ []) do
@@ -122,14 +125,52 @@ defmodule Argus.FlowLog.Toolchain do
     end
   end
 
-  @doc "Forgets the builds of the tool this VM saw fail, so the next `ensure/1` tries again."
+  @doc """
+  Forgets the builds of the tool that failed, this VM's and the ones
+  kept under `root/0` for the hour after, so the next `ensure/1` tries
+  again.
+  """
   @spec forget_failures() :: :ok
   def forget_failures do
     for {{__MODULE__, :ensured, _, _, _, _} = memo, {:failed, _}} <- :persistent_term.get(),
         do: :persistent_term.erase(memo)
 
+    for dir <- all(root()), do: File.rm(failure_path(dir))
+
     :ok
   end
+
+  # How long a failed build of the tool stands before a run tries again,
+  # in seconds: as long as a failed download does (`Argus.FlowLog.Prebuilt`).
+  @retry_after 3600
+
+  defp failure_path(dir), do: Path.join(dir, "tool.failed")
+
+  # The failure's age is its file's; what it holds is Cargo's errors, as
+  # the build that failed answered them.
+  defp recent_failure(toolchain) do
+    path = failure_path(toolchain.dir)
+
+    with {:ok, %File.Stat{type: :regular, mtime: at}} <- File.stat(path, time: :posix),
+         true <- (System.os_time(:second) - at) in 0..(@retry_after - 1),
+         {:ok, tail} <- File.read(path) do
+      {:error, {:build_failed, :tool, tool_log(toolchain), tail}}
+    else
+      _ -> nil
+    end
+  end
+
+  defp keep_failure(toolchain, {:error, {:build_failed, :tool, _log, tail}} = error) do
+    _ = File.write(failure_path(toolchain.dir), tail)
+    error
+  end
+
+  defp keep_failure(toolchain, :ok) do
+    _ = File.rm(failure_path(toolchain.dir))
+    :ok
+  end
+
+  defp tool_log(toolchain), do: Path.join(logs(toolchain), "tool.log")
 
   # With Rust, a toolchain that builds; without it (or with one too old),
   # the release's bundle when there is one for this machine, and the
@@ -151,6 +192,7 @@ defmodule Argus.FlowLog.Toolchain do
       end
 
     with {:ok, toolchain} <- result do
+      touch_used(toolchain)
       :persistent_term.put(memo, toolchain)
       {:ok, toolchain}
     end
@@ -525,17 +567,15 @@ defmodule Argus.FlowLog.Toolchain do
   end
 
   @doc """
-  The toolchain directories under `root` other than `current`'s (a
-  key, or `nil` for all of them): those built for other sources or
-  another Rust, which nothing here uses again. Only a directory shaped
-  as this module makes one is listed, whatever else the root holds.
+  Every toolchain directory under `root`, sorted. Only a directory
+  shaped as this module makes one is listed, whatever else the root
+  holds.
   """
-  @spec stale(Path.t(), String.t() | nil) :: [Path.t()]
-  def stale(root, current) do
+  @spec all(Path.t()) :: [Path.t()]
+  def all(root) do
     case File.ls(root) do
       {:ok, names} ->
         for name <- Enum.sort(names),
-            name != current,
             Regex.match?(~r/\A[0-9a-f]{24}\z/, name),
             dir = Path.join(root, name),
             Enum.all?(~w(engines sources), &File.dir?(Path.join(dir, &1))),
@@ -544,6 +584,47 @@ defmodule Argus.FlowLog.Toolchain do
       {:error, _} ->
         []
     end
+  end
+
+  @doc """
+  The toolchain directories under `root` other than `current`'s (a
+  key, or `nil` for all of them): those built for other sources or
+  another Rust than this process would use. Another checkout, another
+  version of argus or a shell with another Rust may be using any of
+  them, so this is for a report, never for what to remove
+  (`Argus.Store.collect/2` goes by `used/1`).
+  """
+  @spec stale(Path.t(), String.t() | nil) :: [Path.t()]
+  def stale(root, current), do: Enum.reject(all(root), &(Path.basename(&1) == current))
+
+  @doc """
+  When a run last used the toolchain at `dir`, in seconds since the
+  epoch: the newest of the stamp `ensure/1` touches (`used`), its tool,
+  and its logs, which every build and every engine's run writes. What
+  a collection keeps a toolchain by, whoever built it.
+  """
+  @spec used(Path.t()) :: integer()
+  def used(dir) do
+    logs =
+      case File.ls(Path.join(dir, "logs")) do
+        {:ok, names} -> Enum.map(names, &Path.join([dir, "logs", &1]))
+        {:error, _} -> []
+      end
+
+    [Path.join(dir, "used"), Path.join([dir, "bin", "argus-flowlog-tool"]) | logs]
+    |> Enum.map(fn path ->
+      case File.stat(path, time: :posix) do
+        {:ok, %File.Stat{mtime: mtime}} -> mtime
+        {:error, _} -> 0
+      end
+    end)
+    |> Enum.max()
+  end
+
+  # Once per VM for a toolchain: `ensure/1` keeps what it found.
+  defp touch_used(%__MODULE__{dir: dir}) do
+    _ = File.touch(Path.join(dir, "used"))
+    :ok
   end
 
   @doc """
@@ -635,9 +716,17 @@ defmodule Argus.FlowLog.Toolchain do
 
           _ ->
             cond do
-              File.regular?(tool(toolchain)) -> :ok
-              bundled_tool(toolchain, opts) == :ok -> :ok
-              true -> remember_failure(memo, build_tool(toolchain, opts))
+              File.regular?(tool(toolchain)) ->
+                :ok
+
+              failed = recent_failure(toolchain) ->
+                remember_failure(memo, failed)
+
+              bundled_tool(toolchain, opts) == :ok ->
+                :ok
+
+              true ->
+                remember_failure(memo, keep_failure(toolchain, build_tool(toolchain, opts)))
             end
         end
       end)
@@ -677,7 +766,7 @@ defmodule Argus.FlowLog.Toolchain do
              toolchain,
              crate,
              ["argus-flowlog-tool"],
-             Path.join(logs(toolchain), "tool.log"),
+             tool_log(toolchain),
              :tool
            ) do
       install(built(toolchain, "argus-flowlog-tool"), tool(toolchain))
@@ -850,13 +939,17 @@ defmodule Argus.FlowLog.Toolchain do
 
   # Cargo's errors, the causes first: a missing linker fails every build
   # script, and its one line would drown under a "could not compile" per
-  # crate.
+  # crate. An error Cargo explains with a chain of `Caused by:` (a
+  # dependency it cannot fetch) is shown with the chain, whose last link
+  # is what went wrong; the first line alone names only what it was for.
   defp tail(output) do
     lines = String.split(output, "\n")
     errors = Enum.filter(lines, &String.starts_with?(&1, "error"))
 
     {consequences, causes} =
       Enum.split_with(errors, &String.starts_with?(&1, "error: could not compile"))
+
+    causes = causes ++ chain(lines)
 
     shown =
       case {causes, consequences} do
@@ -867,6 +960,17 @@ defmodule Argus.FlowLog.Toolchain do
       end
 
     Enum.join(shown ++ hints(output), "\n")
+  end
+
+  # The first line under each `Caused by:`, in Cargo's order.
+  defp chain(lines) do
+    lines
+    |> Enum.chunk_every(2, 1, :discard)
+    |> Enum.flat_map(fn
+      ["Caused by:", cause] -> ["  caused by: " <> String.trim(cause)]
+      _ -> []
+    end)
+    |> Enum.uniq()
   end
 
   defp hints(output) do
@@ -977,8 +1081,16 @@ defmodule Argus.FlowLog.Toolchain do
         {:engines, count} -> "#{count} FlowLog engines"
       end
 
-    "building #{subject} failed (the full Cargo output is at #{log}):\n#{tail}"
+    "building #{subject} failed (the full Cargo output is at #{log}):\n#{tail}" <>
+      retry(what)
   end
+
+  defp retry(:tool),
+    do:
+      "\nA run tries the build again an hour after it failed; `mix argus.flowlog build` " <>
+        "tries at once."
+
+  defp retry(_engines), do: ""
 
   defp rust_problem({:rust_missing, detail}), do: detail
   defp rust_problem({:rust_too_old, found, _needed}), do: "found Rust #{found}"

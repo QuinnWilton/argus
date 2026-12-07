@@ -30,11 +30,19 @@ defmodule Mix.Tasks.Compile.Argus do
   by default; `:warning` for CI) fails the build. So does an analysis
   that degraded (a solve that failed or ran out of time) or whose
   finding builder raised on a row: its diagnostic is an error, since a
-  build that passed would say the analysis found nothing. `engine:
-  :require` makes a machine that cannot build the FlowLog engines (no
-  Rust) an error instead of a notice. The first run on a machine builds
-  the engines its analyses need (`Argus.FlowLog.Toolchain`); `mix
-  argus.flowlog build` does it ahead of time.
+  build that passed would say the analysis found nothing.
+
+  A machine that has no engine to run the analyses in is another
+  matter: no Rust, one too old, a build of the engines that failed, a
+  download that did. Nothing is wrong with the project, so the compiler
+  says so in one warning and the build passes, whatever `fail_on` is:
+  `mix compile`, `mix test` and `iex -S mix` go on without argus's
+  findings. `engine: :require` makes it an error instead, for a CI job
+  that must not pass unanalyzed. The first run on a machine builds the
+  toolchain (`Argus.FlowLog.Toolchain`); `mix argus.flowlog build` does
+  it ahead of time, and a build that failed is not tried again for an
+  hour, so a machine without a network does not wait for one at every
+  compile.
   """
 
   use Mix.Task.Compiler
@@ -73,7 +81,15 @@ defmodule Mix.Tasks.Compile.Argus do
     diagnostics = Enum.map(rendered, & &1.diagnostic)
     write_sidecar(diagnostics)
 
-    {status(diagnostics, result, config), diagnostics}
+    # A machine without the engines fails the build only where the
+    # configuration requires them: its warning is not a finding, and
+    # `fail_on: :warning` is about findings.
+    gating =
+      for {%Report.Notice{} = notice, rendered} <- Enum.zip(notices, rendered),
+          notice.kind == :engine_unavailable and config.engine == :warn,
+          do: rendered.diagnostic
+
+    {status(diagnostics -- gating, result, config), diagnostics}
   end
 
   @doc false
