@@ -187,9 +187,13 @@ defmodule Argus.Extractors.DecodedOrigin do
         at = fn i -> ValueFlow.inputs(reads, outs, i, &{:param, &1}) end
         inputs = at.(idx)
 
+        # A float register is no slot a decoded term is followed in: an
+        # `fmove` into one writes nothing here (and spells as none).
         writes =
           for reg <- Instr.defs(instr),
-              do: {Instr.spell_slot(reg), transfer(instr, idx, reg, inputs, at, function, ctx)}
+              slot = Instr.spell_slot(reg),
+              slot != nil,
+              do: {slot, transfer(instr, idx, reg, inputs, at, function, ctx)}
 
         {writes, nil, []}
       end)
