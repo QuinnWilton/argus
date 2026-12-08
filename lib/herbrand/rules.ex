@@ -158,8 +158,8 @@ defmodule Herbrand.Rules do
   expression.
 
   The atoms that bind are a rule's positive atoms and the atoms of an
-  aggregate's body, which takes an expression the same way: `count(
-  level_xp(l + 1, _))` holds the equality in the aggregate's body,
+  aggregate's body, which takes an expression the same way: the
+  equality of `count(level_xp(l + 1, _))` is in the aggregate's body,
   where it counts nothing more, since the column's value follows from
   `l`. A negated atom binds nothing, and has no column to hold to a
   computed value (`H0610`): the value is read from a relation that
@@ -1745,8 +1745,8 @@ defmodule Herbrand.Rules do
   # the field where the argument names one. A record's equality takes
   # the variable apart, and a record inside the record has a variable
   # and an equality of its own; a computed value's holds the column to
-  # it. The atoms of an aggregate's body bind as the rule's own do, and
-  # their equalities stand in that body.
+  # it. An atom of an aggregate's body binds too, and takes a computed
+  # value, whose equality stands in that body.
   defp written_out(heads, literals) do
     body = Enum.map(literals, &elem(&1, 0))
     taken = named(heads) ++ named(body)
@@ -2740,9 +2740,8 @@ defmodule Herbrand.Rules do
         %IR.Not{literal: %IR.Atom{relation: relation}} ->
           fail(env, "an aggregate's body cannot negate the atom `#{relation}`")
 
-        # An engine that holds a value as an id holds a record by its
-        # fields, and has none to count by (`H0611`): a counted atom
-        # takes no record pattern.
+        # A counted atom takes an expression and no record pattern:
+        # a record is taken apart in the rule's own body.
         %IR.Atom{relation: relation, args: args} = atom ->
           if Enum.any?(IR.values(args), &is_struct(&1, IR.Tuple)) do
             fail(
