@@ -195,7 +195,9 @@ variables that a positive atom binds. Soufflé asks less of both.
   ```
 
   A variable a `range` gives (`s = range(1, 4), !used(s)`) is bound, and
-  needs none of this.
+  needs none of this. Nor does a count whose atom takes the expression as
+  its argument, `n = count(e(k, v + 1))`: an atom of an aggregate's body
+  binds its column, and the expression is held to it there.
 
 Both keep Soufflé's rows. **tested**
 
