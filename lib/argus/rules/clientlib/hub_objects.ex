@@ -1022,13 +1022,22 @@ defmodule Argus.Rules.Clientlib.HubObjects do
     n = count(program_var(f, s))
   end
 
+  # An object is a hub where more than one of the program's variables in
+  # this many holds it: a large share, which the exact pass would carry
+  # into most of what it derives.
+  @hub_one_in 100
+
+  # And where more than this many do: a large share of a small program is
+  # few variables, which the exact pass affords.
+  @hub_least_holders 1000
+
   relation hub_object(object: object)
 
   rule hub_object(x) do
     hub_spread(x, n)
     program_var_count(t)
-    n > 1000
-    n * 100 > t
+    n > @hub_least_holders
+    n * @hub_one_in > t
   end
 
   # The field-insensitive stage (Argus.Rules.PointsToFieldInsensitive) resolves every object so.

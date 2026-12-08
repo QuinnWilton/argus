@@ -17,6 +17,11 @@ defmodule Argus.Rules.Clientlib.Escape do
 
   use Herbrand.Rules
 
+  # The longest path followed down from the function asked about, in
+  # calls. Both rules that lengthen a path stop at it: a raise further
+  # down is not held to escape.
+  @max_depth 16
+
   component Escape do
     relation asked(site: instr_id, site_func: func_id, func: func_id, raise: symbol)
     relation escapes_through(site: instr_id, func: func_id, raise: symbol, first: where)
@@ -111,14 +116,14 @@ defmodule Argus.Rules.Clientlib.Escape do
 
     rule reaches(root: f, raise: r, callee: h, first: first, depth: d + 1) do
       reaches(root: f, raise: r, callee: g, first: first, depth: d)
-      d < 16
+      d < @max_depth
       call_instr(g, h, call)
       not site_takes(call, g, r)
     end
 
     rule reaches(root: f, raise: r, callee: h, first: first, depth: d + 1) do
       reaches(root: f, raise: r, callee: g, first: first, depth: d)
-      d < 16
+      d < @max_depth
       open_fun_edge(g, h, r)
     end
 

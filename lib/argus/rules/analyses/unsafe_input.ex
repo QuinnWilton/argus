@@ -898,6 +898,11 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
 
   facts proven_reach: [{"flow"}, {"rendered"}]
 
+  # The least confidence, in thousandths, at which the prior's word on
+  # what a function reads grades its sink: the probability the question's
+  # calibration measured its precision at (`Argus.Priors.Questions.Reads`).
+  @reads_permille 700
+
   @doc """
   The stored sources a sink's function reads by the prior, at 0.7 or
   more, where the function holds one sink.
@@ -907,7 +912,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   rule sink_function_reads(func, source, p) do
     sink(func: func)
     prior_reads(func, source, p)
-    p >= 700
+    p >= @reads_permille
     not several_sinks(func)
   end
 
@@ -1138,6 +1143,13 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
     not verification_gated(id, func)
   end
 
+  # The least probability, in thousandths, that a sink's input is not
+  # outside data at which the prior lowers the finding. The question's
+  # calibration (`Argus.Priors.Questions.ValueSource`) found that mass to
+  # move most of the sinks no outsider feeds and nearly none an outsider
+  # does, and a stricter one to move far fewer.
+  @inside_value_permille 900
+
   @doc """
   With priors enabled, lower severity when at least 0.9 probability places the sink's
   input outside externally supplied data. Preserve severity for request, URL, or
@@ -1149,7 +1161,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
     exposed_sink(func: func, sink: s)
     asked_as(s, word)
     prior_value_source(func: func, sink: word, source: source, permille: p)
-    p >= 900
+    p >= @inside_value_permille
     not several_sinks(func)
   end
 

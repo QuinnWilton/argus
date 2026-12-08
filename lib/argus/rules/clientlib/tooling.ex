@@ -17,6 +17,17 @@ defmodule Argus.Rules.Clientlib.Tooling do
     not product_reached(m)
   end
 
+  # What the structure says of a module is certain: the whole of the
+  # scale a prior's confidence is on, in thousandths.
+  @certain_permille 1000
+
+  # The least confidence, in thousandths, at which the prior's word makes
+  # a module tooling. The question's calibration
+  # (`Argus.Priors.Questions.Tooling`) found the modules it re-tiers at
+  # this confidence nearly all tooling, and a stricter one to leave out
+  # tooling and keep the mistake.
+  @tooling_permille 900
+
   @doc """
   Tooling classification from structural evidence or a prior with confidence at least
   0.9.
@@ -25,12 +36,12 @@ defmodule Argus.Rules.Clientlib.Tooling do
     private: true,
     prefer: [by: [:mod]]
 
-  rule tooling_named(m, basis, 1000), do: tooling_module(m, basis)
-  rule tooling_named(m, basis, 1000), do: tooling_helper(m, basis)
+  rule tooling_named(m, basis, @certain_permille), do: tooling_module(m, basis)
+  rule tooling_named(m, basis, @certain_permille), do: tooling_helper(m, basis)
 
   rule tooling_named(m, "prior", p), tier: 1 do
     prior_tooling(mod: m, permille: p)
-    p >= 900
+    p >= @tooling_permille
   end
 
   relation named_tooling(mod: module_name), private: true

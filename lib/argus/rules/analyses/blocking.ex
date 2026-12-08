@@ -175,6 +175,10 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   # ── Timeout chain computation ────────────────────────────────────────
 
+  # The longest chain of requests followed, in hops: a wait further down
+  # than this is not held against the first caller's timeout.
+  @max_chain_hops 10
+
   @doc """
   A request into clause `clause` of `from` reaches `to`'s server within ten
   handle_call hops, the shortest such chain `depth` hops long.
@@ -200,7 +204,7 @@ defmodule Argus.Rules.Analyses.Blocking do
     not chain_cycle_clause(mid, mid_clause)
     request_chain(from: mid, clause: mid_clause, to: to, depth: d)
     from != to
-    d < 10
+    d < @max_chain_hops
   end
 
   @doc "One request following another, and the clauses on a cycle of them."
@@ -1028,6 +1032,11 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   # ══ Synchronous fan-in ══════════════════════════════════════════════
 
+  # The fewest calling modules that make a server a bottleneck: fewer is
+  # an ordinary centralized service. The handlers that hand their
+  # requests off are looked for in the servers with as many.
+  @bottleneck_callers 5
+
   @doc """
   Many modules wait on one shared server process: it answers them one at a
   time, and every call queues behind the others.
@@ -1036,9 +1045,7 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   rule serialization_bottleneck(server, callers) do
     direct_callers(server, callers)
-    # Five or more: this separates normal centralized services (one to four
-    # callers) from true serialization bottlenecks.
-    callers >= 5
+    callers >= @bottleneck_callers
     not runs_per_instance({:mod, server})
     not hands_requests_off(server)
   end
@@ -1229,7 +1236,7 @@ defmodule Argus.Rules.Analyses.Blocking do
     handle_call_function(m, h)
     defers_reply(mod: m, func: h)
     direct_callers(m, n)
-    n >= 5
+    n >= @bottleneck_callers
   end
 
   @doc """
@@ -2284,6 +2291,14 @@ defmodule Argus.Rules.Analyses.Blocking do
     catch_tuple_tag(id: id, func: f, class: "exit", tag: {:any})
   end
 
+  # The least confidence, in thousandths, that a peer answers from inside
+  # the node at which the prior lowers a wait on it. The question's
+  # calibration (`Argus.Priors.Questions.PeerAnswers`) found no peer that
+  # may not answer to score near it. `Argus.Rules.Analyses.Startup` holds
+  # its waits to the same confidence, and states it too: a module reads
+  # its own attributes alone.
+  @local_answer_permille 800
+
   @doc """
   Optional prior for locally answered waits
 
@@ -2305,7 +2320,7 @@ defmodule Argus.Rules.Analyses.Blocking do
 
   rule answering_peer(t, p) do
     answers_at(t, p)
-    p >= 800
+    p >= @local_answer_permille
   end
 
   relation answered_chain(from: module_name, to: module, kind: chain_kind)

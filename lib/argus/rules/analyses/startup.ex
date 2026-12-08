@@ -1633,6 +1633,14 @@ defmodule Argus.Rules.Analyses.Startup do
 
   rule ignored_start_result(func, callee), do: ignored_start(func, callee)
 
+  # The least confidence, in thousandths, that a peer answers from inside
+  # the node at which the prior lowers a wait on it. The question's
+  # calibration (`Argus.Priors.Questions.PeerAnswers`) found no peer that
+  # may not answer to score near it. `Argus.Rules.Analyses.Blocking` holds
+  # its peers to the same confidence, and states it too: a module reads
+  # its own attributes alone.
+  @local_answer_permille 800
+
   @doc """
   Optional local-answer prior
 
@@ -1644,7 +1652,7 @@ defmodule Argus.Rules.Analyses.Startup do
 
   rule answering_wait(r, p) do
     prior_answers(kind: "wait", subject: r, permille: p)
-    p >= 800
+    p >= @local_answer_permille
   end
 
   relation answered_effect(kind: init_effect_kind, api: func_id)

@@ -307,6 +307,13 @@ defmodule Argus.Rules.Analyses.Exposure do
     not hidden_from_inspect(mod, field)
   end
 
+  # The least confidence, in thousandths, at which the prior's word makes
+  # a field a secret. The question's calibration
+  # (`Argus.Priors.Questions.Sensitivity`) found the fields that hold one
+  # to score above it, and the ones only named for one (a key's id, a
+  # public key) below.
+  @secret_permille 900
+
   @doc """
   A schema field the priors' classifier judges a secret with `permille`
   in a thousand, and whose name the table does not name.
@@ -324,7 +331,7 @@ defmodule Argus.Rules.Analyses.Exposure do
     )
 
     schema_field(mod: mod, field: field)
-    p >= 900
+    p >= @secret_permille
     not secret_boolean(mod, field)
     not named_for_secret(mod: mod, field: field)
   end

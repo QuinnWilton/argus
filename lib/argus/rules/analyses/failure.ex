@@ -1160,6 +1160,12 @@ defmodule Argus.Rules.Analyses.Failure do
   # does not identify their shared source. Target-specific grouping limits the effect of
   # those duplicates.
 
+  # A clear majority: at least this many sites that agree, and the
+  # deviants at most one in this many of them all. Fewer sites, or a
+  # larger share, is a split and no convention to deviate from.
+  @majority_sites 3
+  @deviants_one_in 4
+
   @doc """
   A site drops the callee's result where a clear majority of the callee's
   sites judged with it bind the result.
@@ -1192,10 +1198,8 @@ defmodule Argus.Rules.Analyses.Failure do
         program_site(site: c, func: d, callee: callee, fate: "ignored", guard: h, target: scope)
       )
 
-    # A clear majority: three or more sites that agree, and the deviants a
-    # quarter or fewer of the population.
-    used >= 3
-    ignored * 4 <= used + ignored
+    used >= @majority_sites
+    ignored * @deviants_one_in <= used + ignored
     not reported_elsewhere(site)
   end
 
@@ -1228,9 +1232,8 @@ defmodule Argus.Rules.Analyses.Failure do
     bare =
       count(program_site(site: c, func: d, callee: callee, fate: g, guard: "bare", target: scope))
 
-    # A clear majority, as above.
-    guarded >= 3
-    bare * 4 <= guarded + bare
+    guarded >= @majority_sites
+    bare * @deviants_one_in <= guarded + bare
   end
 
   rule inconsistent_handling(

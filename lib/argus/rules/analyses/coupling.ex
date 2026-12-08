@@ -362,13 +362,19 @@ defmodule Argus.Rules.Analyses.Coupling do
     {:mod, f} != t
   end
 
+  # The most confidence, in thousandths, that a module fronts a process
+  # at which a dependency only inferred on it is doubted. The prior is
+  # then at least as sure that the module fronts none as the 0.7 its
+  # question's calibration measured (`Argus.Priors.Questions.ProcessRole`).
+  @doubted_permille 300
+
   relation dependency_doubted(from: module_name, to: module_name, permille: number)
 
   rule dependency_doubted(f, t, p) do
     stateful_module_dependency(from_mod: f, to_mod: {:mod, t})
     not dependency_resolved(f, {:mod, t})
     prior_talks_to_process(t, p)
-    p <= 300
+    p <= @doubted_permille
   end
 
   relation dependency_basis(from: module_name, to: module, basis: symbol, permille: number),

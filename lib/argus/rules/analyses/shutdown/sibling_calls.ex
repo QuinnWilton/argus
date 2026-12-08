@@ -83,6 +83,11 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
     stop_step(terminate: t, func: f, pos: pos, first: first)
   end
 
+  # The longest path followed from terminate, in calls. Both rules that
+  # lengthen a path stop at it: a wait further down is not read as
+  # terminate's.
+  @max_stop_depth 3
+
   @doc "Calls one or more from terminate, at the fewest calls."
   relation stop_step(
              terminate: func_id,
@@ -105,13 +110,13 @@ defmodule Argus.Rules.Analyses.Shutdown.SiblingCalls do
 
   rule stop_step(terminate: t, func: h, pos: arg, first: first, depth: d + 1) do
     stop_step(terminate: t, func: g, pos: pos, first: first, depth: d)
-    d < 3
+    d < @max_stop_depth
     stop_call_edge(func: g, pos: pos, callee: h, arg: arg)
   end
 
   rule stop_step(terminate: t, func: h, pos: -1, first: first, depth: d + 1) do
     stop_step(terminate: t, func: g, pos: pos, first: first, depth: d)
-    d < 3
+    d < @max_stop_depth
     stop_fun_edge(g, pos, h)
   end
 
