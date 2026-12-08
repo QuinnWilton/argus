@@ -143,8 +143,9 @@ defmodule Herbrand.Reference.Inline do
         {alternatives, next} =
           Enum.map_reduce(rules, next, fn rule, next ->
             {head, own} = apart(rule, next)
+            held = held(args, head, own)
             {own, next} = body(own, env, [key(name) | stack], next + 1)
-            {held(args, head) ++ own, next}
+            {held ++ own, next}
           end)
 
         {[%IR.Or{alternatives: alternatives}], next}
@@ -162,7 +163,7 @@ defmodule Herbrand.Reference.Inline do
       {none, next} =
         Enum.map_reduce(ways, next, fn way, next ->
           {head, tests} = apart(way, next)
-          {no_way(held(args, head) ++ tests), next + 1}
+          {no_way(held(args, head, tests) ++ tests), next + 1}
         end)
 
       {Enum.map(args, &valued/1) ++ none, next}
@@ -180,10 +181,16 @@ defmodule Herbrand.Reference.Inline do
 
   # Each argument held equal to the head's value in its column. A `_`
   # against a head's variable holds nothing: the body says what the
-  # variable is.
-  defp held(args, head) do
+  # variable is. And a variable the rule names once, in its head, is in
+  # no literal of the rule for anything to bind: the rule says nothing
+  # of that column, and holds whatever its reader has there, a variable
+  # nothing gives a value included.
+  defp held(args, head, body) do
+    named = Enum.frequencies(Enum.flat_map(head ++ body, &IR.variables/1))
+
     for {arg, value} <- Enum.zip(args, head),
         not (is_struct(arg, IR.Wildcard) and is_struct(value, IR.Var)),
+        not (is_struct(value, IR.Var) and named[value.name] == 1),
         do: %IR.Compare{op: :eq, left: arg, right: value}
   end
 

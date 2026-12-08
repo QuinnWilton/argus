@@ -227,6 +227,22 @@ defmodule Herbrand.Test.Regressions do
     output dist
   end
 
+  defmodule InlineColumnUnread do
+    @moduledoc false
+    use Herbrand.Rules
+
+    input pair(a: number, b: number)
+
+    # The rule names its head's first variable nowhere, and its reader
+    # has a variable there that nothing gives a value.
+    relation later(a: number, b: number, c: number), inline: true
+    rule later(a, b, c), do: c = b + 1
+
+    relation out(b: number, c: number)
+    rule out(y, z), do: pair(_, y) and later(x, y, z)
+    output out
+  end
+
   @doc "The regressions' names."
   @spec names() :: [atom(), ...]
   def names,
@@ -243,7 +259,8 @@ defmodule Herbrand.Test.Regressions do
       :doubling_quieted,
       :inline_apart_unread,
       :inline_apart_unbound,
-      :lattice_read_widened
+      :lattice_read_widened,
+      :inline_column_unread
     ]
 
   @doc """
@@ -308,7 +325,16 @@ defmodule Herbrand.Test.Regressions do
       the cast's place was a function like any other to the check of
       lattice reads: the lowered program was refused (`H0703`) where
       the written one was accepted. Found by the mutation property at
-      one seed in some thousands of runs.
+      one seed in some thousands of runs;
+    * `:inline_column_unread` — a column of an inline relation that its
+      rule names in no literal, read with a variable that nothing gives
+      a value: the rule holds whatever its reader has there, and the
+      checker accepts the reader. The reference engine held the
+      reader's variable equal to the rule's, neither of which anything
+      binds, and refused the rule as unsafe, where it read past a `_`
+      (`:inline_column_unnamed`). Found by the mutation property once
+      the programs over several integer types were among its families:
+      the atom that bound the variable deleted.
   """
   @spec program(atom()) :: {Herbrand.IR.Program.t(), Herbrand.Reference.rows()}
   def program(:value_left_unlowered),
@@ -364,6 +390,9 @@ defmodule Herbrand.Test.Regressions do
        "cap" => [[3]]
      }}
   end
+
+  def program(:inline_column_unread),
+    do: {Herbrand.Link.link!(InlineColumnUnread), %{"pair" => [[1, 2], [2, 3]]}}
 
   def program(:doubling_quieted),
     do: {Herbrand.Link.link!(DoublingQuieted), %{"given" => [[{:unit}], [{:leaf, 1}]]}}
