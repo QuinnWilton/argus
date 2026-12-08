@@ -468,13 +468,17 @@ defmodule Herbrand.Test.Invariants do
   mutant), run as `runs!/3` runs one. What the checker does not
   promise of it is left out: that its inputs' rows are still rows of
   its inputs (a column retyped), and that its recursions end within the
-  rounds given, which the checker holds only for the growth it knows
-  (`:no_fixpoint` is the reference engine's answer, not a crash).
+  rounds given, which the checker holds only for the growth it knows.
+  `:no_fixpoint` is the reference engine's answer to such a recursion,
+  not a crash, and so is `:value_size`, where each round holds the
+  last one's value twice and the value outgrows its allowance before
+  the rounds run out.
   """
   @spec mutant_runs!(IR.Program.t(), Reference.rows(), shown()) :: :ok | :not_run
   def mutant_runs!(%IR.Program{} = program, inputs, shown) do
     case Reference.solve(Herbrand.Elaborated.unchecked(program), inputs, max_rounds: 60) do
-      {:error, %Reference.Error{kind: kind}} when kind in [:bad_input, :no_fixpoint] ->
+      {:error, %Reference.Error{kind: kind}}
+      when kind in [:bad_input, :no_fixpoint, :value_size] ->
         :not_run
 
       {:error, error} ->

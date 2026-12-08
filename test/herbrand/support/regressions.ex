@@ -151,6 +151,23 @@ defmodule Herbrand.Test.Regressions do
     output out
   end
 
+  defmodule DoublingQuieted do
+    @moduledoc false
+    use Herbrand.Rules
+
+    type item :: leaf(n: number) | pair(first: item, rest: items) | unit()
+    type items :: list(item, max: 1)
+
+    input given(item: item)
+
+    # The list's `max:` is on the cycle the rule builds round, which
+    # quiets the growth lint, and stops no list of one.
+    relation grown(item: item, depth: number)
+    rule grown(item, 0), do: given(item)
+    rule grown({:pair, item, [item]}, depth + 1), do: grown(item, depth)
+    output grown
+  end
+
   @doc "The regressions' names."
   @spec names() :: [atom(), ...]
   def names,
@@ -163,7 +180,8 @@ defmodule Herbrand.Test.Regressions do
       :field_apart_settled,
       :impossible_unbound,
       :range_cast_tested,
-      :inline_range_widened
+      :inline_range_widened,
+      :doubling_quieted
     ]
 
   @doc """
@@ -199,7 +217,14 @@ defmodule Herbrand.Test.Regressions do
       the floor toolchain's run of the suite drew;
     * `:inline_range_widened` — an inline rule whose range gives a
       variable of a wider column of its head its numbers: the same
-      cast, in a rule whose reader leaves the variable to the range.
+      cast, in a rule whose reader leaves the variable to the range;
+    * `:doubling_quieted` — a recursion that holds a value in the next
+      twice, round a cycle of types a list's `max:` is on: the growth
+      lint is quiet (`H1116` reads a bound on the cycle as one that
+      may stop it), the program is accepted, and the reference engine
+      ends the solve as `:value_size`, which the property took for a
+      crash where it takes `:no_fixpoint` for an answer. Found by the
+      mutation property at one seed in some thousands of runs.
   """
   @spec program(atom()) :: {Herbrand.IR.Program.t(), Herbrand.Reference.rows()}
   def program(:value_left_unlowered),
@@ -227,6 +252,9 @@ defmodule Herbrand.Test.Regressions do
 
   def program(:inline_range_widened),
     do: {Herbrand.Link.link!(InlineRangeWidened), %{"pair" => [[1, 2], [2, 3], [-3, 3]]}}
+
+  def program(:doubling_quieted),
+    do: {Herbrand.Link.link!(DoublingQuieted), %{"given" => [[{:unit}], [{:leaf, 1}]]}}
 
   def program(:record_compared),
     do: {Herbrand.Link.link!(RecordCompared), %{"edge" => [["b", "c"]]}}
