@@ -348,6 +348,20 @@ defmodule Herbrand.RulesDocTest do
 
   defp sources(example, %{in: body}), do: [module(placed(body, example))]
 
+  # The documentation says which functions a rule calls, and that there
+  # are no others: it names each one the checker knows
+  # (`Herbrand.Vocabulary`), so a function added is one it says.
+  test "the documentation names every function of the language" do
+    {:docs_v1, _, _, _, %{"en" => doc}, _, _} = Code.fetch_docs(Herbrand.Rules)
+
+    functions =
+      Map.keys(Herbrand.Vocabulary.functions()) ++
+        Map.keys(Herbrand.Vocabulary.own_type_functions())
+
+    missing = for function <- functions, doc !~ ~r/(`|\b)#{function}(\(|`)/, do: function
+    assert missing == [], "`Herbrand.Rules` names no function #{inspect(missing)}"
+  end
+
   test "every example of the documentation has a setting, and every setting an example" do
     shown = Enum.map(examples(), &key/1)
     assert shown != []

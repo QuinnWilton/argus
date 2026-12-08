@@ -237,10 +237,19 @@ defmodule Herbrand.Rules do
   as Elixir's do); `band(a, b)`, `bor`, `bxor`, `bshl`, `bshr`, `bshru`
   and `bnot(a)` on integers, with Elixir's `&&&`, `|||`, `<<<`, `>>>`,
   `bsl` and `bsr` as other spellings of the same; `-x` is `0 - x`, of a float `0.0 - x`;
-  `a <> b` concatenates; `to_string(x)`, `strlen(x)` (a count of
-  characters), `min(a, b)`, `max(a, b)`, `to_float(x)`, `trunc(x)` (a float's
-  whole part) and
-  any other function by name; `x = range(a, b)` gives `x` each whole
+  `a <> b` concatenates (`cat(a, b)` is the same); `to_string(x)`,
+  `strlen(x)` (a count of characters), `min(a, b)`, `max(a, b)`,
+  `to_float(x)`, `trunc(x)` (a float's whole part), and the language's
+  other functions, each called by its name: `to_number(s)` (text read
+  as a `number`), `substr(s, start, length)`, the conversion to each
+  integer type above (`to_int64(n)`), `hash(a, ...)`, and the ids'
+  `hash128(a, ...)`, `id_with(id, n, m)` and `id_low(id)`. Those are
+  all of them, and a rule module declares no function of its own: any
+  other name called is refused (`H0412`), with the nearest that is one.
+  `Herbrand.Vocabulary.functions/0` holds each with the types it takes
+  and answers, `docs/herbrand/reference.md` ("Expressions") says what
+  each is, and `Herbrand.explain("H0412")` lists them;
+  `x = range(a, b)` gives `x` each whole
   number from `a` toward `b`, and not `b`; `{a, b}` builds a tuple or
   takes one apart, where `_` skips a component, and as an argument of
   a positive atom it takes apart the record the column holds
