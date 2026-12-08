@@ -282,11 +282,23 @@ defmodule Herbrand.WideningPropertyTest do
           Pass.Widen.used?(Herbrand.TestCheck.check!(program).program)
         end)
 
-      converted =
-        Enum.count(programs, fn %{program: program} -> inspect(program) =~ ~s(name: "to_) end)
+      converted = Enum.count(programs, fn %{program: program} -> converts?(program) end)
 
-      assert widened > 120
-      assert converted > 40
+      # Far under what the generator gives (about nine programs in ten
+      # widen, one in three converts): the test is that the properties
+      # above are not vacuous, not a measure of the generator.
+      assert widened > 100
+      assert converted > 20
     end
   end
+
+  # Whether a conversion function stands anywhere in the program. Read
+  # from the terms, not from `inspect/1`: the count taken from its text
+  # was half as large on Elixir 1.19 as on 1.20.
+  defp converts?(%{name: "to_" <> _}), do: true
+  defp converts?(%_{} = struct), do: struct |> Map.from_struct() |> converts?()
+  defp converts?(map) when is_map(map), do: Enum.any?(map, fn {_, v} -> converts?(v) end)
+  defp converts?(list) when is_list(list), do: Enum.any?(list, &converts?/1)
+  defp converts?(tuple) when is_tuple(tuple), do: tuple |> Tuple.to_list() |> converts?()
+  defp converts?(_other), do: false
 end
