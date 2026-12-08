@@ -5,6 +5,15 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+### Added
+
+- A statement's own constants read a module attribute, as a rule's and a
+  fact's values do: a limit's rows (`limit reaches, @closure_rows`), an
+  output's file, a rule's tier, a type's `bound:`, a list's `max:` and a
+  closed type's members. A row budget several relations are held to is
+  written once, beside what it protects. A limit of an attribute was
+  refused as "not `@closure_rows`".
+
 ## 0.26.0 — 2026-12-08
 
 The Datalog rules are Elixir modules. Every program argus solves is

@@ -1,16 +1,18 @@
 defmodule Herbrand.RulesAttributesTest do
   @moduledoc """
-  A module attribute read in a rule or a fact (`Herbrand.Rules`,
+  A module attribute read in a statement (`Herbrand.Rules`,
   "Expressions"), held to the constant it stands for.
 
   A module is generated once and written twice: with its constants
   where they stand, and with any of them read from an attribute set
   above the statement. The two are one module, statement for statement
-  and line for line, wherever a rule or a fact holds a value: a head,
-  an atom by position and by field, a comparison, an expression, a
-  string test, an aggregate's body, a union's value and a list, a fact
-  and a table of facts. An attribute that holds no constant, or none
-  at all, is refused by its name and by what it holds.
+  and line for line, wherever a statement holds a constant: a rule's
+  head, an atom by position and by field, a comparison, an expression,
+  a string test, an aggregate's body, a union's value and a list, a
+  fact and a table of facts, a rule's tier, a limit's rows, an output's
+  file, and a type's bound, its list's length and its members. An
+  attribute that holds no constant, or none at all, is refused by its
+  name and by what it holds.
   """
 
   use ExUnit.Case, async: true
@@ -21,15 +23,17 @@ defmodule Herbrand.RulesAttributesTest do
   # A module's text with a constant wherever `<<name>>` stands. A slot
   # named twice is one constant read twice.
   @template """
+  <<attributes>>
   type mark :: note(text: symbol, weight: number) | none()
-  type marks :: list(mark)
+  type marks :: list(mark, max: <<u2>>), bound: <<u3>>
+  type grade :: one_of("z", <<s11>>)
   input b(x: number, w: f64, s: symbol, ok: bool)
   relation kept(s: symbol, n: number)
   relation marked(s: symbol, marks: marks)
   relation out(x: number, s: symbol, w: f64, ok: bool, mark: mark)
-  output out
+  output out, file: <<s12>>
+  limit kept, <<u4>>
 
-  <<attributes>>
   fact kept(<<s1>>, <<n1>>)
   fact kept(s: <<s2>>, n: <<n2>>)
   facts kept: [{<<s1>>, <<n3>>}, {"z", <<n1>>}], marked: [{<<s3>>, [{:note, <<s2>>, <<n2>>}]}]
@@ -46,6 +50,10 @@ defmodule Herbrand.RulesAttributesTest do
     c = count(kept(<<s9>>, _) and b(_, _, _, <<b3>>))
     c >= <<n9>>
     kept(s <> <<s10>>, x + <<n10>>)
+  end
+
+  rule out(x, "late", 0.0, true, {:none}), tier: <<u5>> do
+    b(x, _, _, _)
   end
   """
 
@@ -223,13 +231,51 @@ defmodule Herbrand.RulesAttributesTest do
     assert atom.description =~ ~S|(`@mode "fast"`)|
   end
 
-  test "an attribute is read where a rule or a fact holds a value, and nowhere else" do
-    # A rule's options, a limit and a type are no values of the program.
-    assert compile_error("@tier 1\nrule out(x), tier: @tier, do: b(x)").description =~
-             "a rule's options are"
+  test "a statement's option reads an attribute as the constant it holds" do
+    {module, []} =
+      compiled("""
+      @rows 100_000
+      @late 1
+      @file "reached.csv"
+      @size 4
+      @member "permanent"
+      type restart :: one_of(@member, "transient")
+      type path :: list(symbol, max: @size), bound: @rows
+      input b(x: number)
+      relation out(x: number), prefer: [by: [:x]]
+      output out, file: @file
+      limit out, @rows
+      rule out(x), tier: @late, do: b(x)
+      """)
 
-    assert compile_error("@rows 10\nrelation out(x: number)\nlimit out, @rows").description =~
+    statements = module.__herbrand__(:ir).statements
+    assert %Herbrand.IR.Limit{relation: "out", rows: 100_000} in statements
+
+    assert %Herbrand.IR.Output{relation: "out", params: [{"filename", "reached.csv"}]} in statements
+
+    assert [%Herbrand.IR.Rule{tier: 1}] = for(%Herbrand.IR.Rule{} = rule <- statements, do: rule)
+
+    assert [
+             %Herbrand.IR.TypeDecl{name: "restart", members: ["permanent", "transient"]},
+             %Herbrand.IR.TypeDecl{name: "path", type: {:list, :symbol, 4}, bound: 100_000}
+           ] = for(%Herbrand.IR.TypeDecl{} = type <- statements, do: type)
+  end
+
+  test "an option is held to what it takes, whatever spells its value" do
+    assert compile_error("@rows -1\nrelation out(x: number)\nlimit out, @rows").description =~
+             "a limit is a number of rows that is not negative, not `-1`"
+
+    assert compile_error("@rows \"many\"\nrelation out(x: number)\nlimit out, @rows").description =~
              "a limit is a number of rows"
+
+    assert compile_error("@tier 1.5\nrule out(x), tier: @tier, do: b(x)").description =~
+             "a tier is a whole number"
+
+    assert compile_error("@rows [1]\nrelation out(x: number)\nlimit out, @rows").description =~
+             "`@rows` holds a list"
+
+    assert compile_error("relation out(x: number)\nlimit out, @rows").description =~
+             "`@rows` is read here and is not set"
 
     # An attribute set inside a rule is no read of one.
     assert compile_error("rule out(x), do: b(x) and @held(x)").description =~

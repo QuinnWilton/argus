@@ -234,6 +234,17 @@ defmodule Herbrand.Rules do
   of membership, so a list of values is a relation's facts, read as an
   atom.
 
+  A statement's own constants read an attribute the same way: a limit's
+  rows, an output's file, a rule's tier, a type's `bound:`, a list's
+  `max:` and a closed type's members. A budget that several relations
+  are held to is then written once, with what it protects:
+
+      # Past this the closure does not finish in the time a solve has.
+      @closure_rows 500_000
+
+      limit reaches, @closure_rows
+      limit calls, @closure_rows
+
   ## Aggregates
 
   An aggregate is a value over the matches of a body of its own: atoms,
@@ -1068,37 +1079,36 @@ defmodule Herbrand.Rules do
     push(%IR.TypeDecl{name: type_name(parameter, env), kind: :param, type: default}, env)
   end
 
-  defmacro type(declaration, opts) do
-    env = __CALLER__
+  defmacro type(declaration, opts), do: state(:type, {declaration, opts}, __CALLER__)
+
+  defp declared(declaration, opts, env) do
     opts = options!(:type, "a type", opts, env, limit_hint(opts))
     {made_by, opts} = type_makers(opts, env)
     bound = type_bound(opts, env)
 
     case declaration do
       {:"::", _meta, [name, {:subtype, _, [type]}]} ->
-        push(
-          %IR.TypeDecl{
-            name: type_name(name, env),
-            kind: :subtype,
-            type: type_ref(type, env),
-            bound: bound,
-            made_by: made_by
-          },
-          env
-        )
+        [
+          {%IR.TypeDecl{
+             name: type_name(name, env),
+             kind: :subtype,
+             type: type_ref(type, env),
+             bound: bound,
+             made_by: made_by
+           }, [{[], env.line}]}
+        ]
 
       {:"::", _meta, [name, {:one_of, _, members}]} when is_list(members) ->
-        push(
-          %IR.TypeDecl{
-            name: type_name(name, env),
-            kind: :subtype,
-            type: :symbol,
-            bound: bound,
-            members: members!(members, env),
-            made_by: made_by
-          },
-          env
-        )
+        [
+          {%IR.TypeDecl{
+             name: type_name(name, env),
+             kind: :subtype,
+             type: :symbol,
+             bound: bound,
+             members: members!(members, env),
+             made_by: made_by
+           }, [{[], env.line}]}
+        ]
 
       {:"::", _meta, [_name, _type]} when made_by != nil ->
         fail(
@@ -1108,15 +1118,14 @@ defmodule Herbrand.Rules do
         )
 
       {:"::", _meta, [name, type]} ->
-        push(
-          %IR.TypeDecl{
-            name: type_name(name, env),
-            kind: :alias,
-            type: declared_type(type, env),
-            bound: bound
-          },
-          env
-        )
+        [
+          {%IR.TypeDecl{
+             name: type_name(name, env),
+             kind: :alias,
+             type: declared_type(type, env),
+             bound: bound
+           }, [{[], env.line}]}
+        ]
 
       other ->
         fail(env, "a type is declared `type Name :: type`, not `#{Macro.to_string(other)}`")
@@ -1388,9 +1397,9 @@ defmodule Herbrand.Rules do
   end
 
   @doc "Marks a relation as written by a solve, to `file:` when given."
-  defmacro output(relation, opts \\ []) do
-    env = __CALLER__
+  defmacro output(relation, opts \\ []), do: state(:output, {relation, opts}, __CALLER__)
 
+  defp written(relation, opts, env) do
     params =
       case options!(:output, "an output", opts, env) do
         [] -> []
@@ -1398,13 +1407,16 @@ defmodule Herbrand.Rules do
         other -> not_options(:output, "an output", other, env)
       end
 
-    push(%IR.Output{relation: reference(relation, env), params: params}, env)
+    [{%IR.Output{relation: reference(relation, env), params: params}, [{[], env.line}]}]
   end
 
-  @doc "Stops a solve as the relation outgrows `rows`."
-  defmacro limit(relation, rows) do
-    env = __CALLER__
+  @doc """
+  Stops a solve as the relation outgrows `rows`: `limit reaches,
+  100_000`, or `limit reaches, @rows` for a budget the module names.
+  """
+  defmacro limit(relation, rows), do: state(:limit, {relation, rows}, __CALLER__)
 
+  defp limited(relation, rows, env) do
     if not (is_integer(rows) and rows >= 0),
       do:
         fail(
@@ -1412,7 +1424,7 @@ defmodule Herbrand.Rules do
           "a limit is a number of rows that is not negative, not `#{Macro.to_string(rows)}`"
         )
 
-    push(%IR.Limit{relation: reference(relation, env), rows: rows}, env)
+    [{%IR.Limit{relation: reference(relation, env), rows: rows}, [{[], env.line}]}]
   end
 
   @doc """
@@ -1541,7 +1553,12 @@ defmodule Herbrand.Rules do
     end
   end
 
-  defp stated(:rule, {heads, opts, body}, env), do: [rule(heads, opts, body, env)]
+  # A statement's parts are held as quoted code is, in pairs, so that
+  # they are walked as one (`attributes/1`).
+  defp stated(:rule, {heads, {opts, body}}, env), do: [rule(heads, opts, body, env)]
+  defp stated(:type, {declaration, opts}, env), do: declared(declaration, opts, env)
+  defp stated(:output, {relation, opts}, env), do: written(relation, opts, env)
+  defp stated(:limit, {relation, rows}, env), do: limited(relation, rows, env)
 
   defp rows(rows, name, env) do
     if not is_list(rows), do: fail(env, "the rows of `#{name}` are a list of tuples")
@@ -1564,7 +1581,7 @@ defmodule Herbrand.Rules do
   """
   defmacro rule(heads, opts) do
     case Keyword.keyword?(opts) && Keyword.pop_first(opts, :do, :none) do
-      {body, opts} when body != :none -> state(:rule, {heads, opts, body}, __CALLER__)
+      {body, opts} when body != :none -> state(:rule, {heads, {opts, body}}, __CALLER__)
       _other -> not_a_rule(opts, __CALLER__)
     end
   end
@@ -1590,7 +1607,7 @@ defmodule Herbrand.Rules do
   """
   defmacro rule(heads, opts, do: body) do
     if Keyword.keyword?(opts),
-      do: state(:rule, {heads, opts, body}, __CALLER__),
+      do: state(:rule, {heads, {opts, body}}, __CALLER__),
       else: not_a_rule(opts, __CALLER__)
   end
 
@@ -1957,15 +1974,18 @@ defmodule Herbrand.Rules do
   # therefore gathered at that point, in one order.
   # ---------------------------------------------------------------------------
 
-  # A rule, a fact or a table of facts, which hold the program's values
-  # and may read one from a module attribute (`@quest_cost`). A macro
-  # expands before the module's body runs and an attribute is set as it
-  # runs, so a statement that reads one is taken as it is written and
-  # read where the body reaches it (`__stated__/2`), with the values
-  # the attributes hold there: what Elixir's own `@` reads in a
-  # module's body. Any other statement is read here, as it expands.
+  # A statement that holds a constant of the program: a rule, a fact
+  # or a table of facts in its values and its options, a limit in its
+  # rows, an output in its file, a type in its bounds and its members.
+  # Any of them may read the constant from a module attribute
+  # (`@quest_cost`). A macro expands before the module's body runs and
+  # an attribute is set as it runs, so a statement that reads one is
+  # taken as it is written and read where the body reaches it
+  # (`__stated__/2`), with the values the attributes hold there: what
+  # Elixir's own `@` reads in a module's body. Any other statement is
+  # read here, as it expands.
   defp state(kind, ast, env) do
-    case attributes(kind, ast) do
+    case attributes(ast) do
       [] ->
         pushes =
           for {statement, lines} <- stated(kind, ast, env), do: push(statement, env, lines: lines)
@@ -1978,19 +1998,11 @@ defmodule Herbrand.Rules do
     end
   end
 
-  # Where a statement of `kind` holds values: a rule's options are no
-  # values of the program.
-  defp values(:rule, {heads, _opts, body}), do: {heads, body}
-  defp values(_fact, ast), do: ast
-
-  defp put_values(:rule, {_heads, opts, _body}, {heads, body}), do: {heads, opts, body}
-  defp put_values(_fact, _ast, values), do: values
-
   # The module attributes a statement reads, each with the line it is
   # read on.
-  defp attributes(kind, ast) do
+  defp attributes(ast) do
     {_ast, read} =
-      Macro.prewalk(values(kind, ast), [], fn
+      Macro.prewalk(ast, [], fn
         {:@, meta, [{name, _, context}]} = node, read when is_atom(name) and is_atom(context) ->
           {node, [{name, meta[:line]} | read]}
 
@@ -2008,12 +2020,12 @@ defmodule Herbrand.Rules do
     env = %Macro.Env{file: file, line: line, module: module}
 
     held =
-      for {name, at} <- attributes(kind, ast), uniq: true, into: %{} do
+      for {name, at} <- attributes(ast), uniq: true, into: %{} do
         {name, attribute_value(module, name, file, at || line)}
       end
 
-    values =
-      Macro.prewalk(values(kind, ast), fn
+    read =
+      Macro.prewalk(ast, fn
         {:@, _meta, [{name, _, context}]} when is_atom(name) and is_atom(context) ->
           Map.fetch!(held, name)
 
@@ -2021,7 +2033,7 @@ defmodule Herbrand.Rules do
           node
       end)
 
-    for {statement, lines} <- stated(kind, put_values(kind, ast, values), env) do
+    for {statement, lines} <- stated(kind, read, env) do
       __statement__(module, :erlang.term_to_binary({statement, lines, file, line}), false)
     end
 
@@ -2036,8 +2048,8 @@ defmodule Herbrand.Rules do
       fail_at(
         file,
         line,
-        "`@#{name}` is read here and is not set: a module attribute read in a rule or a " <>
-          "fact is the value it holds at that place in the module. Set it above " <>
+        "`@#{name}` is read here and is not set: a module attribute a statement reads " <>
+          "is the value it holds at that place in the module. Set it above " <>
           "(`@#{name} 3`)"
       )
     end
@@ -2086,7 +2098,7 @@ defmodule Herbrand.Rules do
       file,
       line,
       "`@#{name}` holds #{holds}, which is no value a rule can hold: a module attribute " <>
-        "read in a rule or a fact holds an integer, a float, a string or a boolean" <> hint
+        "a statement reads holds an integer, a float, a string or a boolean" <> hint
     )
   end
 

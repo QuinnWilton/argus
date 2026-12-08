@@ -59,6 +59,23 @@ defmodule Herbrand.RulesDocTest do
       <<example>>
       """
     },
+    "# Past this the closure does not finish in the time a solve has." => %{
+      in: """
+      input edge(from: symbol, to: symbol)
+      relation calls(from: symbol, to: symbol)
+      relation reaches(from: symbol, to: symbol)
+      output reaches
+      rule calls(f, t), do: edge(f, t)
+      rule reaches(f, t), do: calls(f, t)
+
+      rule reaches(f, t) do
+        reaches(f, m)
+        calls(m, t)
+      end
+
+      <<example>>
+      """
+    },
     "relation next_level(level: number, next: number)" => %{
       in: """
       input level_xp(level: number, xp: number)

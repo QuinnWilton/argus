@@ -273,7 +273,7 @@ argument that is not read, write `_`, `_owner`, or leave the field out.
 | Expression | Value |
 |---|---|
 | `1`, `-1`, `1.5`, `"text"`, `true`, `false` | A constant. A whole number takes the integer type its place asks for (`H0403` where it does not fit). |
-| `@name` | The constant a module attribute holds where the rule or the fact is written: an integer, a float, a string or a boolean. One that holds anything else, or is not set, is refused there. |
+| `@name` | The constant a module attribute holds where the statement is written: an integer, a float, a string or a boolean, in a rule or a fact and where a statement takes a number or a string (`limit reaches, @rows`, `file: @name`, `tier: @late`, `bound: @values`, `list(symbol, max: @size)`, `one_of(@member, ...)`). One that holds anything else, or is not set, is refused there. |
 | `a + b`, `a - b`, `a * b`, `a ** b`, `-a` | Arithmetic of one number type (`H0407`). An integer result that leaves its type's width has no value: the rule derives no row for that binding. |
 | `a / b`, `div(a, b)`, `rem(a, b)` | Division, and its remainder. On integers `/` truncates toward zero and `rem` has the sign of `a`. A division by zero has no value: the rule derives no row for that binding. |
 | `band(a, b)`, `bor(a, b)`, `bxor(a, b)`, `bnot(a)` | Bitwise, on integers. `&&&` and `\|\|\|` spell `band` and `bor`. |
