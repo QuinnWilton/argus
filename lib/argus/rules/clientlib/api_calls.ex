@@ -711,8 +711,7 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
   rule named_rpc_target(i, {:named, mod, name}) do
     rpc_mod_arg(i, p)
     arg_term(id: i, pos: p, kind: "atom", value: mod)
-    arg_term(id: i, pos: q, kind: "atom", value: fun)
-    q = p + 1
+    arg_term(id: i, pos: p + 1, kind: "atom", value: fun)
     fun != "nil"
     atom_name(fun, name)
   end
@@ -721,8 +720,7 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
   rule named_rpc_target(i, {:named, mod, ""}) do
     rpc_mod_arg(i, p)
     arg_term(id: i, pos: p, kind: "atom", value: mod)
-    arg_term(id: i, pos: q, kind: "atom", value: "nil")
-    q = p + 1
+    arg_term(id: i, pos: p + 1, kind: "atom", value: "nil")
   end
 
   rule rpc_target(i, t), do: named_rpc_target(i, t)
@@ -752,14 +750,12 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
   # argument list of `nil` is read as none.
   rule rpc_arity(i, 0) do
     rpc_mod_arg(i, p)
-    arg_term(id: i, pos: q, kind: "atom", value: "nil")
-    q = p + 2
+    arg_term(id: i, pos: p + 2, kind: "atom", value: "nil")
   end
 
   rule rpc_arity(i, cells) do
     rpc_mod_arg(i, p)
-    arg_term(id: i, pos: q, kind: "list", value: arguments)
-    q = p + 2
+    arg_term(id: i, pos: p + 2, kind: "list", value: arguments)
     term_size(arguments, cells)
     not term_element(term: arguments, kind: "unknown")
   end
@@ -779,12 +775,10 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
     arg_term(id: i, pos: p, kind: "atom", value: spelled)
     spelled != "nil"
     module_named(spelled, mod)
-    arg_term(id: i, pos: q, kind: "atom", value: fun)
-    q = p + 1
+    arg_term(id: i, pos: p + 1, kind: "atom", value: fun)
     fun != "nil"
     atom_name(fun, name)
-    arg_cells(i, r, cells)
-    r = p + 2
+    arg_cells(i, p + 2, cells)
   end
 
   @doc "An rpc whose module, function and argument list are three arguments in a row from `pos`."
@@ -821,12 +815,8 @@ defmodule Argus.Rules.Clientlib.ApiCalls do
   rule rpc_mfa_param(i, h, k) do
     rpc_forward(i, _, p)
     held_param(id: i, pos: p, holder: h, param: k)
-    held_param(id: i, pos: p1, holder: h, param: k1)
-    p1 = p + 1
-    k1 = k + 1
-    held_param(id: i, pos: p2, holder: h, param: k2)
-    p2 = p + 2
-    k2 = k + 2
+    held_param(id: i, pos: p + 1, holder: h, param: k + 1)
+    held_param(id: i, pos: p + 2, holder: h, param: k + 2)
   end
 
   # ── Where a value could not be read ────────────────────────────────

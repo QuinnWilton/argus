@@ -512,8 +512,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   end
 
   rule record_drop(mod: m, record: "table " <> t, func: h, callback: h, tag: {:tag, tag}) do
-    consulted_store(mod: m, store: store)
-    store = "table " <> t
+    consulted_store(mod: m, store: "table " <> t)
     again_root(func: h)
     function_def(func: h, mod: m)
     ets_operation(id: x, func: h, table_ref: t, operation: op)
@@ -523,8 +522,7 @@ defmodule Argus.Rules.Analyses.Mailbox.MonitorLeaks do
   end
 
   rule record_drop(mod: m, record: "table " <> t, func: g, callback: h, tag: {:tag, tag}) do
-    consulted_store(mod: m, store: store)
-    store = "table " <> t
+    consulted_store(mod: m, store: "table " <> t)
     again_root(func: h)
     function_def(func: h, mod: m)
     call_instr(h, g, c)

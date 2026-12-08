@@ -20,12 +20,8 @@ defmodule Argus.Rules.Clientlib.RpcTargets do
   rule forwards_to_rpc(wrapper, pos, rpc) do
     forwards_to_rpc(inner, inner_pos, rpc)
     call_arg_forward(caller: wrapper, callee: inner, arg_pos: inner_pos, forward_pos: pos)
-    call_arg_forward(caller: wrapper, callee: inner, arg_pos: inner_at, forward_pos: at)
-    inner_at = inner_pos + 1
-    at = pos + 1
-    call_arg_forward(caller: wrapper, callee: inner, arg_pos: inner_next, forward_pos: next)
-    inner_next = inner_pos + 2
-    next = pos + 2
+    call_arg_forward(caller: wrapper, callee: inner, arg_pos: inner_pos + 1, forward_pos: pos + 1)
+    call_arg_forward(caller: wrapper, callee: inner, arg_pos: inner_pos + 2, forward_pos: pos + 2)
   end
 
   @doc """

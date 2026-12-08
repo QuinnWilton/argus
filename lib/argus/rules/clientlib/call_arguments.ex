@@ -144,11 +144,9 @@ defmodule Argus.Rules.Clientlib.CallArguments do
     arg_term(id: i, pos: p, kind: "atom", value: spelled)
     spelled != "nil"
     module_named(spelled, mod)
-    arg_term(id: i, pos: q, kind: "atom", value: fun)
-    q = p + 1
+    arg_term(id: i, pos: p + 1, kind: "atom", value: fun)
     fun != "nil"
     atom_name(fun, name)
-    arg_cells(i, r, cells)
-    r = p + 2
+    arg_cells(i, p + 2, cells)
   end
 end

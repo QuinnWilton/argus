@@ -775,8 +775,7 @@ defmodule Argus.Rules.Analyses.UnsafeInput do
   rule sink_flow_reaches(c, q, t) do
     named_flow(func: f, ap: ap, np: np, target: t, name: name)
     call_arg_derived(caller: c, callee: f, arg_pos: ap, param_pos: q)
-    call_arg(caller: c, callee: f, arg_pos: np, value: quoted)
-    quoted = "\"" <> name <> "\""
+    call_arg(caller: c, callee: f, arg_pos: np, value: "\"" <> name <> "\"")
   end
 
   rule sink_flow_seed(func, pos, id) do

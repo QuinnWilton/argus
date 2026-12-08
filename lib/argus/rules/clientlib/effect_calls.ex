@@ -132,8 +132,7 @@ defmodule Argus.Rules.Clientlib.EffectCalls do
     apply_site(i, f, a)
     arg_term(id: i, pos: a, kind: "atom", value: spelled)
     module_named(spelled, m)
-    arg_term(id: i, pos: q, kind: "atom", value: fun)
-    q = a + 1
+    arg_term(id: i, pos: a + 1, kind: "atom", value: fun)
     atom_name(fun, n)
   end
 
