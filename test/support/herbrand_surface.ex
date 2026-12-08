@@ -175,9 +175,10 @@ defmodule Herbrand.Test.Surface do
   The program without what only a rule module says: a relation declared
   for programs outside the project (`library: true`), for the program
   that derives it and its readers (`shared: true`) or for its own
-  module alone (`private: true`), and a rule that means to derive an
-  input (`derives_input: true`). FlowLog's text has no word for any of
-  them, so a file never parses to one.
+  module alone (`private: true`), a rule that means to derive an
+  input (`derives_input: true`), and an equality that was written as an
+  atom's argument (`Herbrand.IR.Compare`'s `argument`). FlowLog's text
+  has no word for any of them, so a file never parses to one.
   """
   @spec unmarked(IR.Program.t()) :: IR.Program.t()
   def unmarked(%IR.Program{statements: statements} = program),
@@ -186,12 +187,36 @@ defmodule Herbrand.Test.Surface do
   defp unmarked_statement(%IR.Relation{} = relation),
     do: %{relation | library: false, shared: false, private: false}
 
-  defp unmarked_statement(%IR.Rule{} = rule), do: %{rule | derives_input: false}
+  defp unmarked_statement(%IR.Rule{body: body} = rule),
+    do: %{rule | derives_input: false, body: Enum.map(body, &unmarked_literal/1)}
 
   defp unmarked_statement(%IR.Component{body: body} = component),
     do: %{component | body: Enum.map(body, &unmarked_statement/1)}
 
   defp unmarked_statement(other), do: other
+
+  # An equality an argument was written out as stands in a rule's body,
+  # in an alternative, or in the body of an aggregate a literal holds.
+  defp unmarked_literal(%IR.Compare{left: left, right: right} = compare),
+    do: %{compare | argument: nil, left: unmarked_value(left), right: unmarked_value(right)}
+
+  defp unmarked_literal(%IR.Or{alternatives: alternatives} = disjunction) do
+    %{
+      disjunction
+      | alternatives:
+          Enum.map(alternatives, fn literals -> Enum.map(literals, &unmarked_literal/1) end)
+    }
+  end
+
+  defp unmarked_literal(%IR.Not{literal: literal} = negation),
+    do: %{negation | literal: unmarked_literal(literal)}
+
+  defp unmarked_literal(other), do: other
+
+  defp unmarked_value(%IR.Aggregate{body: body} = aggregate),
+    do: %{aggregate | body: Enum.map(body, &unmarked_literal/1)}
+
+  defp unmarked_value(value), do: IR.map_parts(value, &unmarked_value/1)
 
   @doc """
   The program without the components nothing instantiates: one an
