@@ -212,9 +212,13 @@ one, and a rule may have no other literal that reads rows. Where something
 else gives `x` a value too, the range tests it, as it tests any value that is
 no variable (`3 = range(a, b)`).
 
-- <a id="range.type"></a>`a`, `b` and `x` are integers of one type. A constant among them takes the
-  type of the others, and of what `x` is written into where all are
-  constants.
+- <a id="range.type"></a>`a` and `b` are integers of one type, which is the type of the range's
+  numbers and of an `x` that nothing else gives a type. A constant among
+  them takes the type of the others, and of what `x` is written into where
+  all are constants. A value of another integer type is held to the range
+  as it is to any number (`integer.widening`): `x = range(a, b)` holds
+  where a number of the range equals `x` at the type the two meet at, so a
+  wider `x` that is no number of the range's type is none of the range's.
 - <a id="range.width"></a>A range of more numbers than its type's greatest number holds for no `x`:
   `b - a`, or `a - b`, is arithmetic of that type, and has no value where it
   leaves the type's width ("Integers").
@@ -611,7 +615,8 @@ be written:
   no value where it leaves an `int32`, and its product with `p` is at
   `int64`;
 - the two sides of a comparison are compared at the type they meet at, each
-  computed at its own;
+  computed at its own, and so are a value and the numbers of a range it is
+  held to (`range.type`);
 - `min(a, b)` and `max(a, b)` are at the type their values meet at;
 - an integer in a head fills a column of an integer type that holds every
   value of its own, and so does a component of a record written there. (The

@@ -24,7 +24,10 @@ defmodule Herbrand.Test.GenerateWidths do
     * a `sum`, a `min` and a `max` over values of two types, and a
       count compared with a column, each into a wider column;
     * a `min` lattice column wider than what is derived into it;
-    * a negated inline test of two columns of two types.
+    * a negated inline test of two columns of two types;
+    * a range of a few numbers from a column, or from a constant, that
+      gives a variable its numbers into a wider column, and one that
+      tests a value of another type, on either side of the `=`.
 
   The inputs' numbers are the ends of each type and the numbers beside
   them, so arithmetic leaves its type and a conversion has no value in
@@ -129,7 +132,11 @@ defmodule Herbrand.Test.GenerateWidths do
       ),
       StreamData.tuple({StreamData.constant(:count), compare, steps}),
       StreamData.tuple({StreamData.constant(:lattice), value(small?), steps}),
-      StreamData.tuple({StreamData.constant(:negated), compare})
+      StreamData.tuple({StreamData.constant(:negated), compare}),
+      StreamData.tuple({StreamData.constant(:ranged), ends(small?), steps}),
+      StreamData.tuple(
+        {StreamData.constant(:ranged_test), value(small?), ends(small?), StreamData.boolean()}
+      )
     ]
 
     narrow =
@@ -138,6 +145,25 @@ defmodule Herbrand.Test.GenerateWidths do
       )
 
     StreamData.one_of(if small?, do: forms, else: [narrow | forms])
+  end
+
+  # The ends of a range of a few numbers: from a column, as it is or
+  # named a wider type, so many numbers on, or from one constant to
+  # another. A range down from a column may leave an unsigned type, so
+  # the small programs have none.
+  defp ends(small?) do
+    leaf = StreamData.member_of([{:var, "x"}, {:var, "y"}, {:var, "z"}])
+    widened = StreamData.tuple({StreamData.constant(:as), leaf, StreamData.member_of(1..3)})
+    far = StreamData.member_of(1..4)
+    toward = if small?, do: StreamData.constant(:add), else: StreamData.member_of([:add, :sub])
+
+    StreamData.one_of([
+      StreamData.tuple({StreamData.one_of([leaf, widened]), toward, far}),
+      StreamData.tuple(
+        {StreamData.map(StreamData.member_of(0..5), &{:constant, &1}),
+         StreamData.member_of([:add, :sub]), far}
+      )
+    ])
   end
 
   # A value of one operator or two, with a variable first: an operator
@@ -310,6 +336,38 @@ defmodule Herbrand.Test.GenerateWidths do
     else
       output(name, {:test, op, {:var, "x"}, {:var, "y"}}, env, nil)
     end
+  end
+
+  # A range gives `v` its numbers, of its ends' type, into a column of
+  # that type or a wider one.
+  defp output(name, {:ranged, {from, toward, far}, steps}, env, _types) do
+    {from, type} = typed(from, env)
+    column = if type, do: wider(type, steps), else: Enum.at(@integers -- [:uint64], steps)
+    keyed(name, column, var("v"), @all ++ [test(:eq, var("v"), range(from, toward, far))])
+  end
+
+  # A range tests a value, which is of its own type. Where no type
+  # holds both, the `uint64` is converted first, as in a comparison.
+  defp output(name, {:ranged_test, shape, {from, toward, far}, flipped?}, env, _types) do
+    {{value, _type}, {from, _same}} = both(typed(shape, env), typed(from, env))
+    range = range(from, toward, far)
+
+    declared(name, [{"k", :symbol}], %IR.Rule{
+      heads: [atom(name, [var("k")])],
+      body: @all ++ [if(flipped?, do: test(:eq, range, value), else: test(:eq, value, range))]
+    })
+  end
+
+  # A range of so many numbers from `from`, up or down. One from a
+  # constant runs between two numbers no type lacks.
+  defp range(%IR.Int{value: from}, toward, far) do
+    ends = if toward == :add, do: [from, from + far], else: [from + far, from]
+    %IR.Call{name: "range", args: Enum.map(ends, &%IR.Int{value: &1})}
+  end
+
+  defp range(from, toward, far) do
+    to = %IR.BinOp{op: toward, left: from, right: %IR.Int{value: far}}
+    %IR.Call{name: "range", args: [from, to]}
   end
 
   # A shape's value and its type: `nil` for a constant, which takes the

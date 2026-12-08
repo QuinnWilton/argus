@@ -18,6 +18,10 @@ which a change appeared; older names and APIs may have changed since then.
   operands, so `1000 * q` is of `number`s and has no value where it
   leaves one: `as(q, int64)` names an integer a wider type where a rule
   wants it sooner (`1000 * as(q, int64) * p`), and changes no value.
+  A range's two ends are of one type as written, and a value of another
+  integer type is held to its numbers as to any number
+  (`wide = range(a, b)`, `as(y, int64) = range(x, 5)`): at the type the
+  two meet at.
 
   What may lose a value is written, as a function named for the type it
   converts to: `to_int8`, `to_int16`, `to_int32`, `to_int64`,

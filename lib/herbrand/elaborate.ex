@@ -25,6 +25,10 @@ defmodule Herbrand.Elaborate do
   # to say which. A reader that holds numbers by their width writes its
   # own conversion where the cast stands (`Herbrand.FlowLog.Emit`).
   #
+  # A range is the one value no cast is written around. It is of its
+  # ends' type, and a value of another type held to it is held to a
+  # variable that takes the range's numbers (`ranged/6`).
+  #
   # ## The types a rule is widened by
   #
   # The checker types a rule in an order, and a widening follows it: a
@@ -42,6 +46,7 @@ defmodule Herbrand.Elaborate do
 
   alias Herbrand.Check.Types
   alias Herbrand.IR
+  alias Herbrand.Pass
   alias Herbrand.Typing
   alias Herbrand.Values.Schema
 
@@ -256,7 +261,7 @@ defmodule Herbrand.Elaborate do
   # The rule with each widening the checker allowed written as a cast.
   defp widen(%IR.Rule{heads: heads, body: body} = rule, ctx) do
     env = types(heads, body, ctx, %{})
-    body = conjunction(body, env, ctx)
+    {body, _taken} = conjunction(body, env, ctx, Pass.variables(rule))
 
     heads =
       for %IR.Atom{relation: relation, args: args} = head <- heads do
@@ -376,7 +381,78 @@ defmodule Herbrand.Elaborate do
   defp read(%IR.Aggregate{target: target}), do: read(target)
   defp read(%_{} = value), do: value |> IR.parts() |> Enum.flat_map(&read/1)
 
-  defp conjunction(literals, env, ctx), do: Enum.map(literals, &widened_literal(&1, env, ctx))
+  # A conjunction widened, with the names of the rule's variables: a
+  # range held to a value of another type is two literals, and the
+  # second names a variable the rule has none of (`ranged/6`), in any
+  # of its alternatives.
+  defp conjunction(literals, env, ctx, taken) do
+    Enum.flat_map_reduce(literals, taken, fn
+      %IR.Or{alternatives: alternatives} = disjunction, taken ->
+        {alternatives, taken} =
+          Enum.map_reduce(alternatives, taken, fn alternative, taken ->
+            conjunction(alternative, types([], alternative, ctx, env), ctx, taken)
+          end)
+
+        {[%{disjunction | alternatives: alternatives}], taken}
+
+      literal, taken ->
+        case range(literal) do
+          nil -> {[widened_literal(literal, env, ctx)], taken}
+          {side, range, value} -> ranged(literal, side, range, value, {env, ctx}, taken)
+        end
+    end)
+  end
+
+  # A literal that holds a value to a range, which stands alone on one
+  # side of an `=` (`H0905`): the side the value is on, the range and
+  # the value.
+  defp range(%IR.Compare{op: :eq, left: value, right: %IR.Call{name: "range"} = range}),
+    do: {:left, range, value}
+
+  defp range(%IR.Compare{op: :eq, left: %IR.Call{name: "range"} = range, right: value}),
+    do: {:right, range, value}
+
+  defp range(_literal), do: nil
+
+  # A range is of its ends' one type, and is no value a cast can stand
+  # around: it is many numbers, and every reader knows it by standing
+  # alone on its side of the `=`. Held to a value of another integer
+  # type it is written as what it means, a number of the range that
+  # equals the value:
+  #
+  #     wide = range(low, high)
+  #
+  # with `wide` an `int64` and the ends two `int32`, becomes
+  #
+  #     number = range(low, high)
+  #     wide = as(number, int64)
+  #
+  # and the second literal is a comparison like any other, of the two
+  # at the type they meet at. Nothing is asked of what gives the value:
+  # a variable that only the range binds (an inline rule's, typed by
+  # its head's column and given by its reader or by the range) is given
+  # the number, and one that has a value is tested against it.
+  defp ranged(compare, side, range, value, {env, ctx}, taken) do
+    range = widened(range, env, ctx)
+    value = widened(value, env, ctx)
+    type = integer_type(range, env, ctx)
+
+    if type == nil or integer_type(value, env, ctx) in [nil, type] do
+      {[%{compare | side => value, other(side) => range}], taken}
+    else
+      name = Pass.fresh("number", nil, taken)
+      number = %IR.Var{name: name}
+      {value, number_met} = sides(value, number, Map.put(env, name, type), ctx)
+
+      {[
+         %{compare | side => number, other(side) => range},
+         %IR.Compare{op: :eq, left: value, right: number_met}
+       ], [name | taken]}
+    end
+  end
+
+  defp other(:left), do: :right
+  defp other(:right), do: :left
 
   # An atom's arguments are of their columns' types as they are: only
   # what they compute is widened.
@@ -385,14 +461,6 @@ defmodule Herbrand.Elaborate do
 
   defp widened_literal(%IR.Not{literal: inner} = negation, env, ctx),
     do: %{negation | literal: widened_literal(inner, env, ctx)}
-
-  defp widened_literal(%IR.Or{alternatives: alternatives} = disjunction, env, ctx) do
-    alternatives =
-      for alternative <- alternatives,
-          do: conjunction(alternative, types([], alternative, ctx, env), ctx)
-
-    %{disjunction | alternatives: alternatives}
-  end
 
   defp widened_literal(%IR.Compare{left: left, right: right} = compare, env, ctx) do
     {left, right} = sides(widened(left, env, ctx), widened(right, env, ctx), env, ctx)
@@ -445,7 +513,9 @@ defmodule Herbrand.Elaborate do
 
   defp widened(%IR.Aggregate{body: body, target: target} = aggregate, env, ctx) do
     target = if target, do: widened(target, env, ctx)
-    %{aggregate | body: conjunction(body, env, ctx), target: target}
+    # An aggregate's body holds no range (`H0905`), and names nothing.
+    {body, _taken} = conjunction(body, env, ctx, [])
+    %{aggregate | body: body, target: target}
   end
 
   defp widened(%_{} = value, env, ctx), do: IR.map_parts(value, &widened(&1, env, ctx))

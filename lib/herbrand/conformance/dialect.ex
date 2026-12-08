@@ -186,6 +186,99 @@ defmodule Herbrand.Conformance.Dialect do
          }}
       ),
       c(
+        "a range held to a value of another integer type holds where a number of it equals the value",
+        ~w[range.type integer.widening],
+        [:range, :integer_types],
+        """
+        .decl n(x: number, y: number) mutable
+        .input n
+        .decl w(v: int64) mutable
+        .input w
+        .decl s(v: int8) mutable
+        .input s
+        .decl u(v: uint32) mutable
+        .input u
+        .decl wide(v: int64, x: number)
+        .output wide
+        wide(v, x) :- n(x, y), w(v), v = range(x, y).
+        .decl narrow(v: int8, x: number)
+        .output narrow
+        narrow(v, x) :- n(x, y), s(v), range(x, y) = v.
+        .decl unsigned(v: uint32, x: number)
+        .output unsigned
+        unsigned(v, x) :- n(x, y), u(v), v = range(x, y).
+        .decl named(x: number, y: number)
+        .output named
+        named(x, y) :- n(x, y), as(y, int64) = range(x, 5).
+        .decl computed(v: int64, x: number)
+        .output computed
+        computed(v, x) :- n(x, y), w(v), v + 1 = range(x, y).
+        .decl into(v: int64, x: number)
+        .output into
+        into(v, x) :- n(x, y), v = range(x, y).
+        .decl either(v: int64)
+        .output either
+        either(v) :- w(v), n(x, y), (v = range(x, y); v = 4294967296).
+        """,
+        %{
+          "n" => [[2, 5], [-2, 1], [3, 3]],
+          "w" => [[4], [-1], [4_294_967_296], [2]],
+          "s" => [[3], [-2], [9]],
+          "u" => [[4], [4_294_967_295], [0]]
+        },
+        # `4294967296` and `4294967295` are numbers of no range of two
+        # `number`s, and `9` of none of these.
+        {:ok,
+         %{
+           "wide" => rows([[4, 2], [2, 2], [-1, -2]]),
+           "narrow" => rows([[3, 2], [-2, -2]]),
+           "unsigned" => rows([[4, 2], [0, -2]]),
+           "named" => rows([[-2, 1], [3, 3]]),
+           "computed" => rows([[2, 2], [-1, -2]]),
+           "into" => rows([[2, 2], [3, 2], [4, 2], [-2, -2], [-1, -2], [0, -2]]),
+           "either" => rows([[4], [-1], [2], [4_294_967_296]])
+         }}
+      ),
+      c(
+        "an inline rule's range gives its reader's variable its numbers at the head's type, or tests the value it has",
+        ~w[range.type range.binds inline.reader integer.widening],
+        [:range, :inline, :integer_types],
+        """
+        .decl n(x: number) mutable
+        .input n
+        .decl w(v: int64) mutable
+        .input w
+        .decl below(v: int64, x: number)
+        below(v, x) :- v = range(0, x).
+        .decl given(v: int64, x: number)
+        .output given
+        given(v, x) :- n(x), below(v, x).
+        .decl tested(v: int64, x: number)
+        .output tested
+        tested(v, x) :- w(v), n(x), below(v, x).
+        """,
+        %{"n" => [[2], [-2], [3]], "w" => [[4], [-1], [4_294_967_296], [2]]},
+        {:ok,
+         %{
+           "given" => rows([[0, 2], [1, 2], [0, -2], [-1, -2], [0, 3], [1, 3], [2, 3]]),
+           "tested" => rows([[-1, -2], [2, 3]])
+         }},
+        inline: ["below"]
+      ),
+      c(
+        "a range under a cast is not alone on its side, and is refused",
+        ~w[range.placed],
+        [:range, :integer_types],
+        @pairs <>
+          """
+          .decl o(v: int64)
+          .output o
+          o(v) :- p(x, y), v = as(range(x, y), int64).
+          """,
+        %{"p" => [[1, 2]]},
+        {:rejected, "H0905"}
+      ),
+      c(
         "a range that is not alone against a variable in a rule's body is refused",
         ~w[range.placed],
         [:range],

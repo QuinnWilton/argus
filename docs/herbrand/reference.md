@@ -281,7 +281,7 @@ argument that is not read, write `_`, `_owner`, or leave the field out.
 | `bshl(a, n)`, `bshr(a, n)`, `bshru(a, n)` | Shifts: left, right keeping the sign, right filling with zeros. `<<<`, `>>>`, `bsl` and `bsr` spell the first two. |
 | `a <> b` | Concatenation. |
 | `min(a, b, ...)`, `max(a, b, ...)` | The least or greatest of two or more numbers of one type, or integers of types one type holds. |
-| `x = range(a, b)` | Each whole number from `a` toward `b`, and not `b`. Alone on one side of an `=` (`H0905`). |
+| `x = range(a, b)` | Each whole number from `a` toward `b`, and not `b`. Alone on one side of an `=` (`H0905`). `a` and `b` are of one type, and an `x` of another integer type is compared with the numbers as with any number. |
 | `strlen(s)` | A string's length, in characters. |
 | `substr(s, start, length)` | A slice, counted in characters. A `start` past the end, or a negative `length`, has no value. |
 | `to_string(x)` | A number or a boolean as text. |

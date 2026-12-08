@@ -123,6 +123,34 @@ defmodule Herbrand.Test.Regressions do
     output out
   end
 
+  defmodule RangeCastTested do
+    @moduledoc false
+    use Herbrand.Rules
+
+    input pair(a: number, b: number)
+
+    # The value held to the range is named a wider type than its ends'.
+    relation out(a: number, b: number)
+    rule out(x, y), do: pair(x, y) and as(y, int64) = range(x, 5)
+    output out
+  end
+
+  defmodule InlineRangeWidened do
+    @moduledoc false
+    use Herbrand.Rules
+
+    input pair(a: number, b: number)
+
+    # The head's column is wider than the range's ends, and the reader
+    # leaves the variable to the range.
+    relation below(v: int64, x: number), inline: true
+    rule below(v, x), do: v = range(0, x)
+
+    relation out(v: int64, x: number)
+    rule out(v, x), do: pair(x, _) and below(v, x)
+    output out
+  end
+
   @doc "The regressions' names."
   @spec names() :: [atom(), ...]
   def names,
@@ -133,7 +161,9 @@ defmodule Herbrand.Test.Regressions do
       :record_compared,
       :inline_column_unnamed,
       :field_apart_settled,
-      :impossible_unbound
+      :impossible_unbound,
+      :range_cast_tested,
+      :inline_range_widened
     ]
 
   @doc """
@@ -161,7 +191,15 @@ defmodule Herbrand.Test.Regressions do
     * `:impossible_unbound` — a rule a comparison of constants makes
       impossible, with a head variable no literal binds: the checker
       dropped the rule unread, as FlowLog does, and the reference
-      engine refused it. The checker now refuses it (`H0614`).
+      engine refused it. The checker now refuses it (`H0614`);
+    * `:range_cast_tested` — a value named a wider type and held to a
+      range (`as(y, int64) = range(x, 5)`): the elaboration cast the
+      range to the type the two meet at, and no reader knew a range
+      under a cast. Found by the mutation property at one seed, which
+      the floor toolchain's run of the suite drew;
+    * `:inline_range_widened` — an inline rule whose range gives a
+      variable of a wider column of its head its numbers: the same
+      cast, in a rule whose reader leaves the variable to the range.
   """
   @spec program(atom()) :: {Herbrand.IR.Program.t(), Herbrand.Reference.rows()}
   def program(:value_left_unlowered),
@@ -183,6 +221,12 @@ defmodule Herbrand.Test.Regressions do
 
   def program(:impossible_unbound),
     do: {Herbrand.Link.link!(ImpossibleUnbound), %{"pair" => [[1, 2], [2, 3]]}}
+
+  def program(:range_cast_tested),
+    do: {Herbrand.Link.link!(RangeCastTested), %{"pair" => [[1, 2], [2, 3], [-3, 3]]}}
+
+  def program(:inline_range_widened),
+    do: {Herbrand.Link.link!(InlineRangeWidened), %{"pair" => [[1, 2], [2, 3], [-3, 3]]}}
 
   def program(:record_compared),
     do: {Herbrand.Link.link!(RecordCompared), %{"edge" => [["b", "c"]]}}
