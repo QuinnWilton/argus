@@ -902,15 +902,15 @@ nothing read.
 
 #### roux
 
-argus still requires roux `~> 0.3.6`, and nothing in argus's `lib`
-changes. A consumer that removes a module from a session of its own
-with `Roux.GC.mark_input_removed/3` should use `Roux.Input.delete/3`,
-which 0.3.6 has: the first voids every query's validation, so the next
-ask runs every query of the session with no cutoff, and roux's next
-release (not out as this is written) removes the function. Until that
-release a module removed through `Argus.Graph.sync_program/4`, which
-goes by `Roux.Sources.sync/5`, costs the same full run; this is as it
-was in 0.25.0.
+argus requires roux `~> 0.4` (it was `~> 0.3.6`), and nothing in
+argus's `lib` changes for it. roux 0.4.0 removes
+`Roux.GC.mark_input_removed/3`: a consumer that removes a module from a
+session of its own uses `Roux.Input.delete/3`, which raises for an input
+that is not registered. A module removed through
+`Argus.Graph.sync_program/4` (by `Roux.Sources.sync/5`, which removes
+with `Roux.Input.delete/3` now) no longer runs every query of the
+session again: the queries that did not read the module are cut off as
+they are after an edit.
 
 #### Breaks from 0.20 to 0.25 that still stand
 

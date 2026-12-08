@@ -9,7 +9,7 @@ defmodule Argus.Test.Graph do
   """
 
   alias Argus.Test.Files
-  alias Roux.{Database, GC, Input}
+  alias Roux.{Database, Input}
 
   # The fixture files the parity set is made of: argus's own, for the
   # relations the whole-program analyses lean on (points-to,
@@ -133,7 +133,7 @@ defmodule Argus.Test.Graph do
     keys = Argus.Graph.set_program(db, program, Map.values(paths))
 
     for key <- Input.keys(db, :beam), key not in keys do
-      :ok = GC.mark_input_removed(db, :beam, key)
+      :ok = Input.delete(db, :beam, key)
     end
 
     :ok

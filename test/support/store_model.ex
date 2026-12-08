@@ -388,7 +388,7 @@ defmodule Argus.Test.StoreModel do
       beside = answers(db, analyses)
       added = moved(alone, beside, log)
       Roux.QueryLog.reset(log)
-      remove(db, beams)
+      Graph.sync!(db, Map.new(beams, &{&1, &1}))
       removed = moved(beside, answers(db, analyses), log)
 
       case {added, removed} do
@@ -399,24 +399,6 @@ defmodule Argus.Test.StoreModel do
       Roux.QueryLog.stop(log)
       Roux.Database.shutdown(db)
     end
-  end
-
-  # The program as `beams`, and every other beam's input deleted.
-  #
-  # By `Roux.Input.delete/3` and not as a session's sync removes a file
-  # that is gone (`Roux.GC.mark_input_removed/3`, as `Graph.sync!/3`
-  # does): in roux 0.3.6 that one advances the revision outside the
-  # reverse dependencies, after which every query of the database runs
-  # again and none is cut off, whatever argus keeps. What is held here
-  # is argus's part, which the tracked removal shows.
-  defp remove(db, beams) do
-    keys = Argus.Graph.set_program(db, :test, beams)
-
-    for key <- Roux.Input.keys(db, :beam), key not in keys do
-      :ok = Roux.Input.delete(db, :beam, key)
-    end
-
-    :ok
   end
 
   # What each analysis's solve is kept as, the rows it answers, as the

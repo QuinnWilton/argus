@@ -118,8 +118,8 @@ defmodule Argus.Graph.FrontendSpecsTest do
     File.rm!(path)
     :code.purge(@callee)
     :code.delete(@callee)
-    :ok = Roux.GC.mark_input_removed(db, :probe_beam, @callee)
-    :ok = Roux.GC.mark_input_removed(db, :beam, Path.expand(path))
+    :ok = Input.delete(db, :probe_beam, @callee)
+    :ok = Input.delete(db, :beam, Path.expand(path))
     :ok = Input.set(db, :program, :test, [@caller])
 
     assert installed_about_callee(spec_return(db)) == []

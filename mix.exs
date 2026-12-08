@@ -70,7 +70,7 @@ defmodule Argus.MixProject do
       # that line_info resolution depends on (0.2.0+).
       {:beam_spy, "~> 0.2.2"},
       # The incremental query graph (memos, the manifest, the blob store).
-      {:roux, "~> 0.3.6", roux_options()},
+      {:roux, "~> 0.4", roux_options()},
       {:telemetry, "~> 1.0"},
       # Findings rendered as source frames.
       {:pentiment, "~> 0.2"},
