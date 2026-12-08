@@ -265,7 +265,7 @@ defmodule Herbrand.Diagnostic.Codes do
         "write `_`, or `_name` to keep a word for what is not read, or leave the field out of a named atom"},
        {"H0614", :impossible_unbound, :error,
         "a rule a comparison of constants makes impossible leaves a variable with no value",
-        "A rule no row can match derives nothing, and an engine drops it unread. It is a rule all the same: a variable no literal binds has no value whatever the comparison says.",
+        "A rule no row can match derives nothing, and an engine drops it unread. It is a rule all the same: a variable no literal binds has no value whatever the comparison says. The comparison may be one an inline relation's rule comes to where it is written in: the rule's head holds a constant where the atom holds another.",
         "bind the variable with a positive atom, or take the rule out"}
      ]},
     {"Stratification",

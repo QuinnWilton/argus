@@ -248,7 +248,11 @@ is given nothing by the `_`.
   and of every `x` a reader gives it that is less than 3. Each rule that
   comes of writing it in is held to "Rules" as any rule is. So a reader that
   gives no value to a variable the rule's body reads (`small(_)`) is refused,
-  at its atom (`H0601`, `H0602`). And a variable of the head that no literal
+  at its atom (`H0601`, `H0602`). A rule whose head holds a constant where
+  the atom holds another is written in too, as a rule no row can match: it
+  derives nothing, and is held to give its variables values all the same
+  (`H0614`), as its reader's own literals are held to everything a literal
+  is. And a variable of the head that no literal
   of the rule names is in no literal of what is written in, for anything to
   bind: the rule says nothing of that column, and holds whatever its reader
   has there, `_` included.

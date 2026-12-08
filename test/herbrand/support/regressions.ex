@@ -6,6 +6,8 @@ defmodule Herbrand.Test.Regressions do
   property still, by name, whatever the generators come to make.
   """
 
+  alias Herbrand.IR
+
   defmodule ValueColumnRetyped do
     @moduledoc false
     use Herbrand.Rules
@@ -168,6 +170,43 @@ defmodule Herbrand.Test.Regressions do
     output grown
   end
 
+  defmodule InlineApartUnread do
+    @moduledoc false
+    use Herbrand.Rules
+
+    input pair(a: number, b: number)
+
+    relation one(a: number, b: number), inline: true
+    fact one(1, 5)
+
+    # No rule of `one` has a 0 there, so the rule derives nothing. The
+    # regression gives its first atom a column more than `pair` has,
+    # which a rule module is refused for where it is linked.
+    relation out(a: number, b: number)
+    rule out(x, y), do: pair(x, y) and one(x, 0)
+    output out
+
+    relation kept(a: number, b: number)
+    rule kept(x, y), do: pair(x, y)
+    output kept
+  end
+
+  defmodule InlineApartUnbound do
+    @moduledoc false
+    use Herbrand.Rules
+
+    input pair(a: number, b: number)
+
+    # The second rule leaves `x` to its reader, and cannot hold of a 2.
+    relation pick(x: number, k: number), inline: true
+    rule pick(x, 2), do: pair(x, _)
+    rule pick(x, 1), do: x < 3
+
+    relation out(x: number)
+    rule out(x), do: pick(x, 2)
+    output out
+  end
+
   @doc "The regressions' names."
   @spec names() :: [atom(), ...]
   def names,
@@ -181,7 +220,9 @@ defmodule Herbrand.Test.Regressions do
       :impossible_unbound,
       :range_cast_tested,
       :inline_range_widened,
-      :doubling_quieted
+      :doubling_quieted,
+      :inline_apart_unread,
+      :inline_apart_unbound
     ]
 
   @doc """
@@ -224,7 +265,21 @@ defmodule Herbrand.Test.Regressions do
       may stop it), the program is accepted, and the reference engine
       ends the solve as `:value_size`, which the property took for a
       crash where it takes `:no_fixpoint` for an answer. Found by the
-      mutation property at one seed in some thousands of runs.
+      mutation property at one seed in some thousands of runs;
+    * `:inline_apart_unread` — a rule that reads an inline relation
+      with a constant no rule of the relation has there: written in, it
+      was no rule at all, so the checker read none of its literals, and
+      the reference engine, which reads the rule as written, refused an
+      atom of a column too many. The checker now reads the rule
+      written in with the two constants held equal, and refuses the
+      atom (`H0103`). Found by the mutation property at one seed in
+      some thousands of runs;
+    * `:inline_apart_unbound` — the same, of a variable: a rule of the
+      inline relation that leaves a variable to its reader and cannot
+      hold of the atom's constant, beside one that binds it. The
+      reference engine refused the variable no literal of that rule
+      binds, and FlowLog was never given the rule. The checker now
+      refuses it (`H0614`).
   """
   @spec program(atom()) :: {Herbrand.IR.Program.t(), Herbrand.Reference.rows()}
   def program(:value_left_unlowered),
@@ -252,6 +307,25 @@ defmodule Herbrand.Test.Regressions do
 
   def program(:inline_range_widened),
     do: {Herbrand.Link.link!(InlineRangeWidened), %{"pair" => [[1, 2], [2, 3], [-3, 3]]}}
+
+  def program(:inline_apart_unread) do
+    %IR.Program{statements: statements} = program = Herbrand.Link.link!(InlineApartUnread)
+
+    statements =
+      Enum.map(statements, fn
+        %IR.Rule{heads: [%IR.Atom{relation: "out"}], body: [%IR.Atom{args: args} = pair | rest]} =
+            rule ->
+          %{rule | body: [%{pair | args: args ++ [%IR.Int{value: 7}]} | rest]}
+
+        statement ->
+          statement
+      end)
+
+    {%{program | statements: statements}, %{"pair" => [[1, 2], [2, 3]]}}
+  end
+
+  def program(:inline_apart_unbound),
+    do: {Herbrand.Link.link!(InlineApartUnbound), %{"pair" => [[1, 2], [2, 3]]}}
 
   def program(:doubling_quieted),
     do: {Herbrand.Link.link!(DoublingQuieted), %{"given" => [[{:unit}], [{:leaf, 1}]]}}

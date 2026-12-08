@@ -122,6 +122,19 @@ which a change appeared; older names and APIs may have changed since then.
 
 ### Changed
 
+- A rule that reads an inline relation with a constant where each rule
+  of the relation has another (`one(x, 0)`, with `fact one(1, 5)`)
+  derives nothing, and is checked all the same, as a rule that a
+  comparison of constants makes impossible is. Written in, it was no
+  rule at all, and the checker read none of it: a fault of its other
+  literals went unsaid, and the reference engine, which reads the rule
+  as it is written, refused the program the checker accepted. Such a
+  rule is now held to everything a rule is, and a variable it leaves
+  with no value is `H0614`: among them a variable a reader leaves to a
+  rule of the inline relation that cannot hold of the atom's constant
+  (`pick(x, 2)`, with `rule pick(x, 1), do: x < 3` beside the rule
+  that binds `x`). Bind the variable in the reader.
+
 - A row that is no row of its input is refused with what is wrong with
   it, where the refusal was the row and "is not a row of" its relation.
   The message says which row, the column by its place and name, the

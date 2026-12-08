@@ -40,7 +40,10 @@ defmodule Herbrand.Pass.Inline do
   # of the atom's argument with the value. A relation of several rules
   # makes a rule of its reader for each, and so do several inline atoms
   # for each choice among them. A rule whose head holds a constant where
-  # the atom holds another is no rule of the reader at all.
+  # the atom holds another is no rule of the reader at all. The checker
+  # reads it written in all the same, as a rule the two constants make
+  # impossible (`written/3`): the reader's other literals are a rule's
+  # literals whether or not an engine ever runs them.
   #
   # ## A negated test
   #
@@ -454,13 +457,29 @@ defmodule Herbrand.Pass.Inline do
   came from (`t:Herbrand.IR.id/0`, below the rule): a literal of an
   inline relation's rule has the path of the atom that read it.
 
+  A rule of an inline relation whose head holds a constant where the
+  atom holds another is no way the atom holds, and makes no conjunction
+  of the reader. With `impossible: :kept` it makes one all the same,
+  which the equality of the two constants holds to no row: what the
+  checker reads, since the reader's other literals are written there
+  and nowhere else where no rule of the relation fits the atom, and a
+  literal an engine never runs is held to its relation's columns and to
+  a value for each of its variables as any is.
+
   Raises `Herbrand.Pass.Error` for an inline relation that reads itself,
   which `Herbrand.Check` refuses (`H0903`).
   """
-  @spec written(IR.Rule.t(), env()) :: [{[IR.literal()], [IR.id()]}]
-  def written(%IR.Rule{body: body} = rule, env) do
-    taken = rule |> Herbrand.Pass.variables() |> Map.from_keys(true)
-    {alternatives, _state} = alternatives(body, [], nil, env, %{taken: taken, next: 1, stack: []})
+  @spec written(IR.Rule.t(), env(), impossible: :dropped | :kept) ::
+          [{[IR.literal()], [IR.id()]}]
+  def written(%IR.Rule{body: body} = rule, env, opts \\ []) do
+    state = %{
+      taken: rule |> Herbrand.Pass.variables() |> Map.from_keys(true),
+      next: 1,
+      stack: [],
+      impossible: Keyword.get(opts, :impossible, :dropped)
+    }
+
+    {alternatives, _state} = alternatives(body, [], nil, env, state)
     Enum.map(alternatives, &Enum.unzip/1)
   end
 
@@ -504,9 +523,17 @@ defmodule Herbrand.Pass.Inline do
           Enum.flat_map_reduce(rules, inner, fn {head, body}, state ->
             case instance(args, head, body, state) do
               # A rule whose head holds another constant than the atom
-              # asks for is no way the atom holds.
-              {:never, state} -> {[], state}
-              {literals, state} -> alternatives(literals, [], path, env, state)
+              # asks for is no way the atom holds: no conjunction, or
+              # for the checker one that the two constants make
+              # impossible.
+              {:never, literals, %{impossible: :kept} = state} ->
+                alternatives(literals, [], path, env, state)
+
+              {:never, _literals, state} ->
+                {[], state}
+
+              {literals, state} ->
+                alternatives(literals, [], path, env, state)
             end
           end)
 
@@ -530,7 +557,7 @@ defmodule Herbrand.Pass.Inline do
         Enum.reduce(rules, {[[]], state}, fn {head, body}, {acc, state} ->
           case instance(args, head, body, state) do
             # A rule that cannot hold for these arguments fails of itself.
-            {:never, state} ->
+            {:never, _literals, state} ->
               {acc, state}
 
             {literals, state} ->
@@ -660,17 +687,19 @@ defmodule Herbrand.Pass.Inline do
         end
       end
 
-    if Enum.any?(equalities, &(constants(&1) == :differ)) do
-      {:never, state}
-    else
-      # Two constants that are one say nothing.
-      equalities =
-        for {arg, value} = pair <- equalities,
-            constants(pair) != :same,
-            do: %IR.Compare{op: :eq, left: arg, right: value}
+    never? = Enum.any?(equalities, &(constants(&1) == :differ))
 
-      {equalities ++ Enum.reverse(guards) ++ Enum.map(body, &replace_literal(&1, renamed)), state}
-    end
+    # Two constants that are one say nothing, and two that differ say
+    # the rule is no way the atom holds.
+    equalities =
+      for {arg, value} = pair <- equalities,
+          constants(pair) != :same,
+          do: %IR.Compare{op: :eq, left: arg, right: value}
+
+    literals =
+      equalities ++ Enum.reverse(guards) ++ Enum.map(body, &replace_literal(&1, renamed))
+
+    if never?, do: {:never, literals, state}, else: {literals, state}
   end
 
   # Whether an argument and a head's value are two constants, and then

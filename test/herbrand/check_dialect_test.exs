@@ -133,6 +133,46 @@ defmodule Herbrand.CheckDialectTest do
        end
      end
      """},
+    {"a reader's own fault where no rule of the inline relation fits its atom", "InlineApart",
+     """
+     defmodule Herbrand.CheckDialectTest.InlineApart do
+       use Herbrand.Rules
+
+       input n(x: number, y: number)
+       relation one(x: number, y: number), inline: true
+       relation out(x: number)
+       output out
+       relation kept(x: number)
+       output kept
+
+       fact one(1, 5)
+
+       rule out(x) do
+         n(x, _)
+         x = "three"
+         one(x, 0)
+       end
+
+       rule kept(x), do: n(x, _)
+     end
+     """},
+    {"a variable left to an inline rule that cannot hold of the atom's constant",
+     "InlineApartUnbound",
+     """
+     defmodule Herbrand.CheckDialectTest.InlineApartUnbound do
+       use Herbrand.Rules
+
+       input n(x: number)
+       relation pick(x: number, k: number), inline: true
+       relation out(x: number)
+       output out
+
+       rule pick(x, 2), do: n(x)
+       rule pick(x, 1), do: x < 3
+
+       rule out(x), do: pick(x, 2)
+     end
+     """},
     {"a type error inside an inline relation's rule, where it is written", "InlineTyped",
      """
      defmodule Herbrand.CheckDialectTest.InlineTyped do
@@ -212,6 +252,10 @@ defmodule Herbrand.CheckDialectTest do
       {"H0904", 9, "a rule of the inline relation `under` does not stand alone",
        "gives every column a value"},
     "InlineReader" => {"H0601", 11, "the head's variable `y` is bound by no literal", "binds"},
+    "InlineApart" => {"H0404", 15, "a `number` is compared with a `symbol`", "never equal"},
+    "InlineApartUnbound" =>
+      {"H0614", 12, "the head's variable `x` is bound by no literal of the body",
+       "an inline relation's rule comes to"},
     "InlineTyped" => {"H0404", 11, "a `number` is compared with a `symbol`", "never equal"},
     "RangeReserved" =>
       {"H1115", 5, "`herbrand__range0` has a name that lowering a range makes", "herbrand__"},

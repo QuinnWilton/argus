@@ -107,7 +107,8 @@ defmodule Herbrand.Check.Normal do
   its body, with aggregates bound, placeholders named and tuple
   equalities split (steps 1 to 4). Given the program's inline relations
   (`Herbrand.Pass.Inline.env/1`), each positive atom of one is its
-  rules written in.
+  rules written in, a rule that cannot hold of the atom's constants
+  among them: the rule it makes is dropped by `fold/1`, checked.
   """
   @spec expand(IR.Rule.t(), Inline.env() | nil) :: [rule()]
   def expand(%IR.Rule{heads: heads, body: body} = rule, inline \\ nil) do
@@ -115,7 +116,11 @@ defmodule Herbrand.Check.Normal do
     # literal of an inline relation's rule at the atom that read it.
     bodies =
       if inline != nil and Inline.reads?(body, inline) do
-        for {literals, paths} <- Inline.written(rule, inline),
+        # A rule of an inline relation that no row of the atom's
+        # constants can match is written in all the same: its reader's
+        # literals are checked, and the rule is dropped as one a
+        # comparison of constants makes impossible (`fold/1`).
+        for {literals, paths} <- Inline.written(rule, inline, impossible: :kept),
             do: Enum.zip(literals, paths)
       else
         alternatives(body, [])

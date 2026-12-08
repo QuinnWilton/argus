@@ -351,6 +351,42 @@ defmodule Herbrand.Conformance.Dialect do
         inline: ["small", "between"]
       ),
       c(
+        "a rule of an inline relation that cannot hold of an atom's constant is a rule all the same, and binds what it reads",
+        ~w[inline.reader inline.written],
+        [:inline],
+        @numbers <>
+          """
+          .decl pick(x: number, k: number)
+          pick(x, 2) :- n(x).
+          pick(x, 1) :- x < 3.
+          .decl o(x: number)
+          .output o
+          o(x) :- pick(x, 2).
+          """,
+        %{"n" => [[0], [5]]},
+        {:rejected, "H0614"},
+        inline: ["pick"]
+      ),
+      c(
+        "an atom of an inline relation that asks for a constant no rule has there holds of nothing",
+        ~w[inline.written],
+        [:inline],
+        @numbers <>
+          """
+          .decl one(x: number, k: number)
+          one(1, 5).
+          .decl none(x: number)
+          .output none
+          none(x) :- n(x), one(x, 0).
+          .decl some(x: number)
+          .output some
+          some(x) :- n(x), one(x, 5).
+          """,
+        %{"n" => [[0], [1], [5]]},
+        {:ok, %{"none" => [], "some" => [[1]]}},
+        inline: ["one"]
+      ),
+      c(
         "an inline relation is written into a rule that reads a component's instance, and into a component's rule",
         ~w[inline.written component.instance],
         [:inline, :component, :recursion],

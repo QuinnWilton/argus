@@ -232,8 +232,9 @@ A head and a fact give every column a value (`H0105`). A head's variable is
 bound by a positive atom of the body (`H0601`), and a body has at least one
 positive atom (`H0603`). A variable used once is a warning (`H0613`): write
 `_`, or leave the field out. A rule that a comparison of constants makes
-impossible (`1 == 2` in its body) derives nothing, and is held to bind its
-variables all the same (`H0614`).
+impossible (`1 == 2` in its body, or an atom of an inline relation that asks
+for a constant no rule of the relation has there) derives nothing, and is
+held to bind its variables all the same (`H0614`).
 
 ### Atoms
 

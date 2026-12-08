@@ -1366,7 +1366,10 @@ defmodule Herbrand.Check do
   end
 
   # A rule a false comparison of constants makes impossible derives
-  # nothing, and FlowLog drops it unchecked. It is a rule all the same:
+  # nothing, and FlowLog drops it unchecked. So does one that reads an
+  # inline relation where a rule of the relation holds a constant the
+  # atom holds another of: written in, the two are held equal
+  # (`Herbrand.Pass.Inline.written/3`). It is a rule all the same:
   # a variable of its head or of a test that no literal binds has no
   # value whatever the comparison says, and the rule is at fault as it
   # would be with the comparison taken out, under a code of its own
@@ -1384,7 +1387,11 @@ defmodule Herbrand.Check do
         %{code: code} = fault <- [Safety.check(rule)],
         code in [:unbound_head, :unbound_read, :wildcard_value] do
       live? = is_map_key(live.rules, index)
-      note = "a comparison of constants in this rule never holds, so an engine drops the rule"
+
+      note =
+        "a comparison of constants in this rule never holds, its own or one an inline " <>
+          "relation's rule comes to where it is written in, so an engine drops the rule"
+
       fault = %{fault | code: :impossible_unbound}
       fault = Map.update(fault, :notes, [note], &(&1 ++ [note]))
       unsafe(fault, rule, origin, live?, state, ctx)
