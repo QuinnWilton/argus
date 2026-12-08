@@ -169,6 +169,29 @@ defmodule Herbrand.WideningPropertyTest do
           do: place
     end
 
+    # The casts of a program that name an integer a type of another
+    # width.
+    defp widening_casts(%IR.Program{statements: statements} = program) do
+      ctx = Typing.context(program)
+
+      for %IR.Rule{heads: heads, body: body} <- statements,
+          env = Typing.variables(heads ++ body, ctx),
+          %IR.Cast{expr: inner, type: type} = cast <- Enum.flat_map(heads ++ body, &casts/1),
+          held = integer_type(inner, env, ctx),
+          held != nil and held != integer_type({:type, type}, env, ctx),
+          do: cast
+    end
+
+    defp casts(%IR.Atom{args: args}), do: Enum.flat_map(args, &casts/1)
+    defp casts(%IR.Not{literal: literal}), do: casts(literal)
+    defp casts(%IR.Compare{left: left, right: right}), do: casts(left) ++ casts(right)
+
+    defp casts(%IR.Aggregate{target: target, body: body}),
+      do: if(target, do: casts(target), else: []) ++ Enum.flat_map(body, &casts/1)
+
+    defp casts(%IR.Cast{expr: inner} = cast), do: [cast | casts(inner)]
+    defp casts(%_{} = value), do: value |> IR.parts() |> Enum.flat_map(&casts/1)
+
     defp places(heads, body, ctx) do
       columns =
         for %IR.Atom{relation: relation, args: args} <- heads,
@@ -239,6 +262,11 @@ defmodule Herbrand.WideningPropertyTest do
         for held <- [[] | alone] do
           lowered = Pass.lower(elaborated, held)
           assert Pass.used(lowered.program) -- held == [], shown(made)
+
+          # An engine that does not hold a widening is given none: no
+          # cast of its program changes an integer's width.
+          if :widening not in held,
+            do: assert(widening_casts(lowered.program) == [], shown(made))
 
           assert Answers.reference(lowered, inputs) == {:ok, answer},
                  "held #{inspect(held)}\n" <> shown(made)
