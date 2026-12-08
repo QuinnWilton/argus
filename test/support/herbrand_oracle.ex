@@ -59,6 +59,17 @@ defmodule Herbrand.Test.Oracle do
     end
   end
 
+  # The program lowered for FlowLog, where the check accepts it and its
+  # elaboration holds a cast that widens an integer. `nil` otherwise.
+  defp widened(program) do
+    with {:ok, elaborated} <- Check.elaborate(program, interface: false),
+         true <- Herbrand.Pass.Widen.used?(elaborated.program) do
+      Herbrand.Pass.lower(elaborated, :flowlog).program
+    else
+      _as_written -> nil
+    end
+  end
+
   # FlowLog reads `match(a, b)` as its string test whatever relation is
   # so named, so its verdict on a program with one is a verdict on
   # another program: it may accept it, or refuse it for what the test
@@ -69,6 +80,11 @@ defmodule Herbrand.Test.Oracle do
   `:agree`, or how the two verdicts on a program differ, in words a
   failing test can show. A program whose text FlowLog reads as another
   program (`H1304`) has no verdict of FlowLog's to differ from.
+
+  Herbrand lets two integer types meet where FlowLog's text asks for a
+  conversion, which lowering writes. A program the check accepts that
+  holds such a place is given to FlowLog lowered, as an engine would be
+  given it; any other is given as it is written.
   """
   @spec compare(Path.t(), Linked.t() | IR.Program.t(), Path.t()) :: :agree | String.t()
   def compare(tool, program, path) do
@@ -77,7 +93,7 @@ defmodule Herbrand.Test.Oracle do
     misread? =
       Enum.any?(Check.diagnostics(program), &(&1.severity == :error and &1.code in @misread))
 
-    case {flowlog(tool, ir, path), herbrand(program)} do
+    case {flowlog(tool, widened(program) || ir, path), herbrand(program)} do
       _misread when misread? ->
         :agree
 

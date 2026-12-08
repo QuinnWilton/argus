@@ -435,7 +435,7 @@ a row with any other word is refused, with the relation, the column and the
 word.
 
 **Casts.** `as(value, type)` reads a value as another type of the same
-representation. It is right where one value is meant as both types, and it
+representation (or an integer as a wider integer type). It is right where one value is meant as both types, and it
 is the only way a parent's value enters a subtype's column. Sealed and
 closed types take none.
 

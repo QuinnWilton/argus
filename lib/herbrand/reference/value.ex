@@ -774,6 +774,15 @@ defmodule Herbrand.Reference.Value do
   def truncate(_not_finite), do: :none
 
   @doc """
+  An integer as one of `type` (`to_int8` to `to_uint64`): the number
+  itself where the type holds it, and no value where it does not. No
+  conversion wraps or reads a number's bits as another type would.
+  """
+  @spec to_integer(integer(), int_type()) :: integer() | :none
+  def to_integer(value, type) when is_integer(value),
+    do: if(fits?(value, type), do: value, else: :none)
+
+  @doc """
   The 64 bits a float is hashed by: those of the `f64` of its value,
   with the one NaN as the quiet NaN of no payload.
   """

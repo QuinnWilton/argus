@@ -497,8 +497,10 @@ defmodule Herbrand.Test.Invariants do
   """
   # A pass that reads what another leaves: a range is lowered in a
   # program whose inline relations are written in (`Herbrand.Pass`), so
-  # the one is run alone with the other.
-  @needs %{range: [:inline]}
+  # the one is run alone with the other. So is a widening: the
+  # conversion it writes is one an inline test's negation cannot be
+  # written through (`Herbrand.Pass.Widen`).
+  @needs %{range: [:inline], widening: [:inline]}
 
   @spec passes_agree!(IR.Program.t(), Reference.rows(), shown()) :: :ok
   def passes_agree!(%IR.Program{} = program, inputs, shown) do

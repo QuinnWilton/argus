@@ -130,7 +130,8 @@ and `int64` is a type of its own.
 **Recognise it**: arithmetic that can pass 2³¹, a shift by 32 or more, a
 divisor nothing holds away from zero. **Keep the meaning**: declare the
 column `int64` where the width is wanted (a constant takes its column's type,
-and `as(40, int64)` gives one a type where nothing else does); guard a divisor
+`as(40, int64)` gives one a type where nothing else does, and a `number`
+beside an `int64` is computed with as an `int64`); guard a divisor
 as Soufflé rules already must (`x / max(y, 1)` means the same in both). A rule
 that relied on wrapping has no spelling. **tested**
 

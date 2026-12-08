@@ -72,14 +72,62 @@ defmodule Herbrand.Faults do
         new: "      members == nil or is_binary(text) ->\n        nil\n"
       },
       %{
-        name: "integers-declared-as-the-narrower",
+        name: "integers-meet-at-the-narrower",
         what:
-          "two integer types that meet are said to be declared with the narrower one, " <>
-            "which does not hold the other's values",
+          "two integer types meet at the narrower one, which does not hold the other's " <>
+            "values",
         file: "lib/herbrand/check/types.ex",
         old:
           "    low = min(first.first, second.first)\n    high = max(first.last, second.last)\n",
         new: "    low = max(first.first, second.first)\n    high = min(first.last, second.last)\n"
+      },
+      %{
+        name: "integer-into-a-narrower-column",
+        what:
+          "an integer fills a head's column, and is cast to a type, wherever some type " <>
+            "holds both: an `int64` is derived into a `number` column with nothing written",
+        file: "lib/herbrand/check/types.ex",
+        old:
+          "    do: integer?(kind) and integer?(expected) and holding(kind, expected) == expected\n",
+        new: "    do: integer?(kind) and integer?(expected) and holding(kind, expected) != nil\n"
+      },
+      %{
+        name: "head-widening-unwritten",
+        what:
+          "the elaboration leaves an integer in a head's column of a wider type as it is, " <>
+            "so a reader of the elaborated program meets two types in one place",
+        file: "lib/herbrand/elaborate.ex",
+        old: "      Types.holding(held, asked) == asked -> %IR.Cast{expr: value, type: asked}\n",
+        new: "      Types.holding(held, asked) == asked -> value\n"
+      },
+      %{
+        name: "arithmetic-at-its-first-operands-type",
+        what:
+          "arithmetic of two integer types is typed by its first operand, as it was when " <>
+            "the two could not meet: `(tiny + wide) * other` is widened as an `int8`",
+        file: "lib/herbrand/typing.ex",
+        old: "         wide when wide != nil <- Types.holding(one, other) do\n",
+        new: "         wide when wide != nil <- one do\n"
+      },
+      %{
+        name: "conversion-out-of-its-type",
+        what:
+          "a conversion to an integer type has a value where the type does not hold the " <>
+            "number: `to_int8(128)` is 128",
+        file: "lib/herbrand/reference/value.ex",
+        old:
+          "  def to_integer(value, type) when is_integer(value),\n" <>
+            "    do: if(fits?(value, type), do: value, else: :none)\n",
+        new: "  def to_integer(value, _type) when is_integer(value), do: value\n"
+      },
+      %{
+        name: "widening-cast-left-to-the-engine",
+        what:
+          "lowering leaves a cast that widens an integer as a cast, which an engine of " <>
+            "widths reads as a value of the narrower type",
+        file: "lib/herbrand/pass/widen.ex",
+        old: "      type == asked ->\n        conversion(inner, asked)\n",
+        new: "      type == asked ->\n        %{cast | expr: inner}\n"
       },
       %{
         name: "mixed-float-help-of-one-side",

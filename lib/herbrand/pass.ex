@@ -41,6 +41,7 @@ defmodule Herbrand.Pass do
   | `:constructors` | `Herbrand.Pass.Constructors` | ids, and a relation for each constructor |
   | `:closed` | `Herbrand.Pass.Closed` | a closed type as the subtype of `symbol` it is, its members left out |
   | `:sealed` | `Herbrand.Pass.Sealed` | a sealed subtype as the subtype it is, its makers left out |
+  | `:widening` | `Herbrand.Pass.Widen` | the conversion to a wider integer type (`to_int64(x)`) where a cast names an integer one |
 
   A pass reads a program with no component in it: the checker
   instantiates a program's components as it elaborates it
@@ -148,6 +149,7 @@ defmodule Herbrand.Pass do
   alias Herbrand.Pass.Prefer
   alias Herbrand.Pass.Range
   alias Herbrand.Pass.Sealed
+  alias Herbrand.Pass.Widen
   alias Herbrand.Pass.Witness
   alias Herbrand.Values.Resolve
 
@@ -163,6 +165,7 @@ defmodule Herbrand.Pass do
           | :constructors
           | :closed
           | :sealed
+          | :widening
 
   @typedoc "An engine whose features are known here."
   @type engine :: :reference | :flowlog
@@ -196,7 +199,8 @@ defmodule Herbrand.Pass do
     Prefer,
     Constructors,
     Closed,
-    Sealed
+    Sealed,
+    Widen
   ]
 
   @engines %{
@@ -210,7 +214,8 @@ defmodule Herbrand.Pass do
       :prefer,
       :constructors,
       :closed,
-      :sealed
+      :sealed,
+      :widening
     ],
     flowlog: []
   }

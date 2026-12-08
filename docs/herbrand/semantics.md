@@ -404,6 +404,8 @@ The partial functions:
   "Numbers of two types") whose nearest `f64` is finite.
 - <a id="partial.ftoi"></a>`trunc(x)` has a value when `x` is a number and, with its fraction dropped,
   fits `int32`: an infinity and a NaN have none.
+- <a id="partial.to-integer"></a>A conversion to an integer type (`to_int8(n)` to `to_uint64(n)`) has a value
+  when the type holds the number `n` is (see "Numbers of two types").
 - Integer arithmetic has no value when its result leaves the type's width
   (see "Integers"). Float arithmetic always has a value ("Floats").
 
@@ -593,6 +595,36 @@ the group, which is a negation in the next stratum.
 constant takes the type of what it is compared or combined with, or of the
 column it is written into.
 
+<a id="integer.widening"></a>Two integer types meet at the narrowest integer type that holds every value
+of both: a type and a wider one of its sign at the wider (`int32` and `int64`
+at `int64`), and a signed and an unsigned type at the signed type wider than
+both (`int32` and `uint32` at `int64`, `int8` and `uint8` at `int16`).
+`uint64` and a signed type meet at none. An integer is the same number at
+every type that holds it, so nothing is lost where two meet, and nothing need
+be written:
+
+- an operator's two operands are at the type they meet at, which is the
+  type of its result. Each operator meets its own two: in `1000 * q * p`,
+  with `q` an `int32` and `p` an `int64`, `1000 * q` is at `int32`, and has
+  no value where it leaves an `int32`, and its product with `p` is at
+  `int64`;
+- the two sides of a comparison are compared at the type they meet at, each
+  computed at its own;
+- `min(a, b)` and `max(a, b)` are at the type their values meet at;
+- an integer in a head fills a column of an integer type that holds every
+  value of its own, and so does a component of a record written there. (The
+  key of a demanded relation is an argument of its demand relation's atom
+  too, and is of the key column's own type: a narrower value is cast there,
+  `as(x, int64)`.)
+
+`as(x, int64)` says the same of one value: an integer as a type that holds
+every value of its own, where a rule wants the wider type sooner
+(`1000 * as(q, int64) * p` is at `int64` throughout). Nowhere else do two
+types meet: an atom's column binds or tests a variable at the column's own
+type, a function takes the types it names, and a type that does not hold
+every value of another is reached by a conversion that may have no value
+("Numbers of two types").
+
 <a id="integer.overflow"></a>Arithmetic whose result leaves the type's width has no value, so the rule
 derives no row from that binding. This holds for `+`, `-`, `*`, `**`, a left
 shift, the least integer divided by -1, a `sum`, and a `count` written into a
@@ -620,7 +652,8 @@ The operators:
 
 <a id="extremum.value"></a>`min(a, b)` and `max(a, b)` are the least and the greatest of two values or
 more, numbers of one type, which is the function's own: a constant among
-them takes it. Floats order as "Floats" says.
+them takes it, and integers of two types are at the type they meet at
+(`integer.widening`). Floats order as "Floats" says.
 
 ## Strings
 
@@ -685,7 +718,7 @@ tells the two zeros apart, or two NaNs.
   takes the type of what it is compared or combined with, or of the column
   it is written into, and is an `f32` where nothing says.
 - <a id="float.mixed"></a>Arithmetic, a comparison, `min` and `max` are of values of one type: a
-  float and an integer do not mix, and neither do the two widths
+  float and an integer do not mix, and neither do the two widths of float
   (`H0404`, `H0407`, `H0411`). `to_float` and `trunc` convert. `-x` is zero
   less `x` at the type of `x`: `0.0 - x` of a float.
 - <a id="float.to-string"></a>`to_string(x)` is the shortest decimal that reads back as the same float of
@@ -713,12 +746,13 @@ tells the two zeros apart, or two NaNs.
 
 ## Numbers of two types
 
-Nothing converts a value without being asked: `as` names a value's type and
-changes no value, so it is between types of one representation (`H0504`).
-An integer becomes a float and a float an `int32` by the two functions below.
-No function makes an integer of one type from an integer of another: columns
-whose values meet in arithmetic or in a comparison are declared with one
-type, and an integer constant takes the type of what it meets.
+No value is changed without being asked. `as` names a value's type and
+changes no value, so it is between types of one representation, or from an
+integer type to one that holds its every value (`H0504`); two integer types
+meet where no value can be lost ("Integers", `integer.widening`), and an
+integer constant takes the type of what it meets. A value that another type
+may not hold is taken there by a function, which has no value where the type
+does not hold it:
 
 - <a id="convert.to-float"></a>`to_float(v)` is an `f64`: the float nearest an integer of any type (a tie
   to the even one, which only an integer past 2⁵³ can be); a float of either
@@ -729,6 +763,16 @@ type, and an integer constant takes the type of what it meets.
   none.
 - <a id="convert.ftoi"></a>`trunc(x)` is the `int32` a float is with its fraction dropped: `trunc(-1.7)`
   is `-1`.
+- <a id="convert.to-integer"></a>`to_int8(n)`, `to_int16(n)`, `to_int32(n)`, `to_int64(n)`, `to_uint8(n)`,
+  `to_uint16(n)`, `to_uint32(n)` and `to_uint64(n)` are each the number an
+  integer of any type is, at the type the function names. The value is the
+  same number or there is none: `to_int8(127)` is 127 and `to_int8(128)` has
+  no value, `to_uint32(-1)` has none, and `to_int32` of a `uint32` past
+  2,147,483,647 has none. No conversion wraps, takes the nearest number the
+  type holds, or reads a number's bits as another type would. It is what
+  arithmetic that leaves its type is (`integer.overflow`): no value, and so
+  no row. A conversion to a type that holds every value of its operand's
+  always has one, and is what `as` says.
 
 ## Limits
 

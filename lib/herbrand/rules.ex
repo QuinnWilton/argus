@@ -143,15 +143,34 @@ defmodule Herbrand.Rules do
   and arithmetic whose result leaves its type has no value, so the rule
   derives no row from it.
 
-  Arithmetic and comparisons are of values of one type, and nothing
-  converts one without being asked (`H0407`, `H0404`). `to_float(x)`
-  is the `f64` of any number and `trunc(x)` the `number` of a float;
-  an integer constant takes the type of what it meets. No function
-  makes an integer of one type from an integer of another, so two
-  columns whose values meet are declared with one type: a `number`
-  column multiplied by an `int64` one is declared `int64`, which holds
-  every `number`, and its rows need no change. The checker's help says
-  which column and which type.
+  Arithmetic and comparisons are of values of one type. Integers of
+  two types meet with nothing written, wherever no value can be lost:
+  the operands of an operator, the sides of a comparison and the
+  values of `min` and `max` are at the narrowest type that holds every
+  value of both (a `number` and an `int64` at `int64`, a `number` and
+  a `uint32` at `int64`), and an integer fills a head's column of a
+  type that holds every value of its own. An integer constant takes
+  the type of what it meets.
+
+  Each operator meets its own two operands. `1000 * q * p`, with `q` a
+  `number` and `p` an `int64`, multiplies `1000 * q` as `number`s and
+  the product by `p` as `int64`s, so where `1000 * q` may leave a
+  `number`, name `q` the wider type first: `1000 * as(q, int64) * p`.
+  `as(x, type)` of an integer names it a type that holds every value
+  of its own, and changes no value.
+
+  Nothing else is converted without being asked (`H0407`, `H0404`,
+  `H0414`). A type that may not hold the number is reached by a
+  function named for it, `to_int8(x)`, `to_int16`, `to_int32`,
+  `to_int64`, `to_uint8`, `to_uint16`, `to_uint32` and `to_uint64`:
+  the same number at that type, and no value where the type does not
+  hold it, so the rule derives no row there, as it derives none from
+  arithmetic that leaves its type. `uint64` and a signed type have no
+  type that holds both, and one side is converted. An atom's column
+  binds or tests a variable at the column's own type (`H0401`): two
+  columns of two integer types are two variables, compared. An
+  integer and a float do not meet either: `to_float(x)` is the `f64`
+  of any number and `trunc(x)` the `number` of a float.
 
   ## Atoms
 
@@ -236,7 +255,8 @@ defmodule Herbrand.Rules do
   count(edge(from: f))`, and `sum`, `min` and `max` take `over:` (see
   "Aggregates" below); `as(x, type)` is `x` read
   as another type of the same representation, which a nominal subtype
-  needs where two of them meet on purpose (`v = as(f, instr_id)`).
+  needs where two of them meet on purpose (`v = as(f, instr_id)`), or
+  an integer as a wider integer type (`as(n, int64)`).
 
   A module attribute is the constant it holds. `@quest_cost` in a rule
   or a fact is the value the attribute has at that place in the module,

@@ -1230,6 +1230,186 @@ defmodule Herbrand.Conformance.Dialect do
              ]),
            "wide" => [[1], [9_000_000_000]]
          }}
+      ),
+      c(
+        "two integer types meet at the type that holds both, each operator its own two",
+        ~w[integer.widening integer.overflow],
+        [:arithmetic, :conversions, :extrema, :head_expression, :integer_types, :overflow, :sum],
+        """
+        .decl q(i: symbol, n: number, p: int64) mutable
+        .input q
+        .decl s(i: symbol, t: int8, u: uint32) mutable
+        .input s
+        .decl cost(i: symbol, c: int64)
+        .output cost
+        cost(i, 1000 * n * p) :- q(i, n, p).
+        .decl early(i: symbol, c: int64)
+        .output early
+        early(i, 1000 * as(n, int64) * p) :- q(i, n, p).
+        .decl held(i: symbol, n: int64)
+        .output held
+        held(i, n) :- q(i, n, _).
+        .decl less(i: symbol)
+        .output less
+        less(i) :- q(i, n, p), n < p.
+        .decl signs(i: symbol, m: int64, d: int64)
+        .output signs
+        signs(i, min(t, u), t - u) :- s(i, t, u).
+        .decl same(i: symbol)
+        .output same
+        same(i) :- q(i, n, p), s(i, t, _), n = p, t <= n.
+        .decl grown(i: symbol, x: int64)
+        .output grown
+        grown(i, x) :- q(i, n, _), s(i, t, _), x = n + t.
+        .decl total(i: symbol, x: int64)
+        .output total
+        total(i, x) :- q(i, _, _), x = sum n : { q(i, n, _) }.
+        """,
+        %{
+          "q" => [
+            ["a", 3, 5_000_000_000],
+            ["b", 3_000_000, 7],
+            ["c", -4, -4],
+            ["d", 2_147_483_647, 2_147_483_647],
+            ["d", 1, 9]
+          ],
+          "s" => [["a", -128, 4_294_967_295], ["c", 127, 0], ["d", 1, 1]]
+        },
+        {:ok,
+         %{
+           # `1000 * n` is of `number`s, and leaves a `number` for `b` and `d`.
+           "cost" => [["a", 15_000_000_000_000], ["c", 16_000], ["d", 9000]],
+           "early" =>
+             rows([["a", 15_000_000_000_000], ["b", 21_000_000_000], ["c", 16_000], ["d", 9000]]),
+           "held" =>
+             rows([["a", 3], ["b", 3_000_000], ["c", -4], ["d", 1], ["d", 2_147_483_647]]),
+           "less" => [["a"], ["d"]],
+           # An `int8` and a `uint32` meet at `int64`.
+           "signs" => [["a", -128, -4_294_967_423], ["c", 0, 127], ["d", 1, 0]],
+           "same" => [["d"]],
+           # `n + t` is of `number`s, and leaves a `number` for `d`'s greatest.
+           "grown" => [["a", -125], ["c", 123], ["d", 2]],
+           # A sum is held to its targets' type before it meets the column's.
+           "total" => [["a", 3], ["b", 3_000_000], ["c", -4]]
+         }}
+      ),
+      c(
+        "a conversion to an integer type is the same number, where the type holds it",
+        ~w[convert.to-integer partial.to-integer],
+        [:conversions, :integer_types, :partial],
+        """
+        .decl n(i: symbol, big: int64, small: int8, u: uint64) mutable
+        .input n
+        .decl narrowed(i: symbol, v: int8)
+        .output narrowed
+        narrowed(i, to_int8(big)) :- n(i, big, _, _).
+        .decl unsigned(i: symbol, v: uint32)
+        .output unsigned
+        unsigned(i, to_uint32(big)) :- n(i, big, _, _).
+        .decl signed(i: symbol, v: int64)
+        .output signed
+        signed(i, to_int64(u)) :- n(i, _, _, u).
+        .decl widened(i: symbol, v: int64)
+        .output widened
+        widened(i, to_int64(small)) :- n(i, _, small, _).
+        .decl fits(i: symbol)
+        .output fits
+        fits(i) :- n(i, big, _, _), to_int8(big) < 100.
+        .decl mixed(i: symbol, v: uint64)
+        .output mixed
+        mixed(i, to_uint64(big) + u) :- n(i, big, _, u).
+        .decl never(i: symbol, v: int8)
+        .output never
+        never(i, to_int8(300)) :- n(i, _, _, _).
+        """,
+        %{
+          "n" => [
+            ["a", 127, -128, 0],
+            ["b", 128, 127, 18_446_744_073_709_551_615],
+            ["c", -1, -1, 9_223_372_036_854_775_807],
+            ["d", 4_294_967_295, 0, 9_223_372_036_854_775_808],
+            ["e", -129, 5, 1]
+          ]
+        },
+        {:ok,
+         %{
+           "narrowed" => [["a", 127], ["c", -1]],
+           "unsigned" => [["a", 127], ["b", 128], ["d", 4_294_967_295]],
+           "signed" => [["a", 0], ["c", 9_223_372_036_854_775_807], ["e", 1]],
+           "widened" => [["a", -128], ["b", 127], ["c", -1], ["d", 0], ["e", 5]],
+           "fits" => [["c"]],
+           "mixed" => [["a", 127], ["d", 9_223_372_041_149_743_103]],
+           "never" => []
+         }}
+      ),
+      c(
+        "an inline test of two integer types is read, and negated, at the type they meet at",
+        ~w[integer.widening inline.negated],
+        [:inline, :integer_types, :negation],
+        """
+        .decl w(i: symbol, n: number, p: int64) mutable
+        .input w
+        .decl below(n: number, p: int64)
+        below(n, p) :- n < p.
+        .decl under(i: symbol)
+        .output under
+        under(i) :- w(i, n, p), below(n, p).
+        .decl over(i: symbol)
+        .output over
+        over(i) :- w(i, n, p), !below(n, p).
+        """,
+        %{"w" => [["a", 1, 5_000_000_000], ["b", 5, 5], ["c", 9, -9_000_000_000]]},
+        {:ok, %{"under" => [["a"]], "over" => [["b"], ["c"]]}},
+        inline: ["below"]
+      ),
+      c(
+        "a demanded relation's key of a wider type is asked for by a narrower value cast to it",
+        ~w[integer.widening demand.value],
+        [:demand, :head_expression, :integer_types],
+        @numbers <>
+          """
+          .decl want(k: int64) mutable
+          .input want
+          .decl asked(k: int64)
+          asked(k) :- want(k).
+          .decl wide(k: int64, y: int64)
+          .output wide
+          wide(as(x, int64), x * 2) :- n(x).
+          """,
+        %{"n" => [[1], [2], [3]], "want" => [[2], [5_000_000_000]]},
+        {:ok, %{"wide" => [[2, 4]]}},
+        demand: %{"wide" => {"asked", ["k"]}}
+      ),
+      c(
+        "a record's component and a value of another integer type meet as two values do",
+        ~w[integer.widening convert.to-integer],
+        [:conversions, :integer_types, :tuple],
+        """
+        .type pair = (a: number, b: int64)
+        .decl w(i: symbol, n: number, p: int64) mutable
+        .input w
+        .decl made(i: symbol, t: pair)
+        made(i, (n, n)) :- w(i, n, _).
+        .decl equal(i: symbol)
+        .output equal
+        equal(i) :- made(i, t), w(i, n, p), t = (n, p).
+        .decl narrow(i: symbol)
+        .output narrow
+        narrow(i) :- made(i, t), w(i, _, p), t = (p, p).
+        .decl apart(i: symbol, b: int64)
+        .output apart
+        apart(i, a + b) :- made(i, t), t = (a, b).
+        """,
+        %{
+          "w" => [["a", 1, 5_000_000_000], ["b", 5, 5], ["c", 9, -9_000_000_000], ["d", 7, 7]]
+        },
+        {:ok,
+         %{
+           "equal" => [["b"], ["d"]],
+           # No `number` is 5,000,000,000, so no record's first component is.
+           "narrow" => [["b"], ["d"]],
+           "apart" => [["a", 2], ["b", 10], ["c", 18], ["d", 14]]
+         }}
       )
     ]
   end

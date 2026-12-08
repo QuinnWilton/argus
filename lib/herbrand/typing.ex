@@ -33,8 +33,11 @@ defmodule Herbrand.Typing do
   # what it keeps, so that a relation made for a variable declares it
   # as the program does.
 
+  alias Herbrand.Check.Types
   alias Herbrand.IR
   alias Herbrand.Values.Schema
+
+  @functions Herbrand.Vocabulary.functions()
 
   @typedoc "What a rule is typed against: the types, and each relation's columns by its name in lower case."
   @type ctx :: %{schema: Schema.t(), relations: %{String.t() => [IR.Field.t()]}}
@@ -205,26 +208,52 @@ defmodule Herbrand.Typing do
   def type_of(%IR.Bool{}, _env, _ctx), do: :bool
 
   def type_of(%IR.BinOp{left: left, right: right}, env, ctx),
-    do: type_of(left, env, ctx) || type_of(right, env, ctx)
-
-  def type_of(%IR.Call{name: name}, _env, _ctx) when name in ~w[strlen to_number trunc],
-    do: :int32
-
-  def type_of(%IR.Call{name: name}, _env, _ctx) when name in ~w[hash id_low], do: :uint64
-  def type_of(%IR.Call{name: name}, _env, _ctx) when name in ~w[hash128 id_with], do: :id128
-  def type_of(%IR.Call{name: "to_float"}, _env, _ctx), do: :f64
+    do: meeting(type_of(left, env, ctx), type_of(right, env, ctx), ctx)
 
   # `min`, `max` and `range` are of their arguments' one type.
-  def type_of(%IR.Call{name: name, args: args}, env, ctx) when name in ~w[min max range],
-    do: Enum.find_value(args, &type_of(&1, env, ctx))
+  def type_of(%IR.Call{name: name, args: args}, env, ctx) when name in ~w[min max range] do
+    Enum.reduce(args, nil, &meeting(&2, type_of(&1, env, ctx), ctx))
+  end
 
-  def type_of(%IR.Call{}, _env, _ctx), do: :symbol
+  # Any other function answers the type the language gives it.
+  def type_of(%IR.Call{name: name}, _env, _ctx) do
+    case @functions do
+      %{^name => {:variadic, _takes, answers}} -> answers
+      %{^name => {_takes, answers}} -> answers
+      _external -> :symbol
+    end
+  end
 
   # A count is a number of whatever width it meets, and a mean a float
   # of whatever width, whatever it is the mean of.
   def type_of(%IR.Aggregate{op: op}, _env, _ctx) when op in [:count, :mean], do: nil
   def type_of(%IR.Aggregate{target: target}, env, ctx), do: type_of(target, env, ctx)
   def type_of(_other, _env, _ctx), do: nil
+
+  # The type two operands of one operation have together: the type of
+  # either where they are of one, which a checked program's are but
+  # for two integer types as its author wrote them. Those meet at the
+  # narrowest integer type that holds every value of both
+  # (`Herbrand.Check.Types.holding/2`), and the elaboration writes the
+  # widening out (`Herbrand.Elaborate`), so only it reads a rule where
+  # this is not the first operand's type.
+  defp meeting(nil, type, _ctx), do: type
+  defp meeting(type, nil, _ctx), do: type
+
+  defp meeting(left, right, ctx) do
+    with one when one != nil <- primitive(left, ctx),
+         other when other != nil and other != one <- primitive(right, ctx),
+         true <- Types.integer?(one) and Types.integer?(other),
+         wide when wide != nil <- Types.holding(one, other) do
+      cond do
+        wide == one -> left
+        wide == other -> right
+        true -> wide
+      end
+    else
+      _one_type -> left
+    end
+  end
 
   @doc """
   The primitive a type is held as: its own, or the one a subtype or an

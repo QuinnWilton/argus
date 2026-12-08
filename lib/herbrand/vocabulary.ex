@@ -199,7 +199,8 @@ defmodule Herbrand.Vocabulary do
   @numbers @integer_types ++ [:f32, :f64]
   @numeric_or_bool @numbers ++ [:bool]
 
-  # `hash` and `hash128` take one argument or more.
+  # `hash` and `hash128` take one argument or more. There is a
+  # conversion to each integer type, named for it.
   @functions %{
     "strlen" => {[[:symbol]], :int32},
     "substr" => {[[:symbol], [:int32], [:int32]], :symbol},
@@ -207,6 +208,14 @@ defmodule Herbrand.Vocabulary do
     "to_number" => {[[:symbol]], :int32},
     "to_float" => {[[:symbol | @numbers]], :f64},
     "trunc" => {[[:f32, :f64]], :int32},
+    "to_int8" => {[@integer_types], :int8},
+    "to_int16" => {[@integer_types], :int16},
+    "to_int32" => {[@integer_types], :int32},
+    "to_int64" => {[@integer_types], :int64},
+    "to_uint8" => {[@integer_types], :uint8},
+    "to_uint16" => {[@integer_types], :uint16},
+    "to_uint32" => {[@integer_types], :uint32},
+    "to_uint64" => {[@integer_types], :uint64},
     "cat" => {[[:symbol], [:symbol]], :symbol},
     "hash" => {:variadic, [:symbol | @numeric_or_bool], :uint64},
     "hash128" => {:variadic, [:symbol, :id128 | @numeric_or_bool], :id128},

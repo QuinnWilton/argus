@@ -1242,6 +1242,13 @@ defmodule Herbrand.Reference do
     end
   end
 
+  defp value({:to_integer, type, arg}, binding, env) do
+    case value(arg, binding, env) do
+      :none -> :none
+      value -> Value.to_integer(value, type)
+    end
+  end
+
   defp value({:extremum, which, args}, binding, env) do
     case values(args, binding, env) do
       :none -> :none

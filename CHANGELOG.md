@@ -7,6 +7,37 @@ which a change appeared; older names and APIs may have changed since then.
 
 ### Added
 
+- Integers of two types meet in a rule with nothing written, wherever no
+  value can be lost. The operands of an arithmetic operator, the sides
+  of a comparison and the values of `min` and `max` are at the
+  narrowest integer type that holds every value of both (a `number` and
+  an `int64` at `int64`, a `number` and a `uint32` at `int64`), and an
+  integer fills a head's column of a type that holds every value of
+  its own. `1000 * q * p`, with `q: number` and `p: int64`, checks as
+  it is written, where it was `H0407`. Each operator meets its own two
+  operands, so `1000 * q` is of `number`s and has no value where it
+  leaves one: `as(q, int64)` names an integer a wider type where a rule
+  wants it sooner (`1000 * as(q, int64) * p`), and changes no value.
+
+  What may lose a value is written, as a function named for the type it
+  converts to: `to_int8`, `to_int16`, `to_int32`, `to_int64`,
+  `to_uint8`, `to_uint16`, `to_uint32` and `to_uint64`. Each is the same
+  number at its type and has no value where the type does not hold it,
+  so the rule derives no row there, as it derives none from arithmetic
+  that leaves its type. `uint64` and a signed type have no type that
+  holds both, and one side is converted. An atom's column still binds
+  or tests a variable at the column's own type (`H0401`), a function
+  takes the types it names, and an integer and a float are converted by
+  `to_float` and `trunc`. `docs/herbrand/semantics.md`, "Integers" and
+  "Numbers of two types".
+
+  The checker's elaboration writes each widening out as a cast, and a
+  new lowering pass, `Herbrand.Pass.Widen` (the feature `:widening`),
+  writes the cast as FlowLog's conversion. FlowLog gains the eight
+  conversions for it: the engine pin moves to the fork's
+  `ddf015febb37353eec14e0cd35cc1f599211d36d`, so every engine is built
+  again on first use.
+
 - A statement's own constants read a module attribute, as a rule's and a
   fact's values do: a limit's rows (`limit reaches, @closure_rows`), an
   output's file, a rule's tier, a type's `bound:`, a list's `max:` and a
@@ -48,16 +79,17 @@ which a change appeared; older names and APIs may have changed since then.
   the same of the same rows, the first fault by input's name, row and
   column. `Herbrand.FlowLog.Prepared` holds `columns` where it held
   `closed`.
-- `H0407` and `H0404` say what to write where two number types meet,
-  by the rule's own names. An integer and a float: the conversion
-  (`to_float(q)`, and `trunc(p)` beside a `number`; both sides beside
-  an `f32`). A constant of the other kind: how it is written (`2.0`).
-  Two integer types, which no function converts between: the column to
-  declare and the type that holds every value of both ("declare
-  `ingredient.q` (`q`) a `int64`, which holds every `number`"). The
-  help was "convert one side: `to_float(n)` or `trunc(x)`" for all of
-  them, which answers none of the integer cases. The documentation of a
-  column's type says that `number` is 32 bits.
+- `H0407` and `H0404` say what to write where two number types that do
+  not meet are computed with or compared, by the rule's own names. An
+  integer and a float: the conversion (`to_float(q)`, and `trunc(p)`
+  beside a `number`; both sides beside an `f32`). A constant of the
+  other kind: how it is written (`2.0`). A `uint64` and a signed
+  integer: the conversion of either side, and where each has no value.
+  `H0414` and `H0504` name the conversion for an integer where a
+  narrower type is held (`to_int32(x)`), and `H0401` says how two
+  columns of two integer types are joined. The help was "convert one
+  side: `to_float(n)` or `trunc(x)`" for all of them. The
+  documentation of a column's type says that `number` is 32 bits.
 - An expression of the wrong type as an atom's argument is reported at
   the argument, as a constant there is: `held(id: i, pos: "a" <> i)`
   with `pos: number` is `H0402`, "a string is given where `held.pos`

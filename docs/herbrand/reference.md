@@ -213,7 +213,8 @@ iex> diagnostic.code
 
 `as(value, type)` reads a value as another type of the same representation
 (`as(l, sku)`). It is for the place where one value is meant as both types,
-and a sealed or closed type takes none.
+and a sealed or closed type takes none. It also names an integer a wider
+integer type (`as(n, int64)`), which changes no value either.
 
 ## Rules and facts
 
@@ -274,12 +275,12 @@ argument that is not read, write `_`, `_owner`, or leave the field out.
 |---|---|
 | `1`, `-1`, `1.5`, `"text"`, `true`, `false` | A constant. A whole number takes the integer type its place asks for (`H0403` where it does not fit). |
 | `@name` | The constant a module attribute holds where the statement is written: an integer, a float, a string or a boolean, in a rule or a fact and where a statement takes a number or a string (`limit reaches, @rows`, `file: @name`, `tier: @late`, `bound: @values`, `list(symbol, max: @size)`, `one_of(@member, ...)`). One that holds anything else, or is not set, is refused there. |
-| `a + b`, `a - b`, `a * b`, `a ** b`, `-a` | Arithmetic of one number type (`H0407`). An integer result that leaves its type's width has no value: the rule derives no row for that binding. A float's always has one, an infinity or the NaN where no number is. |
+| `a + b`, `a - b`, `a * b`, `a ** b`, `-a` | Arithmetic of one number type (`H0407`). Integers of two types are at the narrowest type that holds both ([Integers of two types](#integers-of-two-types)). An integer result that leaves its type's width has no value: the rule derives no row for that binding. A float's always has one, an infinity or the NaN where no number is. |
 | `a / b`, `div(a, b)`, `rem(a, b)` | Division, and its remainder. On integers `/` truncates toward zero and `rem` has the sign of `a`. A division by zero has no value: the rule derives no row for that binding. |
 | `band(a, b)`, `bor(a, b)`, `bxor(a, b)`, `bnot(a)` | Bitwise, on integers. `&&&` and `\|\|\|` spell `band` and `bor`. |
 | `bshl(a, n)`, `bshr(a, n)`, `bshru(a, n)` | Shifts: left, right keeping the sign, right filling with zeros. `<<<`, `>>>`, `bsl` and `bsr` spell the first two. |
 | `a <> b` | Concatenation. |
-| `min(a, b, ...)`, `max(a, b, ...)` | The least or greatest of two or more numbers of one type. |
+| `min(a, b, ...)`, `max(a, b, ...)` | The least or greatest of two or more numbers of one type, or integers of types one type holds. |
 | `x = range(a, b)` | Each whole number from `a` toward `b`, and not `b`. Alone on one side of an `=` (`H0905`). |
 | `strlen(s)` | A string's length, in characters. |
 | `substr(s, start, length)` | A slice, counted in characters. A `start` past the end, or a negative `length`, has no value. |
@@ -287,10 +288,11 @@ argument that is not read, write `_`, `_owner`, or leave the field out.
 | `to_number(s)` | Text read as a 32-bit integer: an optional sign and digits. Any other text has no value. |
 | `to_float(x)` | A number, or text, as an `f64`. |
 | `trunc(x)` | A float's whole part, as a `number`. |
+| `to_int8(n)`, `to_int16(n)`, `to_int32(n)`, `to_int64(n)`, `to_uint8(n)`, `to_uint16(n)`, `to_uint32(n)`, `to_uint64(n)` | An integer of any type as the type named: the same number, and no value where the type does not hold it (`to_int8(128)`, `to_uint32(-1)`), so the rule derives no row for that binding. |
 | `hash(a, ...)` | A `uint64` hash of one value or more. |
 | `hash128(a, ...)` | An `id128` made of one value or more. |
 | `id_with(id, n, m)`, `id_low(id)` | An `id128` with two integers mixed in, and an id's low 64 bits. Lowering uses them for value ids; a rule seldom does. |
-| `as(x, type)` | `x` read as another type of the same representation (`H0504`). |
+| `as(x, type)` | `x` read as another type of the same representation, or an integer as an integer type that holds every value of its own (`as(n, int64)`); no value changes (`H0504`). |
 | `{a, b}` | A record's tuple, built or taken apart; `_` skips a component. |
 | `{:name, a, b}`, `[]`, `[head \| tail]`, `[a, b]` | A union's value and a list ([Union values and lists](#union-values-and-lists)). |
 | `count(body)`, `sum(x, over: body)`, `min(x, over: body)`, `max(x, over: body)` | Aggregates ([Aggregates](#aggregates)). |
@@ -299,6 +301,64 @@ Any other name called as a function is `H0412`. A function that has no value
 for its arguments (a division by zero, `to_number("x")`, a slice from past
 the end) derives no row for that binding, wherever the expression stands;
 the solve neither stops nor answers a default.
+
+### Integers of two types
+
+Integers of two types meet with nothing written wherever no value can be
+lost. The operands of an arithmetic operator, the sides of a comparison and
+the values of `min` and `max` are at the narrowest integer type that holds
+every value of both: a `number` and an `int64` at `int64`, a `number` and a
+`uint32` at `int64`. An integer in a head fills a column of an integer type
+that holds every value of its own.
+
+```elixir
+defmodule Stockroom.Rules.Worth do
+  use Herbrand.Rules
+
+  input held(item: symbol, count: number)
+  input priced(item: symbol, thousandths: int64)
+
+  relation worth(item: symbol, thousandths: int64)
+  output worth
+
+  # `c` is a `number` and `p` an `int64`: the product is an `int64`.
+  rule worth(i, c * p), do: held(i, c) and priced(i, p)
+
+  relation counted(item: symbol, count: int64)
+  output counted
+
+  # A `number` fills an `int64` column.
+  rule counted(i, c), do: held(i, c)
+
+  relation small(item: symbol, count: int8)
+  output small
+
+  # An `int8` does not hold every `number`: only the items it holds.
+  rule small(i, to_int8(c)), do: held(i, c)
+end
+```
+
+```elixir
+iex> Herbrand.solve(Stockroom.Rules.Worth, %{held: [["bolt", 3], ["nut", 4000]], priced: [["bolt", 5_000_000_000]]})
+{:ok, %{"counted" => [["bolt", 3], ["nut", 4000]], "small" => [["bolt", 3]], "worth" => [["bolt", 15000000000]]}}
+```
+
+Each operator meets its own two operands. In `1000 * c * p` the product
+`1000 * c` is of `number`s, and has no value where it leaves a `number`,
+before it meets `p`. `as(c, int64)` names `c` the wider type where the rule
+wants it sooner: `1000 * as(c, int64) * p` is of `int64`s throughout.
+
+What may lose a value is written, as a function named for the type it
+converts to: `to_int8`, `to_int16`, `to_int32`, `to_int64`, `to_uint8`,
+`to_uint16`, `to_uint32` and `to_uint64`. Each has no value where its type
+does not hold the number, so the rule derives no row there. That is a
+narrower type, a signed integer where an unsigned type is held, and an
+unsigned one where the signed type of its width is. `uint64` and a signed
+type have no type that holds both, so one side of the two is converted
+(`H0407`, `H0404`). An atom's column binds or tests a variable at its own
+type (`H0401`): two columns of two integer types are named by two variables
+and compared. An integer and a float are converted by `to_float` and
+`trunc`.
 
 ## Aggregates
 

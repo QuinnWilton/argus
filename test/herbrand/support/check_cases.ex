@@ -105,11 +105,11 @@ defmodule Herbrand.Test.CheckCases do
      ~S"""
      out(x, n) :- e(x, _), n = count : e(x, _).
      """},
-    {"count int64 then compare number", ~w[H0404], ~w[],
+    {"count int64 then compare number", ~w[], ~w[],
      ~S"""
      outw(a, n) :- s(a, _), e(m, _), n = count : s(a, _), n > m.
      """},
-    {"count compare int64 then number head", ~w[H0404], ~w[],
+    {"count number head then compare int64", ~w[], ~w[],
      ~S"""
      out(x, n) :- e(x, _), w(_, m), n = count : e(x, _), n > m.
      """},
@@ -560,13 +560,85 @@ defmodule Herbrand.Test.CheckCases do
      ~S"""
      out(x, "a") :- e(x, _).
      """},
-    {"number vs int64 var", ~w[H0414], ~w[],
+    {"number var into int64 head", ~w[], ~w[],
      ~S"""
      outw(a, n) :- s(a, _), e(n, _).
      """},
-    {"number + int64", ~w[H0407], ~w[],
+    {"int64 var into number head", ~w[H0414], ~w[],
+     ~S"""
+     out(x, n) :- e(x, _), w(_, n).
+     """},
+    {"int64 narrowed into number head", ~w[], ~w[],
+     ~S"""
+     out(x, to_int32(n)) :- e(x, _), w(_, n).
+     """},
+    {"int64 arithmetic into number head", ~w[H0414], ~w[],
+     ~S"""
+     out(x, n + 1) :- e(x, _), w(_, n).
+     """},
+    {"number + int64", ~w[], ~w[],
      ~S"""
      outw(a, n + m) :- w(a, n), e(m, _).
+     """},
+    {"number * number * int64, each operator at its own width", ~w[], ~w[],
+     ~S"""
+     outw(a, 1000 * m * n) :- w(a, n), e(m, _).
+     """},
+    {"number + int64 into number head", ~w[H0414], ~w[],
+     ~S"""
+     out(m, n + m) :- w(_, n), e(m, _).
+     """},
+    {"int64 + uint64", ~w[H0407], ~w[],
+     ~S"""
+     .decl u(a: symbol, n: uint64) mutable
+     .input u
+     outw(a, n + m) :- w(a, n), u(a, m).
+     """},
+    {"int64 + uint64 converted", ~w[], ~w[],
+     ~S"""
+     .decl u(a: symbol, n: uint64) mutable
+     .input u
+     outw(a, n + to_int64(m)) :- w(a, n), u(a, m).
+     """},
+    {"int64 vs uint64 compare", ~w[H0404], ~w[],
+     ~S"""
+     .decl u(a: symbol, n: uint64) mutable
+     .input u
+     outs(a) :- w(a, n), u(a, m), n < m.
+     """},
+    {"number joined with int64 in two atoms", ~w[H0401], ~w[],
+     ~S"""
+     outs(a) :- w(a, n), e(n, _).
+     """},
+    {"number and int64 of two atoms compared", ~w[], ~w[],
+     ~S"""
+     outs(a) :- w(a, n), e(m, _), n = m.
+     """},
+    {"min of number and int64", ~w[], ~w[],
+     ~S"""
+     outw(a, min(n, m, 7)) :- w(a, n), e(m, _).
+     """},
+    {"number widened by a cast", ~w[], ~w[],
+     ~S"""
+     outw(a, as(m, int64) * 1000) :- s(a, _), e(m, _).
+     """},
+    {"int64 narrowed by a cast", ~w[H0504], ~w[],
+     ~S"""
+     out(m, as(n, number)) :- w(_, n), e(m, _).
+     """},
+    {"int64 as a function's number argument", ~w[H0411], ~w[],
+     ~S"""
+     outs(substr(a, 0, n)) :- w(a, n).
+     """},
+    {"a constant beside the narrower operand is of its width", ~w[H0403], ~w[],
+     ~S"""
+     outw(a, m + 3000000000) :- s(a, _), e(m, _).
+     """},
+    {"integer conversion of a float", ~w[H0411], ~w[],
+     ~S"""
+     .decl fl(a: symbol, x: f64) mutable
+     .input fl
+     outw(a, to_int64(x)) :- fl(a, x).
      """},
     {"assign literal then two widths", ~w[], ~w[],
      ~S"""
@@ -667,7 +739,7 @@ defmodule Herbrand.Test.CheckCases do
      ~S"""
      out(x, strlen(a)) :- e(x, _), s(a, _).
      """},
-    {"strlen into int64", ~w[H0414], ~w[],
+    {"strlen into int64", ~w[], ~w[],
      ~S"""
      outw(a, strlen(a)) :- s(a, _).
      """},
@@ -960,7 +1032,7 @@ defmodule Herbrand.Test.CheckCases do
      ~S"""
      outw(a, n) :- w(a, n), n = 5.
      """},
-    {"int64 vs number compare", ~w[H0404], ~w[],
+    {"int64 vs number compare", ~w[], ~w[],
      ~S"""
      outw(a, n) :- w(a, n), e(m, _), n = m.
      """},

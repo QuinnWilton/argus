@@ -79,6 +79,7 @@ defmodule Herbrand.Reference.Plan do
           | {:arith, IR.arith_op(), Value.int_type() | Value.float_type(), expr(), expr()}
           | {:call, String.t(), [expr()]}
           | {:convert, String.t(), type() | nil, expr()}
+          | {:to_integer, IR.primitive(), expr()}
           | {:extremum, :min | :max, [expr()]}
           | {:tuple, [expr()]}
           | {:construct, atom(), [expr()]}
@@ -160,6 +161,11 @@ defmodule Herbrand.Reference.Plan do
   solve may build. Only a type that bounds either is held.
   """
   @type bound :: %{max: integer() | nil, limit: integer() | nil}
+
+  # The conversion to each integer type, by its name.
+  @integer_conversions for type <- ~w[int8 int16 int32 int64 uint8 uint16 uint32 uint64]a,
+                           into: %{},
+                           do: {"to_#{type}", type}
 
   @enforce_keys [
     :relations,
@@ -1251,6 +1257,14 @@ defmodule Herbrand.Reference.Plan do
        when name in ["to_string", "to_float", "trunc"] do
     from = type_of(arg, ctx.types) || literal_type(arg)
     {:convert, name, from, expr(arg, ctx, from)}
+  end
+
+  # A conversion to an integer type reads an integer of any, computed
+  # at its own type.
+  defp expr(%IR.Call{name: name, args: [arg]}, ctx, _type)
+       when is_map_key(@integer_conversions, name) do
+    from = integer(type_of(arg, ctx.types))
+    {:to_integer, Map.fetch!(@integer_conversions, name), expr(arg, ctx, from)}
   end
 
   defp expr(%IR.Call{name: name, args: [_, _ | _] = args} = call, ctx, type)

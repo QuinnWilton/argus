@@ -8,7 +8,18 @@ defmodule Herbrand.Check.Types do
   # constant no context has given a width yet (`:int_lit`, `:float_lit`).
   # An integer constant fits any integer type, and takes the width of the
   # column, comparison or argument it is written in, which it must fit.
-  # Nothing else converts: `number` and `int64` do not mix.
+  #
+  # Two integer types meet at the narrowest type that holds every value
+  # of both (`holding/2`), where a rule computes with them or compares
+  # them: the operands of an arithmetic operator, the sides of a
+  # comparison, the values `min` and `max` choose among. A value of an
+  # integer type fills a head's column of a type that holds all of its
+  # type's values, and `as` names it one. No value is lost in any of
+  # them, so none is asked for; the elaboration writes each out
+  # (`Herbrand.Elaborate`). Nothing else converts: an atom's column
+  # binds or tests a variable at its own type, a function takes what
+  # its table says, an integer and a float do not mix, and a narrower
+  # type is reached by a function that may have no value (`to_int8`).
   #
   # The check runs twice over a rule, as FlowLog's does:
   #
@@ -880,8 +891,27 @@ defmodule Herbrand.Check.Types do
       ],
       notes: [
         "a variable has one type in a rule: a `#{name(first.type)}` is never a `#{name(later.type)}`"
-      ]
+      ],
+      help: if(integer?(first.type) and integer?(later.type), do: two_columns(var, first, later))
     })
+  end
+
+  # How two columns of two integer types are read by one rule: an atom
+  # takes a variable at its column's own type, and a comparison and a
+  # cast are where two types meet.
+  defp two_columns(var, first, later) do
+    compared =
+      "name the two columns by two variables and compare them (`a == b`), which is of " <>
+        "the two at the type that holds both"
+
+    case holding(first.type, later.type) do
+      wide when wide in [first.type, later.type] ->
+        "#{compared}; or, where `#{var}` is written as a value, name it the wider type: " <>
+          "`as(#{var}, #{name(wide)})`"
+
+      _neither_holds_the_other ->
+        compared
+    end
   end
 
   defp article(type), do: "a `#{name(type)}`"
@@ -1153,7 +1183,7 @@ defmodule Herbrand.Check.Types do
 
   defp merged(nil, right), do: right
   defp merged(left, nil), do: left
-  defp merged(left, right), do: merge(left, right)
+  defp merged(left, right), do: meeting(left, right)
 
   defp concrete(_kind, asked) when asked in [nil, :int_lit, :float_lit], do: nil
   defp concrete(kind, asked), do: fitting(kind, asked)
@@ -1643,7 +1673,7 @@ defmodule Herbrand.Check.Types do
     l = infer(left, bindings, path)
     r = infer(right, bindings, path)
 
-    if l != nil and r != nil and merge(l, r) == nil do
+    if l != nil and r != nil and meeting(l, r) == nil do
       computed_argument!(left, r, path, bindings)
 
       fault(
@@ -1658,7 +1688,7 @@ defmodule Herbrand.Check.Types do
                 do: [{{path, spelled(right)}, "and this a `#{name(defaulted(r))}`"}],
                 else: []
               ),
-            notes: ["values of different types are never equal, and have no order"]
+            notes: [mixed_note(l, r)]
           },
           conversion({left, l}, {right, r}, bindings)
         )
@@ -1715,7 +1745,7 @@ defmodule Herbrand.Check.Types do
   defp head_arg(%IR.Var{name: var}, column, relation, path, bindings) do
     case bindings do
       %{^var => %{type: type}} when type != column.data ->
-        head_fault(var, type, column, relation, path)
+        if not widens_to?(type, column.data), do: head_fault(var, type, column, relation, path)
 
       _same_or_unbound ->
         :ok
@@ -1744,7 +1774,7 @@ defmodule Herbrand.Check.Types do
     kind = infer(arg, bindings, path)
 
     cond do
-      kind == nil or fits?(kind, column.data) ->
+      kind == nil or fits?(kind, column.data) or widens_to?(kind, column.data) ->
         pin_column!(arg, column, relation, bindings, path)
 
       constant?(arg) ->
@@ -1762,8 +1792,17 @@ defmodule Herbrand.Check.Types do
       message:
         "a `#{name(type)}` is derived where `#{relation}.#{column.name}` holds a `#{name(column.data)}`",
       at: {path, token},
-      label: "this is a `#{name(type)}`"
+      label: "this is a `#{name(type)}`",
+      help: if(integer?(type) and integer?(column.data), do: narrowing_help(type, column.data))
     })
+  end
+
+  # What to write for an integer where a type that does not hold every
+  # value of its own is held.
+  defp narrowing_help(from, target) do
+    "a `#{name(target)}` does not hold every `#{name(from)}`: `to_#{target}(x)` is the " <>
+      "same number as a `#{name(target)}`, and has no value where a `#{name(target)}` " <>
+      "does not hold it"
   end
 
   # A tuple written in a head, component by component, so that a constant
@@ -1796,7 +1835,7 @@ defmodule Herbrand.Check.Types do
         _value ->
           kind = infer(element, bindings, path)
 
-          if kind != nil and not fits?(kind, type) do
+          if kind != nil and not (fits?(kind, type) or widens_to?(kind, type)) do
             fault(%{
               code: :tuple_shape,
               message:
@@ -1823,6 +1862,19 @@ defmodule Herbrand.Check.Types do
   def merge(other, :float_lit) when other in [:f32, :f64], do: other
   def merge(_one, _other), do: nil
 
+  # The kind two kinds meet at where a rule computes with both or
+  # compares them: the one they make together, or, for two integer
+  # types, the narrowest that holds every value of both. `nil` where
+  # they do not meet.
+  defp meeting(left, right) do
+    merge(left, right) || if(integer?(left) and integer?(right), do: holding(left, right))
+  end
+
+  # Whether every value of the integer type `kind` is one of `expected`,
+  # so that a value of the first stands where the second is held.
+  defp widens_to?(kind, expected),
+    do: integer?(kind) and integer?(expected) and holding(kind, expected) == expected
+
   defp float?(kind), do: kind in [:f32, :f64, :float_lit]
 
   defp with_help(fault, nil), do: fault
@@ -1831,8 +1883,8 @@ defmodule Herbrand.Check.Types do
   @doc """
   The narrowest integer type that holds every value of two integer
   types, or `nil` where none does (`uint64` and a signed type): the
-  type two columns are declared with for their values to meet, since
-  no value of either is lost in it.
+  type two integers meet at where a rule computes with both or
+  compares them, since no value of either is lost in it.
   """
   @spec holding(IR.primitive(), IR.primitive()) :: IR.primitive() | nil
   def holding(a, b) do
@@ -1846,11 +1898,10 @@ defmodule Herbrand.Check.Types do
     end)
   end
 
-  # What to write where two number types meet, in arithmetic or in a
-  # comparison: the conversion there is, by the sides' own names, or,
-  # for two integer types, which nothing converts between, the type to
-  # declare. `nil` where a side is no number, which is another fault.
-  defp conversion({left, l}, {right, r}, bindings) do
+  # What to write where two number types that do not meet are computed
+  # with or compared: the conversion there is, by the sides' own names.
+  # `nil` where a side is no number, which is another fault.
+  defp conversion({left, l}, {right, r}, _bindings) do
     sides = [%{value: left, kind: l}, %{value: right, kind: r}]
     literal = Enum.find(sides, &(&1.kind in [:int_lit, :float_lit]))
     float = Enum.find(sides, &(&1.kind in [:f32, :f64]))
@@ -1879,7 +1930,7 @@ defmodule Herbrand.Check.Types do
         "convert the `f32`: `to_float(#{said(narrow)})` is an `f64`"
 
       {nil, nil, [one, other]} ->
-        declared(one, other, bindings)
+        integers_help(one.kind, other.kind)
 
       _not_two_numbers ->
         nil
@@ -1892,65 +1943,37 @@ defmodule Herbrand.Check.Types do
 
   defp truncated(_integer, _float), do: ""
 
-  # Two integer types: no function converts one to the other, so the
-  # columns the values come from are declared of one type. A function's
-  # value is of the type the function answers, which no declaration
-  # changes: the other side is then declared of it.
-  defp declared(one, other, bindings) do
-    [narrow, wide] = Enum.sort_by([one, other], &Range.size(Map.fetch!(@integers, &1.kind)))
-    none = "no function converts one integer type to another, so both sides are of one type"
+  # Two integer types that meet where a rule computes or compares do so
+  # at the type that holds both, with nothing written. The two that are
+  # left have none: `uint64` and a signed type.
+  defp integers_help(one, other) do
+    [signed, unsigned] = Enum.sort_by([one, other], &(Map.fetch!(@integers, &1).first == 0))
 
-    case {holding(narrow.kind, wide.kind), answered(narrow) || answered(wide)} do
-      {_type, %{value: %IR.Call{name: function}, kind: kind} = fixed} ->
-        [moved] = [narrow, wide] -- [fixed]
-
-        "#{none}: `#{function}` answers #{article(kind)}, so declare " <>
-          "#{column(moved, bindings)} #{article(kind)} where its values are ones"
-
-      {nil, nil} ->
-        "#{none}: no integer type holds every `#{name(narrow.kind)}` and every " <>
-          "`#{name(wide.kind)}`, so declare both columns of the one whose values the " <>
-          "program needs"
-
-      {type, nil} when type == wide.kind ->
-        "#{none}: declare #{column(narrow, bindings)} #{article(type)}, which holds every " <>
-          "`#{name(narrow.kind)}` (its rows need no change)"
-
-      {type, nil} ->
-        "#{none}: declare #{column(narrow, bindings)} and #{column(wide, bindings)} " <>
-          "#{article(type)}, which holds every `#{name(narrow.kind)}` and every " <>
-          "`#{name(wide.kind)}`"
-    end
+    "no integer type holds every `#{name(signed)}` and every `#{name(unsigned)}`, so say " <>
+      "which the values are: `to_#{unsigned}(x)` of the `#{name(signed)}`, which has no " <>
+      "value for a negative number, or `to_int64(x)` of the `#{name(unsigned)}`, which has " <>
+      "none past an `int64`"
   end
 
-  # A side that is a function's value: of the type the function answers.
-  defp answered(%{value: %IR.Call{name: name}} = side) when is_map_key(@builtins, name), do: side
-  defp answered(_side), do: nil
+  # What a fault of two types that do not meet says of meeting.
+  defp mixed_note(left, right) do
+    cond do
+      integer?(defaulted(left)) and integer?(defaulted(right)) ->
+        "two integer types meet at the narrowest type that holds every value of both, and " <>
+          "none holds these two's"
+
+      numeric?(defaulted(left)) and numeric?(defaulted(right)) ->
+        "integers of two types meet at the type that holds both; nothing else is converted " <>
+          "without being asked: an integer and a float do not mix, nor do the two floats"
+
+      true ->
+        "values of different types are never equal, and have no order"
+    end
+  end
 
   # A side as its author wrote it, where it is a variable.
   defp said(%{value: %IR.Var{} = var}), do: spelled(var) || "..."
   defp said(_computed), do: "..."
-
-  # The column a side's value comes from: that of the first variable in
-  # it that an atom bound at the side's type.
-  defp column(%{value: value, kind: kind}, bindings) do
-    value
-    |> variables()
-    |> Enum.find_value("the `#{name(kind)}` side's column", fn var ->
-      case bindings do
-        %{^var => %{type: ^kind, relation: relation, column: column}} ->
-          "`#{relation}.#{column}` (`#{var}`)"
-
-        _computed_or_another_type ->
-          nil
-      end
-    end)
-  end
-
-  defp variables(%IR.Var{name: name}), do: [name]
-  defp variables({:proj, inner, _index}), do: variables(inner)
-  defp variables(%_{} = value), do: value |> IR.parts() |> Enum.flat_map(&variables/1)
-  defp variables(_other), do: []
 
   # The types an integer constant writes a value of: the integer types,
   # and `id128`, whose values are written as the numbers their bits make.
@@ -1984,14 +2007,14 @@ defmodule Herbrand.Check.Types do
     # (`Herbrand.Elaborate` writes the zero out).
     l = if op == :sub and match?(%IR.Int{value: 0}, left) and float?(r), do: r, else: l
 
-    if l != nil and r != nil and merge(l, r) == nil do
+    if l != nil and r != nil and meeting(l, r) == nil do
       fault(
         with_help(
           %{
             code: :arithmetic_mixed,
             message: "arithmetic mixes a `#{name(defaulted(l))}` and a `#{name(defaulted(r))}`",
             at: {path, spelled(left) || spelled(right)},
-            notes: ["nothing converts between types: `number` and `int64` do not add"]
+            notes: [mixed_note(l, r)]
           },
           conversion({left, l}, {right, r}, bindings)
         )
@@ -2039,7 +2062,9 @@ defmodule Herbrand.Check.Types do
         kind
 
       {arg, kind}, held ->
-        merge(held, kind) ||
+        # A `range` is of one type as written: its numbers are made by
+        # a relation of that type (`Herbrand.Pass.Range`).
+        if(name == "range", do: merge(held, kind), else: meeting(held, kind)) ||
           fault(%{
             code: :function_types,
             message:
@@ -2047,7 +2072,12 @@ defmodule Herbrand.Check.Types do
                 "`#{name(defaulted(kind))}`",
             at: {path, spelled(arg) || spelled(call)},
             notes: ["the values `#{name}` takes are of one type, which is its own"],
-            help: "`to_float(n)` makes a float of a number, and `trunc(x)` a number of a float"
+            help:
+              if(integer?(held) and integer?(kind),
+                do: integers_help(held, kind),
+                else:
+                  "`to_float(n)` makes a float of a number, and `trunc(x)` a number of a float"
+              )
           })
     end)
   end
@@ -2124,8 +2154,9 @@ defmodule Herbrand.Check.Types do
     end
   end
 
-  # A cast names a value's type and converts nothing, so its operand is
-  # of the type's representation already. A constant takes the width the
+  # A cast names a value's type and changes no value, so its operand is
+  # of the type's representation already, or an integer of a type whose
+  # every value the cast's type holds. A constant takes the width the
   # cast names.
   defp infer(%IR.Cast{expr: inner, type: {:resolved, target}} = cast, bindings, path) do
     case infer(inner, bindings, path) do
@@ -2147,7 +2178,9 @@ defmodule Herbrand.Check.Types do
         kind
 
       kind ->
-        if not fits?(kind, target.data), do: cast_fault(cast, defaulted(kind), target, path)
+        if not (fits?(kind, target.data) or widens_to?(kind, target.data)),
+          do: cast_fault(cast, defaulted(kind), target, path)
+
         target.data
     end
   end
@@ -2170,12 +2203,20 @@ defmodule Herbrand.Check.Types do
       at: {path, spelled(inner) || "as"},
       label: "this is a `#{name(given)}`",
       notes: [
-        "a cast names a value's type and converts nothing: it is between types of one representation"
+        "a cast names a value's type and changes no value: it is between types of one " <>
+          "representation, or from an integer type to one that holds its every value"
       ],
       help:
-        if(target.data == :symbol and numeric?(given),
-          do: "`to_string(n)` makes a string of a number"
-        )
+        cond do
+          target.data == :symbol and numeric?(given) ->
+            "`to_string(n)` makes a string of a number"
+
+          integer?(given) and integer?(target.data) ->
+            narrowing_help(given, target.data)
+
+          true ->
+            nil
+        end
     })
   end
 
@@ -2265,15 +2306,21 @@ defmodule Herbrand.Check.Types do
     end
   end
 
-  defp pin!(%IR.BinOp{left: left, right: right}, target, bindings, path) do
-    pin!(left, target, bindings, path)
-    pin!(right, target, bindings, path)
+  # Arithmetic is at the type its operands meet at, which is the width
+  # of its constants: an operand of a narrower type is widened to it,
+  # and keeps its own constants at its own width. Arithmetic of
+  # constants alone is at the width its place asks.
+  defp pin!(%IR.BinOp{left: left, right: right} = whole, target, bindings, path) do
+    own = own(whole, target, bindings, path)
+    pin!(left, own, bindings, path)
+    pin!(right, own, bindings, path)
   end
 
   # The arguments of `min`, `max` and `range` have the call's own type.
-  defp pin!(%IR.Call{name: name, args: args}, target, bindings, path)
+  defp pin!(%IR.Call{name: name, args: args} = call, target, bindings, path)
        when is_map_key(@own_type, name) do
-    for arg <- args, do: pin!(arg, target, bindings, path)
+    own = own(call, target, bindings, path)
+    for arg <- args, do: pin!(arg, own, bindings, path)
     :ok
   end
 
@@ -2294,6 +2341,15 @@ defmodule Herbrand.Check.Types do
     do: pin!(inner, target, bindings, path)
 
   defp pin!(_other, _target, _bindings, _path), do: :ok
+
+  # The type a value computes at: its own where its operands say one,
+  # and its place's where they are constants.
+  defp own(value, target, bindings, path) do
+    case infer(value, bindings, path) do
+      kind when kind in [nil, :int_lit, :float_lit] -> target
+      kind -> kind
+    end
+  end
 
   # ---------------------------------------------------------------------------
   # By name
@@ -2508,7 +2564,7 @@ defmodule Herbrand.Check.Types do
         l = single(left, env, bindings)
         r = single(right, env, bindings)
 
-        if l != nil and r != nil and meet(l, r, env) == nil do
+        if l != nil and r != nil and meet(l, r, env) == nil and not widened?(l, r, env) do
           if nominal?(l, env) or nominal?(r, env), do: compared!(left, right, l, r, path, env)
 
           fault(%{
@@ -2866,9 +2922,38 @@ defmodule Herbrand.Check.Types do
 
   defp widening_single(arg, expected, env, bindings) do
     case single(arg, env, bindings) do
-      nil -> if computed?(arg, env) and sealed?(expected, env), do: {:computed, arg, expected}
-      found -> if widens?(found, expected, env), do: nil, else: {found, expected}
+      nil ->
+        if computed?(arg, env) and sealed?(expected, env), do: {:computed, arg, expected}
+
+      found ->
+        cond do
+          widens?(found, expected, env) ->
+            nil
+
+          # An integer widened into the column is a number of the
+          # column's representation that no column of its type gave.
+          wider?(found, expected, env) ->
+            if sealed?(expected, env), do: {:computed, arg, expected}
+
+          true ->
+            {found, expected}
+        end
     end
+  end
+
+  # Whether the two are integer types of two representations, which the
+  # check by structure has let meet at the type that holds both. One
+  # that is a plain integer type says nothing of what its numbers are,
+  # and is compared with any; two nominal types are two kinds of thing
+  # whatever their widths.
+  defp widened?(left, right, env) do
+    wider?(left, right, env) and not (nominal?(left, env) and nominal?(right, env))
+  end
+
+  defp wider?(found, expected, env) do
+    from = root(found, env)
+    to = root(expected, env)
+    from != to and integer?(from) and integer?(to)
   end
 
   # A value no column vouches for: arithmetic, a function's value, or a
