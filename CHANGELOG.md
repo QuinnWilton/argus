@@ -122,6 +122,31 @@ which a change appeared; older names and APIs may have changed since then.
 
 ### Changed
 
+- An atom of an inline relation is as strict as any other atom: each
+  argument is of its column's type, and an integer of another type
+  than its column's is `H0401` where the atom stands, narrower or
+  wider. It was accepted, since the checker read the relation's rules
+  written in and found nothing wrong with the other type there, and
+  then ran on one engine at most: each inline rule is widened once, by
+  its relation's columns, and a reader of another width was given
+  casts that were not its own (FlowLog refused the rule written in,
+  `Int32 < Int64`). An inline relation read at several widths, as a
+  condition of numbers of any type, is refused by this, deliberately:
+  name the value the column's type before the atom
+  (`wide = as(x, int64)`), or declare a relation for each type. Any
+  other fault of the atom as an atom is said the same way (a constant
+  of another kind than its column's, a column too many).
+
+  In a rule of an inline relation, an equality that holds a variable of
+  the head no atom binds to a value of a type the variable's column
+  does not hold is `H0414`, as that value in the head would be: where
+  a reader leaves the variable to the rule, the equality gives it the
+  value. `v = x`, with `v` of an `int8` column and `x` a `number`,
+  checked and ran nowhere once a reader left `v`: write
+  `as(v, number) = x` to compare the two, or `v = to_int8(x)` to give
+  `v` the number where an `int8` holds it. One variable of the head in
+  two columns of two integer types is `H0401`.
+
 - A rule that reads an inline relation with a constant where each rule
   of the relation has another (`one(x, 0)`, with `fact one(1, 5)`)
   derives nothing, and is checked all the same, as a rule that a

@@ -1139,10 +1139,54 @@ defmodule Herbrand.Check do
     extends? = rule.derives_input
     tier = rule.tier
 
-    rule
-    |> Normal.expand(inline.env)
-    |> Enum.reject(&is_map_key(inline.gone, Herbrand.Name.key(&1.relation)))
-    |> Enum.map_reduce([], fn normal, faults ->
+    expanded =
+      rule
+      |> Normal.expand(inline.env)
+      |> Enum.reject(&is_map_key(inline.gone, Herbrand.Name.key(&1.relation)))
+
+    case as_written(rule, origin, env, broken, inline, ctx) do
+      [] ->
+        written_in(expanded, origin, env, broken, {extends?, tier}, ctx)
+
+      faults ->
+        entries =
+          for normal <- expanded do
+            %{rule: canonical(normal), origin: origin, ok?: false, extends?: extends?, tier: tier}
+          end
+
+        {entries, faults}
+    end
+  end
+
+  # An inline relation is a relation, and an atom of one is an atom: its
+  # arguments are of its columns' types, as any atom's are, whatever the
+  # relation's rules would make of another type written in. So a rule
+  # that reads one is typed first as it is written, the inline atoms
+  # as atoms of the relations they name. Each inline rule is widened
+  # once, by its relation's columns (`Herbrand.Elaborate`), and a reader
+  # whose arguments are of other types would be given casts that are
+  # not its own: an integer of another width than its column is refused
+  # here (`H0401`), where an engine of widths would refuse the rule
+  # written in. A rule at fault as written is not read written in.
+  defp as_written(rule, origin, env, broken, inline, ctx) do
+    if inline.env != nil and Pass.Inline.reads?(rule.body, inline.env) do
+      for normal <- Normal.expand(rule),
+          normal = canonical(normal),
+          not is_map_key(inline.gone, normal.relation),
+          not (touches?(normal, broken) or unknown?(normal, env.relations) or
+                 MapSet.member?(ctx.unresolved, origin)),
+          {:ok, substituted} <- [Normal.substitute(normal)],
+          {:error, fault} <- [Types.check_rule(substituted, env)],
+          uniq: true do
+        Report.diagnostic(:error, asking(fault, normal.relation, ctx), origin, ctx)
+      end
+    else
+      []
+    end
+  end
+
+  defp written_in(expanded, origin, env, broken, {extends?, tier}, ctx) do
+    Enum.map_reduce(expanded, [], fn normal, faults ->
       normal = canonical(normal)
 
       # An inline relation's rule that reads no relation of the program

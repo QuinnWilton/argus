@@ -545,6 +545,16 @@ An inline relation is no input, no output and no lattice, has a rule, reads
 itself through no chain of inline relations, and is negated or aggregated
 only where its rule stands alone (`H0901` to `H0904`).
 
+It is a relation all the same, and its atom's arguments are of its columns'
+types as any atom's are: an integer of another type than the column's is
+`H0401`, narrower or wider, so one inline relation is not a condition of
+numbers of every width. Name the value the column's type first
+(`wide = as(x, int64)`), or declare a relation for each type. Inside its
+rule, an equality that holds a variable of the head no atom binds to a
+value gives the variable that value where a reader leaves it, so the value
+is one the variable's column holds (`H0414`): write `as(v, number) = x` to
+compare, or `v = to_int8(x)` to convert.
+
 ## Demand
 
 `demand: [:key, ...]` names the columns a reader asks by, and declares the

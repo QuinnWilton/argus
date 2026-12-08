@@ -585,7 +585,16 @@ defmodule Herbrand.Rules do
   Its rules may leave their heads' variables to the rule that reads
   them, as `known` leaves `size`: nothing in `known` could list every
   size, and nothing has to. A relation of several rules stands for
-  either of them. An inline relation is no input, no output and no
+  either of them. It is a relation all the same: an atom of it gives
+  each column a value of the column's type, as any atom does, and an
+  integer of another type than the column's is refused (`H0401`),
+  narrower or wider. So no inline relation is a condition of numbers
+  of any width: name a value the column's type before the atom
+  (`wide = as(x, int64)`), or declare a relation for each type. In its
+  rule, a variable of the head that no atom binds is given the value
+  an equality holds it to where a reader leaves it, so that value is
+  one the variable's column holds (`H0414`): `as(v, number) = x`
+  compares, and `v = to_int8(x)` converts. An inline relation is no input, no output and no
   lattice, reads itself through no chain of inline relations, and is
   read by `not` or inside an aggregate only where its rules stand alone
   (`Herbrand.Check`, `H0901` to `H0904`). `Herbrand.Pass.Inline` writes

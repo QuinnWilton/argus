@@ -227,6 +227,37 @@ defmodule Herbrand.Test.Regressions do
     output dist
   end
 
+  defmodule InlineWidthRead do
+    @moduledoc false
+    use Herbrand.Rules
+
+    input pair(a: number, b: number)
+    input wide(a: int64)
+
+    relation under(a: number, b: number), inline: true
+    rule under(a, b), do: a < b
+
+    # The second argument is an `int64`, and the column a `number`.
+    relation out(a: number)
+    rule out(x), do: pair(x, _) and wide(y) and under(x, y)
+    output out
+  end
+
+  defmodule InlineEqualityGiven do
+    @moduledoc false
+    use Herbrand.Rules
+
+    input pair(a: number, b: number)
+
+    # The reader leaves `v`, of an `int8` column, to the equality.
+    relation same(v: int8, x: number), inline: true
+    rule same(v, x), do: v = x
+
+    relation out(v: number)
+    rule out(v), do: pair(x, _) and same(v, x)
+    output out
+  end
+
   defmodule InlineColumnUnread do
     @moduledoc false
     use Herbrand.Rules
@@ -260,6 +291,8 @@ defmodule Herbrand.Test.Regressions do
       :inline_apart_unread,
       :inline_apart_unbound,
       :lattice_read_widened,
+      :inline_width_read,
+      :inline_equality_given,
       :inline_column_unread
     ]
 
@@ -326,6 +359,20 @@ defmodule Herbrand.Test.Regressions do
       lattice reads: the lowered program was refused (`H0703`) where
       the written one was accepted. Found by the mutation property at
       one seed in some thousands of runs;
+    * `:inline_width_read` — an inline relation read with an integer
+      of another type than its column's. The checker read the rule
+      written in, where the two types meet, and the inline rule is
+      widened once, by its columns: FlowLog refused the rule written
+      in (`Int32 < Int64`). The checker now refuses the atom (`H0401`),
+      as it refuses any atom's;
+    * `:inline_equality_given` — an inline rule that holds a variable
+      of a narrow column equal to a wider value, read by a rule that
+      leaves the variable to it: the cast the elaboration wrote stood
+      round the variable the equality was to give a value, and no
+      engine ran the rule. The checker now refuses the equality
+      (`H0414`). Both were found by reading, not by a property: no
+      generator read an inline relation at another width than its
+      columns' until `GenerateWidths.retyped/2`;
     * `:inline_column_unread` — a column of an inline relation that its
       rule names in no literal, read with a variable that nothing gives
       a value: the rule holds whatever its reader has there, and the
@@ -390,6 +437,13 @@ defmodule Herbrand.Test.Regressions do
        "cap" => [[3]]
      }}
   end
+
+  def program(:inline_width_read) do
+    {Herbrand.Link.link!(InlineWidthRead), %{"pair" => [[1, 2], [2, 3]], "wide" => [[2], [9]]}}
+  end
+
+  def program(:inline_equality_given),
+    do: {Herbrand.Link.link!(InlineEqualityGiven), %{"pair" => [[1, 2], [300, 3]]}}
 
   def program(:inline_column_unread),
     do: {Herbrand.Link.link!(InlineColumnUnread), %{"pair" => [[1, 2], [2, 3]]}}

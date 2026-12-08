@@ -173,6 +173,45 @@ defmodule Herbrand.CheckDialectTest do
        rule out(x), do: pick(x, 2)
      end
      """},
+    {"an integer of another type than an inline relation's column, at the atom", "InlineWidth",
+     """
+     defmodule Herbrand.CheckDialectTest.InlineWidth do
+       use Herbrand.Rules
+
+       input n(x: number)
+       input w(y: int64)
+       relation under(a: number, b: number), inline: true
+       relation out(x: number)
+       output out
+
+       rule under(a, b), do: a < b
+
+       rule out(x) do
+         n(x)
+         w(y)
+         under(x, y)
+       end
+     end
+     """},
+    {"an inline rule's equality that would give a head's variable a value its column lacks",
+     "InlineGiven",
+     """
+     defmodule Herbrand.CheckDialectTest.InlineGiven do
+       use Herbrand.Rules
+
+       input n(x: number)
+       relation eq(v: int8, x: number), inline: true
+       relation out(v: number)
+       output out
+
+       rule eq(v, x), do: v = x
+
+       rule out(v) do
+         n(x)
+         eq(v, x)
+       end
+     end
+     """},
     {"a type error inside an inline relation's rule, where it is written", "InlineTyped",
      """
      defmodule Herbrand.CheckDialectTest.InlineTyped do
@@ -256,6 +295,9 @@ defmodule Herbrand.CheckDialectTest do
     "InlineApartUnbound" =>
       {"H0614", 12, "the head's variable `x` is bound by no literal of the body",
        "an inline relation's rule comes to"},
+    "InlineWidth" => {"H0401", 15, "field types disagree", "`y` is a `number` here (`under.b`)"},
+    "InlineGiven" =>
+      {"H0414", 9, "a `number` is derived where `eq.v` holds a `int8`", "v = to_int8(x)"},
     "InlineTyped" => {"H0404", 11, "a `number` is compared with a `symbol`", "never equal"},
     "RangeReserved" =>
       {"H1115", 5, "`herbrand__range0` has a name that lowering a range makes", "herbrand__"},

@@ -62,4 +62,27 @@ defmodule Herbrand.FlowLog.WideningPropertyTest do
       assert mixed == widest, shown(program, inputs, mixed: mixed, widest: widest)
     end
   end
+
+  # A column of an inline relation declared another type makes a reader
+  # of another width than the column's, which the checker refuses but
+  # where the program is one all the same (a computed column made
+  # narrower than the column that takes it, say).
+  @tag :flowlog
+  @tag timeout: @flowlog_timeout
+  property "a program the checker accepts with an inline relation's column retyped is FlowLog's too" do
+    check all(
+            %{program: program, inputs: inputs} <- GenerateWidths.program(),
+            pick <- integer(0..10_000),
+            max_runs: Property.runs(60)
+          ) do
+      with {:ok, _what, mutant} <- GenerateWidths.retyped(program, pick),
+           [] <- Enum.filter(Herbrand.Check.diagnostics(mutant), &Herbrand.Diagnostic.error?/1) do
+        reference = Answers.reference(mutant, inputs)
+        flowlog = Engines.flowlog(mutant, inputs, timeout: 30_000)
+
+        assert reference == flowlog,
+               shown(mutant, inputs, reference: reference, flowlog: flowlog)
+      end
+    end
+  end
 end

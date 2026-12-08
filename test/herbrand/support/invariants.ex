@@ -32,11 +32,13 @@ defmodule Herbrand.Test.Invariants do
   alias Herbrand.Test.GenerateDialect
   alias Herbrand.Test.GenerateFloats
   alias Herbrand.Test.GenerateValues
+  alias Herbrand.Test.GenerateWidths
   alias Herbrand.Test.Property
   alias Herbrand.Values.Schema
 
   @typedoc "The family a generated program is of: which generator made it."
-  @type family :: :plain | :featured | :dialect | :values | :floats | :sealed | :demand
+  @type family ::
+          :plain | :featured | :dialect | :values | :floats | :widths | :sealed | :demand
 
   @type generated :: %{
           required(:program) => IR.Program.t(),
@@ -45,7 +47,7 @@ defmodule Herbrand.Test.Invariants do
           optional(atom()) => term()
         }
 
-  @families [:plain, :featured, :dialect, :values, :floats]
+  @families [:plain, :featured, :dialect, :values, :floats, :widths]
 
   @doc "Every family of generated program."
   @spec families() :: [family(), ...]
@@ -66,6 +68,7 @@ defmodule Herbrand.Test.Invariants do
   defp family(:dialect), do: GenerateDialect.program()
   defp family(:values), do: GenerateValues.program()
   defp family(:floats), do: GenerateFloats.program()
+  defp family(:widths), do: GenerateWidths.program()
 
   @typedoc "A failing program's text, made only when a property fails."
   @type shown :: (-> String.t())
@@ -79,7 +82,12 @@ defmodule Herbrand.Test.Invariants do
   @spec show(generated(), String.t()) :: shown()
   def show(%{program: program, family: family, inputs: inputs}, what \\ "") do
     fn ->
-      kind = if family in [:floats, :sealed, :demand], do: :values, else: family
+      kind =
+        case family do
+          family when family in [:floats, :sealed, :demand] -> :values
+          :widths -> :dialect
+          family -> family
+        end
 
       written = inspect(program.statements, limit: :infinity, printable_limit: :infinity)
 

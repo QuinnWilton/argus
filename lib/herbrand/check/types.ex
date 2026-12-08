@@ -297,9 +297,80 @@ defmodule Herbrand.Check.Types do
       # A value given to a variable that nothing reads stands in no
       # literal of the body, and is a value of its type all the same.
       check_body(Map.get(rule, :idle, []), env, bindings, false)
+      if opts[:head] == :given, do: given!(rule, bindings)
       check_head(rule, bindings)
       by_name(rule, env, given(rule, opts))
     end)
+  end
+
+  # A variable of an inline rule's head that no atom binds is its
+  # reader's to give, or the rule's: where the reader leaves it, an
+  # equality that holds it to a value gives it that value. So the value
+  # is one the variable's column holds, as a head's value is, though the
+  # rule as it stands only compares the two: a `number` held equal to
+  # the variable of an `int8` column is a `number` derived there once a
+  # reader reads the column, and the cast that would let the two meet
+  # stands round a variable nothing has given a value.
+  defp given!(%{head: head, name: relation, body: body, args: args, columns: columns}, bindings) do
+    # One variable in two columns is each column's value, given or not.
+    for {%IR.Var{name: var}, column} <- Enum.zip(args, columns),
+        %{^var => %{path: ^head, type: type} = first} <- [bindings],
+        integer?(type) and integer?(column.data) and type != column.data do
+      disagree!(var, first, %{
+        type: column.data,
+        path: head,
+        relation: relation,
+        column: column.name
+      })
+    end
+
+    for {:compare, :eq, left, right, path} <- body,
+        {%IR.Var{name: var}, value} <- [{left, right}, {right, left}],
+        %{^var => %{path: ^head, type: type, column: column}} <- [bindings],
+        integer?(type),
+        kind = infer(value, bindings, path),
+        integer?(kind) and kind != type and not widens_to?(kind, type) do
+      fault(%{
+        code: :head_type,
+        message:
+          "a `#{name(kind)}` is derived where `#{relation}.#{column}` holds a `#{name(type)}`",
+        at: {path, var},
+        label: "`#{var}` is of `#{relation}.#{column}`, a `#{name(type)}`",
+        notes: [
+          "a rule of an inline relation gives a variable of its head that its reader " <>
+            "leaves to it the value an equality holds it to, which is then a value of " <>
+            "the variable's column"
+        ],
+        help: given_help(var, value, kind, type)
+      })
+    end
+
+    :ok
+  end
+
+  # What to write where an inline rule's equality holds a head's
+  # variable to a value its column does not hold: the variable named
+  # the type the two meet at, which only compares, or the conversion,
+  # which gives the variable the value where its column holds it.
+  defp given_help(var, value, kind, type) do
+    written =
+      case value do
+        %IR.Var{name: name} -> if(Normal.made?(name), do: "x", else: name)
+        _computed -> "x"
+      end
+
+    converted =
+      "`#{var} = to_#{type}(#{written})` gives `#{var}` the value where a " <>
+        "`#{name(type)}` holds it"
+
+    case holding(kind, type) do
+      nil ->
+        converted
+
+      wide ->
+        "`as(#{var}, #{name(wide)})` compares `#{var}`, which its reader then gives; " <>
+          converted
+    end
   end
 
   # The variables an inline relation's reader gives its rule.

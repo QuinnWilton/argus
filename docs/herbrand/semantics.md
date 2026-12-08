@@ -256,6 +256,21 @@ is given nothing by the `_`.
   of the rule names is in no literal of what is written in, for anything to
   bind: the rule says nothing of that column, and holds whatever its reader
   has there, `_` included.
+- <a id="inline.columns"></a>An inline relation is a relation, and an atom of it an atom: each argument
+  is of its column's type, as any atom's is, whatever the relation's rules
+  would make of another type written in. An integer of another type than its
+  column's is refused where the atom stands (`H0401`), narrower or wider, so
+  no inline relation is a condition of numbers of any width: its rules are
+  read at its columns' types, whoever reads them. The reader names its value
+  the column's type first (`wide = as(x, int64)`), or converts it. A rule of
+  the relation that holds a variable of its head, which no atom of the rule
+  binds, equal to a value gives the variable that value where its reader
+  leaves it. So the value is of a type the variable's column holds, as a
+  head's value is (`H0414`): with `v` of an `int8` column and `x` a `number`,
+  `v = x` is refused, `as(v, number) = x` compares the two and leaves `v` to
+  the reader, and `v = to_int8(x)` gives `v` the number where an `int8` holds
+  it. One variable of the head in two columns of two integer types is of no
+  one type (`H0401`).
 - <a id="inline.strata"></a>An inline relation is in no stratum. A reader reads what the inline
   relation's rules read, in the way they read it: a negation there is a
   negation of the reader's.
@@ -634,7 +649,8 @@ be written:
 every value of its own, where a rule wants the wider type sooner
 (`1000 * as(q, int64) * p` is at `int64` throughout). Nowhere else do two
 types meet: an atom's column binds or tests a variable at the column's own
-type, a function takes the types it names, and a type that does not hold
+type, an inline relation's as any other's (`inline.columns`), a function
+takes the types it names, and a type that does not hold
 every value of another is reached by a conversion that may have no value
 ("Numbers of two types").
 

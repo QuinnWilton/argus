@@ -29,6 +29,7 @@ defmodule Herbrand.WideningPropertyTest do
   alias Herbrand.Reference.Value
   alias Herbrand.Test.Answers
   alias Herbrand.Test.GenerateWidths
+  alias Herbrand.Test.Invariants
   alias Herbrand.Test.Property
   alias Herbrand.Typing
 
@@ -278,6 +279,43 @@ defmodule Herbrand.WideningPropertyTest do
                  "held #{inspect(held)}\n" <> shown(made)
         end
       end
+    end
+
+    property "with an inline relation's column retyped are refused with a code, or run" do
+      table = Invariants.codes()
+
+      check all(
+              %{program: program, inputs: inputs} = made <- GenerateWidths.program(),
+              pick <- integer(0..10_000),
+              max_runs: Property.runs(150)
+            ) do
+        with {:ok, what, mutant} <- GenerateWidths.retyped(program, pick) do
+          shown = fn -> what <> "\n" <> shown(%{made | program: mutant}) end
+
+          case Invariants.refusal(mutant, table) do
+            {:refused, _codes} -> :ok
+            :accepted -> Invariants.mutant_runs!(mutant, inputs, shown)
+          end
+        end
+      end
+    end
+
+    test "read an inline relation in many programs, at another width when a column is retyped" do
+      programs = Property.draw(GenerateWidths.program(), 200)
+      table = Invariants.codes()
+
+      verdicts =
+        for {%{program: program}, pick} <- Enum.with_index(programs),
+            {:ok, _what, mutant} <- [GenerateWidths.retyped(program, pick)],
+            do: Invariants.refusal(mutant, table)
+
+      strict = Enum.count(verdicts, &match?({:refused, ["H0401" | _]}, &1))
+
+      # Far under what the generator gives: that the property above is
+      # of inline relations, and that a reader of another width than a
+      # column's is what a retyped column mostly makes.
+      assert length(verdicts) > 60
+      assert strict > 20
     end
 
     test "meet two types in most programs, and convert in many" do

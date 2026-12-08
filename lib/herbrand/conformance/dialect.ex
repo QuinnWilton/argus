@@ -351,6 +351,85 @@ defmodule Herbrand.Conformance.Dialect do
         inline: ["small", "between"]
       ),
       c(
+        "an inline relation is read at its columns' types, and its rule compares, converts and widens between them",
+        ~w[inline.columns inline.reader integer.widening],
+        [:inline, :integer_types],
+        """
+        .decl n(x: number, y: number) mutable
+        .input n
+        .decl s(v: int8) mutable
+        .input s
+        .decl plus(x: number, y: number, t: int64)
+        plus(x, y, t) :- t = x + y.
+        .decl total(x: number, t: int64)
+        .output total
+        total(x, t) :- n(x, y), plus(x, y, t).
+        .decl same(v: int8, x: number)
+        same(v, x) :- as(v, number) = x.
+        .decl both(v: int8)
+        .output both
+        both(v) :- s(v), n(x, _), same(v, x).
+        .decl widened(x: number)
+        .output widened
+        widened(x) :- s(v), same(v, x).
+        .decl apart(v: int8, x: number)
+        .output apart
+        apart(v, x) :- s(v), n(x, _), !same(v, x).
+        .decl fits(v: int8, x: number)
+        fits(v, x) :- v = to_int8(x).
+        .decl narrowed(v: int8)
+        .output narrowed
+        narrowed(v) :- n(x, _), fits(v, x).
+        """,
+        %{"n" => [[2, 5], [300, 1], [-3, 0]], "s" => [[2], [9]]},
+        # 300 is no `int8`, so `fits` holds of no `v` for it.
+        {:ok,
+         %{
+           "total" => rows([[2, 7], [300, 301], [-3, -3]]),
+           "both" => [[2]],
+           "widened" => [[2], [9]],
+           "apart" => rows([[2, 300], [2, -3], [9, 2], [9, 300], [9, -3]]),
+           "narrowed" => rows([[2], [-3]])
+         }},
+        inline: ["plus", "same", "fits"]
+      ),
+      c(
+        "an atom of an inline relation takes no integer of another type than its column's",
+        ~w[inline.columns],
+        [:inline, :integer_types],
+        """
+        .decl n(x: number) mutable
+        .input n
+        .decl w(y: int64) mutable
+        .input w
+        .decl under(a: number, b: number)
+        under(a, b) :- a < b.
+        .decl o(x: number)
+        .output o
+        o(x) :- n(x), w(y), under(x, y).
+        """,
+        %{"n" => [[1]], "w" => [[2]]},
+        {:rejected, "H0401"},
+        inline: ["under"]
+      ),
+      c(
+        "an inline rule's equality gives its head's variable no value its column does not hold",
+        ~w[inline.columns],
+        [:inline, :integer_types],
+        """
+        .decl n(x: number) mutable
+        .input n
+        .decl eq(v: int8, x: number)
+        eq(v, x) :- v = x.
+        .decl o(v: number)
+        .output o
+        o(v) :- n(x), eq(v, x).
+        """,
+        %{"n" => [[1]]},
+        {:rejected, "H0414"},
+        inline: ["eq"]
+      ),
+      c(
         "a rule of an inline relation that cannot hold of an atom's constant is a rule all the same, and binds what it reads",
         ~w[inline.reader inline.written],
         [:inline],

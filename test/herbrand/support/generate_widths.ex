@@ -24,7 +24,12 @@ defmodule Herbrand.Test.GenerateWidths do
     * a `sum`, a `min` and a `max` over values of two types, and a
       count compared with a column, each into a wider column;
     * a `min` lattice column wider than what is derived into it;
-    * a negated inline test of two columns of two types;
+    * an inline test of two columns of two types, read as it is and
+      negated, and an inline relation that computes a column from the
+      three it is given, into a column of the value's type or a wider
+      one. Each is read at its columns' own types, which is all an
+      atom of an inline relation takes (`H0401`): `retyped/2` declares
+      one column of one another type, for a reader at another width;
     * a range of a few numbers from a column, or from a constant, that
       gives a variable its numbers into a wider column, and one that
       tests a value of another type, on either side of the `=`.
@@ -133,6 +138,8 @@ defmodule Herbrand.Test.GenerateWidths do
       StreamData.tuple({StreamData.constant(:count), compare, steps}),
       StreamData.tuple({StreamData.constant(:lattice), value(small?), steps}),
       StreamData.tuple({StreamData.constant(:negated), compare}),
+      StreamData.tuple({StreamData.constant(:holds), compare}),
+      StreamData.tuple({StreamData.constant(:computed), value(small?), steps}),
       StreamData.tuple({StreamData.constant(:ranged), ends(small?), steps}),
       StreamData.tuple(
         {StreamData.constant(:ranged_test), value(small?), ends(small?), StreamData.boolean()}
@@ -314,27 +321,108 @@ defmodule Herbrand.Test.GenerateWidths do
   # A test of two columns of two types, written in negated. Two types
   # no type holds both of are compared after a conversion, which is no
   # test to negate: the rule then reads the test itself.
-  defp output(name, {:negated, op}, env, [a, b, _c]) do
-    if Types.holding(a, b) do
-      inline = name <> "_test"
+  defp output(name, {:negated, op}, env, types),
+    do: tested(name, op, env, types, &%IR.Not{literal: &1})
 
-      [
-        %IR.Relation{name: inline, fields: [field("u", a), field("v", b)], inline: true},
-        %IR.Rule{
-          heads: [atom(inline, [var("u"), var("v")])],
-          body: [test(op, var("u"), var("v"))]
-        }
-        | declared(name, [{"k", :symbol}], %IR.Rule{
-            heads: [atom(name, [var("k")])],
-            body: [
-              atom("a", [var("k"), var("x")]),
-              atom("b", [var("k"), var("y")]),
-              %IR.Not{literal: atom(inline, [var("x"), var("y")])}
-            ]
-          })
-      ]
-    else
-      output(name, {:test, op, {:var, "x"}, {:var, "y"}}, env, nil)
+  # The same test read as it is.
+  defp output(name, {:holds, op}, env, types), do: tested(name, op, env, types, & &1)
+
+  # An inline relation that computes its last column from the three it
+  # is given, read at its columns' types: the value is of its own type,
+  # and the column of that type or a wider one. A value that is one of
+  # the three as it stands is named the column's type: an equality of
+  # two of the head's variables gives either the other's value.
+  defp output(name, {:computed, shape, steps}, env, [a, b, c]) do
+    {value, type} = typed(shape, env)
+    column = wider(type, steps)
+
+    value =
+      if is_struct(value, IR.Var) and column != type,
+        do: %IR.Cast{expr: value, type: column},
+        else: value
+
+    inline = name <> "_of"
+    given = [var("x"), var("y"), var("z")]
+
+    [
+      %IR.Relation{
+        name: inline,
+        fields: [field("x", a), field("y", b), field("z", c), field("v", column)],
+        inline: true
+      },
+      %IR.Rule{
+        heads: [atom(inline, given ++ [var("v")])],
+        body: [test(:eq, var("v"), value)]
+      }
+      | keyed(name, column, var("v"), @all ++ [atom(inline, given ++ [var("v")])])
+    ]
+  end
+
+  # An inline test of `x` and `y`, read through `read`. An equality of
+  # two head variables of two types would give either the other's value
+  # where a reader left one (`H0414`), so it names the narrower the
+  # type the two meet at, and only compares.
+  defp tested(name, op, env, [a, b, _c], read) do
+    case Types.holding(a, b) do
+      nil ->
+        output(name, {:test, op, {:var, "x"}, {:var, "y"}}, env, nil)
+
+      wide ->
+        inline = name <> "_test"
+
+        named = fn var, type ->
+          if type == wide, do: var, else: %IR.Cast{expr: var, type: wide}
+        end
+
+        compared =
+          if op == :eq,
+            do: test(:eq, named.(var("u"), a), named.(var("v"), b)),
+            else: test(op, var("u"), var("v"))
+
+        [
+          %IR.Relation{name: inline, fields: [field("u", a), field("v", b)], inline: true},
+          %IR.Rule{heads: [atom(inline, [var("u"), var("v")])], body: [compared]}
+          | declared(name, [{"k", :symbol}], %IR.Rule{
+              heads: [atom(name, [var("k")])],
+              body: [
+                atom("a", [var("k"), var("x")]),
+                atom("b", [var("k"), var("y")]),
+                read.(atom(inline, [var("x"), var("y")]))
+              ]
+            })
+        ]
+    end
+  end
+
+  @doc """
+  The program with one integer column of one of its inline relations
+  declared another integer type, so that its reader gives the column a
+  value of another width, and what was changed; `:none` for a program
+  of no inline relation. `pick` chooses the relation, the column and
+  the type.
+  """
+  @spec retyped(IR.Program.t(), non_neg_integer()) :: {:ok, String.t(), IR.Program.t()} | :none
+  def retyped(%IR.Program{statements: statements} = program, pick) do
+    sites =
+      for {%IR.Relation{inline: true, fields: fields}, at} <- Enum.with_index(statements),
+          {%IR.Field{type: type}, column} <- Enum.with_index(fields),
+          type in @integers,
+          do: {at, column}
+
+    case sites do
+      [] ->
+        :none
+
+      sites ->
+        {at, column} = Enum.at(sites, :erlang.phash2({pick, :site}, length(sites)))
+        %IR.Relation{name: name, fields: fields} = relation = Enum.at(statements, at)
+        %IR.Field{name: field, type: was} = Enum.at(fields, column)
+        others = @integers -- [was]
+        type = Enum.at(others, :erlang.phash2({pick, :type}, length(others)))
+        fields = List.update_at(fields, column, &%{&1 | type: type})
+
+        {:ok, "`#{name}.#{field}` is declared #{type}, not #{was}",
+         %{program | statements: List.replace_at(statements, at, %{relation | fields: fields})}}
     end
   end
 
