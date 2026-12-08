@@ -1039,6 +1039,30 @@ defmodule Herbrand.Conformance.Dialect do
          }}
       ),
       c(
+        "a mean is of the width of what it is compared with, and an f64 where nothing says",
+        ~w[aggregate.mean],
+        [:floats, :aggregate, :strings],
+        """
+        .decl n(k: symbol, v: number) mutable
+        .input n
+        .decl lim(k: symbol, x: float) mutable
+        .input lim
+        .decl above(k: symbol)
+        .output above
+        above(k) :- lim(k, x), m = mean v : { n(k, v) }, m > x.
+        .decl shown(k: symbol, t: symbol)
+        .output shown
+        shown(k, to_string(m)) :- lim(k, _), m = mean v : { n(k, v) }.
+        """,
+        %{
+          "n" => [["a", 1], ["a", 2], ["b", -1], ["b", 0], ["b", 2]],
+          "lim" => [["a", 1.25], ["b", 0.5], ["c", 0.0]]
+        },
+        # A third is written by sixteen digits as an `f64`, and by eight
+        # as an `f32`.
+        {:ok, %{"above" => [["a"]], "shown" => [["a", "1.5"], ["b", "0.3333333333333333"]]}}
+      ),
+      c(
         "a float power is C's pow with one zero, and has a value everywhere",
         ~w[float.power],
         [:floats, :arithmetic],

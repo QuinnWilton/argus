@@ -771,13 +771,29 @@ defmodule Herbrand.Reference.Plan do
   defp infer(head, args, body, {declared, schema}, typing) do
     # The body's columns say a variable's type ahead of the head's.
     literals = Enum.flat_map(body, &literal/1) ++ [%IR.Atom{relation: head, args: args}]
-    env = Typing.variables(literals, typing)
+
+    # A mean that nothing gives a width is an `f64`, and so is what is
+    # held equal to it and what reads it (`to_string(m)`).
+    sized =
+      Enum.reduce(means(body), Typing.variables(literals, typing), &Map.put_new(&2, &1, :f64))
+
+    env = Typing.variables(literals, typing, sized)
 
     # The declarations ride with the variables' types, under keys no
     # variable has, for the values that are typed by them.
     for {name, type} <- env,
         into: %{declared: {declared, schema}, env: env, typing: typing},
         do: {name, named(type, declared)}
+  end
+
+  # The variables a rule's means are held in, an aggregate's own among
+  # them.
+  defp means(body) do
+    Enum.flat_map(body, fn
+      {:aggregate, var, :mean, _target, inner, _path} -> [var | means(inner)]
+      {:aggregate, _var, _op, _target, inner, _path} -> means(inner)
+      _other -> []
+    end)
   end
 
   # A literal of a rewritten rule as the literal that types the same

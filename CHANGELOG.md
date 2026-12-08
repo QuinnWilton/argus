@@ -79,6 +79,10 @@ which a change appeared; older names and APIs may have changed since then.
   the same of the same rows, the first fault by input's name, row and
   column. `Herbrand.FlowLog.Prepared` holds `columns` where it held
   `closed`.
+- The reference engine solves a rule that reads a `mean` nothing gives
+  a width (`to_string(m)`, with `m` a mean held in no float column and
+  compared with none): the mean is an `f64`, as the checker and FlowLog
+  have it. The solve crashed with a `FunctionClauseError`.
 - `Herbrand.Program.given/2` answers `{:ok, program}`, and
   `{:error, {:bad_input, message}}` for rows that are none of an
   input's, where it raised `ArgumentError`: as
