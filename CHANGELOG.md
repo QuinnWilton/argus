@@ -7,6 +7,14 @@ which a change appeared; older names and APIs may have changed since then.
 
 ### Added
 
+- A rule or a fact reads a module attribute as the constant it holds:
+  `points = @quest_cost * count(done(who, quest))`, `fact cost("quest",
+  @quest_cost)`. The value is the one the attribute has where the
+  statement is written, as in the module's own Elixir, and is an
+  integer, a float, a string or a boolean. An attribute that holds
+  anything else (a list, an atom, a map), or that is not set there, is
+  a `CompileError` that names it and what it holds. It was refused as
+  "not a value a rule can compute".
 - A rule's atom takes an expression as an argument where it binds:
   `level_xp(l + 1, next)` and `own_gap("Equip/" <> item, gap)` are the
   atom with a variable there and the equality that holds the variable

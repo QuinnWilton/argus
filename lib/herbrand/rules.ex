@@ -38,9 +38,9 @@ defmodule Herbrand.Rules do
       module was compiled (`Herbrand.IR.shape/0`), by which the linker
       tells a module of a stale build.
 
-  A module stands alone. The macros read nothing but their own arguments,
-  so `include Other.Module` records a name and creates no compile-time
-  dependency, and an atom is not checked against its relation's
+  A module stands alone. The macros read nothing but their own arguments
+  and the module's own attributes, so `include Other.Module` records a
+  name and creates no compile-time dependency, and an atom is not checked against its relation's
   declaration here. `Herbrand.Link` joins modules into a whole program and
   does that.
 
@@ -214,6 +214,25 @@ defmodule Herbrand.Rules do
   "Aggregates" below); `as(x, type)` is `x` read
   as another type of the same representation, which a nominal subtype
   needs where two of them meet on purpose (`v = as(f, instr_id)`).
+
+  A module attribute is the constant it holds. `@quest_cost` in a rule
+  or a fact is the value the attribute has at that place in the module,
+  as it is in the module's own Elixir, so a number that a rule and the
+  host's code both need is written once:
+
+      @quest_cost 3
+
+      rule earned(who, points) do
+        player(who)
+        points = @quest_cost * count(done(who, quest))
+      end
+
+  The value is one the language writes as a constant: an integer, a
+  float, a string or a boolean. An attribute that holds anything else (a
+  list, an atom, a map), or that is not set above the statement, is
+  refused there, by its name and by what it holds. A rule has no test
+  of membership, so a list of values is a relation's facts, read as an
+  atom.
 
   ## Aggregates
 
@@ -629,7 +648,7 @@ defmodule Herbrand.Rules do
   variable no body literal binds (unless the module declares the head's
   relation `inline: true`, when its reader may bind it), a variable of
   an expression that is an atom's argument and that no other literal
-  binds, and a variable used once (a warning: write `_`, or `_name` to
+  binds, a module attribute that holds no constant, and a variable used once (a warning: write `_`, or `_name` to
   keep the word, or leave the field out). A failure is a `CompileError`
   at the statement's line.
   """
@@ -1499,30 +1518,30 @@ defmodule Herbrand.Rules do
   end
 
   @doc ~S|States one ground fact: `fact edge("a", "b")`.|
-  defmacro fact(atom) do
-    env = __CALLER__
-    {relation, args} = call(atom, env, "a fact")
-    args = arguments(args, relation, env, &constant(&1, relation, env))
-    push(%IR.Fact{relation: relation, args: args}, env)
-  end
+  defmacro fact(atom), do: state(:fact, atom, __CALLER__)
 
   @doc ~S|States consecutive facts of one relation: `facts edge: [{"a", "b"}, {"b", "c"}]`.|
-  defmacro facts(rows) do
-    env = __CALLER__
+  defmacro facts(rows), do: state(:facts, rows, __CALLER__)
 
+  defp stated(:fact, atom, env) do
+    {relation, args} = call(atom, env, "a fact")
+    args = arguments(args, relation, env, &constant(&1, relation, env))
+    [{%IR.Fact{relation: relation, args: args}, [{[], env.line}]}]
+  end
+
+  defp stated(:facts, rows, env) do
     if not (is_list(rows) and rows != [] and
               Enum.all?(rows, &match?({name, _} when is_atom(name), &1))),
        do: fail(env, "facts are written `facts relation: [{...}, {...}]`")
 
-    statements =
-      for {name, rows} <- rows, row <- rows(rows, name, env) do
-        relation = relation_name(name, env)
-        %IR.Fact{relation: relation, args: Enum.map(row, &constant(&1, relation, env))}
-      end
-
-    pushes = Enum.map(statements, &push(&1, env))
-    {:__block__, [], pushes}
+    for {name, rows} <- rows, row <- rows(rows, name, env) do
+      relation = relation_name(name, env)
+      fact = %IR.Fact{relation: relation, args: Enum.map(row, &constant(&1, relation, env))}
+      {fact, [{[], env.line}]}
+    end
   end
+
+  defp stated(:rule, {heads, opts, body}, env), do: [rule(heads, opts, body, env)]
 
   defp rows(rows, name, env) do
     if not is_list(rows), do: fail(env, "the rows of `#{name}` are a list of tuples")
@@ -1545,7 +1564,7 @@ defmodule Herbrand.Rules do
   """
   defmacro rule(heads, opts) do
     case Keyword.keyword?(opts) && Keyword.pop_first(opts, :do, :none) do
-      {body, opts} when body != :none -> rule(heads, opts, body, __CALLER__)
+      {body, opts} when body != :none -> state(:rule, {heads, opts, body}, __CALLER__)
       _other -> not_a_rule(opts, __CALLER__)
     end
   end
@@ -1571,7 +1590,7 @@ defmodule Herbrand.Rules do
   """
   defmacro rule(heads, opts, do: body) do
     if Keyword.keyword?(opts),
-      do: rule(heads, opts, body, __CALLER__),
+      do: state(:rule, {heads, opts, body}, __CALLER__),
       else: not_a_rule(opts, __CALLER__)
   end
 
@@ -1684,7 +1703,7 @@ defmodule Herbrand.Rules do
     {body, trees} = Enum.unzip(literals)
     rule = %IR.Rule{heads: heads, body: body, derives_input: derives_input?, tier: tier}
     check_rule(rule, env)
-    push(rule, env, lines: [{[], line} | head_lines] ++ literal_lines(trees, []))
+    {rule, [{[], line} | head_lines] ++ literal_lines(trees, [])}
   end
 
   # A name that opens with `_` is read nowhere, so it is written once:
@@ -1937,6 +1956,139 @@ defmodule Herbrand.Rules do
   # runs, so a relation can only take its doc then. Every statement is
   # therefore gathered at that point, in one order.
   # ---------------------------------------------------------------------------
+
+  # A rule, a fact or a table of facts, which hold the program's values
+  # and may read one from a module attribute (`@quest_cost`). A macro
+  # expands before the module's body runs and an attribute is set as it
+  # runs, so a statement that reads one is taken as it is written and
+  # read where the body reaches it (`__stated__/2`), with the values
+  # the attributes hold there: what Elixir's own `@` reads in a
+  # module's body. Any other statement is read here, as it expands.
+  defp state(kind, ast, env) do
+    case attributes(kind, ast) do
+      [] ->
+        pushes =
+          for {statement, lines} <- stated(kind, ast, env), do: push(statement, env, lines: lines)
+
+        {:__block__, [], pushes}
+
+      [_ | _] ->
+        packed = :erlang.term_to_binary({kind, ast, env.file, env.line})
+        quote do: Herbrand.Rules.__stated__(__MODULE__, unquote(packed))
+    end
+  end
+
+  # Where a statement of `kind` holds values: a rule's options are no
+  # values of the program.
+  defp values(:rule, {heads, _opts, body}), do: {heads, body}
+  defp values(_fact, ast), do: ast
+
+  defp put_values(:rule, {_heads, opts, _body}, {heads, body}), do: {heads, opts, body}
+  defp put_values(_fact, _ast, values), do: values
+
+  # The module attributes a statement reads, each with the line it is
+  # read on.
+  defp attributes(kind, ast) do
+    {_ast, read} =
+      Macro.prewalk(values(kind, ast), [], fn
+        {:@, meta, [{name, _, context}]} = node, read when is_atom(name) and is_atom(context) ->
+          {node, [{name, meta[:line]} | read]}
+
+        node, read ->
+          {node, read}
+      end)
+
+    Enum.reverse(read)
+  end
+
+  @doc false
+  @spec __stated__(module(), binary()) :: :ok
+  def __stated__(module, packed) do
+    {kind, ast, file, line} = :erlang.binary_to_term(packed)
+    env = %Macro.Env{file: file, line: line, module: module}
+
+    held =
+      for {name, at} <- attributes(kind, ast), uniq: true, into: %{} do
+        {name, attribute_value(module, name, file, at || line)}
+      end
+
+    values =
+      Macro.prewalk(values(kind, ast), fn
+        {:@, _meta, [{name, _, context}]} when is_atom(name) and is_atom(context) ->
+          Map.fetch!(held, name)
+
+        node ->
+          node
+      end)
+
+    for {statement, lines} <- stated(kind, put_values(kind, ast, values), env) do
+      __statement__(module, :erlang.term_to_binary({statement, lines, file, line}), false)
+    end
+
+    :ok
+  end
+
+  # An attribute's value as the constant a rule writes for it: the
+  # language has a number, a string and a boolean, and nothing else an
+  # attribute may hold.
+  defp attribute_value(module, name, file, line) do
+    if not Module.has_attribute?(module, name) do
+      fail_at(
+        file,
+        line,
+        "`@#{name}` is read here and is not set: a module attribute read in a rule or a " <>
+          "fact is the value it holds at that place in the module. Set it above " <>
+          "(`@#{name} 3`)"
+      )
+    end
+
+    case Module.get_attribute(module, name) do
+      # A number is itself where Elixir would write a sign and a
+      # number for one below zero, so `-@cost` is a constant whatever
+      # the sign of `@cost`.
+      value when is_boolean(value) or is_integer(value) or is_float(value) ->
+        value
+
+      value when is_binary(value) ->
+        if String.valid?(value) do
+          value
+        else
+          not_a_value(name, "a binary that is no text", "", file, line)
+        end
+
+      value when is_list(value) ->
+        not_a_value(
+          name,
+          "a list, `#{inspect(value, limit: 5)}`",
+          ". A rule has no test of membership: state the values as facts of a relation " <>
+            "(`facts allowed: [...]`) and read it as an atom",
+          file,
+          line
+        )
+
+      value when is_atom(value) and value != nil ->
+        not_a_value(
+          name,
+          "the atom `#{inspect(value)}`",
+          ". A rule has no atom: a name is a string (`@#{name} #{inspect(Atom.to_string(value))}`)",
+          file,
+          line
+        )
+
+      value ->
+        not_a_value(name, "`#{inspect(value, limit: 5)}`", "", file, line)
+    end
+  end
+
+  @spec not_a_value(atom(), String.t(), String.t(), Path.t(), pos_integer()) :: no_return()
+  defp not_a_value(name, holds, hint, file, line) do
+    fail_at(
+      file,
+      line,
+      "`@#{name}` holds #{holds}, which is no value a rule can hold: a module attribute " <>
+        "read in a rule or a fact holds an integer, a float, a string or a boolean" <> hint
+    )
+  end
 
   defp push(statement, env, extra \\ []) do
     lines = Keyword.get(extra, :lines, [{[], env.line}])

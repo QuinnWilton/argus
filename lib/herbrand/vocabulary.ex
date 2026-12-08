@@ -135,7 +135,8 @@ defmodule Herbrand.Vocabulary do
     %{word: :count, in: :expression, written: "count(atom(...) and ...)"},
     %{word: :as, in: :expression, written: "as(value, type)"},
     %{word: :bnot, in: :expression, written: "bnot(a)"},
-    %{word: :<>, in: :expression, written: "a <> b"}
+    %{word: :<>, in: :expression, written: "a <> b"},
+    %{word: :@, in: :expression, written: "@name"}
   ]
 
   @primitives %{

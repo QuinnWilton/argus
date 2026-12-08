@@ -81,7 +81,7 @@ defmodule Herbrand.ReferenceDocTest do
     spans = code_spans()
 
     names = for span <- spans, [name] <- Regex.scan(~r/[A-Za-z_][A-Za-z0-9_]*\??/, span), do: name
-    operators = for span <- spans, [op] <- Regex.scan(~r/[=!<>+\-*\/&|]+/, span), do: op
+    operators = for span <- spans, [op] <- Regex.scan(~r/[=!<>+\-*\/&|@]+/, span), do: op
 
     MapSet.new(names ++ operators)
   end

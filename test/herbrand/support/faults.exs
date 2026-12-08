@@ -416,6 +416,24 @@ defmodule Herbrand.Faults do
         new: "        for name <- Enum.uniq(vars(expr)), not is_map_key(bound, name), false do\n"
       },
       %{
+        name: "attribute-atom-read",
+        what:
+          "a module attribute that holds an atom is read as a constant, as one that " <>
+            "holds a boolean is: the refusal no longer names the attribute",
+        file: "lib/herbrand/rules.ex",
+        old: "      value when is_boolean(value) or is_integer(value) or is_float(value) ->\n",
+        new: "      value when is_atom(value) or is_integer(value) or is_float(value) ->\n"
+      },
+      %{
+        name: "attribute-unset-read",
+        what:
+          "a module attribute that is not set is read as Elixir reads one, `nil`: the " <>
+            "refusal says what it holds and not that nothing set it",
+        file: "lib/herbrand/rules.ex",
+        old: "    if not Module.has_attribute?(module, name) do\n",
+        new: "    if false do\n"
+      },
+      %{
         name: "prepare-checked-for-itself",
         what:
           "the preparation for FlowLog checks a program as the reference engine's solve " <>

@@ -50,6 +50,15 @@ defmodule Herbrand.RulesDocTest do
       end
       """
     },
+    "@quest_cost 3" => %{
+      in: """
+      input player(who: symbol)
+      input done(who: symbol, quest: symbol)
+      relation earned(who: symbol, points: number)
+      output earned
+      <<example>>
+      """
+    },
     "relation next_level(level: number, next: number)" => %{
       in: """
       input level_xp(level: number, xp: number)
