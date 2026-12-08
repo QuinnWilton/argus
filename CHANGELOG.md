@@ -91,6 +91,12 @@ which a change appeared; older names and APIs may have changed since then.
   a width (`to_string(m)`, with `m` a mean held in no float column and
   compared with none): the mean is an `f64`, as the checker and FlowLog
   have it. The solve crashed with a `FunctionClauseError`.
+- `H0415` says why a `min` or a `max` over a body takes no string, and
+  what keeps the least or greatest string of a group: a lattice column
+  (`min(symbol)`, `max(symbol)`), which orders strings by their bytes
+  on both engines, past ASCII too. FlowLog's aggregates are of numbers,
+  so an aggregate of strings would have no engine; the help was
+  "aggregate a number, or `count` the matches".
 - `Herbrand.Program.given/2` answers `{:ok, program}`, and
   `{:error, {:bad_input, message}}` for rows that are none of an
   input's, where it raised `ArgumentError`: as

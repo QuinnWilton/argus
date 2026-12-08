@@ -365,6 +365,39 @@ defmodule Herbrand.CheckTest do
       assert message == "`sum` is taken of a `symbol`, which is not a number"
     end
 
+    test "the least string of a body is refused with what keeps one: a lattice column" do
+      least = %IR.Aggregate{op: :min, target: var("b"), body: [atom("s", [var("a"), var("b")])]}
+
+      diagnostics =
+        with_statements([
+          rule(atom("outs", [var("m")]), [
+            atom("s", [var("a"), %IR.Wildcard{}]),
+            %IR.Compare{op: :eq, left: var("m"), right: least}
+          ])
+        ])
+
+      assert [%Diagnostic{message: message, help: help}] = found(diagnostics, "H0415")
+      assert message == "`min` is taken of a `symbol`, which is not a number"
+
+      assert help ==
+               "an aggregate orders numbers only; a lattice column keeps the least string " <>
+                 "of each group, by the strings' bytes: derive the strings into a relation " <>
+                 "with a `min(symbol)` column, and read that"
+
+      # What the help says checks, and FlowLog's text spells it.
+      kept =
+        Parser.parse_string!(
+          @base <>
+            """
+            .decl first(a: symbol, b: min<symbol>)
+            first(a, b) :- s(a, b).
+            outs(m) :- first(_, m).
+            """
+        ).program
+
+      assert Enum.filter(Check.diagnostics(kept), &Diagnostic.error?/1) == []
+    end
+
     test "an aggregate's variable that no atom of it binds" do
       count = %IR.Aggregate{
         op: :count,

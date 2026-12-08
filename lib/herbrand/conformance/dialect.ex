@@ -1405,6 +1405,33 @@ defmodule Herbrand.Conformance.Dialect do
         demand: %{"wide" => {"asked", ["k"]}}
       ),
       c(
+        "a lattice over strings keeps the least and the greatest by their bytes, past ASCII too",
+        ~w[lattice.keeps string.order],
+        [:lattice, :strings],
+        @graph <>
+          """
+          .decl first(x: symbol, y: min<symbol>)
+          .output first
+          first(x, y) :- edge(x, y).
+          .decl last(x: symbol, y: max<symbol>)
+          .output last
+          last(x, y) :- edge(x, y).
+          """,
+        %{
+          "edge" => [
+            ["u", "é"],
+            ["u", "z"],
+            ["u", "€"],
+            ["u", "Z"],
+            ["u", "𝄞"],
+            ["v", "ab"],
+            ["v", "a"],
+            ["v", ""]
+          ]
+        },
+        {:ok, %{"first" => [["u", "Z"], ["v", ""]], "last" => [["u", "𝄞"], ["v", "ab"]]}}
+      ),
+      c(
         "a record's component and a value of another integer type meet as two values do",
         ~w[integer.widening convert.to-integer],
         [:conversions, :integer_types, :tuple],

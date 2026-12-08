@@ -425,7 +425,9 @@ The partial functions:
   says `_` are one.
 - <a id="aggregate.ops"></a>`count` is the number of those bindings. `sum` adds the target once for each
   binding, in the integers, and the sum is then held to its type's width.
-  `min` and `max` are the least and greatest target. A `sum` of floats is in
+  `min` and `max` are the least and greatest target, which is a number
+  (`H0415`): the least or greatest string of a group is what a lattice
+  column of strings keeps ("Lattice columns"). A `sum` of floats is in
   "Floats" (`float.sum`).
 - <a id="aggregate.no-value"></a>A binding whose target has no value, or for which a comparison in the body
   has none, is no match.

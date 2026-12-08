@@ -1077,13 +1077,28 @@ defmodule Herbrand.Check.Types do
           fault(%{
             code: code(kind, :aggregate_type),
             message: "`#{op}` is taken of a `#{name(defaulted(kind))}`, which is not a number",
-            at: {path, Atom.to_string(op)}
+            at: {path, Atom.to_string(op)},
+            help: string_extreme(op, kind)
           })
         end
 
         if op == :mean, do: :float_lit, else: kind
     end
   end
+
+  # What keeps the least or greatest string of a group: an engine's
+  # `min` and `max` over a body are of numbers, and a lattice column
+  # orders strings.
+  defp string_extreme(op, :symbol) when op in [:min, :max] do
+    "an aggregate orders numbers only; a lattice column keeps the #{extreme(op)} string of " <>
+      "each group, by the strings' bytes: derive the strings into a relation with a " <>
+      "`#{op}(symbol)` column, and read that"
+  end
+
+  defp string_extreme(_op, _kind), do: nil
+
+  defp extreme(:min), do: "least"
+  defp extreme(:max), do: "greatest"
 
   defp default(:mean, _kind), do: :f64
   defp default(_op, kind), do: defaulted(kind)

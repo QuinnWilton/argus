@@ -177,7 +177,8 @@ defmodule Herbrand.Diagnostic.Codes do
         "derive a value of the column's type, converting it if that is meant: `to_int32(n)` is the `number` an `int64` is, where it is one"},
        {"H0415", :aggregate_type, :error,
         "`sum`, `mean`, `min` or `max` is taken of what is not a number",
-        "The aggregates combine numbers.", "aggregate a number, or `count` the matches"}
+        "The aggregates combine numbers. A string has an order, and a `min` or a `max` over a body still takes none: FlowLog's aggregates are of numbers, so a rule that took the least string of a body would have no engine to run on. A lattice column keeps the least or the greatest string of a group, by the strings' bytes.",
+        "aggregate a number, or `count` the matches; for the least or greatest string of a group, derive the strings into a `min(symbol)` or `max(symbol)` column"}
      ]},
     {"Nominal, closed and sealed types",
      "Types that are a `symbol` or a number to an engine, and their own type to a rule.",
