@@ -405,6 +405,56 @@ defmodule Herbrand.FlowLogTest do
       end
     end
 
+    test "a boolean in a row is answered by its column: no file of an engine holds one" do
+      [{module, _beam}] =
+        Code.compile_string("""
+        defmodule Herbrand.FlowLogTest.Flags#{System.unique_integer([:positive])} do
+          use Herbrand.Rules
+
+          type mark :: seen(on: bool, by: symbol) | unseen()
+
+          input flag(name: symbol, on: bool)
+          input marked(name: symbol, mark: mark)
+
+          relation out(name: symbol)
+          output out
+          rule out(n), do: flag(n, true)
+          rule out(n), do: marked(n, {:seen, true, _})
+        end
+        """)
+
+      # The check refuses the inputs for an engine, and the reference
+      # engine solves the program all the same.
+      assert {:error, [_ | _]} = Herbrand.check(module)
+      {:ok, elaborated} = Herbrand.check(module, interface: false)
+
+      rows = %{"flag" => [["a", true]], "marked" => [["b", {:seen, true, "x"}], ["c", {:unseen}]]}
+      assert Herbrand.solve(elaborated, rows) == {:ok, %{"out" => [["a"], ["b"]]}}
+
+      {:ok, prepared} = FlowLog.prepare(elaborated)
+
+      assert {:error, {:bad_input, message}} = FlowLog.inputs(prepared, Map.take(rows, ["flag"]))
+
+      assert message ==
+               "the input `flag` is given a boolean in column 2, `on`: " <>
+                 "an engine exchanges rows of strings and numbers, and reads no boolean " <>
+                 "from an input (`Herbrand.check/2` says so of the program with " <>
+                 "`interface: true`). Make the boolean a number or a string, and convert " <>
+                 "in a rule"
+
+      assert {:error, {:bad_input, message}} =
+               FlowLog.inputs(prepared, Map.take(rows, ["marked"]))
+
+      assert message =~
+               "the input `marked` is given a boolean in column 2, `mark`, which holds " <>
+                 "values of `mark`, whose constructor `seen` has a boolean field, `on`"
+
+      # Rows that hold none are an engine's to read.
+      assert {:ok, files} = FlowLog.inputs(prepared, %{"marked" => [["c", {:unseen}]]})
+      assert [[_name, _id]] = files["marked.facts"]
+      assert {:ok, _files} = FlowLog.inputs(prepared, %{"flag" => []})
+    end
+
     test "refuses rows for a name that is no input of the program" do
       prepared = prepared(parse(@reach))
 

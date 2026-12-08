@@ -279,6 +279,12 @@ defmodule Herbrand.FlowLog do
       row, what the column holds, and for a whole number outside its
       type the type's bounds and the type to declare for it.
 
+  It answers the same for rows with a boolean, in a column or in a
+  field of a union's value: the reference engine holds one, and an
+  engine's file does not. `Herbrand.check/2` refuses such an input when
+  it is asked for an engine (`interface: true`); for a program prepared
+  with `interface: false` the message names the input and the column.
+
   Raises `ArgumentError` for rows given under a name that is no input
   of the program, which would otherwise be read by nothing.
   """
@@ -330,10 +336,92 @@ defmodule Herbrand.FlowLog do
           is_map_key(read, lowered_key(name)),
           do: {Herbrand.Name.key(name), given}
 
-    case Values.Rows.fault(columns, given) do
+    case Values.Rows.fault(columns, given) || unexchanged(columns, given) do
       nil -> :ok
       message -> {:error, {:bad_input, message}}
     end
+  end
+
+  # What is wrong with the first input that is given a row an engine's
+  # file cannot hold: a row with a boolean, in a column or in a field
+  # of a union's value. The reference engine holds one, and the check
+  # says so of the program's inputs when it is asked for an engine
+  # (`interface: true`, `H1208` and `H1209`); a program prepared
+  # without that check is answered here, by the column.
+  defp unexchanged(%{inputs: inputs, schema: schema}, given) do
+    given
+    |> Enum.sort_by(&elem(&1, 0))
+    |> Enum.find_value(fn {key, rows} ->
+      with [_row | _] <- rows,
+           %{^key => %{name: name, columns: columns}} <- inputs do
+        columns
+        |> Enum.with_index(1)
+        |> Enum.find_value(fn {column, position} ->
+          with true <- Enum.any?(rows, &(&1 |> Enum.at(position - 1) |> boolean?())),
+               held when held != nil <- boolean(column.type, schema, []) do
+            "the input `#{name}` is given a boolean in column #{position}, " <>
+              "`#{column.name}`#{where(held)}: an engine exchanges rows of strings and numbers, " <>
+              "and reads no boolean from an input (`Herbrand.check/2` says so of the " <>
+              "program with `interface: true`). Make the boolean a number or a string, " <>
+              "and convert in a rule"
+          end
+        end)
+      else
+        _no_rows_or_no_input -> nil
+      end
+    end)
+  end
+
+  # A boolean column is one; a value's column is said to hold it.
+  defp where("is a boolean"), do: ""
+  defp where(held), do: ", which #{held}"
+
+  # Whether a value is a boolean or holds one, at any depth.
+  defp boolean?(value) when is_boolean(value), do: true
+
+  defp boolean?(value) when is_tuple(value),
+    do: value |> Tuple.to_list() |> Enum.any?(&boolean?/1)
+
+  defp boolean?(value) when is_list(value), do: Enum.any?(value, &boolean?/1)
+  defp boolean?(_value), do: false
+
+  # How a type holds a boolean, or `nil` for one that holds none. A
+  # union or a list may hold itself: each is read once.
+  defp boolean(type, schema, seen) do
+    case Values.Schema.kind(schema, type) do
+      {:scalar, :bool} ->
+        "is a boolean"
+
+      {:union, union, constructors} ->
+        if union not in seen, do: boolean_field(union, constructors, schema, [union | seen])
+
+      {:list, list, element} ->
+        with false <- list in seen,
+             "is a boolean" <- boolean(element, schema, [list | seen]) do
+          "holds lists of booleans (`#{list}`)"
+        else
+          true -> nil
+          deeper -> deeper
+        end
+
+      _no_boolean ->
+        nil
+    end
+  end
+
+  defp boolean_field(union, constructors, schema, seen) do
+    Enum.find_value(constructors, fn %{name: constructor, fields: fields} ->
+      Enum.find_value(fields, fn {field, type} ->
+        case boolean(type, schema, seen) do
+          "is a boolean" ->
+            "holds values of `#{union}`, whose constructor `#{constructor}` has a " <>
+              "boolean field, `#{field}`"
+
+          deeper_or_none ->
+            deeper_or_none
+        end
+      end)
+    end)
   end
 
   defp given(rows, nil), do: {:ok, rows}

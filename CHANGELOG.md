@@ -97,6 +97,13 @@ which a change appeared; older names and APIs may have changed since then.
   on both engines, past ASCII too. FlowLog's aggregates are of numbers,
   so an aggregate of strings would have no engine; the help was
   "aggregate a number, or `count` the matches".
+- `Herbrand.FlowLog.inputs/2` answers `{:error, {:bad_input, message}}`
+  for a row with a boolean, in a column or in a field of a union's
+  value, naming the input and the column. No file of an engine holds a
+  boolean, which the check says of a program's inputs when it is asked
+  for an engine; a program prepared with `interface: false` raised
+  `ArgumentError` from the row's text ("true in the row ... is no
+  number and no text").
 - `Herbrand.Program.given/2` answers `{:ok, program}`, and
   `{:error, {:bad_input, message}}` for rows that are none of an
   input's, where it raised `ArgumentError`: as
