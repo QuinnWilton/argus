@@ -69,8 +69,9 @@ defmodule Herbrand.Program do
   defines. The options:
 
     * `:entry` — the rule module (`Herbrand.Rules`) the program is
-      linked from, named in full: an alias is not expanded, so the
-      program module does not depend on its rules at compile time;
+      linked from, named in full: an alias is not expanded, and the
+      program module does not depend on its rules at compile time
+      ("What a program module holds");
     * `:name` — what to call the program in reports (default: the
       module's last part, in snake case);
     * `:interface` — whether the program must be one an incremental
@@ -81,6 +82,60 @@ defmodule Herbrand.Program do
       (`Herbrand.Lint`), as modules named in full (default none).
 
   The module answers `__herbrand_program__/0` with these as a map.
+
+  ## What a program module holds
+
+  These options, and nothing of the rules. The program is linked from
+  its rule modules each time it is asked for: `link/1`, `lower/2`,
+  `check/1`, `Herbrand.check/2`, `Herbrand.solve/3` and
+  `Herbrand.FlowLog.prepare/2` all read the rule modules the VM holds
+  when they are called. So a rule edited and compiled again (`mix
+  compile`, `recompile` in a shell, a code reloader in a running
+  server) is the rule the next call solves, with no build of the
+  program module in between: nothing in it could be out of date.
+
+  It follows that the program module's own identity says nothing of
+  its rules. `MyApp.Reachability.module_info(:md5)` is the digest of
+  the module's code, which is these options: it moves when `entry:` or
+  `complete:` does, and stands through every edit of every rule. What
+  moves with the rules is `digest/1`.
+
+  ## A program's identity
+
+  `digest/1` names the program a module links to: one digest over
+  every statement of every rule module the entry reaches. A host that
+  keeps what a solve answered keeps it by this digest and by the rows
+  it gave, and solves again when either moves:
+
+      {:ok, digest} = Herbrand.Program.digest(MyApp.Reachability)
+      key = {digest, :erlang.phash2(inputs)}
+
+  The digest is of the linked program as data (`Herbrand.IR`), so it
+  moves with whatever is written in a statement, in any module the
+  program links, and with nothing else:
+
+    * it moves when a rule, a fact, a declaration (a relation's
+      columns and options, a type, a component, an instance), an
+      `input`, an `output` or a `limit` is added, taken out or
+      changed; when a constant changes, written where it stands or
+      read from a module attribute; when a variable is renamed; and
+      when statements, or the modules an entry includes, change
+      their order;
+    * it stands when a module is compiled again unchanged, and
+      through an edit that changes no statement: a comment, a blank
+      line, a statement on another line than it was, a `@doc` or a
+      `@moduledoc`, a module that no include reaches;
+    * it says nothing of the program module's options, of the rows a
+      solve is given, or of Herbrand itself. A release of Herbrand
+      that changes `Herbrand.IR`, and a new major release of
+      Erlang/OTP, may each move every digest once, which costs a host
+      one solve.
+
+  A rule module's own digest (`__herbrand__(:digest)`,
+  `Herbrand.Link.digests/1`) is another thing: it also covers the line
+  each statement is on and the module's documentation, since it is
+  what a build compares to know whether a program's diagnostics still
+  stand where they were found.
 
   A program is checked as written. An engine that does not hold every
   feature the program uses (a preference, witness columns) is given it
@@ -212,6 +267,47 @@ defmodule Herbrand.Program do
   """
   @spec link(module()) :: {:ok, Link.Linked.t()} | {:error, Link.Error.t()}
   def link(module) when is_atom(module), do: Link.trace(declared!(module).entry)
+
+  @typedoc """
+  A linked program's identity (`digest/1`): a SHA-256 digest, as 64
+  hexadecimal digits in lower case.
+  """
+  @type digest :: String.t()
+
+  @doc """
+  The identity of the program `program` links to: a digest of every
+  statement of every rule module it links, and of nothing else
+  ("A program's identity" above says what moves it and what does not).
+  It is what to key a kept answer by, beside the rows the solve was
+  given.
+
+  `program` is a program module, a rule module (the program linked
+  from it), rule modules linked already, or a whole program built as
+  data. Each names one program and is answered one digest: a program
+  module's is its entry's, and a linked program's is its program's.
+
+      Herbrand.Program.digest(MyApp.Reachability)
+      #=> {:ok, "5f1c…"}
+
+  The digest is computed from the rule modules as the VM holds them
+  when it is asked, as a solve reads them, so the two never disagree
+  about which rules are meant. Modules that do not link are the
+  linker's error.
+  """
+  @spec digest(Herbrand.program()) :: {:ok, digest()} | {:error, Link.Error.t()}
+  def digest(%IR.Program{} = program) do
+    # Sorted map keys, so that a struct's fields are written in one
+    # order whatever built the map.
+    encoded = :erlang.term_to_binary(program, [:deterministic, minor_version: 2])
+    {:ok, Base.encode16(:crypto.hash(:sha256, encoded), case: :lower)}
+  end
+
+  def digest(%Link.Linked{program: program}), do: digest(program)
+
+  def digest(module) when is_atom(module) do
+    entry = if program?(module), do: module.__herbrand_program__().entry, else: module
+    with {:ok, linked} <- Link.trace(entry), do: digest(linked)
+  end
 
   @doc """
   The program a program module declares, linked and lowered for an

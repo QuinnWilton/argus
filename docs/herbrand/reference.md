@@ -705,6 +705,21 @@ compilers that build the modules, links and checks every program a project
 defines and reports each fault at its rule's line. It takes `--force`,
 `--warnings-as-errors` and `--all-warnings`.
 
+A program module holds these options and nothing of its rules: each call
+links the rule modules as the VM holds them, so a rule edited and compiled
+again is the rule the next call solves, and the program module is not built
+again for it. Its own `module_info(:md5)` therefore says nothing of the
+rules. What names the program is `Herbrand.Program.digest/1`: a digest of
+every statement of every module the program links, which stands through a
+build that changes no statement (a comment, a blank line, a `@doc`) and
+moves with any that does. It is what a host keys a kept answer by:
+
+```elixir
+iex> {:ok, digest} = Herbrand.Program.digest(Stockroom.Programs.Parts)
+iex> {:ok, digest} == Herbrand.Program.digest(Stockroom.Rules.Parts)
+true
+```
+
 ```elixir
 iex> {:ok, elaborated} = Herbrand.check(Stockroom.Programs.Parts)
 iex> elaborated.warnings
@@ -719,6 +734,7 @@ iex> elaborated.warnings
 | `Herbrand.check!(program, opts)` | The elaborated program, or `Herbrand.Check.Error` raised with every diagnostic. |
 | `Herbrand.solve(program, inputs, opts)` | The outputs' rows on the reference engine, `{:limit, exceeded}` where a `limit` was outgrown, `{:bound, type}` where a type's `bound:` was reached, or `{:error, diagnostics}`. Options: `mode:` (`:semi_naive` or `:naive`), `relations:` (`:outputs` or `:all`), `max_rounds:` and `max_value_size:`. |
 | `Herbrand.explain(code)` | What a diagnostic code means, with a program that shows it. |
+| `Herbrand.Program.digest(program)` | `{:ok, digest}`, the identity of the linked program: what to key a kept answer by. It moves with any statement of any module the program links, a renamed variable included, and with nothing else. |
 | `Herbrand.Rules.facts(module, relation)` | The facts a rule module states, as rows, for host code that words a message from a rule's table. |
 | `Herbrand.Rules.relations(module)` | The relations a module declares, with their columns. |
 | `Herbrand.Rules.inputs(module)` | The relations a module, or one it includes, names in an `input`: what a host may give rows to, read with nothing linked. |

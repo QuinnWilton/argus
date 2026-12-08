@@ -38,6 +38,21 @@ which a change appeared; older names and APIs may have changed since then.
   `ddf015febb37353eec14e0cd35cc1f599211d36d`, so every engine is built
   again on first use.
 
+- `Herbrand.Program.digest/1`, the identity of a linked program: one
+  digest over every statement of every rule module a program links,
+  which is what a host keys a kept answer by. A program module holds
+  its options and nothing of its rules, so its own
+  `module_info(:md5)` stands through every edit of every rule, and a
+  host that solved again when that moved went on serving the answers
+  of the rules before the edit. (The rules a solve reads are always
+  the ones the VM holds: only the key was at fault.) The digest moves
+  when a rule, a fact, a declaration, a type, a limit, a directive or
+  a constant changes, one read from a module attribute among them, in
+  the entry or in any module it reaches, and stands through a build
+  that changes no statement: a comment, a blank line, a `@doc`.
+  `Herbrand.Program`, "What a program module holds" and "A program's
+  identity".
+
 - `mean(x, over: body)` in a rule module: the mean of a target over the
   matches of a body, written as `sum`, `min` and `max` are. The IR, the
   reference engine and FlowLog had the aggregate (`m = mean x : { ... }`

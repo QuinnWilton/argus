@@ -207,6 +207,81 @@ defmodule Mix.Tasks.Compile.HerbrandTest do
     end)
   end
 
+  test "an included module compiled again is the program's next link, with no build of it", ctx do
+    %{peer: peer, project: {_app, dir} = project, program: program, rename: rename} = ctx
+
+    # The program reads `hop`, which the module its entry includes
+    # derives: an edit there is an edit of no file the program module
+    # is written in or depends on.
+    edges = fn rule ->
+      rename.("""
+      defmodule HerbrandFixture.Edges do
+        use Herbrand.Rules
+
+        input edge(from: symbol, to: symbol)
+        relation hop(from: symbol, to: symbol)
+
+        #{rule}
+      end
+      """)
+    end
+
+    File.write!(Path.join(dir, "lib/edges.ex"), edges.("rule hop(f, t), do: edge(f, t)"))
+
+    File.write!(
+      Path.join(dir, "lib/reach.ex"),
+      rename.("""
+      defmodule HerbrandFixture.Reach do
+        use Herbrand.Rules
+
+        include HerbrandFixture.Edges
+
+        relation reaches(from: symbol, to: symbol)
+        output reaches
+
+        rule reaches(f, t), do: hop(f, t)
+      end
+      """)
+    )
+
+    in_project(peer, project, fn ->
+      inputs = %{edge: [["a", "b"]]}
+      beam = Path.join(Mix.Project.compile_path(), "#{program}.beam")
+      built = fn -> :beam_lib.md5(String.to_charlist(beam)) end
+
+      assert {:ok, [], ""} = compile!()
+      assert {:ok, before} = Herbrand.Program.digest(program)
+      assert {:ok, %{"reaches" => [["a", "b"]]}} = Herbrand.solve(program, inputs)
+      assert {:ok, {^program, md5}} = built.()
+      assert program.module_info(:md5) == md5
+
+      edit!(Path.join(dir, "lib/edges.ex"), edges.("rule hop(to, from), do: edge(from, to)"))
+      assert {:ok, [], ""} = compile!()
+
+      # The rules solved are the rules as edited, and the digest says
+      # they are other rules. The program module is the file it was:
+      # it holds its options, and its own digest moves with those alone.
+      assert {:ok, %{"reaches" => [["b", "a"]]}} = Herbrand.solve(program, inputs)
+      assert {:ok, prepared} = Herbrand.FlowLog.prepare(program)
+      assert prepared.text =~ "hop(to, from)"
+      assert {:ok, moved} = Herbrand.Program.digest(program)
+      assert moved != before
+      assert {:ok, {^program, ^md5}} = built.()
+      assert program.module_info(:md5) == md5
+      assert checks(program) == 2
+
+      # An edit that changes no statement compiles the module again and
+      # leaves the program the one it was.
+      edit!(
+        Path.join(dir, "lib/edges.ex"),
+        edges.("# Backwards.\n  rule hop(to, from), do: edge(from, to)")
+      )
+
+      assert {_compiled, [], ""} = compile!()
+      assert {:ok, ^moved} = Herbrand.Program.digest(program)
+    end)
+  end
+
   test "a warning is reported on every run and fails nothing", ctx do
     %{peer: peer, project: project, program: program, reach: reach, rename: rename} = ctx
 

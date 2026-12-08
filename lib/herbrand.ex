@@ -92,6 +92,13 @@ defmodule Herbrand do
   defines, and reports each fault as a compiler diagnostic at the rule
   it is in. `Herbrand.Lint` is a project's own checks of its programs.
 
+  A program module holds its options and none of its rules: every call
+  links the rule modules as the VM holds them, so an edited rule is
+  solved by the next call. A host that keeps a solve's answer keeps it
+  by the program's identity, `Herbrand.Program.digest/1`, which moves
+  when any statement of any module the program links does. The
+  program module's own `module_info(:md5)` does not.
+
   ## 5. Run on FlowLog
 
   FlowLog (https://github.com/flowlog-rs/flowlog) is an incremental
