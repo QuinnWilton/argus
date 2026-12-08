@@ -53,8 +53,8 @@ defmodule Herbrand.FlowLog do
   owns a FlowLog engine runs a program in four steps, three of them
   here:
 
-      {:ok, checked} = Herbrand.Check.elaborate(program)
-      {:ok, prepared} = Herbrand.FlowLog.prepare(checked)
+      # The program checked as one an engine hosts, and lowered.
+      {:ok, prepared} = Herbrand.FlowLog.prepare(MyApp.Rules.Reach)
 
       # The host writes prepared.text where its engine reads a program,
       # and each of these files, a row to a line, where it reads facts.
@@ -79,10 +79,13 @@ defmodule Herbrand.FlowLog do
   it is the engine's.
   """
 
+  alias Herbrand.Check
+  alias Herbrand.Diagnostic
   alias Herbrand.Elaborated
   alias Herbrand.FlowLog.Emit
   alias Herbrand.FlowLog.Prepared
   alias Herbrand.IR
+  alias Herbrand.Link.Linked
   alias Herbrand.Lowered
   alias Herbrand.Pass
   alias Herbrand.Program
@@ -128,15 +131,70 @@ defmodule Herbrand.FlowLog do
           | {:error, term()}
 
   @doc """
-  Lowers a whole program for FlowLog and writes its text and manifest.
+  Checks a program, lowers it for FlowLog and writes its text and
+  manifest.
 
-  The program is one the checker accepted (`Herbrand.check/2`).
-  Any other raises `ArgumentError`. One a pass refuses all the same
-  (`Herbrand.Pass.Error`) is `{:error, {:unlowered, message}}`,
-  whichever step meets it.
+      Herbrand.FlowLog.prepare(MyApp.Rules.Reach)
+      #=> {:ok, %Herbrand.FlowLog.Prepared{}} or {:error, diagnostics}
+
+  `program` is what `Herbrand.solve/3` takes (`t:Herbrand.program/0`):
+  a rule module, a program module, rule modules linked already or a
+  whole program built as data, each checked here as `Herbrand.check/2`
+  checks it, and a program the checker refuses is `{:error,
+  diagnostics}`, every diagnostic of the check. An elaborated program
+  (`Herbrand.check/2`'s) is prepared as it is, and is not checked
+  again.
+
+  The two differ in what they ask of the program. `Herbrand.solve/3`
+  checks with `interface: false`, since the reference engine solves any
+  program that checks. The text written here is for an engine to host,
+  so the check here is the checker's own: with `interface: true`, which
+  holds the program to an input and an output, rows of strings and
+  numbers at its edge and names FlowLog can take (`Herbrand.Check`,
+  "What is asked for"), and for a program module with what the module
+  declares. `opts` are the check's (`t:Herbrand.Check.option/0`) and
+  say otherwise: a host that gives a program its rows as facts and
+  solves it once, where no input is left to read, asks for `interface:
+  false`. They are given with a program to check, and raise
+  `ArgumentError` beside an elaborated one, whose check is done.
+
+  A program that checks and that a pass refuses all the same
+  (`Herbrand.Pass.Error`: one taken as elaborated without a check,
+  `Herbrand.Elaborated.unchecked/1`) is `{:error, {:unlowered,
+  message}}`, whichever step meets it.
+
+  Raises `ArgumentError` for anything that is no program, as
+  `Herbrand.check/2` does for a module that is neither a rule module
+  nor a program module.
   """
-  @spec prepare(Elaborated.t()) :: {:ok, Prepared.t()} | {:error, {:unlowered, String.t()}}
-  def prepare(%Elaborated{program: program} = elaborated) do
+  @spec prepare(Herbrand.program() | Elaborated.t(), [Check.option()]) ::
+          {:ok, Prepared.t()} | {:error, [Diagnostic.t()] | {:unlowered, String.t()}}
+  def prepare(program, opts \\ [])
+
+  def prepare(%Elaborated{} = elaborated, []), do: lower(elaborated)
+
+  def prepare(%Elaborated{}, opts) when is_list(opts) do
+    raise ArgumentError,
+          "`Herbrand.FlowLog.prepare/2` is given an elaborated program and the options " <>
+            "`#{inspect(opts)}`: the options are the check's, and an elaborated program is " <>
+            "checked already. Give them with the program to check, or to `Herbrand.check/2`"
+  end
+
+  def prepare(program, opts)
+      when (is_atom(program) or is_struct(program, Linked) or is_struct(program, IR.Program)) and
+             is_list(opts) do
+    with {:ok, elaborated} <- Herbrand.check(program, opts), do: lower(elaborated)
+  end
+
+  def prepare(other, opts) when is_list(opts) do
+    raise ArgumentError,
+          "`Herbrand.FlowLog.prepare/2` takes a program: a rule module, a program module, " <>
+            "a linked program (`Herbrand.Link.Linked`), a program built as data " <>
+            "(`Herbrand.IR.Program`) or an elaborated one (`Herbrand.Elaborated`), not " <>
+            inspect(other, limit: 3)
+  end
+
+  defp lower(%Elaborated{program: program} = elaborated) do
     lowered = Pass.lower(elaborated, :flowlog)
     %{inputs: inputs, outputs: outputs, closed: closed} = declared(elaborated)
 
@@ -157,8 +215,6 @@ defmodule Herbrand.FlowLog do
     # as the caller's program.
     error in Pass.Error -> {:error, {:unlowered, Exception.message(error)}}
   end
-
-  def prepare(other), do: Elaborated.required!(other, "Herbrand.FlowLog.prepare/1")
 
   # An input or an output is named as its relation is declared, however
   # the directive spells it.

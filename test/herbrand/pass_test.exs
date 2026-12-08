@@ -127,14 +127,16 @@ defmodule Herbrand.PassTest do
 
     assert "H1115" in for(d <- Herbrand.Check.diagnostics(twice, interface: false), do: d.code)
 
-    # Nothing after the checker takes a program it has not answered.
-    for reader <- [&Pass.lower(&1, :flowlog), &Herbrand.FlowLog.prepare/1] do
-      assert_raise ArgumentError,
-                   ~r/takes an elaborated program.*Herbrand\.check\(program\)/s,
-                   fn ->
-                     reader.(twice)
-                   end
-    end
+    # No pass takes a program the checker has not answered, and the
+    # preparation checks one first.
+    assert_raise ArgumentError,
+                 ~r/takes an elaborated program.*Herbrand\.check\(program\)/s,
+                 fn ->
+                   Pass.lower(twice, :flowlog)
+                 end
+
+    assert {:error, diagnostics} = Herbrand.FlowLog.prepare(twice, interface: false)
+    assert "H1115" in for(d <- diagnostics, do: d.code)
 
     unchecked = Herbrand.Elaborated.unchecked(twice)
 

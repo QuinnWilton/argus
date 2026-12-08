@@ -647,7 +647,7 @@ iex> elaborated.warnings
 | `Herbrand.Rules.relations(module)` | The relations a module declares, with their columns. |
 | `Herbrand.Rules.inputs(module)` | The relations a module, or one it includes, names in an `input`: what a host may give rows to, read with nothing linked. |
 | `Herbrand.Vocabulary` | The language's words as data: `statements/0`, `options/1`, `primitives/0`, the operators, `forms/0`, `functions/0`. The macros and the checker read it, and so may an editor or a linter. |
-| `Herbrand.FlowLog.prepare/1`, `inputs/2`, `answer/2` | A checked program lowered and written for a FlowLog engine, its inputs written as the engine reads them, and the engine's files read back as the answer. The engine is a host's. |
+| `Herbrand.FlowLog.prepare(program, opts)`, `inputs/2`, `answer/2` | A program checked, lowered and written for a FlowLog engine, or `{:error, diagnostics}`; its inputs written as the engine reads them; and the engine's files read back as the answer. `prepare` takes what `check` takes and its options, and checks with `interface: true` where `solve` checks without. The engine is a host's. |
 
 A limit is answered, never a part of the rows:
 

@@ -5,6 +5,18 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+### Changed
+
+- `Herbrand.FlowLog.prepare/1` takes what `Herbrand.solve/3` takes: a
+  rule module, a program module, a linked program or a program built as
+  data, as well as an elaborated one. It checks what is not checked and
+  answers `{:error, diagnostics}` for a program the checker refuses,
+  where it raised `ArgumentError` and said to check first. The check is
+  the one an engine's program needs (`interface: true`, where
+  `solve/3`'s reference engine checks without), and `prepare/2` takes
+  the check's options for a host that asks otherwise. A program a pass
+  refuses is still `{:error, {:unlowered, message}}`.
+
 ## 0.26.0 — 2026-12-07
 
 The Datalog rules are Elixir modules. Every program argus solves is

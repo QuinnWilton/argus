@@ -190,7 +190,7 @@ defmodule Herbrand.Check do
   (`diagnostics/2`).
 
   The elaborated program is the only one the readers after the checker
-  take (`Herbrand.Pass.lower/2`, `Herbrand.FlowLog.prepare/1`,
+  read (`Herbrand.Pass.lower/2`, `Herbrand.FlowLog.prepare/1`,
   `Herbrand.Reference.solve/3`), so a program none of them can read is
   refused here, with a code, and nowhere later.
 

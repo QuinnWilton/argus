@@ -513,18 +513,20 @@ defmodule Argus.FlowLog.Hosted do
 
   defp prepared(%Herbrand.Elaborated{} = elaborated), do: Herbrand.FlowLog.prepare(elaborated)
 
-  # A program is checked once, here, for itself: what an engine needs of
-  # its inputs and outputs is the engine's to say. A caller that has
-  # checked it hands over what the checker answered, and it is not
-  # checked again. Only its errors are answered, so every module's are
-  # asked for: an error of a library it includes is said as itself.
+  # A program is checked once, as it is prepared, and for itself
+  # (`interface: false`, where the preparation's own check is of a
+  # program an engine hosts): what an engine needs of its inputs and
+  # outputs is the engine's to say. A caller that has checked it hands
+  # over what the checker answered, and it is not checked again. Only
+  # its errors are answered, so every module's are asked for: an error
+  # of a library it includes is said as itself.
   defp prepared(program) do
-    case Herbrand.Check.elaborate(program, interface: false, of: :all) do
-      {:ok, elaborated} ->
-        Herbrand.FlowLog.prepare(elaborated)
-
-      {:error, diagnostics} ->
+    case Herbrand.FlowLog.prepare(program, interface: false, of: :all) do
+      {:error, [%Herbrand.Diagnostic{} | _] = diagnostics} ->
         {:error, {:unchecked, Enum.filter(diagnostics, &Herbrand.Diagnostic.error?/1)}}
+
+      prepared_or_unlowered ->
+        prepared_or_unlowered
     end
   end
 

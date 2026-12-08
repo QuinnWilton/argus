@@ -96,8 +96,9 @@ defmodule Herbrand do
 
   FlowLog (https://github.com/flowlog-rs/flowlog) is an incremental
   Datalog engine. Herbrand holds everything about running on it but the
-  engine: `Herbrand.FlowLog.prepare/1` lowers a checked program to the
-  features FlowLog has and writes its text and manifest,
+  engine: `Herbrand.FlowLog.prepare/1` checks a program as one an
+  engine hosts, lowers it to the features FlowLog has and writes its
+  text and manifest,
   `Herbrand.FlowLog.inputs/2` writes the inputs' rows as the engine
   reads them, and `Herbrand.FlowLog.answer/2` reads what the engine
   wrote back as the program's answer, in the shape the reference engine

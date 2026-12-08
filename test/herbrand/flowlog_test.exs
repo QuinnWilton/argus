@@ -59,6 +59,37 @@ defmodule Herbrand.FlowLogTest.Typed do
   end
 end
 
+defmodule Herbrand.FlowLogTest.Constant do
+  @moduledoc false
+  use Herbrand.Rules
+
+  relation known(node: symbol)
+  fact known("a")
+  relation out(node: symbol)
+  output out
+  rule out(n), do: known(n)
+end
+
+defmodule Herbrand.FlowLogTest.Hosted do
+  @moduledoc false
+  use Herbrand.Program, entry: Herbrand.FlowLogTest.Constant
+end
+
+defmodule Herbrand.FlowLogTest.Unhosted do
+  @moduledoc false
+  use Herbrand.Program, entry: Herbrand.FlowLogTest.Constant, interface: false
+end
+
+defmodule Herbrand.FlowLogTest.Unlinked do
+  @moduledoc false
+  use Herbrand.Rules
+
+  include Herbrand.FlowLogTest.Nowhere
+
+  relation out(node: symbol)
+  output out
+end
+
 defmodule Herbrand.FlowLogTest do
   @moduledoc """
   `Herbrand.FlowLog`: a program prepared for FlowLog, its inputs as the
@@ -170,6 +201,89 @@ defmodule Herbrand.FlowLogTest do
       assert Enum.sort(traced.lowered.program.statements) ==
                Enum.sort(bare.lowered.program.statements)
     end
+
+    # The preparation of a program is the preparation of its check:
+    # whatever is given, and whatever the check is asked. A mutant is a
+    # program the checker may refuse, and is answered as the check
+    # answers it.
+    property "is the check and then the preparation of what it answers" do
+      check all(
+              %{program: program} <- Herbrand.Test.Generate.program(),
+              kind <- member_of([:none | Herbrand.Test.Mutate.kinds()]),
+              pick <- integer(0..255),
+              opts <- member_of([[], [interface: false], [interface: false, of: :all]]),
+              max_runs: Herbrand.Test.Property.runs(60)
+            ) do
+        program =
+          with true <- kind != :none,
+               {:ok, _what, mutant} <- Herbrand.Test.Mutate.mutate(program, kind, pick) do
+            mutant
+          else
+            _unchanged -> program
+          end
+
+        for given <- [program, Link.Linked.new(program)] do
+          expected =
+            with {:ok, elaborated} <- Herbrand.check(given, opts),
+                 do: FlowLog.prepare(elaborated)
+
+          assert FlowLog.prepare(given, opts) == expected
+          assert match?({:ok, %Prepared{}}, expected) or match?({:error, [_ | _]}, expected)
+        end
+      end
+    end
+
+    test "takes a rule module and a program module, each checked as `check/2` checks it" do
+      {:ok, prepared} = FlowLog.prepare(Herbrand.FlowLogTest.Typed)
+      assert {:ok, prepared} == FlowLog.prepare(Herbrand.check!(Herbrand.FlowLogTest.Typed))
+      assert {:ok, prepared} == FlowLog.prepare(Link.trace!(Herbrand.FlowLogTest.Typed))
+
+      # A program module's check is what the module declares.
+      assert {:ok, %Prepared{inputs: []}} = FlowLog.prepare(Herbrand.FlowLogTest.Unhosted)
+    end
+
+    # The reference engine solves a program with no input, and an
+    # engine does not host one: the check here is the one that says so.
+    test "holds a program to what an engine hosts, where `solve/3` does not" do
+      assert {:ok, %{"out" => [["a"]]}} = Herbrand.solve(Herbrand.FlowLogTest.Constant, %{})
+
+      for given <- [
+            Herbrand.FlowLogTest.Constant,
+            Herbrand.FlowLogTest.Hosted,
+            Link.trace!(Herbrand.FlowLogTest.Constant),
+            Link.link!(Herbrand.FlowLogTest.Constant)
+          ] do
+        assert {:error, diagnostics} = FlowLog.prepare(given)
+        assert diagnostics == elem(Herbrand.check(given), 1)
+        assert Enum.any?(diagnostics, &Herbrand.Diagnostic.error?/1)
+        assert {:ok, %Prepared{}} = FlowLog.prepare(given, interface: false)
+      end
+    end
+
+    test "answers rule modules that do not link as the check does" do
+      assert {:error, [%Herbrand.Diagnostic{}] = diagnostics} =
+               FlowLog.prepare(Herbrand.FlowLogTest.Unlinked)
+
+      assert {:error, diagnostics} == Herbrand.check(Herbrand.FlowLogTest.Unlinked)
+    end
+
+    test "raises for what is no program, and for options beside a checked one" do
+      checked = Herbrand.check!(Herbrand.FlowLogTest.Typed)
+
+      assert_raise ArgumentError, ~r/an elaborated program is\s+checked already/, fn ->
+        FlowLog.prepare(checked, interface: false)
+      end
+
+      assert_raise ArgumentError, ~r/takes a program: a rule module/, fn ->
+        FlowLog.prepare("edge(a, b).")
+      end
+
+      assert_raise ArgumentError, ~r/neither a rule module/, fn -> FlowLog.prepare(String) end
+
+      assert_raise ArgumentError, ~r/a check takes no option `:complet`/, fn ->
+        FlowLog.prepare(Herbrand.FlowLogTest.Typed, complet: true)
+      end
+    end
   end
 
   describe "inputs/2" do
@@ -253,7 +367,7 @@ defmodule Herbrand.FlowLogTest do
     end
 
     test "an integer outside its column's width is no row, in a column or in a value" do
-      {:ok, prepared} = FlowLog.prepare(Herbrand.check!(Herbrand.FlowLogTest.Typed))
+      {:ok, prepared} = FlowLog.prepare(Herbrand.FlowLogTest.Typed)
 
       for {inputs, said} <- [
             {%{"weight" => [["a", 1.0, 300]]}, ~s|["a", 1.0, 300] is not a row of `weight`|},

@@ -2,8 +2,9 @@ defmodule Herbrand.Elaborated do
   @moduledoc """
   A program the checker accepts, elaborated: what
   `Herbrand.check/2` answers, and the only program the readers
-  after the checker take (`Herbrand.Pass.lower/2`,
-  `Herbrand.FlowLog.prepare/1`, `Herbrand.Reference.solve/3`).
+  after the checker read (`Herbrand.Pass.lower/2`,
+  `Herbrand.Reference.solve/3`, and `Herbrand.FlowLog.prepare/1`,
+  which checks any other program it is given first).
 
   Checking is where a program's meaning is settled, and some of it is
   settled by what the checker resolves and the types it finds. The
@@ -115,9 +116,9 @@ defmodule Herbrand.Elaborated do
   def unchecked(%Linked{program: program} = linked), do: new(linked, Program.instantiate(program))
 
   @doc """
-  Raises for a program that is not elaborated, given to `reader`: the
-  readers after the checker take what `Herbrand.check/2` answers
-  and nothing else, and none checks a program for its caller.
+  Raises for a program that is not elaborated, given to `reader`: a
+  reader after the checker that takes what `Herbrand.check/2` answers
+  and nothing else, and checks no program for its caller.
   """
   @spec required!(term(), String.t()) :: no_return()
   def required!(given, reader) do
