@@ -27,7 +27,9 @@ jobs:
   engines:
     name: Prebuilt engines (${{ matrix.triple }})
     strategy:
-      fail-fast: true
+      # One platform's failure leaves the others' bundles to finish: each
+      # takes an hour or more, and a rerun builds only what failed.
+      fail-fast: false
       matrix:
         include:
           - os: macos-15
@@ -75,6 +77,10 @@ jobs:
         env:
           MIX_ENV: prod
           ARGUS_FLOWLOG_DIR: ${{ runner.temp }}/flowlog
+          # The largest engines' compiles hold more memory than the default
+          # of one compile to 4 GB allows a hosted runner: four at once
+          # had the runner shut down mid-build.
+          ARGUS_FLOWLOG_BUILD_JOBS: "2"
 
       - name: Check the bundle is this platform's
         run: test -f "bundles/argus-flowlog-${{ matrix.triple }}.tar.gz"
