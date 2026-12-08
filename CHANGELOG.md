@@ -5,6 +5,8 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+## 0.26.0 — 2026-12-07
+
 The Datalog rules are Elixir modules. Every program argus solves is
 written in Herbrand, a typed Datalog library that ships inside this
 package (`Herbrand.Rules`, under `lib/herbrand`): the programs are linked

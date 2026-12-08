@@ -34,7 +34,7 @@ compiler, which checks the package's programs on every compile:
 ```elixir
 [
   compilers: Mix.compilers() ++ [:herbrand],
-  deps: [{:argus_beam, "~> 0.25"}]
+  deps: [{:argus_beam, "~> 0.26"}]
 ]
 ```
 
