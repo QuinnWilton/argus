@@ -5,50 +5,6 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
-### Added
-
-- A rule or a fact reads a module attribute as the constant it holds:
-  `points = @quest_cost * count(done(who, quest))`, `fact cost("quest",
-  @quest_cost)`. The value is the one the attribute has where the
-  statement is written, as in the module's own Elixir, and is an
-  integer, a float, a string or a boolean. An attribute that holds
-  anything else (a list, an atom, a map), or that is not set there, is
-  a `CompileError` that names it and what it holds. It was refused as
-  "not a value a rule can compute".
-- A rule's atom takes an expression as an argument where it binds:
-  `level_xp(l + 1, next)` and `own_gap("Equip/" <> item, gap)` are the
-  atom with a variable there and the equality that holds the variable
-  to the expression (`level_xp(value, next)` and `value = l + 1`, the
-  variable named for the field where the argument names one). A
-  positive atom of a rule's body takes one, and so does an atom of an
-  aggregate's body, which holds the equality inside the aggregate. The
-  expression's variables are bound by other literals, and a rule that
-  leaves one unbound is refused at the expression as it is written. A
-  negated atom still takes none, since it binds no column to hold to
-  the value (`H0610`), and its refusal says where the value is read
-  from instead. These were refused with "bind the expression first".
-
-### Fixed
-
-- `Herbrand.explain("H0610")` said to bind a computed value first and
-  give the atom the variable, which is the rule the code refuses. It
-  says what does work (a relation that holds the value as a column for
-  a negated atom, the expression as the atom's argument for an
-  aggregate), and shows a program at fault and put right, which it said
-  no rule module could show.
-
-### Changed
-
-- `Herbrand.FlowLog.prepare/1` takes what `Herbrand.solve/3` takes: a
-  rule module, a program module, a linked program or a program built as
-  data, as well as an elaborated one. It checks what is not checked and
-  answers `{:error, diagnostics}` for a program the checker refuses,
-  where it raised `ArgumentError` and said to check first. The check is
-  the one an engine's program needs (`interface: true`, where
-  `solve/3`'s reference engine checks without), and `prepare/2` takes
-  the check's options for a host that asks otherwise. A program a pass
-  refuses is still `{:error, {:unlowered, message}}`.
-
 ## 0.26.0 — 2026-12-07
 
 The Datalog rules are Elixir modules. Every program argus solves is
@@ -1183,6 +1139,26 @@ there was no entry.
   - `mix argus.debug` shows a column that holds a value as its
     constructor's term, filters on it (`--where source='param("0")'`),
     and `capture` takes a rule module's name.
+- A rule or a fact reads a module attribute as the constant it holds:
+  `points = @quest_cost * count(done(who, quest))`, `fact cost("quest",
+  @quest_cost)`. The value is the one the attribute has where the
+  statement is written, as in the module's own Elixir, and is an
+  integer, a float, a string or a boolean. An attribute that holds
+  anything else (a list, an atom, a map), or that is not set there, is
+  a `CompileError` that names it and what it holds. It was refused as
+  "not a value a rule can compute".
+- A rule's atom takes an expression as an argument where it binds:
+  `level_xp(l + 1, next)` and `own_gap("Equip/" <> item, gap)` are the
+  atom with a variable there and the equality that holds the variable
+  to the expression (`level_xp(value, next)` and `value = l + 1`, the
+  variable named for the field where the argument names one). A
+  positive atom of a rule's body takes one, and so does an atom of an
+  aggregate's body, which holds the equality inside the aggregate. The
+  expression's variables are bound by other literals, and a rule that
+  leaves one unbound is refused at the expression as it is written. A
+  negated atom still takes none, since it binds no column to hold to
+  the value (`H0610`), and its refusal says where the value is read
+  from instead. These were refused with "bind the expression first".
 
 ### Changed
 
@@ -1276,6 +1252,15 @@ there was no entry.
   missing baseline fails the task.
 - **`argus gc`** also removes the written programs of rule modules no
   run used for a week.
+- `Herbrand.FlowLog.prepare/1` takes what `Herbrand.solve/3` takes: a
+  rule module, a program module, a linked program or a program built as
+  data, as well as an elaborated one. It checks what is not checked and
+  answers `{:error, diagnostics}` for a program the checker refuses,
+  where it raised `ArgumentError` and said to check first. The check is
+  the one an engine's program needs (`interface: true`, where
+  `solve/3`'s reference engine checks without), and `prepare/2` takes
+  the check's options for a host that asks otherwise. A program a pass
+  refuses is still `{:error, {:unlowered, message}}`.
 
 ### Removed
 
@@ -1707,6 +1692,12 @@ and by relations between the fixtures, and each has a fixture pair.
     `admitted_call`, `admitted_start_if`, `admitted_call_if` and
     `admits_by_answer`, with the closed type `admission_control`. A
     facts directory is of format 14.
+- `Herbrand.explain("H0610")` said to bind a computed value first and
+  give the atom the variable, which is the rule the code refuses. It
+  says what does work (a relation that holds the value as a column for
+  a negated atom, the expression as the atom's argument for an
+  aggregate), and shows a program at fault and put right, which it said
+  no rule module could show.
 
 ## 0.25.0 — 2026-10-22
 
