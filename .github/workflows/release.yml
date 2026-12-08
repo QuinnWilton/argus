@@ -68,6 +68,11 @@ jobs:
           rustup target add "${{ matrix.triple }}"
           echo "ARGUS_FLOWLOG_TARGET=${{ matrix.triple }}" >> "$GITHUB_ENV"
           echo "CC_$(echo "${{ matrix.triple }}" | tr - _)=musl-gcc" >> "$GITHUB_ENV"
+          # The largest engines' compiles hold more memory than the default
+          # of one compile to 4 GB allows these runners: four at once had
+          # the runner shut down mid-build. The macOS runners hold less
+          # memory and the default already gives them fewer.
+          echo "ARGUS_FLOWLOG_BUILD_JOBS=2" >> "$GITHUB_ENV"
 
       - name: Install dependencies
         run: mix deps.get
@@ -77,10 +82,6 @@ jobs:
         env:
           MIX_ENV: prod
           ARGUS_FLOWLOG_DIR: ${{ runner.temp }}/flowlog
-          # The largest engines' compiles hold more memory than the default
-          # of one compile to 4 GB allows a hosted runner: four at once
-          # had the runner shut down mid-build.
-          ARGUS_FLOWLOG_BUILD_JOBS: "2"
 
       - name: Check the bundle is this platform's
         run: test -f "bundles/argus-flowlog-${{ matrix.triple }}.tar.gz"
