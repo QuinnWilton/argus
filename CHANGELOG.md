@@ -31,20 +31,23 @@ which a change appeared; older names and APIs may have changed since then.
 ### Changed
 
 - A row that is no row of its input is refused with what is wrong with
-  it, where it was `[...] is not a row of `yield_value``. The message
-  says which row, the column by its place and name, the value and what
-  the column holds, and for a whole number outside its type the type's
-  bounds and the type to declare: `7917245000 is given in column 2,
-  `milli`, of the input `yield_value` (row 1: [...]), and is outside
-  the type: a `number` is a whole number from -2147483648 to
-  2147483647. Declare the column `int64` to hold it, or `f64` where it
-  need not be exact`. A row of another width, a value of another kind,
-  a string that is no member of a closed type and a value inside a
-  union's value or a list are said the same way.
-  `Herbrand.solve/3` and `Herbrand.FlowLog.inputs/2` read the rows
-  through one module and say the same of the same rows, the first
-  fault by input's name, row and column. `Herbrand.FlowLog.Prepared`
-  holds `columns` where it held `closed`.
+  it, where the refusal was the row and "is not a row of" its relation.
+  The message says which row, the column by its place and name, the
+  value and what the column holds, and for a whole number outside its
+  type the type's bounds and the type to declare:
+
+      7917245000 is given in column 2, `milli`, of the input `yield_value`
+      (row 1: ["ArtisanRecipe/x", 7917245000]), and is outside the type: a
+      `number` is a whole number from -2147483648 to 2147483647. Declare
+      the column `int64` to hold it, or `f64` where it need not be exact
+
+  A row of another width, a value of another kind, a string that is no
+  member of a closed type and a value inside a union's value or a list
+  are said the same way. `Herbrand.solve/3` and
+  `Herbrand.FlowLog.inputs/2` read the rows through one module and say
+  the same of the same rows, the first fault by input's name, row and
+  column. `Herbrand.FlowLog.Prepared` holds `columns` where it held
+  `closed`.
 - `H0407` and `H0404` say what to write where two number types meet,
   by the rule's own names. An integer and a float: the conversion
   (`to_float(q)`, and `trunc(p)` beside a `number`; both sides beside

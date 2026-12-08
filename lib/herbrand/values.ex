@@ -190,6 +190,30 @@ defmodule Herbrand.Values do
   # FlowLog's hashes and ids
   # ---------------------------------------------------------------------------
 
+  @typedoc """
+  The columns of a program's inputs, by the relation's key: the
+  relation as declared, and each column's name, type, what the type is
+  held as and the closed type it is, with the program's schema. A
+  prepared program carries it (`Herbrand.FlowLog.Prepared`), and the
+  rows an input is given are held to it where they are given.
+  """
+  @type columns :: %{
+          schema: Herbrand.Values.Schema.t(),
+          inputs: %{
+            String.t() => %{
+              name: String.t(),
+              columns: [
+                %{
+                  name: String.t(),
+                  type: Herbrand.IR.type(),
+                  kind: term(),
+                  members: {String.t(), [String.t(), ...]} | nil
+                }
+              ]
+            }
+          }
+        }
+
   @typedoc "A value `hash/1` and `hash128/1` take; `{:id, id}` is a 128-bit id."
   @type hashed ::
           integer()

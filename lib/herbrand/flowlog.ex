@@ -40,7 +40,7 @@ defmodule Herbrand.FlowLog.Prepared do
           inputs: [String.t()],
           outputs: [String.t()],
           boundary: Boundary.t() | nil,
-          columns: Herbrand.Values.Rows.t()
+          columns: Herbrand.Values.columns()
         }
 end
 

@@ -47,8 +47,8 @@ defmodule Herbrand.Reference.Plan do
   alias Herbrand.Reference.Inline
   alias Herbrand.Reference.Value
   alias Herbrand.Typing
-  alias Herbrand.Values.Rows
   alias Herbrand.Values.Resolve
+  alias Herbrand.Values.Rows
   alias Herbrand.Values.Schema
 
   @typedoc "A relation's name in lower case, which is what references are matched on."

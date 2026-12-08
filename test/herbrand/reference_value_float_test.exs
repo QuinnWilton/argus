@@ -187,6 +187,17 @@ defmodule Herbrand.Reference.ValueFloatTest do
   # A sum, a mean and a power of floats
   # ---------------------------------------------------------------------------
 
+  # The greatest finite float of a type, from its bits.
+  defp greatest(:f64) do
+    <<value::float-64>> = <<0x7FEF_FFFF_FFFF_FFFF::64>>
+    value
+  end
+
+  defp greatest(:f32) do
+    <<value::float-32>> = <<0x7F7F_FFFF::32>>
+    value
+  end
+
   # A finite float as an exact fraction: its numerator and its
   # denominator, a power of two.
   defp fraction(value) do
@@ -272,7 +283,7 @@ defmodule Herbrand.Reference.ValueFloatTest do
             # Past the type's greatest by half a step of its last place
             # or more.
             {numerator, denominator} = total
-            greatest = if type == :f64, do: 1.7976931348623157e308, else: 3.4028234663852886e38
+            greatest = greatest(type)
             {limit, 1} = fraction(greatest)
             assert abs(numerator) > limit * denominator
             assert infinite == if(numerator > 0, do: :infinity, else: :neg_infinity)
@@ -345,15 +356,15 @@ defmodule Herbrand.Reference.ValueFloatTest do
     assert Value.sum([0.3, 0.2, 0.1], :f64) === 0.6
     assert Value.sum([1.0e16, 1.0, -1.0e16], :f64) === 1.0
     assert Value.sum([-0.0, 0.0], :f64) === 0.0
-    assert Value.sum([1.7976931348623157e308, 1.7976931348623157e308], :f64) == :infinity
+    assert Value.sum([greatest(:f64), greatest(:f64)], :f64) == :infinity
 
     # A sum that passes the greatest float on the way and comes back has
     # its value, as an integer's does.
     assert Value.sum(
-             [1.7976931348623157e308, 1.7976931348623157e308, -1.7976931348623157e308],
+             [greatest(:f64), greatest(:f64), -greatest(:f64)],
              :f64
            ) ===
-             1.7976931348623157e308
+             greatest(:f64)
 
     assert Value.sum([3.0e38, 3.0e38], :f32) == :infinity
     assert Value.sum([1.0, :infinity], :f64) == :infinity

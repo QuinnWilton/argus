@@ -30,22 +30,8 @@ defmodule Herbrand.Values.Rows do
   alias Herbrand.Values.Closed
   alias Herbrand.Values.Schema
 
-  @typedoc """
-  A column: its name, its type as declared, what the type is held as,
-  and the closed type it is with its members, if it is one.
-  """
-  @type column :: %{
-          name: String.t(),
-          type: IR.type(),
-          kind: term(),
-          members: {String.t(), [String.t(), ...]} | nil
-        }
-
-  @typedoc "Each input's columns by the relation's key, with the program's schema."
-  @type t :: %{
-          schema: Schema.t(),
-          inputs: %{String.t() => %{name: String.t(), columns: [column()]}}
-        }
+  @typedoc "Each input's columns by the relation's key (`t:Herbrand.Values.columns/0`)."
+  @type t :: Herbrand.Values.columns()
 
   @doc """
   What the rows of `inputs` are held to, each an input relation's name
