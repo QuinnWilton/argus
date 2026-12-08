@@ -24,7 +24,7 @@ defmodule Argus.Soundness.UnsafeInputChildrenTest do
       @live live
       @sup sup
       test "#{inspect(live)} leaves a child alive on some path" do
-        assert {:error, @unbounded, {@live, :handle_event, 3}} in fired(
+        assert {:warning, @unbounded, {@live, :handle_event, 3}} in fired(
                  [@live, @sup, C.Worker],
                  :unsafe_input
                )

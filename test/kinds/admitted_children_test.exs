@@ -49,6 +49,8 @@ defmodule Argus.Kinds.AdmittedChildrenTest do
     finding = assert_reports(found, Fixture.RateLimited, {:handle_event, 3}, @kind)
 
     assert finding.title == "Request starts children under a supervisor with no child limit"
+    # A limit that was not evaluated may bound the starts: not an error.
+    assert finding.severity == :warning
     assert finding.detail =~ "sets no max_children"
     assert finding.detail =~ "argus found no admission control of a kind it reads"
     assert finding.detail =~ "A limit of another kind was not evaluated: a rate limiter"

@@ -159,7 +159,7 @@ defmodule Argus.Soundness.UnsafeInputTest do
   describe "task streams" do
     test "a stream a request does not enumerate itself is unbounded", %{mods: mods, sev: sev} do
       assert severity(sev, "G1.BackgroundStreamLive", :fan_out, "unbounded_children_from_request") ==
-               :error
+               :warning
 
       vias =
         for [_, _, via, _] <- rows(mods, :unsafe_input, "unbounded_children_from_request"),

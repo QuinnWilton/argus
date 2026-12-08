@@ -1636,8 +1636,12 @@ and by relations between the fixtures, and each has a fixture pair.
     `max_children`, that no admission control of a kind argus reads was
     found on some path, and that a limit of another kind (a rate
     limiter, a limiter process, a bound outside the program) was not
-    evaluated. The kind is unchanged; whatever matches findings by
-    title (a baseline, a script over the JSON report) sees the new one.
+    evaluated. It is a warning, where it was an error: what it names
+    is a place to look, since a limit argus did not evaluate may bound
+    the starts. A build under the default `fail_on: :error` no longer
+    fails on it; `fail_on: :warning` still does. The kind is unchanged;
+    whatever matches findings by title or severity (a baseline, a script
+    over the JSON report) sees the new ones.
   - New facts, of `Argus.Extractors.Admission`: `admitted_start`,
     `admitted_call`, `admitted_start_if`, `admitted_call_if` and
     `admits_by_answer`, with the closed type `admission_control`. A

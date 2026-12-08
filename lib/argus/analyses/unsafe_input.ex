@@ -685,10 +685,13 @@ defmodule Argus.Analyses.UnsafeInput do
   # no cap of its own, the request does not wait the child out, and some
   # path from the request passes no admission control argus recognizes
   # (`Argus.Extractors.Admission`). That nothing else bounds the children
-  # is not established, and the prose does not say it (issue 19).
+  # is not established, and the prose does not say it (issue 19). It is
+  # a warning for the same reason: a limit argus did not evaluate may
+  # bound the starts, so the finding is a place to look and not a defect
+  # shown.
   def finding(:unbounded_children_from_request, [sup, child, via, kind]) do
     Findings.new(
-      :error,
+      :warning,
       "Request starts children under a supervisor with no child limit",
       "#{via} calls DynamicSupervisor.start_child/2 against #{sup}, and #{via} " <>
         "is reachable from a #{kind} entry point. #{sup} sets no max_children, " <>

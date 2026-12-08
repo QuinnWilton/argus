@@ -419,7 +419,7 @@ callback value to sinks in unsupported helpers limit coverage.
 
 ## Children that outlive requests
 
-`unbounded_children_from_request` · **error**
+`unbounded_children_from_request` · **warning**
 
 A request can start children under a supervisor with no recognized finite cap,
 without waiting for them to finish, by a path that passes no admission control
