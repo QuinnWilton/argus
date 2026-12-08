@@ -53,6 +53,8 @@ use flowlog_planner::planner::TransformationFlow;
 use flowlog_runtime::builtin::Ftoi;
 use flowlog_runtime::builtin::ToFloat;
 use flowlog_runtime::builtin::float_of_text;
+use flowlog_runtime::builtin::integer_defined;
+use flowlog_runtime::builtin::to_integer;
 use flowlog_runtime::differential_dataflow::AsCollection;
 use flowlog_runtime::differential_dataflow::VecCollection;
 use flowlog_runtime::differential_dataflow::input::Input as _;
@@ -251,6 +253,48 @@ macro_rules! native {
     };
 }
 
+/// Evaluates `$body` with `$t` the Rust type of the integer type `$num`,
+/// as `native!` does of any numeric type.
+macro_rules! integer {
+    ($num:expr, $t:ident => $body:expr) => {
+        match $num {
+            Num::I8 => {
+                type $t = i8;
+                $body
+            }
+            Num::I16 => {
+                type $t = i16;
+                $body
+            }
+            Num::I32 => {
+                type $t = i32;
+                $body
+            }
+            Num::I64 => {
+                type $t = i64;
+                $body
+            }
+            Num::U8 => {
+                type $t = u8;
+                $body
+            }
+            Num::U16 => {
+                type $t = u16;
+                $body
+            }
+            Num::U32 => {
+                type $t = u32;
+                $body
+            }
+            Num::U64 => {
+                type $t = u64;
+                $body
+            }
+            Num::F32 | Num::F64 => unreachable!("typecheck gives an integer conversion integers"),
+        }
+    };
+}
+
 impl Num {
     fn of(data_type: &DataType) -> Option<Self> {
         Some(match data_type {
@@ -329,6 +373,17 @@ impl Num {
             Num::F64 => truncated(<OrderedFloat<f64> as Native>::of(value)),
             _ => unreachable!("typecheck gives `ftoi` a float"),
         }
+    }
+
+    /// `value`, an integer of this type, as an integer of the type `to`,
+    /// or `None` where `to` does not hold it
+    /// (`flowlog_runtime::builtin::integer_defined`).
+    fn to_integer(self, to: Num, value: u64) -> Option<u64> {
+        fn converted<S: Native + TryInto<T>, T: Native + Default>(value: u64) -> Option<u64> {
+            let value = S::of(value);
+            integer_defined::<T, S>(value).then(|| to_integer::<T, S>(value).bits())
+        }
+        integer!(self, S => integer!(to, T => converted::<S, T>(value)))
     }
 
     /// Appends `value` to `line` as argus reads it back.
@@ -978,6 +1033,9 @@ enum Expr {
     ToFloat(Box<Expr>, Ty),
     /// `ftoi` of a float of the type.
     Ftoi(Box<Expr>, Num),
+    /// An integer conversion (`to_int8` to `to_uint64`): an integer of the
+    /// first type as one of the second.
+    ToInteger(Box<Expr>, Num, Num),
     Tuple(Vec<Expr>),
     /// A tuple's field, by where its slots are among the tuple's.
     Proj(Box<Expr>, Col),
@@ -1098,6 +1156,34 @@ fn compile_factor(factor: &FactorArgument, types: &Types<'_>) -> Result<(Expr, T
                 (expr, Ty::Num(num)) if num.float() => (Expr::Ftoi(expr, num), Ty::Num(Num::I32)),
                 _ => return Err("planner error: `ftoi` of a value that is not a float".into()),
             },
+            (
+                BuiltinOperator::ToInt8
+                | BuiltinOperator::ToInt16
+                | BuiltinOperator::ToInt32
+                | BuiltinOperator::ToInt64
+                | BuiltinOperator::ToUInt8
+                | BuiltinOperator::ToUInt16
+                | BuiltinOperator::ToUInt32
+                | BuiltinOperator::ToUInt64,
+                [n],
+            ) => {
+                // An integer conversion's type is its target's.
+                let to = op
+                    .ret_type()
+                    .as_ref()
+                    .and_then(Num::of)
+                    .ok_or_else(|| format!("planner error: `{op}` answers no number"))?;
+                match boxed(n)? {
+                    (expr, Ty::Num(from)) if !from.float() => {
+                        (Expr::ToInteger(expr, from, to), Ty::Num(to))
+                    }
+                    _ => {
+                        return Err(format!(
+                            "planner error: `{op}` of a value that is not an integer"
+                        ));
+                    }
+                }
+            }
             (op, args) => return Err(format!("planner error: {op} with {} arguments", args.len())),
         },
         FactorArgument::Tuple { fields } => {
@@ -1157,7 +1243,7 @@ fn cat_parts(
 impl Expr {
     /// This expression's value, or `None` where it applies a partial
     /// function outside its domain: an integer division by zero, or a
-    /// `to_number`, `substr`, `to_float` or `ftoi` that
+    /// `to_number`, `substr`, `to_float`, `ftoi` or integer conversion that
     /// `flowlog_runtime::builtin` leaves undefined. A step derives nothing from a row any of its expressions
     /// has no value for, as a compiled engine's domain guard drops it.
     fn eval(&self, ctx: &Ctx<'_>) -> Option<u64> {
@@ -1244,6 +1330,7 @@ impl Expr {
                 <OrderedFloat<f64> as Native>::bits(float)
             }
             Expr::Ftoi(x, num) => of_int32(num.ftoi(x.eval(ctx)?)?),
+            Expr::ToInteger(n, from, to) => from.to_integer(*to, n.eval(ctx)?)?,
             Expr::Tuple(fields) => {
                 let mut slots = Row::new();
                 for field in fields {
@@ -1262,7 +1349,7 @@ impl Expr {
             Expr::Const(c) => c.lit.wide(),
             Expr::Fold(num, ..) => num.wide(),
             Expr::Hash(_) | Expr::ToFloat(..) | Expr::IdLow(_) => true,
-            Expr::Extremum(_, num, _) => num.wide(),
+            Expr::Extremum(_, num, _) | Expr::ToInteger(_, _, num) => num.wide(),
             Expr::Proj(_, field) => field.wide,
             Expr::Ftoi(..)
             | Expr::Strlen(_)
@@ -1690,6 +1777,7 @@ impl Expr {
             | Expr::ToNumber(e)
             | Expr::ToFloat(e, _)
             | Expr::Ftoi(e, _)
+            | Expr::ToInteger(e, _, _)
             | Expr::IdLow(e) => e.slots_mut(f),
             Expr::IdWith(id, width, low) => {
                 id.slots_mut(f);
@@ -3893,6 +3981,31 @@ mod tests {
         assert_eq!(Num::F64.ftoi(Num::F64.parse("2147483648").unwrap()), None);
         assert_eq!(Num::F64.ftoi(Num::F64.parse("NaN").unwrap()), None);
         assert_eq!(Num::F32.ftoi(Num::F32.parse("-inf").unwrap()), None);
+    }
+
+    /// An integer conversion answers as a compiled engine's does: the
+    /// number itself where the target holds it, by its value and not its
+    /// bits, and nothing where it does not.
+    #[test]
+    fn an_integer_conversion_is_the_number_or_nothing() {
+        let converted =
+            |from: Num, to: Num, text: &str| from.to_integer(to, from.parse(text).unwrap());
+        assert_eq!(converted(Num::I8, Num::I64, "-3"), Num::I64.parse("-3"));
+        assert_eq!(
+            converted(Num::I32, Num::I64, "-2147483648"),
+            Num::I64.parse("-2147483648")
+        );
+        assert_eq!(
+            converted(Num::U32, Num::I64, "4294967295"),
+            Num::I64.parse("4294967295")
+        );
+        assert_eq!(converted(Num::I64, Num::I8, "127"), Num::I8.parse("127"));
+        assert_eq!(converted(Num::I64, Num::I8, "128"), None);
+        assert_eq!(converted(Num::I64, Num::I8, "-129"), None);
+        assert_eq!(converted(Num::I8, Num::U64, "-1"), None);
+        assert_eq!(converted(Num::U32, Num::I32, "2147483648"), None);
+        assert_eq!(converted(Num::U64, Num::I64, "18446744073709551615"), None);
+        assert_eq!(converted(Num::U8, Num::U8, "255"), Num::U8.parse("255"));
     }
 
     /// A narrower number is held zero-extended, so a value of a type has
