@@ -414,6 +414,18 @@ defmodule Herbrand.Faults do
         file: "lib/herbrand/rules.ex",
         old: "        for name <- Enum.uniq(vars(expr)), not is_map_key(bound, name) do\n",
         new: "        for name <- Enum.uniq(vars(expr)), not is_map_key(bound, name), false do\n"
+      },
+      %{
+        name: "prepare-checked-for-itself",
+        what:
+          "the preparation for FlowLog checks a program as the reference engine's solve " <>
+            "does, without the interface: a program no engine hosts is prepared",
+        file: "lib/herbrand/flowlog.ex",
+        old:
+          "    with {:ok, elaborated} <- Herbrand.check(program, opts), do: lower(elaborated)\n",
+        new:
+          "    with {:ok, elaborated} <- Herbrand.check(program, Keyword.put_new(opts, :interface, false)),\n" <>
+            "         do: lower(elaborated)\n"
       }
     ]
   end

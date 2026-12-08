@@ -164,6 +164,19 @@ defmodule Herbrand.FlowLogTest do
     end
   end
 
+  # The program with each input a relation nothing gives rows to.
+  defp without_inputs(%Herbrand.IR.Program{statements: statements} = program) do
+    statements =
+      for statement <- statements, not is_struct(statement, Herbrand.IR.Input) do
+        case statement do
+          %Herbrand.IR.Relation{mode: :mutable} = relation -> %{relation | mode: nil}
+          other -> other
+        end
+      end
+
+    %{program | statements: statements}
+  end
+
   defp square(program), do: Values.id({:square, 2}, Values.type(program, "shape"))
 
   defp chain(count), do: for(i <- 1..count//1, do: ["n#{i}", "n#{i + 1}"])
@@ -205,20 +218,23 @@ defmodule Herbrand.FlowLogTest do
     # The preparation of a program is the preparation of its check:
     # whatever is given, and whatever the check is asked. A mutant is a
     # program the checker may refuse, and is answered as the check
-    # answers it.
+    # answers it; one with no input left is a program the reference
+    # engine solves and no engine hosts, which the check here refuses
+    # unless it is asked not to.
     property "is the check and then the preparation of what it answers" do
       check all(
               %{program: program} <- Herbrand.Test.Generate.program(),
-              kind <- member_of([:none | Herbrand.Test.Mutate.kinds()]),
+              kind <- member_of([:none, :no_input | Herbrand.Test.Mutate.kinds()]),
               pick <- integer(0..255),
               opts <- member_of([[], [interface: false], [interface: false, of: :all]]),
               max_runs: Herbrand.Test.Property.runs(60)
             ) do
         program =
-          with true <- kind != :none,
+          with true <- kind not in [:none, :no_input],
                {:ok, _what, mutant} <- Herbrand.Test.Mutate.mutate(program, kind, pick) do
             mutant
           else
+            _unchanged when kind == :no_input -> without_inputs(program)
             _unchanged -> program
           end
 
@@ -229,6 +245,9 @@ defmodule Herbrand.FlowLogTest do
 
           assert FlowLog.prepare(given, opts) == expected
           assert match?({:ok, %Prepared{}}, expected) or match?({:error, [_ | _]}, expected)
+
+          if kind == :no_input and opts == [],
+            do: assert({:error, _hosts_none} = expected)
         end
       end
     end
