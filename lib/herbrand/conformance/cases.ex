@@ -893,6 +893,34 @@ defmodule Herbrand.Conformance.Cases do
          }}
       ),
       c(
+        "a column held to a computed value, in a rule's body and in an aggregate's",
+        ~w[rule.atom rule.equality aggregate.body aggregate.distinct],
+        [:aggregate, :count, :sum],
+        @weights <>
+          """
+          .decl step(x: symbol, m: number)
+          .output step
+          step(x, m) :- w(x, v), w(_, m), m = v + 2.
+          .decl ahead(x: symbol, v: number, n: number)
+          .output ahead
+          ahead(x, v, n) :- w(x, v), n = count : { w(y, m), m = v + 2 }.
+          .decl ahead_sum(x: symbol, v: number, n: number)
+          .output ahead_sum
+          ahead_sum(x, v, n) :- w(x, v), n = sum m : { w(y, m), m = v + 2 }.
+          .decl among(n: number)
+          .output among
+          among(n) :- n = count : { w(x, v), w(y, m), m = v + 2 }.
+          """,
+        %{"w" => [["a", 3], ["b", 3], ["c", 5], ["d", 5], ["a", -1]]},
+        {:ok,
+         %{
+           "step" => [["a", 5], ["b", 5]],
+           "ahead" => [["a", -1, 0], ["a", 3, 2], ["b", 3, 2], ["c", 5, 0], ["d", 5, 0]],
+           "ahead_sum" => [["a", -1, 0], ["a", 3, 10], ["b", 3, 10], ["c", 5, 0], ["d", 5, 0]],
+           "among" => [[4]]
+         }}
+      ),
+      c(
         "over no rows at all, an aggregate with no group still answers, and one with a group has none",
         ~w[aggregate.once],
         [:aggregate, :count, :sum, :max],

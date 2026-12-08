@@ -146,6 +146,33 @@ defmodule Herbrand.Rules do
   would be two arguments that join nothing, where Elixir would hold
   them equal, so the rule is refused and says to write `owner`.
 
+  An argument of an atom that binds may be an expression: `level_xp(l +
+  1, next)` reads the rows of `level_xp` whose first column is `l + 1`,
+  and `own_gap("Equip/" <> item, gap)` those whose first is the item's
+  name after `Equip/`. It is `level_xp(value, next)` and `value = l +
+  1`, the variable named for the field where the argument names one:
+  the atom binds the column, and the equality holds it to the
+  expression's value. The expression reads its variables and the atom
+  binds none of them, so each has its value from another literal, as a
+  comparison's do, and a rule that leaves one unbound is refused at the
+  expression.
+
+  The atoms that bind are a rule's positive atoms and the atoms of an
+  aggregate's body, which takes an expression the same way: `count(
+  level_xp(l + 1, _))` holds the equality in the aggregate's body,
+  where it counts nothing more, since the column's value follows from
+  `l`. A negated atom binds nothing, and has no column to hold to a
+  computed value (`H0610`): the value is read from a relation that
+  holds it as a column, and the negation stands beside that atom.
+
+      relation next_level(level: number, next: number)
+      rule next_level(l, l + 1), do: level_xp(l, _)
+
+      rule top_level(l) do
+        next_level(l, next)
+        not level_xp(next, _)
+      end
+
   ## Literals
 
     * an atom, or `not atom`;
@@ -178,6 +205,8 @@ defmodule Herbrand.Rules do
   (`row({table, _, key})` is `row(record)` and `record = {table, _,
   key}`, the variable named for the field where the argument names
   one, and a record inside it taken apart by an equality of its own);
+  any other expression there holds the column to its value (see
+  "Atoms");
   `{:name, a, b}` is a
   union value and `[a | rest]` a list (see "Union values and lists"
   below); `count(atom(...))` counts an atom's matches, as in `n =
@@ -598,10 +627,11 @@ defmodule Herbrand.Rules do
   which are one table with the rest of the language's words,
   `Herbrand.Vocabulary`), an atom mixing positions and names, a head
   variable no body literal binds (unless the module declares the head's
-  relation `inline: true`, when its reader may bind it), and a variable
-  used once (a warning: write `_`, or `_name` to keep the word, or
-  leave the field out). A failure is a `CompileError` at the
-  statement's line.
+  relation `inline: true`, when its reader may bind it), a variable of
+  an expression that is an atom's argument and that no other literal
+  binds, and a variable used once (a warning: write `_`, or `_name` to
+  keep the word, or leave the field out). A failure is a `CompileError`
+  at the statement's line.
   """
 
   alias Herbrand.IR
@@ -1649,7 +1679,9 @@ defmodule Herbrand.Rules do
         literal -> literals(literal, env, line)
       end
 
-    {body, trees} = literals |> record_patterns(heads) |> Enum.unzip()
+    given!(heads, Enum.map(literals, &elem(&1, 0)), env)
+    {heads, literals} = written_out(heads, literals)
+    {body, trees} = Enum.unzip(literals)
     rule = %IR.Rule{heads: heads, body: body, derives_input: derives_input?, tier: tier}
     check_rule(rule, env)
     push(rule, env, lines: [{[], line} | head_lines] ++ literal_lines(trees, []))
@@ -1686,23 +1718,49 @@ defmodule Herbrand.Rules do
     end
   end
 
-  # A record pattern as a positive atom's argument (`row({table, _, key})`)
-  # is a variable there and the equality that takes the variable apart,
-  # after the atom and on its line: what an author would write, with a
-  # name for the record that nothing else in the rule has. The variable
-  # is named for the field where the argument names one, and a record
-  # inside the record has a variable and an equality of its own.
-  defp record_patterns(literals, heads) do
+  # An atom that binds takes two arguments an engine's atom does not:
+  # a record pattern (`row({table, _, key})`) and a computed value
+  # (`level_xp(l + 1, next)`). Each is a variable there and an equality
+  # after the atom, on its line: what an author would write, with a
+  # name that nothing else in the rule has. The variable is named for
+  # the field where the argument names one. A record's equality takes
+  # the variable apart, and a record inside the record has a variable
+  # and an equality of its own; a computed value's holds the column to
+  # it. The atoms of an aggregate's body bind as the rule's own do, and
+  # their equalities stand in that body.
+  defp written_out(heads, literals) do
     body = Enum.map(literals, &elem(&1, 0))
-    taken = Herbrand.Pass.variables(%IR.Rule{heads: heads, body: body})
-    {literals, _taken} = record_patterns(literals, heads, taken)
-    literals
+    taken = named(heads) ++ named(body)
+
+    {heads, taken} =
+      Enum.map_reduce(heads, taken, fn %IR.Atom{args: args} = head, taken ->
+        {args, taken} = map_arguments(args, taken, &expr_out/2)
+        {%{head | args: args}, taken}
+      end)
+
+    {literals, _taken} = literals_out(literals, taken)
+    {heads, literals}
   end
 
-  defp record_patterns(literals, heads, taken) do
+  # Every variable a rule names before its arguments are written out,
+  # those of a computed argument among them.
+  defp named(nodes) when is_list(nodes), do: Enum.flat_map(nodes, &named/1)
+  defp named({:computed, expr, _written, _line}), do: named(expr)
+  defp named(%IR.Var{name: name}), do: [name]
+  defp named(%IR.Atom{args: args}), do: named(IR.values(args))
+  defp named(%IR.Not{literal: literal}), do: named(literal)
+  defp named(%IR.Or{alternatives: alternatives}), do: named(Enum.concat(alternatives))
+  defp named(%IR.Aggregate{target: target, body: body}), do: named(List.wrap(target) ++ body)
+
+  defp named(%struct{left: left, right: right}) when struct in [IR.Compare, IR.StringConstraint],
+    do: named([left, right])
+
+  defp named(expr), do: named(IR.parts(expr))
+
+  defp literals_out(literals, taken) do
     Enum.flat_map_reduce(literals, taken, fn
       {%IR.Atom{args: args} = atom, tree}, taken ->
-        {args, {equalities, taken}} = read_records(args, {[], taken})
+        {args, {equalities, taken}} = arguments_out(args, {[], taken})
         {[{%{atom | args: args}, tree} | Enum.map(Enum.reverse(equalities), &{&1, tree})], taken}
 
       {%IR.Or{alternatives: alternatives} = disjunction, {line, trees}}, taken ->
@@ -1710,43 +1768,150 @@ defmodule Herbrand.Rules do
           alternatives
           |> Enum.zip(trees)
           |> Enum.map_reduce(taken, fn {alternative, trees}, taken ->
-            record_patterns(Enum.zip(alternative, trees), heads, taken)
+            literals_out(Enum.zip(alternative, trees), taken)
           end)
 
         {literals, trees} = alternatives |> Enum.map(&Enum.unzip/1) |> Enum.unzip()
         {[{%{disjunction | alternatives: literals}, {line, trees}}], taken}
 
-      literal, taken ->
-        {[literal], taken}
+      {%IR.Not{literal: negated} = literal, tree}, taken ->
+        {negated, taken} = tested_out(negated, taken)
+        {[{%{literal | literal: negated}, tree}], taken}
+
+      {literal, tree}, taken ->
+        {literal, taken} = tested_out(literal, taken)
+        {[{literal, tree}], taken}
     end)
   end
 
-  defp read_records({:named, named}, acc) do
+  # A literal that binds nothing holds no argument to write out, and
+  # may hold an aggregate, whose body does.
+  defp tested_out(%IR.Atom{args: args} = atom, taken) do
+    {args, taken} = map_arguments(args, taken, &expr_out/2)
+    {%{atom | args: args}, taken}
+  end
+
+  defp tested_out(%struct{left: left, right: right} = literal, taken)
+       when struct in [IR.Compare, IR.StringConstraint] do
+    {left, taken} = expr_out(left, taken)
+    {right, taken} = expr_out(right, taken)
+    {%{literal | left: left, right: right}, taken}
+  end
+
+  # An expression with the body of each aggregate in it written out.
+  defp expr_out(%IR.Aggregate{body: body} = aggregate, taken) do
+    {literals, taken} = body |> Enum.map(&{&1, nil}) |> literals_out(taken)
+    {%{aggregate | body: Enum.map(literals, &elem(&1, 0))}, taken}
+  end
+
+  defp expr_out(expr, taken) do
+    {parts, taken} = Enum.map_reduce(IR.parts(expr), taken, &expr_out/2)
+    {IR.put_parts(expr, parts), taken}
+  end
+
+  defp map_arguments({:named, named}, acc, fun) do
     {named, acc} =
       Enum.map_reduce(named, acc, fn {field, value}, acc ->
-        {value, acc} = read_record(value, field, acc)
+        {value, acc} = fun.(value, acc)
         {{field, value}, acc}
       end)
 
     {{:named, named}, acc}
   end
 
-  defp read_records(args, acc), do: Enum.map_reduce(args, acc, &read_record(&1, "record", &2))
+  defp map_arguments(args, acc, fun), do: Enum.map_reduce(args, acc, fun)
+
+  defp arguments_out({:named, named}, acc) do
+    {named, acc} =
+      Enum.map_reduce(named, acc, fn {field, value}, acc ->
+        {value, acc} = argument_out(value, field, acc)
+        {{field, value}, acc}
+      end)
+
+    {{:named, named}, acc}
+  end
+
+  defp arguments_out(args, acc), do: Enum.map_reduce(args, acc, &argument_out(&1, nil, &2))
 
   # A record inside the record is a variable of its own and the next
   # equality: one equality takes one record apart.
-  defp read_record(%IR.Tuple{elements: elements} = pattern, stem, {equalities, taken}) do
-    name = Herbrand.Pass.fresh(stem, nil, taken)
+  defp argument_out(%IR.Tuple{elements: elements} = pattern, field, {equalities, taken}) do
+    name = Herbrand.Pass.fresh(field || "record", nil, taken)
     var = %IR.Var{name: name}
 
     {elements, {inner, taken}} =
-      Enum.map_reduce(elements, {[], [name | taken]}, &read_record(&1, stem, &2))
+      Enum.map_reduce(elements, {[], [name | taken]}, &argument_out(&1, field, &2))
 
     equality = %IR.Compare{op: :eq, left: var, right: %{pattern | elements: elements}}
     {var, {inner ++ [equality | equalities], taken}}
   end
 
-  defp read_record(value, _stem, acc), do: {value, acc}
+  defp argument_out({:computed, expr, _written, _line}, field, {equalities, taken}) do
+    name = Herbrand.Pass.fresh(field || "value", nil, taken)
+    var = %IR.Var{name: name}
+    {expr, taken} = expr_out(expr, [name | taken])
+    {var, {[%IR.Compare{op: :eq, left: var, right: expr} | equalities], taken}}
+  end
+
+  defp argument_out(value, _field, {equalities, taken}) do
+    {value, taken} = expr_out(value, taken)
+    {value, {equalities, taken}}
+  end
+
+  # A computed argument reads its variables, and its atom binds none of
+  # them: each has its value from another literal, of the rule's body
+  # or, in an aggregate, of the aggregate's own. Refused here, at the
+  # argument as it is written, where the checker would speak of the
+  # equality the argument is written out as (`H0602`). As for a head's
+  # variable, what another literal can bind is judged by the body's
+  # shape alone, and the checker judges the rest.
+  defp given!(heads, body, env) do
+    bound = Map.from_keys(bindable(body), true)
+    Enum.each(heads, &given_literal!(&1, bound, env))
+    Enum.each(body, &given_literal!(&1, bound, env))
+  end
+
+  defp given_literal!(%IR.Atom{relation: relation, args: args}, bound, env) do
+    Enum.each(IR.values(args), fn
+      {:computed, expr, written, line} ->
+        for name <- Enum.uniq(vars(expr)), not is_map_key(bound, name) do
+          fail_at(
+            env.file,
+            line,
+            "`#{name}` in `#{written}`, an argument of `#{relation}`, is bound by no " <>
+              "other literal: an expression that is an atom's argument reads its " <>
+              "variables, and the atom binds the column alone. Bind `#{name}` with " <>
+              "another atom or an equality"
+          )
+        end
+
+        given_expr!(expr, bound, env)
+
+      value ->
+        given_expr!(value, bound, env)
+    end)
+  end
+
+  defp given_literal!(%IR.Not{literal: literal}, bound, env),
+    do: given_literal!(literal, bound, env)
+
+  defp given_literal!(%IR.Or{alternatives: alternatives}, bound, env),
+    do: alternatives |> Enum.concat() |> Enum.each(&given_literal!(&1, bound, env))
+
+  defp given_literal!(%struct{left: left, right: right}, bound, env)
+       when struct in [IR.Compare, IR.StringConstraint] do
+    given_expr!(left, bound, env)
+    given_expr!(right, bound, env)
+  end
+
+  # An aggregate's body reads the rule's variables and binds its own.
+  defp given_expr!(%IR.Aggregate{body: body}, bound, env) do
+    bound = Enum.reduce(bindable(body), bound, &Map.put(&2, &1, true))
+    Enum.each(body, &given_literal!(&1, bound, env))
+  end
+
+  defp given_expr!(expr, bound, env),
+    do: expr |> IR.parts() |> Enum.each(&given_expr!(&1, bound, env))
 
   # The lines of a body's literals by their path under the rule, as the
   # parser keeps spans: `{line, alternatives}` trees, one per literal.
@@ -2115,47 +2280,73 @@ defmodule Herbrand.Rules do
     expr(ast, env)
   end
 
-  defp atom_value(ast, relation, env) do
-    if blank?(ast), do: %IR.Wildcard{}, else: read_value(ast, relation, env)
-  end
+  @simple [IR.Var, IR.Int, IR.Str, IR.Bool, IR.Float, IR.Construct, IR.Cons, IR.Nil]
 
-  defp read_value(ast, relation, env) do
-    case expr(ast, env) do
-      %struct{} = value
-      when struct in [IR.Var, IR.Int, IR.Str, IR.Bool, IR.Float, IR.Construct, IR.Cons, IR.Nil] ->
-        value
+  # An argument of an atom that binds nothing: `not` tests the values
+  # it is given, and has no column to hold to a computed one
+  # (`Herbrand.Check`, `H0610`).
+  defp tested_value(ast, relation, env) do
+    if blank?(ast) do
+      %IR.Wildcard{}
+    else
+      case expr(ast, env) do
+        %struct{} = value when struct in @simple ->
+          value
 
-      _other ->
-        fail(
-          env,
-          "an argument of `#{relation}` is a variable, a constant, a union value, a list " <>
-            "or `_` (and in a positive atom a record pattern), not " <>
-            "`#{Macro.to_string(ast)}`; bind the expression first (`v = ...`)"
-        )
+        %IR.Tuple{} ->
+          fail(
+            env,
+            "an argument of the negated atom `#{relation}` is a variable, a constant, a " <>
+              "union value, a list or `_`, not the record `#{Macro.to_string(ast)}`: a " <>
+              "record pattern stands in a positive atom of the rule's own body. Read the " <>
+              "record there, and negate with the variable it is read into"
+          )
+
+        _computed ->
+          fail(
+            env,
+            "an argument of the negated atom `#{relation}` is a variable, a constant, a " <>
+              "union value, a list or `_`, not `#{Macro.to_string(ast)}`: a negated atom " <>
+              "binds nothing, so it has no column to hold to a computed value. Read the " <>
+              "value from a relation that holds it as a column (`rule stepped(n, n + 1), " <>
+              "do: ...`), and negate beside that atom"
+          )
+      end
     end
   end
 
+  # An argument of an atom that binds. A computed value stays as it is
+  # written until the rule is whole (`written_out/2`): the text is for
+  # the refusal of a variable nothing binds (`given!/3`).
+  defp read_value(ast, env) do
+    case expr(ast, env) do
+      %struct{} = value when struct in @simple -> value
+      computed -> {:computed, computed, Macro.to_string(ast), env.line}
+    end
+  end
+
+  # A negated atom.
   defp atom(ast, env) do
     {relation, args} = call(ast, env, "a body literal")
 
     %IR.Atom{
       relation: relation,
-      args: arguments(args, relation, env, &atom_value(&1, relation, env))
+      args: arguments(args, relation, env, &tested_value(&1, relation, env))
     }
   end
 
-  # A positive atom of a rule's body, which may hold a record pattern
-  # where its relation holds a record (`record_patterns/2`). A negated
-  # atom and a counted one bind nothing, and take none.
+  # A positive atom, of a rule's body or of an aggregate's. It binds
+  # its columns, so an argument may be a computed value, which holds
+  # the column to it, and a record pattern, which takes the column's
+  # record apart (`written_out/2`).
   defp reading_atom(ast, env) do
     {relation, args} = call(ast, env, "a body literal")
 
     value = fn arg ->
-      with false <- blank?(arg),
-           %IR.Tuple{} = pattern <- record_pattern(arg, env) do
-        pattern
-      else
-        _blank_or_no_record -> atom_value(arg, relation, env)
+      cond do
+        blank?(arg) -> %IR.Wildcard{}
+        pattern = record_pattern(arg, env) -> pattern
+        true -> read_value(arg, env)
       end
     end
 
@@ -2397,14 +2588,16 @@ defmodule Herbrand.Rules do
         %IR.Not{literal: %IR.Atom{relation: relation}} ->
           fail(env, "an aggregate's body cannot negate the atom `#{relation}`")
 
-        # A counted atom only tests: it takes no record pattern.
+        # An engine that holds a value as an id holds a record by its
+        # fields, and has none to count by (`H0611`): a counted atom
+        # takes no record pattern.
         %IR.Atom{relation: relation, args: args} = atom ->
           if Enum.any?(IR.values(args), &is_struct(&1, IR.Tuple)) do
             fail(
               env,
               "an argument of `#{relation}` in an aggregate is a variable, a constant, a " <>
-                "union value, a list or `_`; a record pattern stands in a positive atom of " <>
-                "the rule's own body"
+                "union value, a list, an expression or `_`; a record pattern stands in a " <>
+                "positive atom of the rule's own body"
             )
           end
 

@@ -546,6 +546,67 @@ defmodule Herbrand.RulesTest do
              ] = rule.body
     end
 
+    test "an expression in an atom that binds is a variable and its equality, on the atom's line" do
+      rule =
+        body("""
+        rule a(x, n) do
+          b(x, y)
+          c(x + 1, y)
+          c(at: x, level: y * 2)
+          d(x - y, rem(y, 2))
+          (e(-x) and x != y) or f(key: to_string(y))
+          n = count(g(x, y + 1) and h(v) and (v > y)) + sum(w, over: g(w, w + x))
+        end
+        """)
+
+      assert [
+               %IR.Atom{relation: "b"},
+               %IR.Atom{relation: "c", args: [%IR.Var{name: "value"}, %IR.Var{name: "y"}]},
+               %IR.Compare{op: :eq, left: %IR.Var{name: "value"}, right: %IR.BinOp{op: :add}},
+               %IR.Atom{relation: "c", args: {:named, [_, {"level", %IR.Var{name: "level"}}]}},
+               %IR.Compare{op: :eq, left: %IR.Var{name: "level"}, right: %IR.BinOp{op: :mul}},
+               %IR.Atom{relation: "d", args: [%IR.Var{name: "value1"}, %IR.Var{name: "value2"}]},
+               %IR.Compare{op: :eq, left: %IR.Var{name: "value1"}, right: %IR.BinOp{op: :sub}},
+               %IR.Compare{op: :eq, left: %IR.Var{name: "value2"}, right: %IR.BinOp{}},
+               %IR.Or{
+                 alternatives: [
+                   [
+                     %IR.Atom{relation: "e", args: [%IR.Var{name: "value3"}]},
+                     %IR.Compare{op: :eq, left: %IR.Var{name: "value3"}, right: %IR.BinOp{}},
+                     %IR.Compare{op: :ne}
+                   ],
+                   [
+                     %IR.Atom{relation: "f", args: {:named, [{"key", %IR.Var{name: "key"}}]}},
+                     %IR.Compare{op: :eq, left: %IR.Var{name: "key"}, right: %IR.Call{}}
+                   ]
+                 ]
+               },
+               %IR.Compare{
+                 op: :eq,
+                 left: %IR.Var{name: "n"},
+                 right: %IR.BinOp{
+                   op: :add,
+                   left: %IR.Aggregate{
+                     op: :count,
+                     body: [
+                       %IR.Atom{relation: "g", args: [_, %IR.Var{name: "value4"}]},
+                       %IR.Compare{op: :eq, left: %IR.Var{name: "value4"}},
+                       %IR.Atom{relation: "h"},
+                       %IR.Compare{op: :gt}
+                     ]
+                   },
+                   right: %IR.Aggregate{
+                     op: :sum,
+                     body: [
+                       %IR.Atom{relation: "g", args: [_, %IR.Var{name: "value5"}]},
+                       %IR.Compare{op: :eq, left: %IR.Var{name: "value5"}}
+                     ]
+                   }
+                 }
+               }
+             ] = rule.body
+    end
+
     test "a record pattern's variable is one the rule has not named" do
       rule =
         body("""
@@ -1417,10 +1478,53 @@ defmodule Herbrand.RulesTest do
       assert diagnostics == []
     end
 
-    test "a wildcard in a head, an expression in a body atom" do
+    test "a wildcard in a head, and as a value" do
       assert compile_error("rule a(_), do: b(x)") =~ "cannot hold `_`"
-      assert compile_error("rule a(x), do: b(x + 1)") =~ "bind the expression first"
       assert compile_error("rule a(x), do: x = _") =~ "not a value"
+    end
+
+    test "a variable of an atom's expression that no other literal binds" do
+      message = compile_error("rule a(x), do: b(x + 1)")
+      assert message =~ "`x` in `x + 1`, an argument of `b`, is bound by no other literal"
+      assert message =~ "Bind `x` with another atom or an equality"
+
+      # By field, in a disjunction and in an aggregate's body, the
+      # expression is named as it is written.
+      assert compile_error(~S|rule a(x), do: c(x) and b(key: "k/" <> y, at: x)|) =~
+               ~S|`y` in `"k/" <> y`, an argument of `b`|
+
+      assert compile_error("rule a(x), do: c(x) and (c(x) or b(rem(y, 2)))") =~
+               "`y` in `rem(y, 2)`, an argument of `b`"
+
+      assert compile_error("rule a(x, n), do: c(x) and n = count(b(x, y * 2))") =~
+               "`y` in `y * 2`, an argument of `b`"
+
+      assert compile_error("rule a(x, count(b(x, y * 2))), do: c(x)") =~
+               "`y` in `y * 2`, an argument of `b`"
+    end
+
+    test "an atom's expression reads what another literal binds, whichever it is" do
+      # Another column of the same atom, an equality, an atom of the
+      # aggregate's own body, and the rule's body for an aggregate.
+      for source <- [
+            "rule a(x), do: b(x, x + 1)",
+            "rule a(x), do: b(x + 1) and (x = 3)",
+            "rule a(n), do: c(n) and n = count(c(y) and b(y + 1))",
+            "rule a(x, n), do: c(x) and n = count(b(x + 1))",
+            "rule a(x, n), do: c(x) and n = sum(v, over: b(x + 1, v))"
+          ] do
+        assert %IR.Rule{} = body(source)
+      end
+    end
+
+    test "a negated atom takes no expression, and says where the value is read from" do
+      message = compile_error("rule a(x), do: b(x) and not c(x + 1)")
+      assert message =~ "an argument of the negated atom `c`"
+      assert message =~ "not `x + 1`: a negated atom binds nothing"
+      assert message =~ "Read the value from a relation that holds it as a column"
+
+      assert compile_error("rule a(x), do: b(x) and not c(count(b(x)))") =~
+               "a negated atom binds nothing"
     end
 
     test "a fault in a body's literal is at the literal's line, not the rule's" do
@@ -1431,17 +1535,17 @@ defmodule Herbrand.RulesTest do
         rule a(x) do
           b(x)
           c(x, y)
-          d(y + 1)
-          not (x < y)
+          d(z + 1)
+          e(y)
         end
       end
       """
 
       error = assert_raise CompileError, fn -> Code.compile_string(source, "bad.ex") end
-      assert error.description =~ "bind the expression first"
+      assert error.description =~ "`z` in `z + 1`, an argument of `d`"
       assert error.line == 7
 
-      negated = String.replace(source, "    d(y + 1)\n", "")
+      negated = String.replace(source, "d(z + 1)", "not (x < y)")
       error = assert_raise CompileError, fn -> Code.compile_string(negated, "bad.ex") end
       assert error.description =~ "`not` negates one atom"
       assert error.line == 7

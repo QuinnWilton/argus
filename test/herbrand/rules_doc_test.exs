@@ -50,6 +50,14 @@ defmodule Herbrand.RulesDocTest do
       end
       """
     },
+    "relation next_level(level: number, next: number)" => %{
+      in: """
+      input level_xp(level: number, xp: number)
+      relation top_level(level: number)
+      output top_level
+      <<example>>
+      """
+    },
     "defmodule Atlas.Shared do" => %{
       in: :whole,
       # A module of shared relations is a library: the program that

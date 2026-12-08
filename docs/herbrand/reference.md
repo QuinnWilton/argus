@@ -243,7 +243,13 @@ mixes the two. A relation of an instance is `walk.reaches(n)`.
 
 An atom's arguments are variables, constants, `_`, and terms that take a
 value apart (a record's tuple, a union's constructor, a list's cell). An
-expression is bound first: `next = n + 1`, then `depth(steps: next)`. A
+expression as an argument holds the column to its value: `depth(steps: n +
+1)` is `depth(steps: steps)` and `steps = n + 1`, the variable named for the
+field where the argument names one, so the expression's variables are bound
+by other literals. A positive atom takes one, and so does an atom of an
+aggregate's body, which holds the equality inside the aggregate. A negated
+atom takes none (`H0610`): read the value from a relation that holds it as a
+column, and negate beside that atom. A
 variable is a name that opens with a lower-case letter. A name that opens
 with `_` is no variable: `_owner` is `_` with a word for the argument that is
 not read, as in Elixir. It stands where `_` does and nowhere else, and a rule

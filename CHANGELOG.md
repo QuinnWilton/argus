@@ -5,6 +5,30 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+### Added
+
+- A rule's atom takes an expression as an argument where it binds:
+  `level_xp(l + 1, next)` and `own_gap("Equip/" <> item, gap)` are the
+  atom with a variable there and the equality that holds the variable
+  to the expression (`level_xp(value, next)` and `value = l + 1`, the
+  variable named for the field where the argument names one). A
+  positive atom of a rule's body takes one, and so does an atom of an
+  aggregate's body, which holds the equality inside the aggregate. The
+  expression's variables are bound by other literals, and a rule that
+  leaves one unbound is refused at the expression as it is written. A
+  negated atom still takes none, since it binds no column to hold to
+  the value (`H0610`), and its refusal says where the value is read
+  from instead. These were refused with "bind the expression first".
+
+### Fixed
+
+- `Herbrand.explain("H0610")` said to bind a computed value first and
+  give the atom the variable, which is the rule the code refuses. It
+  says what does work (a relation that holds the value as a column for
+  a negated atom, the expression as the atom's argument for an
+  aggregate), and shows a program at fault and put right, which it said
+  no rule module could show.
+
 ### Changed
 
 - `Herbrand.FlowLog.prepare/1` takes what `Herbrand.solve/3` takes: a

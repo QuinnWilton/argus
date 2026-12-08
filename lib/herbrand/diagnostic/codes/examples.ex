@@ -802,6 +802,30 @@ defmodule Herbrand.Diagnostic.Codes.Examples do
       """,
       says: "`least` is read inside `sum` and bound by no atom there"
     },
+    computed_in_test: %{
+      whole?: false,
+      wrong: ~S"""
+      relation last(node: symbol, n: number)
+      output last
+      rule last(n, v) do
+        size(n, v)
+        w = v + 1
+        not size(n, w)
+      end
+      """,
+      right: ~S"""
+      relation next(n: number, w: number)
+      relation last(node: symbol, n: number)
+      output last
+      rule next(v, v + 1), do: size(_, v)
+      rule last(n, v) do
+        size(n, v)
+        next(v, w)
+        not size(n, w)
+      end
+      """,
+      says: "`w` is a computed value, and stands in an atom that only tests"
+    },
     aggregate_fixed_target: %{
       whole?: false,
       wrong: ~S"""
@@ -1505,7 +1529,6 @@ defmodule Herbrand.Diagnostic.Codes.Examples do
     fact_not_constant: @macros,
     closed_declaration: @macros,
     wildcard_value: @macros,
-    computed_in_test: @macros,
     record_in_test: @long,
     tier_on_input: @macros,
     witness_read: @long,

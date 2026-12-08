@@ -386,6 +386,34 @@ defmodule Herbrand.Faults do
         file: "lib/herbrand/check.ex",
         old: "        code in [:unbound_head, :unbound_read, :wildcard_value] do\n",
         new: "        code in [] do\n"
+      },
+      %{
+        name: "argument-named-for-no-field",
+        what:
+          "an expression that is an atom's argument is written out with a variable " <>
+            "named `value` whatever field it is given by",
+        file: "lib/herbrand/rules.ex",
+        old: "    name = Herbrand.Pass.fresh(field || \"value\", nil, taken)\n",
+        new: "    name = Herbrand.Pass.fresh(\"value\", nil, taken)\n"
+      },
+      %{
+        name: "argument-name-given-twice",
+        what:
+          "the variable an atom's expression is written out with is not kept from the " <>
+            "next: two expressions of one atom are one variable, and their columns equal",
+        file: "lib/herbrand/rules.ex",
+        old: "    {expr, taken} = expr_out(expr, [name | taken])\n",
+        new: "    {expr, taken} = expr_out(expr, taken)\n"
+      },
+      %{
+        name: "argument-reads-unbound",
+        what:
+          "an expression that is an atom's argument may read a variable no other " <>
+            "literal binds: the rule compiles, and the checker speaks of an equality " <>
+            "its author did not write",
+        file: "lib/herbrand/rules.ex",
+        old: "        for name <- Enum.uniq(vars(expr)), not is_map_key(bound, name) do\n",
+        new: "        for name <- Enum.uniq(vars(expr)), not is_map_key(bound, name), false do\n"
       }
     ]
   end
