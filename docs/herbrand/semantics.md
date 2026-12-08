@@ -283,7 +283,8 @@ is given nothing by the `_`.
   variable, a constant, a term or a record of such, `band`, `bor`, `bxor`,
   `bshr`, `bshru`, a division or a remainder by a constant above zero, and
   `<>`, `strlen`, `to_string`, `hash`, `min` and `max` of such. A negated
-  atom of one that gives every column a value (no `_`)
+  atom of one that gives every column a value (no `_`, and no variable that
+  nothing else binds: `H0602`, as of any negated atom)
   holds where no rule of the relation holds of those values, and is read so,
   with nothing computed: `not small(x)` with `rule small(x), do: x < 3` is
   `x >= 3`.

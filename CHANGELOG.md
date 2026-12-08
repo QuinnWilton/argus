@@ -147,6 +147,13 @@ which a change appeared; older names and APIs may have changed since then.
   `v` the number where an `int8` holds it. One variable of the head in
   two columns of two integer types is `H0401`.
 
+- A negated atom of an inline relation of tests reads values something
+  else gave, as any negation does: a variable of it that nothing binds
+  is `H0602`. It was accepted where the negation written in is an
+  equality (`not apart(x, y)`, with `rule apart(u, v), do: u != v`,
+  is `x = y`), which gave the variable a value: FlowLog derived a row
+  for every `x`, and the reference engine refused the rule.
+
 - A rule that reads an inline relation with a constant where each rule
   of the relation has another (`one(x, 0)`, with `fact one(1, 5)`)
   derives nothing, and is checked all the same, as a rule that a

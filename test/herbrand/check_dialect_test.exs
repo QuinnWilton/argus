@@ -212,6 +212,24 @@ defmodule Herbrand.CheckDialectTest do
        end
      end
      """},
+    {"a negated inline test of a variable nothing gives a value", "InlineNegationGives",
+     """
+     defmodule Herbrand.CheckDialectTest.InlineNegationGives do
+       use Herbrand.Rules
+
+       input n(x: number)
+       relation apart(x: number, y: number), inline: true
+       relation out(x: number)
+       output out
+
+       rule apart(x, y), do: x != y
+
+       rule out(x) do
+         n(x)
+         not apart(x, y)
+       end
+     end
+     """},
     {"a type error inside an inline relation's rule, where it is written", "InlineTyped",
      """
      defmodule Herbrand.CheckDialectTest.InlineTyped do
@@ -298,6 +316,8 @@ defmodule Herbrand.CheckDialectTest do
     "InlineWidth" => {"H0401", 15, "field types disagree", "`y` is a `number` here (`under.b`)"},
     "InlineGiven" =>
       {"H0414", 9, "a `number` is derived where `eq.v` holds a `int8`", "v = to_int8(x)"},
+    "InlineNegationGives" =>
+      {"H0602", 13, "`y` is read by the negated atom `apart` and bound by no positive atom", nil},
     "InlineTyped" => {"H0404", 11, "a `number` is compared with a `symbol`", "never equal"},
     "RangeReserved" =>
       {"H1115", 5, "`herbrand__range0` has a name that lowering a range makes", "herbrand__"},

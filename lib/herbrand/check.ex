@@ -1146,7 +1146,20 @@ defmodule Herbrand.Check do
 
     case as_written(rule, origin, env, broken, inline, ctx) do
       [] ->
-        written_in(expanded, origin, env, broken, {extends?, tier}, ctx)
+        {entries, faults} = written_in(expanded, origin, env, broken, {extends?, tier}, ctx)
+
+        # What a negated inline test leaves with no value is a matter
+        # of safety, said where safety is (`safety/2`).
+        entries =
+          if inline.env == nil do
+            entries
+          else
+            Enum.zip_with(entries, expanded, fn entry, normal ->
+              Map.put(entry, :negated, negated_unbound(rule, normal, inline))
+            end)
+          end
+
+        {entries, faults}
 
       faults ->
         entries =
@@ -1175,13 +1188,95 @@ defmodule Herbrand.Check do
           not is_map_key(inline.gone, normal.relation),
           not (touches?(normal, broken) or unknown?(normal, env.relations) or
                  MapSet.member?(ctx.unresolved, origin)),
-          {:ok, substituted} <- [Normal.substitute(normal)],
-          {:error, fault} <- [Types.check_rule(substituted, env)],
+          fault <- written_faults(normal, env),
           uniq: true do
         Report.diagnostic(:error, asking(fault, normal.relation, ctx), origin, ctx)
       end
     else
       []
+    end
+  end
+
+  defp written_faults(normal, env) do
+    with {:ok, substituted} <- Normal.substitute(normal),
+         {:error, %{} = fault} <- Types.check_rule(substituted, env) do
+      [fault]
+    else
+      _checked_or_at_fault_where_it_is_written_in -> []
+    end
+  end
+
+  # A negated atom of an inline relation of tests is written in as the
+  # tests that fail, and an equality among them (`not apart(x, y)`, with
+  # `rule apart(u, v), do: u != v`, is `x = y`) would give a variable
+  # the negation only reads a value. A negation tests values something
+  # else gave, an inline relation's as any (`H0602`): each variable of
+  # the atom has a value in the rule written in with that atom's own
+  # literals left out.
+  defp negated_unbound(rule, normal, inline) do
+    for {path, relation, vars} <- negated_tests(rule.body, [], inline.env),
+        rest = Enum.reject(normal.body, &(pred_path(&1) == path)),
+        var <- vars,
+        not valued?(var, %{normal | body: rest}, relation, path),
+        uniq: true do
+      %{
+        code: :unbound_read,
+        message:
+          "`#{var}` is read by the negated atom `#{relation}` and bound by no positive atom",
+        at: {path, var},
+        label: "`#{var}` has no value here",
+        notes: [
+          "a negation and a comparison test values that a positive atom or an equality gave"
+        ]
+      }
+    end
+  end
+
+  # The negated atoms of inline relations of tests that a body holds,
+  # at any depth of `or`: each one's path, relation and variables.
+  defp negated_tests(literals, prefix, env) do
+    literals
+    |> Enum.with_index()
+    |> Enum.flat_map(fn
+      {%IR.Or{alternatives: alternatives}, index} ->
+        alternatives
+        |> Enum.with_index()
+        |> Enum.flat_map(fn {alternative, alt} ->
+          negated_tests(alternative, prefix ++ [{:body, index}, {:alt, alt}], env)
+        end)
+
+      {%IR.Not{literal: %IR.Atom{relation: name, args: args}} = negation, index} ->
+        if is_list(args) and Pass.Inline.negated_test?(negation, env),
+          do: [{prefix ++ [{:body, index}], name, Enum.uniq(IR.variables(args))}],
+          else: []
+
+      _other ->
+        []
+    end)
+  end
+
+  defp pred_path(pred), do: elem(pred, tuple_size(pred) - 1)
+
+  # Whether a rule gives `var` a value: asked as a negated atom that
+  # reads it alone, which an equality may have given a computed value
+  # (no variable to bind) or another variable's.
+  defp valued?(var, normal, relation, path) do
+    asked = {:atom, :negative, relation, [%IR.Var{name: var}], path}
+
+    case Normal.substitute(%{normal | body: normal.body ++ [asked]}) do
+      {:ok, %{body: body}} ->
+        bound = Normal.bound(body)
+
+        Enum.all?(body, fn
+          {:atom, :negative, ^relation, [arg], ^path} ->
+            Enum.all?(Normal.vars(arg), &is_map_key(bound, &1))
+
+          _other ->
+            true
+        end)
+
+      {:error, _computed} ->
+        true
     end
   end
 
@@ -1401,8 +1496,8 @@ defmodule Herbrand.Check do
 
   defp safety(state, ctx) do
     kept =
-      for {index, %{rule: rule, origin: origin, ok?: true}} <- state.entries,
-          fault = Safety.check(rule) do
+      for {index, %{rule: rule, origin: origin, ok?: true} = entry} <- state.entries,
+          fault <- List.wrap(Safety.check(rule)) ++ Map.get(entry, :negated, []) do
         unsafe(fault, rule, origin, is_map_key(state.live.rules, index), state, ctx)
       end
 
@@ -1427,8 +1522,8 @@ defmodule Herbrand.Check do
         do: state.live,
         else: live(state.entries ++ state.dropped, state.facts, state.io)
 
-    for {index, %{rule: rule, origin: origin}} <- state.dropped,
-        %{code: code} = fault <- [Safety.check(rule)],
+    for {index, %{rule: rule, origin: origin} = entry} <- state.dropped,
+        %{code: code} = fault <- [Safety.check(rule) | Map.get(entry, :negated, [])],
         code in [:unbound_head, :unbound_read, :wildcard_value] do
       live? = is_map_key(live.rules, index)
 

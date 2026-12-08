@@ -274,6 +274,21 @@ defmodule Herbrand.Test.Regressions do
     output out
   end
 
+  defmodule InlineNegationGives do
+    @moduledoc false
+    use Herbrand.Rules
+
+    input pair(a: number, b: number)
+
+    relation apart(a: number, b: number), inline: true
+    rule apart(x, y), do: x != y
+
+    # Nothing gives `y` a value, and the negation written in is `x = y`.
+    relation out(a: number)
+    rule out(x), do: pair(x, _) and not apart(x, y)
+    output out
+  end
+
   @doc "The regressions' names."
   @spec names() :: [atom(), ...]
   def names,
@@ -293,7 +308,8 @@ defmodule Herbrand.Test.Regressions do
       :lattice_read_widened,
       :inline_width_read,
       :inline_equality_given,
-      :inline_column_unread
+      :inline_column_unread,
+      :inline_negation_gives
     ]
 
   @doc """
@@ -381,6 +397,15 @@ defmodule Herbrand.Test.Regressions do
       binds, and refused the rule as unsafe, where it read past a `_`
       (`:inline_column_unnamed`). Found by the mutation property once
       the programs over several integer types were among its families:
+      the atom that bound the variable deleted;
+    * `:inline_negation_gives` — a negated atom of an inline relation
+      of tests, with a variable nothing gives a value: written in, the
+      negation of `x != y` is `x = y`, an equality that gave the
+      variable one, so the checker accepted the rule and FlowLog
+      derived a row for every `x`, where the reference engine refused
+      a negation of a variable with no value. The checker now refuses
+      it (`H0602`), as it refuses any negated atom's. Found by the
+      mutation property over the programs of several integer types:
       the atom that bound the variable deleted.
   """
   @spec program(atom()) :: {Herbrand.IR.Program.t(), Herbrand.Reference.rows()}
@@ -447,6 +472,9 @@ defmodule Herbrand.Test.Regressions do
 
   def program(:inline_column_unread),
     do: {Herbrand.Link.link!(InlineColumnUnread), %{"pair" => [[1, 2], [2, 3]]}}
+
+  def program(:inline_negation_gives),
+    do: {Herbrand.Link.link!(InlineNegationGives), %{"pair" => [[1, 2], [2, 3]]}}
 
   def program(:doubling_quieted),
     do: {Herbrand.Link.link!(DoublingQuieted), %{"given" => [[{:unit}], [{:leaf, 1}]]}}
