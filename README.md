@@ -71,7 +71,7 @@ run names any more, and kept solves unused for a week), the toolchains no run ha
 used for a month and what runs that were killed left behind, and never touches a
 path outside those directories. Run it
 from whatever cleans the machine up, a weekly job or a CI cache step; on a large
-store it takes minutes. A run over a store not collected for a month says so.
+store it takes minutes. A run over a store not collected for a month says so, once a day.
 `Argus.Env` lists every variable argus reads.
 
 ### Mix

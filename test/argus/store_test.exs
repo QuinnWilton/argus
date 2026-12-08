@@ -186,6 +186,17 @@ defmodule Argus.StoreTest do
       refute Argus.Store.overdue?(Path.join(store, "none"), now)
     end
 
+    test "an overdue store is said to be so once a day", %{store: store} do
+      day = 24 * 60 * 60
+      late = System.os_time(:second) + 31 * day
+
+      refute Argus.Store.remind?(store, late - 2 * day)
+      assert Argus.Store.remind?(store, late)
+      refute Argus.Store.remind?(store, late + 60)
+      refute Argus.Store.remind?(store, late + day - 1)
+      assert Argus.Store.remind?(store, late + day)
+    end
+
     @month 30 * 24 * 60 * 60
 
     # A process that has exited: its number names no live one now.

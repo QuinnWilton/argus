@@ -278,6 +278,28 @@ defmodule Argus.Store do
   end
 
   @doc """
+  Whether a run at `now` should say the store at `root` is overdue
+  (`overdue?/2`): once a day, however many runs the day holds. A compile
+  that says it every time is read by nobody. The first run to ask marks
+  the store (`gc.reminded`), and a store that cannot be marked is told
+  each time, as before.
+  """
+  @spec remind?(Path.t(), integer()) :: boolean()
+  def remind?(root, now \\ System.os_time(:second)) do
+    reminded = Path.join(root, "gc.reminded")
+
+    overdue?(root, now) and
+      case File.stat(reminded, time: :posix) do
+        {:ok, %File.Stat{mtime: last}} when now - last < @day ->
+          false
+
+        _ ->
+          _ = File.touch(reminded, now)
+          true
+      end
+  end
+
+  @doc """
   Collects what nothing will read again, and says what went.
 
   `roots` names what is collected, and nothing else is touched:

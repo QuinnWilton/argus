@@ -877,7 +877,7 @@ nothing read.
   day, in the run, silently. Now `mix argus.gc` and `argus gc` do, and
   nothing else: add one to whatever cleans a machine up (a CI cache
   step, a weekly job). A run over a store not collected for a month
-  reports it (`:uncollected`, an info notice).
+  reports it once a day (`:uncollected`, an info notice).
 - `argus gc` and `mix argus.gc` collect the store the project they are
   run in names (`store:`), where they collected the environment's
   alone; they take the store's lock (`collect.lock`), stamp it, and

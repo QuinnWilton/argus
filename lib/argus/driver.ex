@@ -238,10 +238,10 @@ defmodule Argus.Driver do
 
   # A run collects nothing: a collection can take minutes, and a compile
   # is no place to find that out. One over a store not collected for a
-  # month says so (`Argus.Store.collect/2`); a temporary store goes as
-  # it closes.
+  # month says so once a day (`Argus.Store.remind?/2`); a temporary store
+  # goes as it closes.
   defp uncollected(%Roux.Blob{temporary?: true}), do: []
 
   defp uncollected(%Roux.Blob{root: root}),
-    do: if(Argus.Store.overdue?(root), do: [{:uncollected, root}], else: [])
+    do: if(Argus.Store.remind?(root), do: [{:uncollected, root}], else: [])
 end
