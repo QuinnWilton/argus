@@ -730,9 +730,9 @@ iex> elaborated.warnings
 
 | Call | Answers |
 |---|---|
-| `Herbrand.check(program, opts)` | `{:ok, %Herbrand.Elaborated{}}`, with its warnings, or `{:error, diagnostics}`. Options: `interface:` and `complete:` as above (a rule module is checked with `complete: false`), and `of:` for whose diagnostics come back: the program's own modules' by default (`:own`: those of its entry's application), `:all`, an application, a list of them, or a function of a rule module. |
+| `Herbrand.check(program, opts)` | `{:ok, %Herbrand.Elaborated{}}`, with its warnings, or `{:error, diagnostics}`. Options: `interface:` and `complete:` as above (a rule module is checked with `complete: false`), `of:` for whose diagnostics come back: the program's own modules' by default (`:own`: those of its entry's application), `:all`, an application, a list of them, or a function of a rule module; and `relations:` for the relations a solve is to answer beside the outputs (below). |
 | `Herbrand.check!(program, opts)` | The elaborated program, or `Herbrand.Check.Error` raised with every diagnostic. |
-| `Herbrand.solve(program, inputs, opts)` | The outputs' rows on the reference engine, `{:limit, exceeded}` where a `limit` was outgrown, `{:bound, type}` where a type's `bound:` was reached, or `{:error, diagnostics}`. Options: `mode:` (`:semi_naive` or `:naive`), `relations:` (`:outputs` or `:all`), `max_rounds:` and `max_value_size:`. |
+| `Herbrand.solve(program, inputs, opts)` | The outputs' rows on the reference engine, `{:limit, exceeded}` where a `limit` was outgrown, `{:bound, type}` where a type's `bound:` was reached, or `{:error, diagnostics}`. Options: `mode:` (`:semi_naive` or `:naive`), `relations:` (`:outputs`, `:all` or a list of names: below), `max_rounds:` and `max_value_size:`. |
 | `Herbrand.explain(code)` | What a diagnostic code means, with a program that shows it. |
 | `Herbrand.Program.digest(program)` | `{:ok, digest}`, the identity of the linked program: what to key a kept answer by. It moves with any statement of any module the program links, a renamed variable included, and with nothing else. |
 | `Herbrand.Rules.facts(module, relation)` | The facts a rule module states, as rows, for host code that words a message from a rule's table. |
@@ -740,6 +740,36 @@ iex> elaborated.warnings
 | `Herbrand.Rules.inputs(module)` | The relations a module, or one it includes, names in an `input`: what a host may give rows to, read with nothing linked. |
 | `Herbrand.Vocabulary` | The language's words as data: `statements/0`, `options/1`, `primitives/0`, the operators, `forms/0`, `functions/0`. The macros and the checker read it, and so may an editor or a linter. |
 | `Herbrand.FlowLog.prepare(program, opts)`, `inputs/2`, `answer/2` | A program checked, lowered and written for a FlowLog engine, or `{:error, diagnostics}`; its inputs written as the engine reads them; and the engine's files read back as the answer. `prepare` takes what `check` takes and its options, and checks with `interface: true` where `solve` checks without. The engine is a host's. |
+
+A solve answers the relations a program declares outputs. `relations:` asks
+for more, with no edit of the rules, to find why an output holds a row or
+lacks one: `:all` for every relation an output depends on, or a list of names
+for those relations and the outputs.
+
+```elixir
+iex> Herbrand.solve(Stockroom.Rules.Parts, %{part_of: [["bolt", "hinge"]]}, relations: :all)
+{:ok, %{"part_of" => [["bolt", "hinge"]], "within" => [["bolt", "hinge"]]}}
+iex> Herbrand.solve(Stockroom.Rules.Parts, %{part_of: [["bolt", "hinge"]]}, relations: [:part_of])
+{:ok, %{"part_of" => [["bolt", "hinge"]], "within" => [["bolt", "hinge"]]}}
+```
+
+| Asked for | Answered |
+|---|---|
+| A relation of an instance | Under the name the program gives it, `walk.reaches`. |
+| A relation a module keeps private | Under its name in the linked program (`Herbrand.Link.private_name/2`). |
+| A demanded relation | The rows of the keys its demand relation holds, which is the relation the program defines. |
+| A relation with a `min`, `max` or witness column, or a preference | The rows a reader of it reads: the best of each key, the earliest tier of each group. |
+| An input an output depends on | The rows given, and any a rule adds (`derives_input: true`). |
+| A relation no output depends on, by name | Solved as an output is: its rules are checked as an output's are and run, and an input it reads must be given. `:all` leaves it out. |
+| An inline relation | Nothing: it has no rows, and naming one raises. Drop `inline: true` to read what its rules derive. |
+
+The program solved is the one that declares each relation asked for an output
+(`Herbrand.Elaborated.answering/2`), so both engines answer the same rows. The
+reference engine answers any relation. `Herbrand.FlowLog.prepare/2` takes the
+same option and writes those outputs into the text an engine is given: that is
+another text and another engine than the program's own, and a relation with a
+boolean or a record column is refused there, as an output with one is
+(`H1208`, `H1209`).
 
 A limit is answered, never a part of the rows:
 

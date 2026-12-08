@@ -176,12 +176,26 @@ defmodule Herbrand.Check do
       refuses the program, and is said in one diagnostic where no error
       is among those asked for (`H1403`).
 
+    * `:relations` — which relations a solve of the program is to
+      answer (`t:Herbrand.Elaborated.relations/0`; default `:outputs`,
+      the ones it declares). For `:all` or a list of names the program
+      elaborated is the one `Herbrand.Elaborated.answering/2` makes:
+      the program with each relation asked for declared an output. It
+      is checked as that program, since an output is asked more than
+      another relation: its rules are held to safety and
+      stratification as errors, and for an engine (`interface: true`)
+      its columns are ones a file holds and its file and name its own.
+      An error found so is of a relation asked for, and says so in a
+      note. A name that is no relation of the program raises
+      `ArgumentError`, as `answering/2` does.
+
   Any other option raises `ArgumentError`, naming it.
   """
   @type option ::
           {:interface, boolean()}
           | {:complete, boolean()}
           | {:of, :own | :all | atom() | [atom()] | (module() -> boolean())}
+          | {:relations, Elaborated.relations()}
 
   @doc """
   A linked program checked: the program elaborated
@@ -238,7 +252,7 @@ defmodule Herbrand.Check do
   # An option nobody reads changes nothing, and its writer goes on
   # believing it does: `complet: true` would check a program as one that
   # need not be complete.
-  @options [:interface, :complete, :of]
+  @options [:interface, :complete, :of, :relations]
 
   defp options!(opts) do
     unless Keyword.keyword?(opts) do
@@ -258,10 +272,45 @@ defmodule Herbrand.Check do
   end
 
   # The program elaborated, where nothing found is an error, and every
-  # diagnostic.
-  defp checked(%Linked{program: program, origins: origins} = linked, opts) do
+  # diagnostic: of the program as written, and then, where relations
+  # are asked for, of the program that declares them outputs.
+  defp checked(%Linked{} = linked, opts) do
     options!(opts)
+    {relations, opts} = Keyword.pop(opts, :relations, :outputs)
 
+    case written(linked, opts) do
+      {%Elaborated{} = elaborated, diagnostics} = checked ->
+        case Elaborated.answering(elaborated, relations) do
+          ^elaborated ->
+            checked
+
+          # The checker read the program before those outputs were in
+          # it, and has asked of none of them what it asks of an
+          # output. The elaborated program is one it accepts as it
+          # stands, so what it refuses now is a relation asked for.
+          asking ->
+            case written(Elaborated.linked(asking), opts) do
+              {%Elaborated{}, _again} -> {asking, diagnostics}
+              {nil, found} -> {nil, Enum.map(found, &asked_for/1)}
+            end
+        end
+
+      refused ->
+        refused
+    end
+  end
+
+  defp asked_for(%Diagnostic{severity: :error, notes: notes} = diagnostic) do
+    note =
+      "the program declares no such output: the relation is asked for (`relations:`), and " <>
+        "the program is checked as one that declares it an output"
+
+    %{diagnostic | notes: notes ++ [note]}
+  end
+
+  defp asked_for(%Diagnostic{} = warning), do: warning
+
+  defp written(%Linked{program: program, origins: origins} = linked, opts) do
     ctx = %{
       program: program,
       origins: origins,

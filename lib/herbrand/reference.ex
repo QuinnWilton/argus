@@ -247,8 +247,13 @@ defmodule Herbrand.Reference do
   Options of `solve/3`:
 
     * `:mode` — `:semi_naive` (the default) or `:naive`;
-    * `:relations` — `:outputs` (the default) to answer the program's
-      outputs, or `:all` for every relation an output depends on;
+    * `:relations` — which relations to answer
+      (`t:Herbrand.Elaborated.relations/0`): `:outputs` (the default)
+      for the program's outputs, `:all` for every relation an output
+      depends on, or a list of relations' names for the outputs and
+      those. The program solved is the one
+      `Herbrand.Elaborated.answering/2` makes of the one given, which
+      says what can be asked for and how each is answered;
     * `:max_rounds` — how many rounds a stratum's recursion may take
       before the solve gives it up as `:no_fixpoint`: a positive number
       (the default is #{@max_rounds}), or `:infinity` for no end;
@@ -261,7 +266,7 @@ defmodule Herbrand.Reference do
   """
   @type option ::
           {:mode, :semi_naive | :naive}
-          | {:relations, :outputs | :all}
+          | {:relations, Elaborated.relations()}
           | {:max_rounds, pos_integer() | :infinity}
           | {:max_value_size, pos_integer() | :infinity}
 
@@ -278,8 +283,10 @@ defmodule Herbrand.Reference do
   A limit reached is not an error: it is the program's own answer about
   its inputs, `{:limit, exceeded}`.
 
-  Raises `ArgumentError` for inputs that are no map, and for an option
-  it does not have or a value an option does not take.
+  Raises `ArgumentError` for inputs that are no map, for an option it
+  does not have or a value an option does not take, and for a relation
+  asked for (`:relations`) that the program does not have or that has
+  no rows to answer.
   """
   @spec solve(Elaborated.t(), rows(), [option()]) ::
           {:ok, rows()}
@@ -288,8 +295,9 @@ defmodule Herbrand.Reference do
           | {:error, Error.t()}
   def solve(program, inputs, opts \\ [])
 
-  def solve(%Elaborated{program: %IR.Program{} = program}, inputs, opts) do
+  def solve(%Elaborated{program: %IR.Program{}} = elaborated, inputs, opts) do
     opts = options!(opts)
+    %Elaborated{program: program} = Elaborated.answering(elaborated, opts.relations)
 
     if not is_map(inputs) or is_struct(inputs) do
       raise ArgumentError,
@@ -303,7 +311,7 @@ defmodule Herbrand.Reference do
 
     # A bound reached ends the solve from wherever a row is found.
     try do
-      solved(plan, load(plan, inputs), ctx, opts.relations)
+      solved(plan, load(plan, inputs), ctx)
     catch
       {:bound, type} -> {:bound, type}
     end
@@ -324,13 +332,7 @@ defmodule Herbrand.Reference do
     %{plan | strata: strata}
   end
 
-  defp solved(plan, db, ctx, relations) do
-    named =
-      case relations do
-        :outputs -> plan.outputs
-        :all -> for {key, relation} <- plan.relations, do: {relation.name, key}
-      end
-
+  defp solved(plan, db, ctx) do
     rows = fn db, named ->
       Map.new(named, fn {name, key} -> {name, db[key].rows |> Map.keys() |> Enum.sort()} end)
     end
@@ -345,13 +347,13 @@ defmodule Herbrand.Reference do
 
     case solved do
       {:limit, exceeded} -> {:limit, exceeded}
-      db -> {:ok, rows.(db, named)}
+      db -> {:ok, rows.(db, plan.outputs)}
     end
   end
 
   @options %{
     mode: {:semi_naive, "`:semi_naive` or `:naive`"},
-    relations: {:outputs, "`:outputs` or `:all`"},
+    relations: {:outputs, "`:outputs`, `:all` or a list of relations' names"},
     max_rounds: {@max_rounds, "a positive integer or `:infinity`"},
     max_value_size: {@max_value_size, "a positive integer or `:infinity`"}
   }
@@ -383,7 +385,9 @@ defmodule Herbrand.Reference do
   end
 
   defp option?(:mode, value), do: value in [:semi_naive, :naive]
-  defp option?(:relations, value), do: value in [:outputs, :all]
+  # What a list may hold is the elaborated program's to say
+  # (`Herbrand.Elaborated.answering/2`), by the relations it has.
+  defp option?(:relations, value), do: value in [:outputs, :all] or is_list(value)
 
   defp option?(name, value) when name in [:max_rounds, :max_value_size],
     do: value == :infinity or (is_integer(value) and value > 0)

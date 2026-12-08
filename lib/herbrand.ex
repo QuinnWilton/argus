@@ -72,6 +72,15 @@ defmodule Herbrand do
       Herbrand.solve(MyApp.Rules.Reach, %{edge: [["a", "b"], ["b", "c"]]})
       #=> {:ok, %{"reaches" => [["a", "b"], ["a", "c"], ["b", "c"]]}}
 
+  A solve answers the relations the program declares outputs. To find
+  why an output holds a row or lacks one, ask for the relations it was
+  derived from, with no edit of the rules: `relations: :all` answers
+  every relation an output depends on, and a list of names those
+  relations and the outputs (`Herbrand.Elaborated.answering/2`).
+
+      Herbrand.solve(MyApp.Rules.Reach, inputs, relations: [:frontier])
+      #=> {:ok, %{"reaches" => [...], "frontier" => [...]}}
+
   ## 4. Make it a project's
 
   A program a project ships is declared once (`Herbrand.Program`), by
@@ -221,7 +230,11 @@ defmodule Herbrand do
   true` for one whose every relation is derived or given, and `:of`
   for whose diagnostics to answer: the program's own by default (those
   at the rule modules of its entry's application, and at no library's
-  it includes), `of: :all` for every module's. A program module is checked
+  it includes), `of: :all` for every module's. `relations:` asks the
+  program for more than its outputs, `:all` or a list of names: the
+  program elaborated is then the one that declares each relation asked
+  for an output, checked as that program
+  (`Herbrand.Elaborated.answering/2`). A program module is checked
   with what it declares, where the options do not say otherwise. Its
   lints are the project's check, `Herbrand.Program.check/1`.
 
@@ -299,6 +312,20 @@ defmodule Herbrand do
   (`t:Herbrand.Reference.option/0`). An input named twice, once by an
   atom and once by a string, is refused as the reference engine refuses
   rows that are none of an input's (`:bad_input`).
+
+  `relations:` asks for more than the outputs, to read what a program
+  derived on its way to them (`t:Herbrand.Elaborated.relations/0`):
+
+      Herbrand.solve(MyApp.Rules.Reach, inputs, relations: :all)
+      #=> {:ok, %{"edge" => [...], "frontier" => [...], "reaches" => [...]}}
+
+  Each relation is answered as the written program defines it, in the
+  rows an output is answered in, and the outputs' rows are the ones
+  they were (`Herbrand.Elaborated.answering/2` says what can be asked
+  for). A program that is checked here is checked as the one that
+  declares those relations outputs, so a relation asked for whose
+  rules no engine solves is `{:error, diagnostics}`. A name the program
+  does not have raises `ArgumentError`, with the nearest it has.
   """
   @spec solve(program() | Elaborated.t(), inputs(), [Reference.option()]) ::
           {:ok, Reference.rows()}
@@ -329,7 +356,16 @@ defmodule Herbrand do
   end
 
   def solve(program, inputs, opts) when is_map(inputs) and is_list(opts) do
-    with {:ok, elaborated} <- check(program, interface: false),
+    # The relations asked for are the check's to hold, where there is a
+    # check: a relation no output depends on is checked as an output
+    # before it is solved as one. What is no keyword list is the
+    # reference engine's to refuse.
+    {relations, opts} =
+      if Keyword.keyword?(opts),
+        do: Keyword.pop(opts, :relations, :outputs),
+        else: {:outputs, opts}
+
+    with {:ok, elaborated} <- check(program, interface: false, relations: relations),
          do: solve(elaborated, inputs, opts)
   end
 

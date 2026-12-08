@@ -12,7 +12,8 @@ defmodule Herbrand.FlowLog.Prepared do
       of it back (`Herbrand.Lowered`, from `Herbrand.Pass.lower/2`);
     * `inputs`, `outputs` — every input and every output the written
       program declares, by the name its relation is declared with (an
-      instance's as `instance.relation`);
+      instance's as `instance.relation`), and among the outputs every
+      relation it was asked for (`relations:`);
     * `boundary` — how the written program's values cross to the lowered
       program's ids and back (`Herbrand.Values.Boundary`), or `nil` for a
       program with no union or list type;
@@ -158,6 +159,45 @@ defmodule Herbrand.FlowLog do
   false`. They are given with a program to check, and raise
   `ArgumentError` beside an elaborated one, whose check is done.
 
+  ## Relations asked for
+
+  `relations:` is one of the check's options, and asks the program for
+  more than its outputs (`t:Herbrand.Elaborated.relations/0`): `:all`
+  for every relation an output depends on, or a list of names. It is
+  for reading what a program derives on its way to an output while it
+  is debugged:
+
+      Herbrand.FlowLog.prepare(MyApp.Rules.Reach, relations: [:frontier])
+
+  An engine writes what a program declares an output and nothing else,
+  so the program prepared is the one that declares each relation asked
+  for an output (`Herbrand.Elaborated.answering/2`, which says how each
+  kind of relation is answered): `outputs`, the manifest and
+  `answer/2` hold them as they hold the outputs written. Two things
+  follow.
+
+  The text is another text than the program's own, and an engine is
+  built for a text: a host that compiles an engine for each program
+  compiles another for this one, and one that keeps engines by text
+  keeps two. The program is one to debug with, and its engine is not
+  the one that ships.
+
+  And every relation asked for is held to what the check holds an
+  output to (`interface: true`): its columns are strings and numbers,
+  with no boolean and no record, and its file and its name are its
+  own. One that is not is `{:error, diagnostics}`, at the relation,
+  and `:all` is refused so while any relation it reaches is such a
+  one: name the relations wanted, or read them on the reference engine
+  (`Herbrand.solve/3` with the same option), which holds any column.
+  An inline relation has no rows on either engine. Nothing else is out
+  of reach: a pass that would write a relation away (a member that a
+  binding alone fills, `Herbrand.Pass.Bind`) keeps one that is an
+  output.
+
+  An elaborated program takes no option here, this one included: it is
+  asked for more as it stands, `Herbrand.Elaborated.answering/2`, and
+  that program is prepared.
+
   A program that checks and that a pass refuses all the same
   (`Herbrand.Pass.Error`: one taken as elaborated without a check,
   `Herbrand.Elaborated.unchecked/1`) is `{:error, {:unlowered,
@@ -177,7 +217,9 @@ defmodule Herbrand.FlowLog do
     raise ArgumentError,
           "`Herbrand.FlowLog.prepare/2` is given an elaborated program and the options " <>
             "`#{inspect(opts)}`: the options are the check's, and an elaborated program is " <>
-            "checked already. Give them with the program to check, or to `Herbrand.check/2`"
+            "checked already. Give them with the program to check, or to `Herbrand.check/2`; " <>
+            "an elaborated program is asked for more relations by " <>
+            "`Herbrand.Elaborated.answering/2`"
   end
 
   def prepare(program, opts)

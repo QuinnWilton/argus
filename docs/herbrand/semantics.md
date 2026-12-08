@@ -966,6 +966,11 @@ engine):
 {:error, reason}     # the program or its inputs could not be solved
 ```
 
+A solve asked for relations beside the outputs (`relations:`,
+`Herbrand.Elaborated.answering/2`) is a solve of the program that declares
+each of them an output, and means what that program means: nothing here is
+said of a relation asked for that is not said of an output.
+
 Rows are by the name each output's relation is declared with, and each row is
 typed. A limit reached names the relation, its limit, and how many rows the
 engine had counted when it stopped. No answer is provisional: each is the

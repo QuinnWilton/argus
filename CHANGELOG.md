@@ -53,6 +53,39 @@ which a change appeared; older names and APIs may have changed since then.
   `Herbrand.Program`, "What a program module holds" and "A program's
   identity".
 
+- A solve answers the relations it is asked for, and not the outputs
+  alone: `relations: :all` for every relation an output depends on, or
+  a list of names for those relations beside the outputs. It is for
+  finding why an output holds a row or lacks one, which took an edit of
+  the rules to make each relation of interest an output.
+
+  ```elixir
+  Herbrand.solve(MyApp.Rules.Reach, inputs, relations: [:frontier])
+  #=> {:ok, %{"reaches" => [...], "frontier" => [...]}}
+  ```
+
+  The option is one of the check's (`Herbrand.check/2`), and so of
+  `Herbrand.solve/3` and `Herbrand.FlowLog.prepare/2`. The program
+  solved is the
+  one that declares each relation asked for an output
+  (`Herbrand.Elaborated.answering/2`, which an elaborated program is
+  given to directly), so both engines answer the same rows, each
+  relation as the written program defines it: an instance's as
+  `walk.reaches`, a demanded one at the keys asked of it, one with a
+  lattice column or a preference as its readers read it. An inline
+  relation has no rows and cannot be asked for, and a name the program
+  does not have raises `ArgumentError` with the nearest it has.
+
+  For FlowLog the relations asked for are outputs of the text the
+  engine is given, which is another text than the program's own and so
+  another engine. A relation with a boolean or a record column is refused
+  there, as an output with one is, and the reference engine answers it.
+
+  `Herbrand.Reference.solve/3` had `relations: :all`, which
+  `Herbrand.solve/3` did not document; it now takes names too, and
+  `:all` leaves out an inline relation that a negation or an aggregate
+  reads.
+
 - `mean(x, over: body)` in a rule module: the mean of a target over the
   matches of a body, written as `sum`, `min` and `max` are. The IR, the
   reference engine and FlowLog had the aggregate (`m = mean x : { ... }`
