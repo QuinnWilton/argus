@@ -248,7 +248,7 @@ defmodule Herbrand.Rules do
   other name called is refused (`H0412`), with the nearest that is one.
   `Herbrand.Vocabulary.functions/0` holds each with the types it takes
   and answers, `docs/herbrand/reference.md` ("Expressions") says what
-  each is, and `Herbrand.explain("H0412")` lists them;
+  each is, and `Herbrand.explain/1` lists them under `H0412`;
   `x = range(a, b)` gives `x` each whole
   number from `a` toward `b`, and not `b`; `{a, b}` builds a tuple or
   takes one apart, where `_` skips a component, and as an argument of
