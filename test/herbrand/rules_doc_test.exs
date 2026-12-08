@@ -358,7 +358,10 @@ defmodule Herbrand.RulesDocTest do
       Map.keys(Herbrand.Vocabulary.functions()) ++
         Map.keys(Herbrand.Vocabulary.own_type_functions())
 
-    missing = for function <- functions, doc !~ ~r/(`|\b)#{function}(\(|`)/, do: function
+    # A function is named in backticks, or by a call of it.
+    missing =
+      for function <- functions, not (doc =~ ~r/(`|\b)#{function}(\(|`)/), do: function
+
     assert missing == [], "`Herbrand.Rules` names no function #{inspect(missing)}"
   end
 
