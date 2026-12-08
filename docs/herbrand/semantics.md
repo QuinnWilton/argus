@@ -715,6 +715,10 @@ tells the two zeros apart, or two NaNs.
 
 Nothing converts a value without being asked: `as` names a value's type and
 changes no value, so it is between types of one representation (`H0504`).
+An integer becomes a float and a float an `int32` by the two functions below.
+No function makes an integer of one type from an integer of another: columns
+whose values meet in arithmetic or in a comparison are declared with one
+type, and an integer constant takes the type of what it meets.
 
 - <a id="convert.to-float"></a>`to_float(v)` is an `f64`: the float nearest an integer of any type (a tie
   to the even one, which only an integer past 2⁵³ can be); a float of either

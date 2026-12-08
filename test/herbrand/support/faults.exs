@@ -72,6 +72,25 @@ defmodule Herbrand.Faults do
         new: "      members == nil or is_binary(text) ->\n        nil\n"
       },
       %{
+        name: "integers-declared-as-the-narrower",
+        what:
+          "two integer types that meet are said to be declared with the narrower one, " <>
+            "which does not hold the other's values",
+        file: "lib/herbrand/check/types.ex",
+        old:
+          "    low = min(first.first, second.first)\n    high = max(first.last, second.last)\n",
+        new: "    low = max(first.first, second.first)\n    high = min(first.last, second.last)\n"
+      },
+      %{
+        name: "mixed-float-help-of-one-side",
+        what:
+          "an integer beside an `f32` is said to be converted alone, which leaves an " <>
+            "`f64` beside the `f32`: the help's rule does not check",
+        file: "lib/herbrand/check/types.ex",
+        old: "      {nil, %{kind: :f64} = float, [integer]} ->\n",
+        new: "      {nil, %{} = float, [integer]} ->\n"
+      },
+      %{
         name: "float-sum-added-in-order",
         what:
           "a sum of floats is its values added one at a time, each addition rounded: " <>

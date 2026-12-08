@@ -148,6 +148,10 @@ defmodule Herbrand.Check.Types do
     uint64: 0..0xFFFF_FFFF_FFFF_FFFF
   }
 
+  # The integer types from the narrowest, a signed type before the
+  # unsigned one of its width.
+  @by_width [:int8, :uint8, :int16, :uint16, :int32, :uint32, :int64, :uint64]
+
   # An id is no number: it is compared with `=` and `!=` and joined, and
   # an integer constant spells one.
   @id_range 0..0xFFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF
@@ -1642,18 +1646,23 @@ defmodule Herbrand.Check.Types do
     if l != nil and r != nil and merge(l, r) == nil do
       computed_argument!(left, r, path, bindings)
 
-      fault(%{
-        code: :compare_types,
-        message: "a `#{name(defaulted(l))}` is compared with a `#{name(defaulted(r))}`",
-        at: {path, spelled(left) || spelled(right)},
-        label: "this is a `#{name(defaulted(l))}`",
-        labels:
-          if(spelled(right) && spelled(left),
-            do: [{{path, spelled(right)}, "and this a `#{name(defaulted(r))}`"}],
-            else: []
-          ),
-        notes: ["values of different types are never equal, and have no order"]
-      })
+      fault(
+        with_help(
+          %{
+            code: :compare_types,
+            message: "a `#{name(defaulted(l))}` is compared with a `#{name(defaulted(r))}`",
+            at: {path, spelled(left) || spelled(right)},
+            label: "this is a `#{name(defaulted(l))}`",
+            labels:
+              if(spelled(right) && spelled(left),
+                do: [{{path, spelled(right)}, "and this a `#{name(defaulted(r))}`"}],
+                else: []
+              ),
+            notes: ["values of different types are never equal, and have no order"]
+          },
+          conversion({left, l}, {right, r}, bindings)
+        )
+      )
     end
 
     kind = l || r
@@ -1816,6 +1825,133 @@ defmodule Herbrand.Check.Types do
 
   defp float?(kind), do: kind in [:f32, :f64, :float_lit]
 
+  defp with_help(fault, nil), do: fault
+  defp with_help(fault, help), do: Map.put(fault, :help, help)
+
+  @doc """
+  The narrowest integer type that holds every value of two integer
+  types, or `nil` where none does (`uint64` and a signed type): the
+  type two columns are declared with for their values to meet, since
+  no value of either is lost in it.
+  """
+  @spec holding(IR.primitive(), IR.primitive()) :: IR.primitive() | nil
+  def holding(a, b) do
+    %{^a => first, ^b => second} = @integers
+    low = min(first.first, second.first)
+    high = max(first.last, second.last)
+
+    Enum.find(@by_width, fn type ->
+      range = Map.fetch!(@integers, type)
+      range.first <= low and range.last >= high
+    end)
+  end
+
+  # What to write where two number types meet, in arithmetic or in a
+  # comparison: the conversion there is, by the sides' own names, or,
+  # for two integer types, which nothing converts between, the type to
+  # declare. `nil` where a side is no number, which is another fault.
+  defp conversion({left, l}, {right, r}, bindings) do
+    sides = [%{value: left, kind: l}, %{value: right, kind: r}]
+    literal = Enum.find(sides, &(&1.kind in [:int_lit, :float_lit]))
+    float = Enum.find(sides, &(&1.kind in [:f32, :f64]))
+    integers = Enum.filter(sides, &integer?(&1.kind))
+
+    case {literal, float, integers} do
+      # A whole number written out beside a float.
+      {%{kind: :int_lit, value: value}, %{}, []} ->
+        written = if is_struct(value, IR.Int), do: "#{value.value}.0", else: "2.0"
+        "write the whole number as a float, with its point: `#{written}`"
+
+      # A float written out beside an integer.
+      {%{kind: :float_lit}, nil, [integer]} ->
+        "convert the `#{name(integer.kind)}`: `to_float(#{said(integer)})` is an `f64`"
+
+      {nil, %{kind: :f64} = float, [integer]} ->
+        "convert the `#{name(integer.kind)}`: `to_float(#{said(integer)})` is an `f64`" <>
+          truncated(integer, float)
+
+      {nil, %{kind: :f32} = float, [integer]} ->
+        "`to_float` answers an `f64`, so convert both sides: `to_float(#{said(integer)})` " <>
+          "and `to_float(#{said(float)})`" <> truncated(integer, float)
+
+      {nil, %{}, []} ->
+        narrow = Enum.find(sides, &(&1.kind == :f32))
+        "convert the `f32`: `to_float(#{said(narrow)})` is an `f64`"
+
+      {nil, nil, [one, other]} ->
+        declared(one, other, bindings)
+
+      _not_two_numbers ->
+        nil
+    end
+  end
+
+  # `trunc` answers an `int32`, so it converts a float beside one.
+  defp truncated(%{kind: :int32}, float),
+    do: ", or drop the float's fraction: `trunc(#{said(float)})` is a `number`"
+
+  defp truncated(_integer, _float), do: ""
+
+  # Two integer types: no function converts one to the other, so the
+  # columns the values come from are declared of one type. A function's
+  # value is of the type the function answers, which no declaration
+  # changes: the other side is then declared of it.
+  defp declared(one, other, bindings) do
+    [narrow, wide] = Enum.sort_by([one, other], &Range.size(Map.fetch!(@integers, &1.kind)))
+    none = "no function converts one integer type to another, so both sides are of one type"
+
+    case {holding(narrow.kind, wide.kind), answered(narrow) || answered(wide)} do
+      {_type, %{value: %IR.Call{name: function}, kind: kind} = fixed} ->
+        [moved] = [narrow, wide] -- [fixed]
+
+        "#{none}: `#{function}` answers #{article(kind)}, so declare " <>
+          "#{column(moved, bindings)} #{article(kind)} where its values are ones"
+
+      {nil, nil} ->
+        "#{none}: no integer type holds every `#{name(narrow.kind)}` and every " <>
+          "`#{name(wide.kind)}`, so declare both columns of the one whose values the " <>
+          "program needs"
+
+      {type, nil} when type == wide.kind ->
+        "#{none}: declare #{column(narrow, bindings)} #{article(type)}, which holds every " <>
+          "`#{name(narrow.kind)}` (its rows need no change)"
+
+      {type, nil} ->
+        "#{none}: declare #{column(narrow, bindings)} and #{column(wide, bindings)} " <>
+          "#{article(type)}, which holds every `#{name(narrow.kind)}` and every " <>
+          "`#{name(wide.kind)}`"
+    end
+  end
+
+  # A side that is a function's value: of the type the function answers.
+  defp answered(%{value: %IR.Call{name: name}} = side) when is_map_key(@builtins, name), do: side
+  defp answered(_side), do: nil
+
+  # A side as its author wrote it, where it is a variable.
+  defp said(%{value: %IR.Var{} = var}), do: spelled(var) || "..."
+  defp said(_computed), do: "..."
+
+  # The column a side's value comes from: that of the first variable in
+  # it that an atom bound at the side's type.
+  defp column(%{value: value, kind: kind}, bindings) do
+    value
+    |> variables()
+    |> Enum.find_value("the `#{name(kind)}` side's column", fn var ->
+      case bindings do
+        %{^var => %{type: ^kind, relation: relation, column: column}} ->
+          "`#{relation}.#{column}` (`#{var}`)"
+
+        _computed_or_another_type ->
+          nil
+      end
+    end)
+  end
+
+  defp variables(%IR.Var{name: name}), do: [name]
+  defp variables({:proj, inner, _index}), do: variables(inner)
+  defp variables(%_{} = value), do: value |> IR.parts() |> Enum.flat_map(&variables/1)
+  defp variables(_other), do: []
+
   # The types an integer constant writes a value of: the integer types,
   # and `id128`, whose values are written as the numbers their bits make.
   defp spelled_by_integers?(type), do: integer?(type) or type == :id128
@@ -1849,12 +1985,17 @@ defmodule Herbrand.Check.Types do
     l = if op == :sub and match?(%IR.Int{value: 0}, left) and float?(r), do: r, else: l
 
     if l != nil and r != nil and merge(l, r) == nil do
-      fault(%{
-        code: :arithmetic_mixed,
-        message: "arithmetic mixes a `#{name(defaulted(l))}` and a `#{name(defaulted(r))}`",
-        at: {path, spelled(left) || spelled(right)},
-        notes: ["nothing converts between types: `number` and `int64` do not add"]
-      })
+      fault(
+        with_help(
+          %{
+            code: :arithmetic_mixed,
+            message: "arithmetic mixes a `#{name(defaulted(l))}` and a `#{name(defaulted(r))}`",
+            at: {path, spelled(left) || spelled(right)},
+            notes: ["nothing converts between types: `number` and `int64` do not add"]
+          },
+          conversion({left, l}, {right, r}, bindings)
+        )
+      )
     end
 
     kind = merged(l, r)

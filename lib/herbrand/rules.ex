@@ -141,8 +141,17 @@ defmodule Herbrand.Rules do
   others: an input's row with a number outside its column's type is
   refused where the rows are given, with the type to declare for it,
   and arithmetic whose result leaves its type has no value, so the rule
-  derives no row from it. Arithmetic and comparisons are of values of
-  one type ("Expressions").
+  derives no row from it.
+
+  Arithmetic and comparisons are of values of one type, and nothing
+  converts one without being asked (`H0407`, `H0404`). `to_float(x)`
+  is the `f64` of any number and `trunc(x)` the `number` of a float;
+  an integer constant takes the type of what it meets. No function
+  makes an integer of one type from an integer of another, so two
+  columns whose values meet are declared with one type: a `number`
+  column multiplied by an `int64` one is declared `int64`, which holds
+  every `number`, and its rows need no change. The checker's help says
+  which column and which type.
 
   ## Atoms
 

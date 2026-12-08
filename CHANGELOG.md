@@ -45,6 +45,16 @@ which a change appeared; older names and APIs may have changed since then.
   through one module and say the same of the same rows, the first
   fault by input's name, row and column. `Herbrand.FlowLog.Prepared`
   holds `columns` where it held `closed`.
+- `H0407` and `H0404` say what to write where two number types meet,
+  by the rule's own names. An integer and a float: the conversion
+  (`to_float(q)`, and `trunc(p)` beside a `number`; both sides beside
+  an `f32`). A constant of the other kind: how it is written (`2.0`).
+  Two integer types, which no function converts between: the column to
+  declare and the type that holds every value of both ("declare
+  `ingredient.q` (`q`) a `int64`, which holds every `number`"). The
+  help was "convert one side: `to_float(n)` or `trunc(x)`" for all of
+  them, which answers none of the integer cases. The documentation of a
+  column's type says that `number` is 32 bits.
 - An expression of the wrong type as an atom's argument is reported at
   the argument, as a constant there is: `held(id: i, pos: "a" <> i)`
   with `pos: number` is `H0402`, "a string is given where `held.pos`
