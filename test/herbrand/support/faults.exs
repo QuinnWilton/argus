@@ -183,8 +183,10 @@ defmodule Herbrand.Faults do
             "reads them: a value inside a value is refused in other words, where its id " <>
             "is made",
         file: "lib/herbrand/flowlog.ex",
-        old: "    case Values.Rows.fault(columns, given) do\n",
-        new: "    case Values.Rows.fault(%{columns | inputs: %{}}, given) do\n"
+        old: "    case Values.Rows.fault(columns, given) || unexchanged(columns, given) do\n",
+        new:
+          "    case Values.Rows.fault(%{columns | inputs: %{}}, given) || " <>
+            "unexchanged(columns, given) do\n"
       },
       %{
         name: "demand-unasked-accepted",
