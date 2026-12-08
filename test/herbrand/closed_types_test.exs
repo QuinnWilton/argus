@@ -306,21 +306,21 @@ defmodule Herbrand.ClosedTypesTest do
 
     for {where, rows, column, type} <- [
           {"in a column of the type", %{"spec" => [["a", "permanent"], ["b", "whatever"]]},
-           "`restart` of the input `spec`", "restart"},
+           "column 2, `restart`, of the input `spec`", "restart"},
           {"in a column of a subtype of it", %{"held" => [["b", "whatever"]]},
-           "`restart` of the input `held`", "restart"},
+           "column 2, `restart`, of the input `held`", "restart"},
           {"in a record's field in a union value",
            %{"policy" => [["b", [{:as_of, {"c", "whatever"}}]]]},
-           "`policies` of the input `policy`", "restart"},
+           "column 2, `policies`, of the input `policy`", "restart"},
           {"in a union value in a list",
            %{"policy" => [["b", [{:never}, {:always, "whatever"}]]]},
-           "`policies` of the input `policy`", "restart"}
+           "column 2, `policies`, of the input `policy`", "restart"}
         ] do
       test "are refused for a string that is no member #{where}, by input, column and string" do
         assert {{:error, %Reference.Error{kind: :bad_input, message: message}},
                 {:error, {:bad_input, message}}} = given(unquote(Macro.escape(rows)))
 
-        assert message =~ ~s|"whatever" is given in the column #{unquote(column)}|
+        assert message =~ ~s|"whatever" is given in #{unquote(column)}|
         assert message =~ "no member of the closed type `#{unquote(type)}`"
         assert message =~ ~s|one of "permanent", "transient", "temporary"|
       end
@@ -331,10 +331,11 @@ defmodule Herbrand.ClosedTypesTest do
     end
 
     test "that are no rows of the relation are refused as that, as before" do
-      assert {{:error, %Reference.Error{kind: :bad_input, message: message}}, _files} =
-               given(%{"spec" => [["a"]]})
+      assert {{:error, %Reference.Error{kind: :bad_input, message: message}},
+              {:error, {:bad_input, message}}} = given(%{"spec" => [["a"]]})
 
-      assert message =~ "is not a row of `spec`"
+      assert message =~ ~s|["a"] is given as row 1 of the input `spec`|
+      assert message =~ "holds 1 value where the relation has 2 columns (`name`, `restart`)"
     end
   end
 end

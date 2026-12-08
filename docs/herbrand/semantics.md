@@ -877,7 +877,10 @@ and the values in them are not built: they count toward no bound.
 <a id="input.refused"></a>An input's rows are given to the solve. Rows for a relation that is not an
 input are refused, and so is a row that is not of its relation's columns, and
 one that holds, where a closed type is held, a string that is no member of it
-(`value.closed`). An input an output depends on must be given.
+(`value.closed`). The refusal says which row, which column by its place and
+name, the value, and what the column holds; of a whole number outside its
+type, the type's bounds and the type to declare for it. An input an output
+depends on must be given.
 
 An output's rows are a set. Their order is not specified. FlowLog writes each
 output file sorted, and the reference engine returns each relation's rows

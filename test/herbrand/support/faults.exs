@@ -67,10 +67,37 @@ defmodule Herbrand.Faults do
         what:
           "the rows an input is given are not held to a closed type's members: a " <>
             "string that is none is a row, and a value of the type",
-        file: "lib/herbrand/values/closed.ex",
-        old:
-          "        if is_binary(value) and value not in members, do: {value, closed, members}\n",
-        new: "        if false and value not in members, do: {value, closed, members}\n"
+        file: "lib/herbrand/values/rows.ex",
+        old: "      members == nil ->\n        nil\n",
+        new: "      members == nil or is_binary(text) ->\n        nil\n"
+      },
+      %{
+        name: "given-width-held-above-only",
+        what:
+          "a whole number below its column's type is a row: an input's rows are held " <>
+            "to the type's greatest value alone",
+        file: "lib/herbrand/values/rows.ex",
+        old: "      value < low or value > high ->\n",
+        new: "      value > high ->\n"
+      },
+      %{
+        name: "given-column-miscounted",
+        what:
+          "a refused row's column is named by a place that is not its own, counted " <>
+            "from nought",
+        file: "lib/herbrand/values/rows.ex",
+        old: "        [row, columns, 1..width]\n",
+        new: "        [row, columns, 0..width]\n"
+      },
+      %{
+        name: "given-rows-read-apart",
+        what:
+          "the rows on the way to an engine are not read as the reference engine " <>
+            "reads them: a value inside a value is refused in other words, where its id " <>
+            "is made",
+        file: "lib/herbrand/flowlog.ex",
+        old: "    case Values.Rows.fault(columns, given) do\n",
+        new: "    case Values.Rows.fault(%{columns | inputs: %{}}, given) do\n"
       },
       %{
         name: "demand-unasked-accepted",

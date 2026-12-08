@@ -377,9 +377,9 @@ defmodule Herbrand.FlowLogTest do
         {:ok, prepared} = FlowLog.prepare(checked)
 
         case {Reference.solve(checked, inputs), FlowLog.inputs(prepared, inputs)} do
-          {{:error, %Reference.Error{kind: :bad_input}}, given} ->
+          {{:error, %Reference.Error{kind: :bad_input, message: said}}, given} ->
             assert {:error, {:bad_input, message}} = given
-            assert is_binary(message)
+            assert message == said
 
           {{:ok, _rows}, given} ->
             assert {:ok, _files} = given
@@ -391,11 +391,14 @@ defmodule Herbrand.FlowLogTest do
       {:ok, prepared} = FlowLog.prepare(Herbrand.FlowLogTest.Typed)
 
       for {inputs, said} <- [
-            {%{"weight" => [["a", 1.0, 300]]}, ~s|["a", 1.0, 300] is not a row of `weight`|},
-            {%{"weight" => [["a", 1.0]]}, ~s|["a", 1.0] is not a row of `weight`|},
-            {%{"edge" => [["a", 7]]}, ~s|["a", 7] is not a row of `edge`|},
-            {%{"shaped" => [["a", {:circle, 300}, []]]}, "300 is no value of"},
-            {%{"shaped" => [["a", {:square}, [40_000]]]}, "40000 is no value of"}
+            {%{"weight" => [["a", 1.0, 300]]},
+             "300 is given in column 3, `many`, of the input `weight`"},
+            {%{"weight" => [["a", 1.0]]}, ~s|["a", 1.0] is given as row 1 of the input `weight`|},
+            {%{"edge" => [["a", 7]]}, "7 is given in column 2, `to`, of the input `edge`"},
+            {%{"shaped" => [["a", {:circle, 300}, []]]},
+             "300 is given in column 2, `shape`, of the input `shaped`, as the `r` of a `circle`"},
+            {%{"shaped" => [["a", {:square}, [40_000]]]},
+             "40000 is given in column 3, `sizes`, of the input `shaped`, as an element"}
           ] do
         assert {:error, {:bad_input, message}} = FlowLog.inputs(prepared, inputs)
         assert message =~ said

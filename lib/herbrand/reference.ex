@@ -11,11 +11,18 @@ defmodule Herbrand.Reference.Error do
     * `:unsupported` — a feature the reference does not hold (`mean`,
       a `sum` of floats, a float `^`, external functions);
     * `:bad_input` — rows for a relation that is no input of the
-      program, a row that is not of its relation's columns, a string
-      that is no member of the closed type its column holds (the
-      message names the input, the column and the string), a name that
-      is no string or rows that are no list, or rows given twice for one
-      relation under names that differ only in case;
+      program, a name that is no string or rows that are no list, rows
+      given twice for one relation under names that differ only in
+      case, or a row that is no row of its input. Of such a row the
+      message says which it is, and what is wrong with it: a row that
+      is no list or holds another number of values than the relation
+      has columns, or a value that is none of its column's type, named
+      by the column's place and name, with what the column holds. A
+      whole number outside its type is said with the type's bounds and
+      the type to declare for it (`7917245000` in a `number` column:
+      `int64`), and a string that is no member of a closed type with
+      the members. `Herbrand.FlowLog.inputs/2` refuses the same rows
+      in the same words;
     * `:missing_input` — no rows given for an input an output depends
       on;
     * `:no_fixpoint` — a recursion that is not solved within the
@@ -191,7 +198,7 @@ defmodule Herbrand.Reference do
   alias Herbrand.Reference.Plan
   alias Herbrand.Reference.Value
   alias Herbrand.Values
-  alias Herbrand.Values.Closed
+  alias Herbrand.Values.Rows
   alias Herbrand.Values.Schema
 
   # The values built so far, by type, for the types that bound theirs:
@@ -432,14 +439,22 @@ defmodule Herbrand.Reference do
       raise Error, kind: :bad_input, message: "rows are given for `#{name}`, which is no input"
     end
 
+    # Every row an output depends on is a row of its input before any is
+    # held: the first that is none is said, as `Herbrand.FlowLog.inputs/2`
+    # says it.
+    read = for {key, {_name, rows}} <- by_key, is_map_key(plan.relations, key), do: {key, rows}
+
+    case Rows.fault(plan.columns, read) do
+      nil -> :ok
+      message -> raise Error, kind: :bad_input, message: message
+    end
+
     relations =
       Map.new(plan.relations, fn {key, relation} ->
         given =
           case {relation.input, by_key} do
             {true, %{^key => {_name, rows}}} ->
-              given = Enum.map(rows, &row!(&1, relation, plan))
-              members!(plan, key, rows)
-              given
+              Enum.map(rows, &held(&1, relation.types, plan))
 
             {true, _missing} ->
               raise Error,
@@ -537,29 +552,6 @@ defmodule Herbrand.Reference do
     end
   end
 
-  # A closed type's values are its members, and a rule reads one only
-  # from a column of the type: a string that is none is refused where
-  # it is given, the one place it could come in.
-  defp members!(plan, key, rows) do
-    case Closed.stray(plan.closed, key, rows) do
-      nil -> :ok
-      stray -> raise Error, kind: :bad_input, message: Closed.message(stray)
-    end
-  end
-
-  defp row!(row, relation, plan) do
-    if is_list(row) and length(row) == length(relation.types) and
-         Enum.all?(Enum.zip(row, relation.types), fn {value, type} ->
-           of_type?(value, type, plan)
-         end) do
-      held(row, relation.types, plan)
-    else
-      raise Error,
-        kind: :bad_input,
-        message: "#{inspect(row)} is not a row of `#{relation.name}`"
-    end
-  end
-
   # A row as it is held: a float as its type holds it, zero as one zero,
   # at any depth of a tuple, a union value or a list. A value never holds
   # a float it was not given so.
@@ -593,41 +585,6 @@ defmodule Herbrand.Reference do
       &(is_atom(tag) and &1.name == Atom.to_string(tag))
     )
   end
-
-  # A string is text: FlowLog reads an input's file as UTF-8, and a
-  # string's length and substrings count its characters.
-  defp of_type?(value, :symbol, _plan), do: is_binary(value) and String.valid?(value)
-  defp of_type?(value, type, _plan) when type in [:f32, :f64], do: Value.float?(value)
-  defp of_type?(value, :bool, _plan), do: is_boolean(value)
-  defp of_type?(value, :id128, _plan), do: Values.id?(value)
-
-  defp of_type?(value, {:tuple, fields}, plan) do
-    is_tuple(value) and tuple_size(value) == length(fields) and
-      Enum.all?(Enum.zip(Tuple.to_list(value), fields), fn {v, t} -> of_type?(v, t, plan) end)
-  end
-
-  # A union value is its constructor's name and a value for each field.
-  defp of_type?(value, {:union, name}, plan) do
-    with true <- is_tuple(value) and tuple_size(value) > 0,
-         [tag | given] = Tuple.to_list(value),
-         %{fields: fields} when length(fields) == length(given) <- constructor(plan, name, tag) do
-      Enum.all?(Enum.zip(given, fields), fn {v, {_field, type}} ->
-        of_type?(v, Plan.type(plan, type), plan)
-      end)
-    else
-      _no -> false
-    end
-  end
-
-  defp of_type?(value, {:list, name}, plan) do
-    [%{fields: [{_head, element}, _tail]}] = Schema.constructors(plan.schema, name)
-    element = Plan.type(plan, element)
-
-    is_list(value) and not List.improper?(value) and
-      Enum.all?(value, &of_type?(&1, element, plan))
-  end
-
-  defp of_type?(value, type, _plan), do: is_integer(value) and Value.fits?(value, type)
 
   # Adds rows to a relation: the relation, and the rows that are new to
   # it. A lattice relation takes a row whose lattice value is better

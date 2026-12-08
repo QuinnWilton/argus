@@ -132,6 +132,18 @@ defmodule Herbrand.Rules do
   `witness(type)` is carried with the relation's lattice value
   ("Witnesses").
 
+  `number` is a 32-bit integer (`int32`), from -2,147,483,648 to
+  2,147,483,647: wide enough for a count or a level, and not for an
+  amount in thousandths, a time in milliseconds or a size in bytes,
+  which are `int64`. The other integers are `int8`, `int16`, `uint8`,
+  `uint16`, `uint32` (`unsigned`) and `uint64`; `f64` and `f32`
+  (`float`) are the floats. A column holds its type's values and no
+  others: an input's row with a number outside its column's type is
+  refused where the rows are given, with the type to declare for it,
+  and arithmetic whose result leaves its type has no value, so the rule
+  derives no row from it. Arithmetic and comparisons are of values of
+  one type ("Expressions").
+
   ## Atoms
 
   `spawn_call(caller: f, kind: "spawn_link")` names its fields; a field

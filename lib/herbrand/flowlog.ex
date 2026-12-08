@@ -16,9 +16,9 @@ defmodule Herbrand.FlowLog.Prepared do
     * `boundary` — how the written program's values cross to the lowered
       program's ids and back (`Herbrand.Values.Boundary`), or `nil` for a
       program with no union or list type;
-    * `closed` — the columns of the written program's inputs that hold
-      a closed type, whose given rows are held to its members
-      (`Herbrand.Values.Closed`).
+    * `columns` — the columns of the written program's inputs, which
+      the rows an input is given are held to: what `inputs/2` refuses a
+      row by, as the reference engine does.
 
   The first two are what a host reads. The others are what
   `Herbrand.FlowLog.inputs/2` and `Herbrand.FlowLog.answer/2` read.
@@ -29,8 +29,8 @@ defmodule Herbrand.FlowLog.Prepared do
   alias Herbrand.Program.Manifest
   alias Herbrand.Values.Boundary
 
-  @enforce_keys [:text, :manifest, :program, :lowered, :inputs, :outputs, :boundary, :closed]
-  defstruct [:text, :manifest, :program, :lowered, :inputs, :outputs, :boundary, :closed]
+  @enforce_keys [:text, :manifest, :program, :lowered, :inputs, :outputs, :boundary, :columns]
+  defstruct [:text, :manifest, :program, :lowered, :inputs, :outputs, :boundary, :columns]
 
   @type t :: %__MODULE__{
           text: String.t(),
@@ -40,7 +40,7 @@ defmodule Herbrand.FlowLog.Prepared do
           inputs: [String.t()],
           outputs: [String.t()],
           boundary: Boundary.t() | nil,
-          closed: Herbrand.Values.closed()
+          columns: Herbrand.Values.Rows.t()
         }
 end
 
@@ -196,7 +196,7 @@ defmodule Herbrand.FlowLog do
 
   defp lower(%Elaborated{program: program} = elaborated) do
     lowered = Pass.lower(elaborated, :flowlog)
-    %{inputs: inputs, outputs: outputs, closed: closed} = declared(elaborated)
+    %{inputs: inputs, outputs: outputs, columns: columns} = declared(elaborated)
 
     {:ok,
      %Prepared{
@@ -207,7 +207,7 @@ defmodule Herbrand.FlowLog do
        inputs: inputs,
        outputs: outputs,
        boundary: lowered.boundary,
-       closed: closed
+       columns: columns
      }}
   rescue
     # A pass says so by name when it is the program it cannot lower. Any
@@ -226,11 +226,11 @@ defmodule Herbrand.FlowLog do
     given = Map.new(inputs, &{Herbrand.Name.key(&1), true})
 
     %{
-      # The lowered program holds a closed type as the subtype it is,
-      # its members left out: they are read here, of the program as
-      # written.
-      closed:
-        Values.Closed.new(
+      # The rows an input is given are held to the program as written:
+      # the lowered one holds a closed type as the subtype it is, its
+      # members left out, and a value as an id.
+      columns:
+        Values.Rows.new(
           Values.Schema.new(for(%IR.TypeDecl{} = decl <- statements, do: decl)),
           for(
             %IR.Relation{name: name, fields: fields} <- relations,
@@ -263,19 +263,21 @@ defmodule Herbrand.FlowLog do
 
   Answers `{:error, {:bad_input, message}}` for rows the reference
   engine refuses as `:bad_input`, where an output depends on the input,
-  so that the two are held to each other on what they are given as on
-  what they answer:
+  in the reference engine's words (`Herbrand.Reference.Error`), so that
+  the two are held to each other on what they are given as on what
+  they answer:
 
-    * rows that are no list, a row that is no list of a value for each
-      column, and a term that is no value of its column's type: text
-      that is not UTF-8, a number in a string's column, an integer
-      outside its type's width (`300` in a `uint8`), in a column or at
-      any depth of a union's value or a list;
-    * a string that is no member of the closed type its column holds,
-      in a column or at any depth of a value: a closed type's values
-      are its members, and the rows an input is given are the one way
-      another could come in. The message names the input, the column
-      and the string.
+    * rows that are no list, and a row that is no list of a value for
+      each column: the message says which row, how many values it
+      holds and the relation's columns;
+    * a term that is no value of its column's type, in a column or at
+      any depth of a union's value or a list: text that is not UTF-8,
+      a number in a string's column, an integer outside its type's
+      width (`300` in a `uint8`), a string that is no member of the
+      closed type held there. The message opens with the term, and
+      names the column by its place and its name, the input and the
+      row, what the column holds, and for a whole number outside its
+      type the type's bounds and the type to declare for it.
 
   Raises `ArgumentError` for rows given under a name that is no input
   of the program, which would otherwise be read by nothing.
@@ -300,7 +302,6 @@ defmodule Herbrand.FlowLog do
     end
 
     with :ok <- rows_of(prepared, rows),
-         :ok <- members(prepared, rows),
          {:ok, rows} <- given(rows, boundary) do
       by_key = Map.new(rows, fn {name, rows} -> {lowered_key(name), rows} end)
 
@@ -317,79 +318,22 @@ defmodule Herbrand.FlowLog do
   # `Herbrand.Pass.flat_name/1`) are one key.
   defp lowered_key(name), do: name |> Pass.flat_name() |> Herbrand.Name.key()
 
-  # The rows of each input an engine reads, held to the members of the
-  # closed types its columns hold. Rows of an input no output depends
-  # on are read by nothing, here as in the reference engine.
-  defp members(%Prepared{manifest: manifest, closed: closed}, rows) do
+  # The rows of each input an output depends on, held to its columns as
+  # the reference engine holds them, and refused in its words
+  # (`Herbrand.Values.Rows`). Rows of an input no output depends on are
+  # read by nothing, here as there.
+  defp rows_of(%Prepared{manifest: manifest, columns: columns}, rows) do
     read = Map.new(manifest.inputs, &{lowered_key(&1.name), true})
 
-    Enum.find_value(Enum.sort(rows), :ok, fn {name, rows} ->
-      with true <- is_map_key(read, lowered_key(name)),
-           %{} = stray <- Values.Closed.stray(closed, Herbrand.Name.key(name), rows) do
-        {:error, {:bad_input, Values.Closed.message(stray)}}
-      else
-        _members -> nil
-      end
-    end)
-  end
+    given =
+      for {name, given} <- rows,
+          is_map_key(read, lowered_key(name)),
+          do: {Herbrand.Name.key(name), given}
 
-  # The rows of each input an output depends on, held to its columns as
-  # the reference engine holds them (`:bad_input`): a list for the rows,
-  # a list of the columns' width for a row, and in each column that
-  # holds no union's value or list a value of the column's type. A
-  # column that holds one is held where its value is made an id
-  # (`given/2`).
-  defp rows_of(%Prepared{manifest: manifest, boundary: boundary}, rows) do
-    read = Map.new(manifest.inputs, &{lowered_key(&1.name), &1.columns})
-
-    Enum.find_value(Enum.sort(rows), :ok, fn {name, given} ->
-      case Map.fetch(read, lowered_key(name)) do
-        {:ok, _columns} when not is_list(given) ->
-          {:error, {:bad_input, "the rows given for `#{name}` are no list: #{inspect(given)}"}}
-
-        {:ok, columns} ->
-          valued = valued(boundary, name, length(columns))
-
-          Enum.find_value(given, fn row ->
-            if not row_of?(row, columns, valued),
-              do: {:error, {:bad_input, "#{inspect(row)} is not a row of `#{name}`"}}
-          end)
-
-        # An input no output depends on: its rows are read by nothing.
-        :error ->
-          nil
-      end
-    end)
-  end
-
-  # Whether each column of an input holds a union's value or a list.
-  defp valued(nil, _name, width), do: List.duplicate(false, width)
-
-  defp valued(%Values.Boundary{inputs: inputs, schema: schema}, name, width) do
-    key = Herbrand.Name.key(name)
-
-    case Enum.find(inputs, fn {given, _input} -> Herbrand.Name.key(given) == key end) do
-      {_name, {_relation, types, _encoded?}} -> Enum.map(types, &Values.Schema.holds?(schema, &1))
-      nil -> List.duplicate(false, width)
+    case Values.Rows.fault(columns, given) do
+      nil -> :ok
+      message -> {:error, {:bad_input, message}}
     end
-  end
-
-  defp row_of?(row, columns, valued) do
-    is_list(row) and not List.improper?(row) and length(row) == length(columns) and
-      [row, columns, valued]
-      |> Enum.zip()
-      |> Enum.all?(fn {value, column, valued?} -> valued? or of_column?(value, column) end)
-  end
-
-  defp of_column?(value, "symbol"), do: is_binary(value) and String.valid?(value)
-  defp of_column?(value, float) when float in ["f32", "f64"], do: Value.float?(value)
-  defp of_column?(value, "id128"), do: Values.id?(value)
-
-  defp of_column?(value, type) do
-    type = String.to_existing_atom(type)
-    not Value.integer_type?(type) or (is_integer(value) and Value.fits?(value, type))
-  rescue
-    ArgumentError -> true
   end
 
   defp given(rows, nil), do: {:ok, rows}

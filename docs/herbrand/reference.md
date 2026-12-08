@@ -91,7 +91,7 @@ A column's type is a primitive, a declared type's name, or
 | Written | Holds |
 |---|---|
 | `symbol`, `string` | Text. The two are one type. |
-| `number`, `int32` | A 32-bit signed integer. |
+| `number`, `int32` | A 32-bit signed integer, from -2,147,483,648 to 2,147,483,647. An amount in thousandths, a time in milliseconds or a size in bytes is an `int64`. |
 | `int8`, `int16`, `int64` | Signed integers of that width. |
 | `unsigned`, `uint32` | A 32-bit unsigned integer. |
 | `uint8`, `uint16`, `uint64` | Unsigned integers of that width. |

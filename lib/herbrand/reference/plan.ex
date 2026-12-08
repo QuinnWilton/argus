@@ -47,7 +47,7 @@ defmodule Herbrand.Reference.Plan do
   alias Herbrand.Reference.Inline
   alias Herbrand.Reference.Value
   alias Herbrand.Typing
-  alias Herbrand.Values.Closed
+  alias Herbrand.Values.Rows
   alias Herbrand.Values.Resolve
   alias Herbrand.Values.Schema
 
@@ -151,7 +151,7 @@ defmodule Herbrand.Reference.Plan do
           schema: Schema.t(),
           types: %{String.t() => type()},
           bounds: %{String.t() => bound()},
-          closed: Closed.t()
+          columns: Rows.t()
         }
 
   @typedoc """
@@ -170,7 +170,7 @@ defmodule Herbrand.Reference.Plan do
     :indexes,
     :schema,
     :types,
-    :closed
+    :columns
   ]
   defstruct [
     :relations,
@@ -181,7 +181,7 @@ defmodule Herbrand.Reference.Plan do
     :indexes,
     :schema,
     :types,
-    :closed,
+    :columns,
     bounds: %{}
   ]
 
@@ -248,16 +248,16 @@ defmodule Herbrand.Reference.Plan do
       schema: schema,
       types: types,
       bounds: bounds(schema),
-      closed: closed(statements, schema)
+      columns: columns(statements, schema)
     }
   end
 
-  # The inputs' columns that hold a closed type, whose given rows are
-  # held to its members (`Herbrand.Values.Closed`).
-  defp closed(statements, schema) do
+  # The inputs' columns, which the rows an input is given are held to
+  # (`Herbrand.Values.Rows`).
+  defp columns(statements, schema) do
     inputs = for %IR.Input{relation: name} <- statements, into: %{}, do: {key(name), true}
 
-    Closed.new(
+    Rows.new(
       schema,
       for(
         %IR.Relation{name: name, fields: fields} <- statements,

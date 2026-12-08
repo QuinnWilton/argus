@@ -158,13 +158,15 @@ defmodule Herbrand.InvariantsPropertyTest do
 
               assert {:error, {:bad_input, at_engine}} = given, shown.()
 
-              for said <- [message, at_engine] do
-                assert Enum.any?(strays, fn {relation, column, kind} ->
-                         said =~ "the column `#{column}` of the input `#{relation}`" and
-                           String.starts_with?(said, inspect(kind))
-                       end),
-                       said <> "\n" <> shown.()
-              end
+              # The two say one thing of the rows, and it names the
+              # column and the string.
+              assert message == at_engine, shown.()
+
+              assert Enum.any?(strays, fn {relation, column, kind} ->
+                       message =~ ", `#{column}`, of the input `#{relation}`" and
+                         String.starts_with?(message, inspect(kind))
+                     end),
+                     message <> "\n" <> shown.()
             else
               assert {:ok, _files} = given, shown.()
               closed_held!(program, inputs, shown)
