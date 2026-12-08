@@ -26,7 +26,8 @@ since 0.22.
 A project that only runs argus (`mix argus`, the `:argus` compiler, the
 `argus` escript, `rebar3_argus`) changes nothing but what "Every
 upgrade" says: the configuration and the flags are as they were, the
-JSON report gains `"kind"`, and what is reported moves as "Fixed" says. The rest of this section is for code
+JSON report gains `"kind"`, and what is reported moves as "Changed"
+and "Fixed" say. The rest of this section is for code
 that reads argus's rows or facts, brings rules or an analysis of its
 own, or calls into `Argus.*`.
 
@@ -88,6 +89,17 @@ own, or calls into `Argus.*`.
   line or a configuration that is wrong (it raised, status 1, and a
   configuration error came with a stack trace), 3 for a run that could
   not report. A misspelt option is answered with the one it resembles.
+- No run collects the store, where each collected it once a day: run
+  `mix argus.gc` or `argus gc` from whatever cleans the machine up, or
+  the store only grows. What a run writes while it works is under
+  `ARGUS_HOME` and no longer in the system's temporary directory.
+  "Where argus keeps things, and collecting them", below, has both.
+- Two findings are worded or graded anew, for whatever keeps a baseline
+  by title or severity: `unsafe_input`'s "Request starts children under
+  a supervisor with no child limit" (a new title, and a warning where
+  it was an error), and `mailbox`'s "A {:call, from} clause never
+  replies" where the clause tests nothing (placed at that clause, with
+  its head in the text). "Fixed" has each.
 
 #### A Datalog program of your own
 
@@ -806,7 +818,7 @@ argus.gen.rules`, `Argus.Changes`, `Argus.Analysis.valued?/1`,
 | `Argus.Extractors.ApiCalls`, `Sockets`, `CallArgs`, `Purity` | `Argus.Extractors.Arguments`, `Argus.Extractors.CallVerdicts` and the arguments stage |
 | a finding's `concern` | its `analysis`, which it has equalled since 0.20 |
 | `Argus.Dirs`, `Argus.Graph.store/0`, `Argus.Graph.store_root/0` | `Argus.Store`: `keep?/0`, `home/0`, `root/0`, `default/0`, `open/0`, `dir/1` |
-| `mix argus.flowlog clean` | `mix argus.gc`, which collects the toolchains of other versions with the store |
+| `mix argus.flowlog clean` | `mix argus.gc`, which collects the toolchains no run has used for a month with the store |
 | `mix argus.changes`, `mix argus.corpus`, `mix argus.gen.rules`, `Argus.Corpus`, `Argus.Changes` in a project that depends on argus | gone from such a build: they are argus's own tools, compiled in argus's repository alone. `mix argus.flowlog facts --checkout` says so there |
 | `Mix.Tasks.Argus.Gen.Rules.targets/0` | `Argus.Rules.generated/0` |
 | `Argus.FlowLog.Toolchain.stale/1`, `Argus.FlowLog.Prebuilt.stale/0` | `Toolchain.all/1` and `used/1` (a collection goes by when a toolchain was last used; `stale/2` is what a status reports) and `Prebuilt.stale/2`, each given the toolchain root it reads |
@@ -995,7 +1007,7 @@ there was no entry.
 - **`Argus.analyze/3` and its kin take a rule module, its extractors and
   its inputs**: `Argus.analyze(modules, {:rules, M}, extractors: [E],
   inputs: %{threshold: [[200]]})`. `Argus.FactsDir.run_rules/3` and
-  `extract_facts/3` take the same. A row given is spelled as a row
+  `extract/3` take the same. A row given is spelled as a row
   answered is ("Rows" above): an integer for a number, a function's ID
   for a function, a tuple for any other union's value, so a row one
   program answers is a row another is given.
@@ -1114,6 +1126,10 @@ there was no entry.
     `--extractor`, `--only`);
   - `mix argus.changes` reports the programs whose plan, inputs or
     outputs moved since a commit;
+  - `mix argus.coverage` reports, of a mutation run, which whole rules
+    a scenario holds and which survive;
+  - `dev/gate.sh` runs every check a branch's tip must pass, once, in
+    one order, and is what CI calls;
   - `mix argus.corpus milestone` is `diff` over the checkouts that
     between them hold every kind of finding the corpus holds, and
     `mix argus.corpus diff` takes `--base REV`, `--allow-degraded` and
@@ -1559,7 +1575,7 @@ and by relations between the fixtures, and each has a fixture pair.
   of a temporary store the run had removed.
 - `mix argus`, the `:argus` compiler and the escript say when an
   analysis's finding builder raised on a row: a `builder_crashed` notice
-  names the analysis and the first row, and the escript exits 3, as it
+  names the analysis and the first row, and the run exits 3, as it
   does for an analysis that degraded. The row was shown with its raw
   columns and nothing said why; `Argus.run_analyses/2` already answered
   it in `degraded`. Both now make one run (`Argus.Run.Core`), and
@@ -1588,8 +1604,7 @@ and by relations between the fixtures, and each has a fixture pair.
     module's debug information, by an extractor that is handed the beam
     (the new fact `untested_clause(func, head)`, and `reply_defect`'s tag
     is `_`, a space and the head); a module without it keeps the
-    function's place and says the clause is another. A facts directory
-    is of format 12.
+    function's place and says the clause is another.
   - A clause named by a literal of its head (`:draining`) is looked for
     among the lines that head a clause. The first line that spelled the
     literal was taken, which is often the body of the clause before.
