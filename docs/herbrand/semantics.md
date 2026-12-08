@@ -497,7 +497,9 @@ it greater, and rising when none makes it less:
   is rising and `b` falling;
 - `a * k` and `k * a`, with `k` an integer constant, is as `a` when `k` is not
   negative, and the other way round when it is;
-- `as(a, T)` is as `a`;
+- `as(a, T)` is as `a`, and so is a conversion to an integer type
+  (`to_int64(a)`), which is the number it is given: like arithmetic, it is
+  judged over the integers and not at a type's width;
 - any other expression that reads a falling or rising variable is neither.
 
 Beside its read, a falling or rising variable stands only:

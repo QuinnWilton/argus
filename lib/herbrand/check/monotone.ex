@@ -35,10 +35,16 @@ defmodule Herbrand.Check.Monotone do
   #     when `a` is rising and `b` falling;
   #   * `a * k` and `k * a`, `k` an integer constant, is as `a` when `k`
   #     is not negative, and the other way round when it is;
-  #   * `as(a, T)` is as `a`;
+  #   * `as(a, T)` is as `a`, and so is a conversion to an integer type
+  #     (`to_int64(a)`);
   #   * any other expression that reads a lattice variable is neither.
   #
-  # Arithmetic is judged over the integers, not at a type's width.
+  # Arithmetic is judged over the integers, not at a type's width, and
+  # so is a conversion: it is the number it is given. A cast that names
+  # an integer a wider type is written as that conversion in a program
+  # lowered for an engine of widths (`Herbrand.Pass.Widen`), which is a
+  # program this check accepts as it accepted the one it was lowered
+  # from.
   #
   # A lattice variable may stand, beside the read itself, only:
   #
@@ -197,6 +203,9 @@ defmodule Herbrand.Check.Monotone do
   # The way an expression moves
   # ---------------------------------------------------------------------------
 
+  # The conversions to an integer type: each is the number it is given.
+  @conversions ~w[to_int8 to_int16 to_int32 to_int64 to_uint8 to_uint16 to_uint32 to_uint64]
+
   @steady %{falling: true, rising: true}
   @neither %{falling: false, rising: false}
 
@@ -227,6 +236,9 @@ defmodule Herbrand.Check.Monotone do
     do: scaled(variance(left, directions), by)
 
   defp variance(%IR.Cast{expr: inner}, directions), do: variance(inner, directions)
+
+  defp variance(%IR.Call{name: name, args: [inner]}, directions) when name in @conversions,
+    do: variance(inner, directions)
 
   defp variance(other, directions) do
     if Enum.any?(Normal.vars(other), &is_map_key(directions, &1)), do: @neither, else: @steady

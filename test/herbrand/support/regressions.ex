@@ -207,6 +207,26 @@ defmodule Herbrand.Test.Regressions do
     output out
   end
 
+  defmodule LatticeReadWidened do
+    @moduledoc false
+    use Herbrand.Rules
+
+    input edge(from: symbol, to: symbol)
+    input start(at: symbol, depth: number)
+    input cap(depth: int64)
+
+    # The least depth is a `number`, and is compared with an `int64`
+    # inside the recursion that derives it.
+    relation dist(at: symbol, depth: min(number))
+    relation near(at: symbol)
+
+    rule dist(at, depth), do: start(at, depth)
+    rule dist(to, depth + 1), do: dist(from, depth) and edge(from, to) and near(from)
+    rule near(at), do: dist(at, depth) and cap(most) and depth < most
+
+    output dist
+  end
+
   @doc "The regressions' names."
   @spec names() :: [atom(), ...]
   def names,
@@ -222,7 +242,8 @@ defmodule Herbrand.Test.Regressions do
       :inline_range_widened,
       :doubling_quieted,
       :inline_apart_unread,
-      :inline_apart_unbound
+      :inline_apart_unbound,
+      :lattice_read_widened
     ]
 
   @doc """
@@ -279,7 +300,15 @@ defmodule Herbrand.Test.Regressions do
       hold of the atom's constant, beside one that binds it. The
       reference engine refused the variable no literal of that rule
       binds, and FlowLog was never given the rule. The checker now
-      refuses it (`H0614`).
+      refuses it (`H0614`);
+    * `:lattice_read_widened` — a lattice value compared, inside the
+      recursion that derives it, with an integer of a wider type. The
+      read is monotone, the cast the elaboration writes round it is as
+      the value, and the conversion the lowering for FlowLog writes in
+      the cast's place was a function like any other to the check of
+      lattice reads: the lowered program was refused (`H0703`) where
+      the written one was accepted. Found by the mutation property at
+      one seed in some thousands of runs.
   """
   @spec program(atom()) :: {Herbrand.IR.Program.t(), Herbrand.Reference.rows()}
   def program(:value_left_unlowered),
@@ -326,6 +355,15 @@ defmodule Herbrand.Test.Regressions do
 
   def program(:inline_apart_unbound),
     do: {Herbrand.Link.link!(InlineApartUnbound), %{"pair" => [[1, 2], [2, 3]]}}
+
+  def program(:lattice_read_widened) do
+    {Herbrand.Link.link!(LatticeReadWidened),
+     %{
+       "edge" => [["a", "b"], ["b", "c"], ["c", "d"], ["d", "e"]],
+       "start" => [["a", 0], ["d", 10]],
+       "cap" => [[3]]
+     }}
+  end
 
   def program(:doubling_quieted),
     do: {Herbrand.Link.link!(DoublingQuieted), %{"given" => [[{:unit}], [{:leaf, 1}]]}}

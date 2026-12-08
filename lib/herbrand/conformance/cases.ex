@@ -1757,6 +1757,35 @@ defmodule Herbrand.Conformance.Cases do
          }}
       ),
       c(
+        "a lattice value compared with an integer of a wider type in its own recursion is the number it was",
+        ~w[lattice.read.test integer.widening],
+        [:lattice, :recursion, :lattice_read, :integer_types],
+        @graph <>
+          """
+          .decl start(x: symbol, d: number) mutable
+          .input start
+          .decl cap(c: int64) mutable
+          .input cap
+          .decl dist(x: symbol, d: min<number>)
+          .output dist
+          .decl near(x: symbol)
+          .output near
+          dist(x, d) :- start(x, d).
+          dist(y, d + 1) :- dist(x, d), edge(x, y), near(x).
+          near(x) :- dist(x, d), cap(c), d < c.
+          """,
+        %{
+          "edge" => [["a", "b"], ["b", "c"], ["c", "d"], ["d", "e"], ["e", "f"]],
+          "start" => [["a", 0], ["d", 10]],
+          "cap" => [[3]]
+        },
+        {:ok,
+         %{
+           "dist" => [["a", 0], ["b", 1], ["c", 2], ["d", 3]],
+           "near" => [["a"], ["b"], ["c"]]
+         }}
+      ),
+      c(
         "a lattice relation matched on one exact value is refused in its own recursion",
         ~w[lattice.read.constant],
         [:lattice, :recursion, :lattice_read],

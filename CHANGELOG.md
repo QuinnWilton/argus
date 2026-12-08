@@ -135,6 +135,14 @@ which a change appeared; older names and APIs may have changed since then.
   (`pick(x, 2)`, with `rule pick(x, 1), do: x < 3` beside the rule
   that binds `x`). Bind the variable in the reader.
 
+- A conversion to an integer type of a lattice value read inside the
+  recursion that derives it (`to_int64(d) < n`) is a monotone read, as
+  `as(d, T)` is: the conversion is the number it is given, and is
+  judged over the integers as arithmetic is. It was `H0703`, and so
+  was the program lowered for FlowLog from a rule that compared such a
+  value with an integer of a wider type, where the lowering writes the
+  conversion.
+
 - A row that is no row of its input is refused with what is wrong with
   it, where the refusal was the row and "is not a row of" its relation.
   The message says which row, the column by its place and name, the
