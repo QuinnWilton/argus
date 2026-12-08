@@ -160,6 +160,7 @@ defmodule Chrono.Analyses.WallClock do
   def finding(:wall_clock_read, [func, _site, clock]) do
     Findings.new(:warning, "Wall clock read", "#{func} calls #{clock}.",
       at: Findings.at_func(func),
+      at_label: "reads the wall clock",
       help: ["read a monotonic clock, or allow the function"]
     )
   end
