@@ -352,9 +352,16 @@ defmodule Argus.Rules.Values do
   # all, and each of its callees below again in param_origin. A program
   # refused at a limit runs `Argus.Rules.ValuesUnknown` in this one's place
   # (Argus.StageFallback).
-  limit param_value, 500_000
-  limit arg_value, 500_000
-  limit param_origin, 500_000
+  #
+  # The budget protects the solve from a closure it cannot finish: past it
+  # the three relations grow toward millions of rows and the solve's
+  # timeout, so the program is refused early and the stage that reads no
+  # closure runs instead.
+  @closure_rows 500_000
+
+  limit param_value, @closure_rows
+  limit arg_value, @closure_rows
+  limit param_origin, @closure_rows
 
   output param_value, file: "param_value.facts"
   output param_complete, file: "param_complete.facts"

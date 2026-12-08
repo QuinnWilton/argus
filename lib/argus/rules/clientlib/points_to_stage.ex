@@ -50,8 +50,14 @@ defmodule Argus.Rules.Clientlib.PointsToStage do
   # bulk of a selective stage) has no budget, and a program that
   # outgrows it runs to the solve's timeout. Either way such a program has
   # no points-to, and the analyses that read it degrade.
-  limit var_points_to, 100_000
-  limit field_points_to, 100_000
+  #
+  # The budget protects every program from the full stage's worst case: a
+  # program that outgrows it is refused within seconds of doing so, where
+  # an unbounded solve would hold millions of rows before it failed.
+  @points_to_rows 100_000
+
+  limit var_points_to, @points_to_rows
+  limit field_points_to, @points_to_rows
 
   # points_to_mode: each of the stage's programs states its own, a fact
   # beside its include of this module.
