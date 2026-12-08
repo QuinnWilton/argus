@@ -72,6 +72,26 @@ defmodule Herbrand.Faults do
         new: "      members == nil or is_binary(text) ->\n        nil\n"
       },
       %{
+        name: "float-sum-added-in-order",
+        what:
+          "a sum of floats is its values added one at a time, each addition rounded: " <>
+            "it depends on their order, and is not the float nearest their sum",
+        file: "lib/herbrand/reference/value.ex",
+        old: "      {numerator, denominator} -> nearest(numerator, denominator, type)\n",
+        new:
+          "      {_numerator, _denominator} ->\n" <>
+            "        Enum.reduce(values, 0.0, &float_arith(:add, type, &2, &1))\n"
+      },
+      %{
+        name: "float-power-of-a-negative-base",
+        what:
+          "a negative float to a power that is no whole number is asked of the " <>
+            "platform, which raises: a program that checks is not solved",
+        file: "lib/herbrand/reference/value.ex",
+        old: "    if a < 0 and not whole?(b) do\n",
+        new: "    if a < 0 and not whole?(b) and b > 100.0 do\n"
+      },
+      %{
         name: "given-width-held-above-only",
         what:
           "a whole number below its column's type is a row: an input's rows are held " <>

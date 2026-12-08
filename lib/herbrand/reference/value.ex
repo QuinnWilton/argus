@@ -79,7 +79,8 @@ defmodule Herbrand.Reference.Value do
   `a op b` at `type`. On integers, division and remainder truncate
   toward zero and have no value for a zero divisor, and a result outside
   the type's width has no value. On floats, `+`, `-`, `*`, `/` and `%`
-  are IEEE 754's, rounded to the type, and always have a value.
+  are IEEE 754's, rounded to the type, and `**` is C's `pow`, computed
+  as an `f64` and rounded to the type: they always have a value.
   """
   @spec arith(Herbrand.IR.arith_op(), int_type(), integer(), integer()) :: integer() | :none
   @spec arith(Herbrand.IR.arith_op(), float_type(), float_value(), float_value()) ::
@@ -140,11 +141,69 @@ defmodule Herbrand.Reference.Value do
   defp settle(value, type), do: if(fits?(value, type), do: value, else: :none)
 
   @doc """
-  The sum of `values` at `type`: taken in the integers, then held to the
-  type's width as any arithmetic is.
+  The sum of `values` at `type`. Of integers it is taken in the
+  integers, then held to the type's width as any arithmetic is. Of
+  floats it is taken in the real numbers, then rounded to the nearest
+  float of the type, a tie to the even one: the float the order of the
+  values has no part in. An infinity among them is the sum, and both
+  infinities or the NaN make it the NaN. No value sums to zero.
   """
   @spec sum([integer()], int_type()) :: integer() | :none
+  @spec sum([float_value()], float_type()) :: float_value()
+  def sum(values, type) when type in [:f32, :f64] do
+    case total(values) do
+      {numerator, denominator} -> nearest(numerator, denominator, type)
+      not_finite -> not_finite
+    end
+  end
+
   def sum(values, type), do: settle(Enum.sum(values), type)
+
+  @doc """
+  The mean of `values`, integers or floats, as a float of `type`: their
+  sum in the real numbers divided by how many they are, rounded once to
+  the nearest float of the type. Where the values are floats that are
+  not all finite it is what their sum is. No value has no mean.
+  """
+  @spec mean([integer()] | [float_value()], float_type()) :: float_value() | :none
+  def mean([], _type), do: :none
+
+  def mean(values, type) do
+    case total(values) do
+      {numerator, denominator} -> nearest(numerator, denominator * length(values), type)
+      not_finite -> not_finite
+    end
+  end
+
+  # The sum of numbers of one kind in the real numbers, as a fraction,
+  # or what it is where a float among them is not finite.
+  defp total(values) do
+    cond do
+      Enum.all?(values, &is_integer/1) ->
+        {Enum.sum(values), 1}
+
+      :nan in values or (:infinity in values and :neg_infinity in values) ->
+        :nan
+
+      :infinity in values ->
+        :infinity
+
+      :neg_infinity in values ->
+        :neg_infinity
+
+      true ->
+        # Every finite float is a whole number of the least float's
+        # steps, so the sum is one too.
+        steps =
+          Enum.reduce(values, 0, fn value, steps ->
+            {numerator, denominator} = ratio(abs(value))
+            scaled = div(numerator <<< 1074, denominator)
+            if value < 0, do: steps - scaled, else: steps + scaled
+          end)
+
+        {steps, 1 <<< 1074}
+    end
+  end
 
   @doc "A string's length: its characters (Unicode scalar values), not its bytes."
   @spec strlen(String.t()) :: non_neg_integer()
@@ -342,6 +401,53 @@ defmodule Herbrand.Reference.Value do
   # is no finite float, and those results are spelled out here.
   defp float_arith(op, type, a, b) when op in [:add, :sub, :mul, :div, :mod],
     do: float(ieee(op, a, b), type)
+
+  defp float_arith(:pow, type, a, b), do: float(float_power(a, b), type)
+
+  # `pow` as C defines it, with one zero: every case that is no finite
+  # power of finite numbers is spelled out, and the rest is the
+  # platform's `pow`, whose last bit is its own.
+  defp float_power(_a, b) when b == 0, do: 1.0
+  defp float_power(a, _b) when a == 1, do: 1.0
+  defp float_power(:nan, _b), do: :nan
+  defp float_power(_a, :nan), do: :nan
+
+  defp float_power(a, b) when b in [:infinity, :neg_infinity] do
+    cond do
+      a == -1 -> 1.0
+      (is_float(a) and abs(a) < 1) == (b == :infinity) -> 0.0
+      true -> :infinity
+    end
+  end
+
+  defp float_power(:infinity, b), do: if(b > 0, do: :infinity, else: 0.0)
+
+  defp float_power(:neg_infinity, b) do
+    cond do
+      b < 0 -> 0.0
+      odd?(b) -> :neg_infinity
+      true -> :infinity
+    end
+  end
+
+  defp float_power(a, b) when a == 0, do: if(b > 0, do: 0.0, else: :infinity)
+
+  defp float_power(a, b) do
+    if a < 0 and not whole?(b) do
+      :nan
+    else
+      try do
+        :math.pow(a, b)
+      rescue
+        # Past the greatest float, toward the sign the power has.
+        ArithmeticError -> if(a < 0 and odd?(b), do: :neg_infinity, else: :infinity)
+      end
+    end
+  end
+
+  # Past 2^53 every float is a whole number, and an even one.
+  defp whole?(b), do: abs(b) >= 9_007_199_254_740_992.0 or b == Float.round(b)
+  defp odd?(b), do: abs(b) < 9_007_199_254_740_992.0 and whole?(b) and rem(trunc(b), 2) != 0
 
   defp ieee(_op, :nan, _b), do: :nan
   defp ieee(_op, _a, :nan), do: :nan

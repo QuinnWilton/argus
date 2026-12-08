@@ -1059,20 +1059,27 @@ defmodule Herbrand.Reference.Plan do
   end
 
   defp step({:aggregate, var, op, target, inner, _path}, bound, everywhere, ctx) do
-    if op == :mean do
-      raise Error, kind: :unsupported, message: "the reference holds no `mean`"
-    end
-
     steps = schedule(Enum.with_index(inner), bound, [], everywhere, ctx)
-    type = number(ctx.types[var] || (target && type_of(target, ctx.types)))
 
-    # A float sum depends on the order of addition in its last bits, and
-    # no order is specified.
-    if op == :sum and Value.float_type?(type) do
-      raise Error, kind: :unsupported, message: "the reference holds no `sum` of floats"
-    end
+    # A mean is a float whatever it is of: its target is computed at
+    # the target's own type, and the mean at the type of what it meets,
+    # an `f64` where nothing says.
+    {type, of} =
+      case op do
+        :mean ->
+          held = ctx.types[var]
 
-    type = if op == :count, do: integer(type), else: type
+          {if(Value.float_type?(held), do: held, else: :f64),
+           number(type_of(target, ctx.types) || literal_type(target))}
+
+        :count ->
+          type = integer(number(ctx.types[var]))
+          {type, type}
+
+        _sum_or_extreme ->
+          type = number(ctx.types[var] || (target && type_of(target, ctx.types)))
+          {type, type}
+      end
 
     # What tells two matches apart: the variables the aggregate's body
     # names and binds. A `_` is no variable.
@@ -1082,7 +1089,7 @@ defmodule Herbrand.Reference.Plan do
           not Normal.made?(name),
           do: name
 
-    target = target && expr(target, ctx, type)
+    target = target && expr(target, ctx, of)
     {{:aggregate, var, op, target, steps, Enum.sort(locals), type}, Map.put(bound, var, true)}
   end
 
@@ -1231,8 +1238,8 @@ defmodule Herbrand.Reference.Plan do
   defp expr(%IR.BinOp{op: op, left: left, right: right} = binop, ctx, type) do
     type = arithmetic(type_of(binop, ctx.types) || type, binop)
 
-    if Value.float_type?(type) and op not in [:add, :sub, :mul, :div, :mod] do
-      # A float power's last bits are the platform's, and floats have no bits to shift.
+    if Value.float_type?(type) and op not in [:add, :sub, :mul, :div, :mod, :pow] do
+      # Floats have no bits to shift or mask, which the checker says (`H0408`).
       raise Error, kind: :unsupported, message: "the reference has no `#{op}` of floats"
     end
 

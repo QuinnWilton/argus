@@ -14,6 +14,20 @@ which a change appeared; older names and APIs may have changed since then.
   written once, beside what it protects. A limit of an attribute was
   refused as "not `@closure_rows`".
 
+- The reference engine solves every program that checks. A `sum` of
+  floats, a float `**` and a `mean` were answered `{:error,
+  %Herbrand.Reference.Error{kind: :unsupported}}` by `Herbrand.solve/3`
+  after `Herbrand.check/2` had accepted the program. A float `sum` is
+  the float nearest the sum of its targets in the real numbers: exact,
+  then rounded once, as an integer `sum` is exact and then held to its
+  width, so it does not depend on the order of its matches (`0.1 + 0.2
+  + 0.3` is `0.6`). A `mean` is the float nearest the exact mean, and a
+  float `**` is C's `pow` with the one zero. FlowLog adds a float sum
+  one target at a time in an order of its own, so the two engines agree
+  on it where every partial sum is exact and are within the additions'
+  rounding otherwise: `docs/herbrand/semantics.md`, "Where FlowLog
+  differs", and a conformance case pins FlowLog's answer.
+
 ### Changed
 
 - A row that is no row of its input is refused with what is wrong with

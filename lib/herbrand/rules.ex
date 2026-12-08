@@ -278,6 +278,20 @@ defmodule Herbrand.Rules do
   an atom outside them binds it (`H0607`): aggregates that each range
   over their own name it apart.
 
+  A `sum` is of integers or of floats, and is exact either way: the
+  targets are added as the numbers they are, and the total is then held
+  to its type, once. An integer total outside its type has no value; a
+  float total is the float nearest it. So a sum does not depend on the
+  order its matches are met in, on any engine's rounding on the way, or
+  on a partial sum that leaves the type and comes back:
+
+      relation value(of: symbol, coins: f64)
+
+      rule value(o, v) do
+        recipe(o)
+        v = sum(to_float(q) * p, over: ingredient(o, i, q) and sells(i, p))
+      end
+
   `min(a, b)` and `max(a, b)` of two values or more are no aggregates:
   they are the least and the greatest of the values given.
 

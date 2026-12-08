@@ -423,7 +423,8 @@ The partial functions:
   says `_` are one.
 - <a id="aggregate.ops"></a>`count` is the number of those bindings. `sum` adds the target once for each
   binding, in the integers, and the sum is then held to its type's width.
-  `min` and `max` are the least and greatest target.
+  `min` and `max` are the least and greatest target. A `sum` of floats is in
+  "Floats" (`float.sum`).
 - <a id="aggregate.no-value"></a>A binding whose target has no value, or for which a comparison in the body
   has none, is no match.
 - <a id="aggregate.empty"></a>`count` and `sum` of no match are 0. `min` and `max` of no match have no
@@ -434,8 +435,14 @@ The partial functions:
 
 <a id="aggregate.stratified"></a>No aggregate reads a relation of its own stratum.
 
-`mean` exists in FlowLog and answers a float. The reference engine does not
-hold it, and no rule of argus's uses it.
+<a id="aggregate.mean"></a>`mean` of a target is a float, whatever number the target is: the sum of the
+targets in the real numbers, divided by how many they are, and rounded once
+to the nearest float of the type the mean is held at (an `f64` where nothing
+says). An integer target is summed in the integers, whatever its width, and
+a float target as a float `sum` is (`float.sum`), so a mean does not depend
+on the order of its bindings. A `mean` of no match has no value. FlowLog's
+text spells it (`m = mean x : { ... }`) and a rule module has no word for
+it yet.
 
 ## Lattice columns
 
@@ -687,10 +694,22 @@ tells the two zeros apart, or two NaNs.
   `NaN`.
 - <a id="float.aggregate"></a>`count`, `min` and `max` range over floats as over any number, and a
   lattice column may be of floats.
-
-A float `sum`, and a `mean`, depend on the order of addition in their last
-bits, and no order is specified. A float `**` is the platform's `pow`, which is
-not rounded the same everywhere. The reference engine holds neither.
+- <a id="float.sum"></a>A `sum` of floats is the sum of its targets in the real numbers, rounded
+  once to the nearest float of its type, a tie to the one whose last bit is
+  0. It is to floats what an integer `sum` is to integers: exact, and then
+  held to its type, so it does not depend on the order of the bindings, and
+  one that passes the greatest float on the way and comes back has its
+  value. A sum past the greatest float is an infinity. With an infinity
+  among the targets the sum is that infinity; with both infinities, or the
+  NaN, it is the NaN. A `sum` of no match is 0.
+- <a id="float.power"></a>`a ** b` of floats is `pow` as C defines it, with the one zero: anything to
+  the power 0 is 1, and so is 1 to any power, the NaN included; a negative
+  number to a power that is no whole number is the NaN; 0 to a negative
+  power is the positive infinity; a power past the greatest float is an
+  infinity. It is computed as an `f64` and rounded to its type. Where the
+  power is no float exactly, its last bit is the platform's `pow`'s, which
+  is not rounded the same everywhere: `2.0 ** 0.5` is the same float on two
+  engines of one platform, and is not promised to be on two platforms.
 
 ## Numbers of two types
 
@@ -907,11 +926,14 @@ definition's, with the one assumption "Identity" states.
 | Point | The rule | FlowLog today |
 | --- | --- | --- |
 | A lattice read that is not monotone | Refused by the checker | Accepted; may not terminate |
+| A `sum` of floats (`float.sum`) | The float nearest the exact sum | Adds the targets one at a time, each addition rounded, in an order of its own: the same float where every partial sum is exact, and otherwise within the rounding of as many additions as there are targets. A partial sum past the greatest float stays an infinity |
+| A `mean` (`aggregate.mean`) | The float nearest the exact mean | Divides its sum as an `f64` and then narrows: the same float for an `f64` mean of integers whose sum is within 2⁵³, and otherwise within a rounding or two. Integers are summed in 64 bits; floats as its `sum` adds them |
+| A float `**` at `f32` (`float.power`) | `pow` as an `f64`, rounded to `f32` | `powf` at `f32`: the last bit may differ |
 
 ## What the reference engine leaves out
 
-`mean`, a `sum` of floats, a float `**` and external functions. It
-answers `:unsupported` for a program that uses one. No rule argus ships uses
-any of them, so nothing is held to the reference engine on them, and they
-stay out until a program needs one: a float sum's last bits, and a float
-power's, are not specified.
+Nothing a program that checks can say: every program the checker accepts is
+solved. The reference engine answers `:unsupported` only for a program taken
+without a check (`Herbrand.Elaborated.unchecked/1`) that says what the
+checker refuses: a function the language does not have, the bits of a
+float, a fact that is no constant.

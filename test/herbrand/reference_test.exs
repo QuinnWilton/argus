@@ -443,26 +443,65 @@ defmodule Herbrand.ReferenceTest do
       assert message =~ "`edge`"
     end
 
-    test "what the reference does not hold" do
-      # A float's power is the platform's in its last bits, and a name
-      # that is no function of the language is not held either.
-      for {column, value} <- [
-            {"f64", "1.5 ^ 2.0"},
-            {"number", "ord(x)"}
-          ] do
-        program =
-          parse("""
-          .decl edge(x: symbol, y: symbol) mutable
-          .input edge
-          .decl out(x: symbol, v: #{column})
-          .output out
-          out(x, #{value}) :- edge(x, _).
-          """)
+    # Nothing a program that checks can say: a name that is no function
+    # of the language is the checker's to refuse (`H0412`), and is met
+    # here only in a program taken without a check.
+    test "what the reference does not hold is what the checker refuses" do
+      program =
+        parse("""
+        .decl edge(x: symbol, y: symbol) mutable
+        .input edge
+        .decl out(x: symbol, v: number)
+        .output out
+        out(x, ord(x)) :- edge(x, _).
+        """)
 
-        assert {:error, %Error{kind: :unsupported}} =
-                 Reference.solve(Herbrand.Elaborated.unchecked(program), @edges),
-               value
-      end
+      assert {:error, %Error{kind: :unsupported}} =
+               Reference.solve(Herbrand.Elaborated.unchecked(program), @edges)
+
+      assert {:error, diagnostics} = Herbrand.check(program, interface: false)
+      assert "H0412" in Enum.map(diagnostics, & &1.code)
+    end
+
+    test "a sum, a mean and a power of floats are solved" do
+      program =
+        parse("""
+        .decl w(k: symbol, v: f64) mutable
+        .input w
+        .decl n(k: symbol, v: number) mutable
+        .input n
+        .decl total(k: symbol, v: f64)
+        .output total
+        total(k, t) :- w(k, _), t = sum v : { w(k, v) }.
+        .decl avg(k: symbol, v: f64)
+        .output avg
+        avg(k, m) :- n(k, _), m = mean v : { n(k, v) }.
+        .decl narrow(m: float)
+        .output narrow
+        narrow(m) :- m = mean v : { n(_, v) }.
+        .decl squared(k: symbol, v: f64)
+        .output squared
+        squared(k, v ^ 2.0) :- w(k, v).
+        """)
+
+      inputs = %{
+        "w" => [["a", 0.1], ["a", 0.2], ["a", 0.3], ["b", 1.5]],
+        "n" => [["a", 1], ["a", 2], ["b", 7]]
+      }
+
+      assert Reference.solve(Herbrand.TestCheck.check!(program), inputs) ==
+               {:ok,
+                %{
+                  "total" => [["a", 0.6], ["b", 1.5]],
+                  "avg" => [["a", 1.5], ["b", 7.0]],
+                  "narrow" => [[Herbrand.Reference.Value.float(10 / 3, :f32)]],
+                  "squared" => [
+                    ["a", 0.010000000000000002],
+                    ["a", 0.04000000000000001],
+                    ["a", 0.09],
+                    ["b", 2.25]
+                  ]
+                }}
     end
 
     test "rows that are no values of an input's union or list type" do

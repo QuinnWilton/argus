@@ -220,8 +220,9 @@ defmodule Herbrand.Typing do
 
   def type_of(%IR.Call{}, _env, _ctx), do: :symbol
 
-  # A count is a number of whatever width it meets.
-  def type_of(%IR.Aggregate{op: :count}, _env, _ctx), do: nil
+  # A count is a number of whatever width it meets, and a mean a float
+  # of whatever width, whatever it is the mean of.
+  def type_of(%IR.Aggregate{op: op}, _env, _ctx) when op in [:count, :mean], do: nil
   def type_of(%IR.Aggregate{target: target}, env, ctx), do: type_of(target, env, ctx)
   def type_of(_other, _env, _ctx), do: nil
 

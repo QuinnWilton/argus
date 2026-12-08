@@ -914,6 +914,187 @@ defmodule Herbrand.Conformance.Dialect do
              ]),
            "pair" => [[hash.([1.5, "a", 1])]]
          }}
+      ),
+      c(
+        "a sum of floats is of its type, 0 of no match, and an infinity or the NaN where its targets are",
+        ~w[float.sum aggregate.empty],
+        [:floats, :aggregate, :sum],
+        """
+        .decl w(k: symbol, v: f64) mutable
+        .input w
+        .decl n(k: symbol, v: float) mutable
+        .input n
+        .decl total(k: symbol, t: f64)
+        .output total
+        total(k, t) :- w(k, _), t = sum v : { w(k, v) }.
+        .decl narrow(k: symbol, t: float)
+        .output narrow
+        narrow(k, t) :- n(k, _), t = sum v : { n(k, v) }.
+        .decl scaled(k: symbol, t: f64)
+        .output scaled
+        scaled(k, t) :- w(k, _), t = sum v * 2.0 : { w(k, v), v < 100.0 }.
+        .decl none(t: f64)
+        .output none
+        none(t) :- t = sum v : { w("nobody", v) }.
+        """,
+        %{
+          "w" => [
+            ["a", 0.5],
+            ["a", 0.25],
+            ["a", 1.5],
+            ["b", -2.5],
+            ["c", 1.0],
+            ["c", :infinity],
+            ["d", :infinity],
+            ["d", :neg_infinity],
+            ["e", :nan],
+            ["e", 1.0],
+            ["f", 1.0e308],
+            ["f", 1.5e308]
+          ],
+          "n" => [["a", 0.5], ["a", 0.25], ["b", 3.0e38], ["b", 2.0e38]]
+        },
+        {:ok,
+         %{
+           "total" =>
+             rows([
+               ["a", 2.25],
+               ["b", -2.5],
+               ["c", :infinity],
+               ["d", :nan],
+               ["e", :nan],
+               ["f", :infinity]
+             ]),
+           "narrow" => rows([["a", 0.75], ["b", :infinity]]),
+           "scaled" =>
+             rows([
+               ["a", 4.5],
+               ["b", -5.0],
+               ["c", 2.0],
+               ["d", :neg_infinity],
+               ["e", 2.0],
+               ["f", 0.0]
+             ]),
+           "none" => [[0.0]]
+         }}
+      ),
+      c(
+        "a sum of floats is exact and rounded once, whatever the order of its targets",
+        ~w[float.sum],
+        [:floats, :aggregate, :sum],
+        """
+        .decl w(k: symbol, v: f64) mutable
+        .input w
+        .decl total(k: symbol, t: f64)
+        .output total
+        total(k, t) :- w(k, _), t = sum v : { w(k, v) }.
+        """,
+        %{
+          "w" => [
+            ["tenths", 0.1],
+            ["tenths", 0.2],
+            ["tenths", 0.3],
+            ["lost", 1.0e16],
+            ["lost", 1.0],
+            ["lost", -1.0e16],
+            ["back", 1.5e308],
+            ["back", 1.0e308],
+            ["back", -1.5e308]
+          ]
+        },
+        {:ok, %{"total" => rows([["tenths", 0.6], ["lost", 1.0], ["back", 1.0e308]])}}
+      ),
+      c(
+        "a mean is the float nearest its targets' sum over their count, whatever number they are",
+        ~w[aggregate.mean],
+        [:floats, :aggregate],
+        """
+        .decl n(k: symbol, v: number) mutable
+        .input n
+        .decl w(k: symbol, v: f64) mutable
+        .input w
+        .decl avg(k: symbol, m: f64)
+        .output avg
+        avg(k, m) :- n(k, _), m = mean v : { n(k, v) }.
+        .decl narrow(k: symbol, m: float)
+        .output narrow
+        narrow(k, m) :- n(k, _), m = mean v : { n(k, v) }.
+        .decl of_floats(k: symbol, m: f64)
+        .output of_floats
+        of_floats(k, m) :- w(k, _), m = mean v : { w(k, v) }.
+        .decl none(m: f64)
+        .output none
+        none(m) :- m = mean v : { n("nobody", v) }.
+        """,
+        %{
+          "n" => [["a", 1], ["a", 2], ["b", 1], ["b", 2], ["b", 7], ["c", -3]],
+          "w" => [["a", 0.5], ["a", 1.5], ["b", 2.25], ["c", 1.0], ["c", :infinity]]
+        },
+        {:ok,
+         %{
+           "avg" => rows([["a", 1.5], ["b", 3.3333333333333335], ["c", -3.0]]),
+           "narrow" => rows([["a", 1.5], ["b", 3.3333332538604736], ["c", -3.0]]),
+           "of_floats" => rows([["a", 1.0], ["b", 2.25], ["c", :infinity]]),
+           "none" => []
+         }}
+      ),
+      c(
+        "a float power is C's pow with one zero, and has a value everywhere",
+        ~w[float.power],
+        [:floats, :arithmetic],
+        """
+        .decl p(x: f64, y: f64) mutable
+        .input p
+        .decl o(x: f64, y: f64, power: f64)
+        .output o
+        o(x, y, x ^ y) :- p(x, y).
+        .decl q(x: float, power: float)
+        .output q
+        q(x, x ^ 2.0) :- p(_, y), x = 1.5, y = 10.0.
+        """,
+        %{
+          "p" => [
+            [2.0, 10.0],
+            [9.0, 0.5],
+            [-2.0, 3.0],
+            [-8.0, 1.5],
+            [0.0, -1.0],
+            [0.0, 0.0],
+            [:nan, 0.0],
+            [1.0, :nan],
+            [2.0, :nan],
+            [2.0, :infinity],
+            [0.5, :infinity],
+            [-1.0, :neg_infinity],
+            [:neg_infinity, 3.0],
+            [:infinity, -1.0],
+            [10.0, 400.0],
+            [-10.0, 401.0]
+          ]
+        },
+        {:ok,
+         %{
+           "o" =>
+             rows([
+               [2.0, 10.0, 1024.0],
+               [9.0, 0.5, 3.0],
+               [-2.0, 3.0, -8.0],
+               [-8.0, 1.5, :nan],
+               [0.0, -1.0, :infinity],
+               [0.0, 0.0, 1.0],
+               [:nan, 0.0, 1.0],
+               [1.0, :nan, 1.0],
+               [2.0, :nan, :nan],
+               [2.0, :infinity, :infinity],
+               [0.5, :infinity, 0.0],
+               [-1.0, :neg_infinity, 1.0],
+               [:neg_infinity, 3.0, :neg_infinity],
+               [:infinity, -1.0, 0.0],
+               [10.0, 400.0, :infinity],
+               [-10.0, 401.0, :neg_infinity]
+             ]),
+           "q" => [[1.5, 2.25]]
+         }}
       )
     ]
   end

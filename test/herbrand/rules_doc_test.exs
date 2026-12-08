@@ -50,6 +50,15 @@ defmodule Herbrand.RulesDocTest do
       end
       """
     },
+    "relation value(of: symbol, coins: f64)" => %{
+      in: """
+      input recipe(of: symbol)
+      input ingredient(of: symbol, item: symbol, quantity: number)
+      input sells(item: symbol, price: f64)
+      output value
+      <<example>>
+      """
+    },
     "@quest_cost 3" => %{
       in: """
       input player(who: symbol)

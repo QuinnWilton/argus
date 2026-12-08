@@ -182,4 +182,256 @@ defmodule Herbrand.Reference.ValueFloatTest do
     assert Value.in_range?(3, 5, 2)
     refute Value.in_range?(2, 5, 2)
   end
+
+  # ---------------------------------------------------------------------------
+  # A sum, a mean and a power of floats
+  # ---------------------------------------------------------------------------
+
+  # A finite float as an exact fraction: its numerator and its
+  # denominator, a power of two.
+  defp fraction(value) do
+    <<sign::1, biased::11, mantissa::52>> = <<value::float-64>>
+    signed = if sign == 1, do: -1, else: 1
+
+    cond do
+      biased == 0 -> {signed * mantissa, 2 ** 1074}
+      biased >= 1075 -> {signed * (mantissa + 2 ** 52) * 2 ** (biased - 1075), 1}
+      true -> {signed * (mantissa + 2 ** 52), 2 ** (1075 - biased)}
+    end
+  end
+
+  # The sum of floats as a fraction over the one denominator.
+  defp exact(values) do
+    Enum.reduce(values, {0, 2 ** 1074}, fn value, {total, over} ->
+      {numerator, denominator} = fraction(value)
+      {total + numerator * div(over, denominator), over}
+    end)
+  end
+
+  # The floats of a type next below and next above a finite one, where
+  # they are finite.
+  defp neighbours(value, :f64) do
+    <<bits::signed-64>> = <<value::float-64>>
+
+    for step <- [-1, 1], next = bits + step, <<float::float-64>> <- [<<next::signed-64>>] do
+      float
+    end ++ if(value == 0, do: [-5.0e-324], else: [])
+  end
+
+  defp neighbours(value, :f32) do
+    <<bits::signed-32>> = <<value::float-32>>
+
+    for step <- [-1, 1], next = bits + step, <<float::float-32>> <- [<<next::signed-32>>] do
+      float
+    end ++ if(value == 0, do: [-1.401298464324817e-45], else: [])
+  end
+
+  # How far a float is from a fraction, as a fraction over the
+  # fraction's denominator times the float's.
+  defp distance(float, {numerator, denominator}) do
+    {n, d} = fraction(float)
+    abs(n * denominator - numerator * d) * div(2 ** 1074, d)
+  end
+
+  # Floats whose sums cancel, carry and lose digits: a few magnitudes,
+  # and each value's negation as likely as another value.
+  defp summed(type) do
+    value =
+      case type do
+        :f64 -> finite()
+        :f32 -> narrow()
+      end
+
+    StreamData.one_of([
+      StreamData.list_of(value, max_length: 8),
+      StreamData.bind(StreamData.list_of(value, min_length: 1, max_length: 5), fn values ->
+        StreamData.map(
+          StreamData.list_of(StreamData.member_of(values), max_length: 5),
+          fn again ->
+            values ++ Enum.map(again, &(-&1))
+          end
+        )
+      end),
+      StreamData.list_of(
+        StreamData.member_of([0.1, 0.2, 0.3, 1.0e16, -1.0e16, 1.0, 0.5, 3.0e38, -3.0e38]),
+        max_length: 8
+      )
+    ])
+  end
+
+  for type <- [:f64, :f32] do
+    property "a sum of #{type} is the float nearest the sum of its values in the real numbers" do
+      type = unquote(type)
+
+      check all(values <- summed(type), max_runs: Property.runs(500)) do
+        sum = Value.sum(values, type)
+        total = exact(values)
+
+        case sum do
+          infinite when infinite in [:infinity, :neg_infinity] ->
+            # Past the type's greatest by half a step of its last place
+            # or more.
+            {numerator, denominator} = total
+            greatest = if type == :f64, do: 1.7976931348623157e308, else: 3.4028234663852886e38
+            {limit, 1} = fraction(greatest)
+            assert abs(numerator) > limit * denominator
+            assert infinite == if(numerator > 0, do: :infinity, else: :neg_infinity)
+
+          sum ->
+            assert Value.float(sum, type) === sum
+
+            # No float of the type is nearer, and a float as near is no
+            # more even.
+            for other <- neighbours(sum, type) do
+              assert distance(sum, total) <= distance(other, total),
+                     "#{inspect(values)}: #{sum}, and #{other} is nearer"
+            end
+        end
+      end
+    end
+
+    property "a sum of #{type} does not depend on the order of its values" do
+      type = unquote(type)
+
+      check all(
+              values <- summed(type),
+              shuffled <- StreamData.constant(values) |> StreamData.map(&Enum.shuffle/1),
+              max_runs: Property.runs(300)
+            ) do
+        assert Value.sum(values, type) === Value.sum(shuffled, type)
+        assert Value.sum(values, type) === Value.sum(Enum.reverse(values), type)
+      end
+    end
+  end
+
+  property "a float sum is within its rounding of the sum added one value at a time" do
+    check all(
+            values <-
+              StreamData.list_of(StreamData.float(min: -1.0e9, max: 1.0e9),
+                min_length: 1,
+                max_length: 12
+              )
+          ) do
+      folded = Enum.reduce(values, 0.0, &(&1 + &2))
+      magnitude = values |> Enum.map(&abs/1) |> Enum.sum()
+
+      # Each of the additions rounds by at most half a step of its
+      # result's last place, which is no greater than the magnitudes'.
+      assert abs(Value.sum(values, :f64) - folded) <= length(values) * magnitude * 2.3e-16
+    end
+  end
+
+  property "a sum of floats that are whole numbers is the float of their sum" do
+    check all(values <- StreamData.list_of(StreamData.integer(-1_000_000..1_000_000))) do
+      assert Value.sum(Enum.map(values, &(&1 * 1.0)), :f64) ==
+               Value.float(Enum.sum(values) * 1.0, :f64)
+
+      # A mean of whole numbers is their sum over their count, which a
+      # float division gives exactly rounded where both are exact.
+      if values != [] do
+        assert Value.mean(values, :f64) ==
+                 Value.float(Enum.sum(values) / length(values), :f64)
+
+        assert Value.mean(Enum.map(values, &(&1 * 1.0)), :f64) == Value.mean(values, :f64)
+      end
+    end
+  end
+
+  test "a sum and a mean of no value, and of values that are not finite" do
+    assert Value.sum([], :f64) === 0.0
+    assert Value.sum([], :f32) === 0.0
+    assert Value.mean([], :f64) == :none
+    assert Value.sum([0.1, 0.2, 0.3], :f64) === 0.6
+    assert Value.sum([0.3, 0.2, 0.1], :f64) === 0.6
+    assert Value.sum([1.0e16, 1.0, -1.0e16], :f64) === 1.0
+    assert Value.sum([-0.0, 0.0], :f64) === 0.0
+    assert Value.sum([1.7976931348623157e308, 1.7976931348623157e308], :f64) == :infinity
+
+    # A sum that passes the greatest float on the way and comes back has
+    # its value, as an integer's does.
+    assert Value.sum(
+             [1.7976931348623157e308, 1.7976931348623157e308, -1.7976931348623157e308],
+             :f64
+           ) ===
+             1.7976931348623157e308
+
+    assert Value.sum([3.0e38, 3.0e38], :f32) == :infinity
+    assert Value.sum([1.0, :infinity], :f64) == :infinity
+    assert Value.sum([:neg_infinity, 1.0], :f64) == :neg_infinity
+    assert Value.sum([:infinity, :neg_infinity], :f64) == :nan
+    assert Value.sum([1.0, :nan, :infinity], :f64) == :nan
+    assert Value.mean([1, 2], :f64) === 1.5
+    assert Value.mean([1, 2, 2], :f32) === Value.float(5 / 3, :f32)
+    assert Value.mean([0.1, 0.2, 0.3], :f64) === 0.2
+    assert Value.mean([1.0, :infinity], :f64) == :infinity
+    assert Value.mean([:nan], :f32) == :nan
+
+    # In the integers, whatever the width of what is averaged.
+    assert Value.mean([9_223_372_036_854_775_807, 9_223_372_036_854_775_807], :f64) ===
+             9_223_372_036_854_775_807.0
+  end
+
+  property "a power of finite floats is the platform's, wherever that is a float" do
+    check all(
+            base <- StreamData.float(min: -50.0, max: 50.0),
+            exponent <-
+              StreamData.one_of([
+                StreamData.float(min: -8.0, max: 8.0),
+                StreamData.map(StreamData.integer(-8..8), &(&1 * 1.0))
+              ])
+          ) do
+      power = Value.arith(:pow, :f64, base, exponent)
+
+      cond do
+        exponent == 0 -> assert power === 1.0
+        base == 0 -> assert power === if(exponent > 0, do: 0.0, else: :infinity)
+        base < 0 and exponent != Float.round(exponent) -> assert power == :nan
+        true -> assert power === Value.float(:math.pow(base, exponent), :f64)
+      end
+
+      assert Value.arith(:pow, :f32, base, exponent) === Value.float(power, :f32)
+    end
+  end
+
+  test "a power where no finite power is" do
+    for {base, exponent, power} <- [
+          {:nan, 0.0, 1.0},
+          {1.0, :nan, 1.0},
+          {:nan, 2.0, :nan},
+          {2.0, :nan, :nan},
+          {0.0, -1.0, :infinity},
+          {-0.0, -3.0, :infinity},
+          {0.0, 2.0, 0.0},
+          {-1.0, :infinity, 1.0},
+          {-1.0, :neg_infinity, 1.0},
+          {0.5, :infinity, 0.0},
+          {0.5, :neg_infinity, :infinity},
+          {2.0, :infinity, :infinity},
+          {-2.0, :neg_infinity, 0.0},
+          {0.0, :neg_infinity, :infinity},
+          {:infinity, :infinity, :infinity},
+          {:neg_infinity, :neg_infinity, 0.0},
+          {:infinity, 2.0, :infinity},
+          {:infinity, -2.0, 0.0},
+          {:neg_infinity, 3.0, :neg_infinity},
+          {:neg_infinity, 2.0, :infinity},
+          {:neg_infinity, 2.5, :infinity},
+          {:neg_infinity, -3.0, 0.0},
+          {-8.0, 1.5, :nan},
+          {10.0, 400.0, :infinity},
+          {-10.0, 401.0, :neg_infinity},
+          {-10.0, 400.0, :infinity},
+          {10.0, -400.0, 0.0},
+          {2.0, 10.0, 1024.0},
+          {9.0, 0.5, 3.0},
+          {-2.0, 3.0, -8.0}
+        ] do
+      assert Value.arith(:pow, :f64, base, exponent) === power,
+             "#{inspect(base)} ** #{inspect(exponent)}"
+    end
+
+    # At the type's width: past the greatest `f32` is an infinity.
+    assert Value.arith(:pow, :f32, 10.0, 39.0) == :infinity
+    assert Value.arith(:pow, :f32, 2.0, 0.5) === Value.float(:math.sqrt(2.0), :f32)
+  end
 end

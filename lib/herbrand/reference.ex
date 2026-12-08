@@ -8,8 +8,10 @@ defmodule Herbrand.Reference.Error do
     * `:unstratified` — a negation or an aggregate inside its own
       recursion;
     * `:unsafe` — a rule with a variable nothing binds;
-    * `:unsupported` — a feature the reference does not hold (`mean`,
-      a `sum` of floats, a float `^`, external functions);
+    * `:unsupported` — what the checker refuses, met in a program
+      taken without a check (`Herbrand.Elaborated.unchecked/1`): a
+      function the language does not have, the bits of a float. No
+      program that checks is answered so;
     * `:bad_input` — rows for a relation that is no input of the
       program, a name that is no string or rows that are no list, rows
       given twice for one relation under names that differ only in
@@ -67,11 +69,11 @@ defmodule Herbrand.Reference do
 
   ## What it accepts
 
-  Everything `Herbrand.Check` accepts but `mean`, a `sum` of floats, a
-  float `^` and external functions: components and instances,
-  demand, inline relations, ranges,
-  floats, tuples, nominal types, union values and lists, `min` and `max`
-  lattice columns, witness columns, preference, aggregates, negation,
+  Everything `Herbrand.Check` accepts: components and instances,
+  demand, inline relations, ranges, floats with their `sum`, `mean`
+  and power, tuples, nominal types, union values and lists, `min` and
+  `max` lattice columns, witness columns, preference, aggregates,
+  negation,
   disjunction, several heads, head expressions, `hash`, `min`, `max`,
   `to_float`, `trunc`, facts and limits.
 
@@ -1071,6 +1073,7 @@ defmodule Herbrand.Reference do
     do: Value.sum(Enum.map(values, fn _ -> 1 end), type)
 
   defp aggregate(:sum, values, type), do: Value.sum(values, type)
+  defp aggregate(:mean, values, type), do: Value.mean(values, type)
   defp aggregate(_least_or_greatest, [], _type), do: :none
   defp aggregate(:min, values, _type), do: Value.least(values)
   defp aggregate(:max, values, _type), do: Value.greatest(values)

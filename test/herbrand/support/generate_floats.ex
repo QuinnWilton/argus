@@ -17,7 +17,9 @@ defmodule Herbrand.Test.GenerateFloats do
   side, that overflows to an infinity and that has no number; arithmetic
   over constants alone; comparisons; `to_string` and `trunc`; values
   built with a computed float; a `min` lattice over floats; a recursion
-  that halves a float until it is small; aggregates over floats.
+  that halves a float until it is small; aggregates over floats, a
+  `sum` and a `mean` at either width and of an expression among them;
+  a float power.
 
   The inputs' floats are given as a host may spell them: either zero,
   an `f64` where the column is an `f32`, the infinities and the NaN.
@@ -61,6 +63,10 @@ defmodule Herbrand.Test.GenerateFloats do
   defp op(op, left, right), do: %IR.BinOp{op: op, left: left, right: right}
   defp test(op, left, right), do: %IR.Compare{op: op, left: left, right: right}
   defp call(name, args), do: %IR.Call{name: name, args: args}
+
+  # An aggregate of a target over every row of a relation of one column.
+  defp aggregate(op, target, relation),
+    do: %IR.Aggregate{op: op, target: target, body: [atom(relation, [var("u")])]}
 
   defp declarations do
     [
@@ -188,6 +194,41 @@ defmodule Herbrand.Test.GenerateFloats do
             })
           ]}
        ]},
+      # A sum, a mean and a power of floats, at either width: a sum over
+      # every row of a column, of the products of two, and in groups.
+      {"total", [x: :f32], [{[var("x")], [test(:eq, var("x"), aggregate(:sum, var("u"), "a"))]}]},
+      {"wtotal", [y: :f64],
+       [
+         {[var("y")],
+          [
+            test(:eq, var("y"), %IR.Aggregate{
+              op: :sum,
+              target: op(:mul, var("u"), var("v")),
+              body: [atom("w", [var("u")]), atom("w", [var("v")])]
+            })
+          ]}
+       ]},
+      {"above", [y: :f64, t: :f64],
+       [
+         {[var("y"), var("t")],
+          [
+            atom("w", [var("y")]),
+            test(:eq, var("t"), %IR.Aggregate{
+              op: :sum,
+              target: var("u"),
+              body: [atom("w", [var("u")]), test(:gt, var("u"), var("y"))]
+            })
+          ]}
+       ]},
+      {"avg", [y: :f64], [{[var("y")], [test(:eq, var("y"), aggregate(:mean, var("u"), "a"))]}]},
+      {"wavg", [x: :f32], [{[var("x")], [test(:eq, var("x"), aggregate(:mean, var("u"), "w"))]}]},
+      {"navg", [y: :f64],
+       [
+         {[var("y")], [test(:eq, var("y"), aggregate(:mean, call("trunc", [var("u")]), "a"))]}
+       ]},
+      {"power", [y: :f64],
+       [{[op(:pow, var("u"), var("v"))], [atom("w", [var("u")]), atom("w", [var("v")])]}]},
+      {"root", [x: :f32], [{[op(:pow, var("u"), float("0.5"))], [atom("a", [var("u")])]}]},
       {"many", [n: :int32],
        [
          {[var("n")],
