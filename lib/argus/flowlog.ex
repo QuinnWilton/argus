@@ -827,6 +827,23 @@ defmodule Argus.FlowLog do
       minutes, or `:infinity`): a call out of time is `{:error,
       :flowlog_timeout}`. Lowering the program and starting an engine
       are not cut short, and a call with no time left starts none.
+    * `:relations` — which relations to answer
+      (`t:Herbrand.Elaborated.relations/0`): `:outputs` (the default),
+      `:all` for every relation an output depends on, or a list of
+      names for the outputs and those, to read what a program derived
+      on its way to an output while it is debugged. The relations
+      asked for are outputs of the program the engine is given
+      (`Herbrand.FlowLog.prepare/2`, "Relations asked for"), which is
+      another program than the one written and so has another engine:
+      under `engine: :auto` it runs in the generic engine, which
+      plans a program as it starts and builds nothing (a program the
+      generic engine refuses is built, as any is), and `engine:
+      :compiled` builds an engine for it. A column
+      an engine's file does not hold (a boolean, a record) is the
+      engine's refusal, `{:error, {:flowlog_program, ...}}`, naming
+      the relation: `Herbrand.solve/3` answers those. A program
+      prepared already is asked where it is prepared, and raises
+      `ArgumentError` with this option.
 
   Any other option raises `ArgumentError`, naming it and these: an
   option that was removed, or misspelled, is not taken for one that
@@ -847,7 +864,7 @@ defmodule Argus.FlowLog do
           keyword()
         ) :: Herbrand.FlowLog.answer()
   def solve(program, inputs, opts \\ []) do
-    known!(opts, [:engine, :profile, :progress, :timeout, :workers], "solve/3")
+    known!(opts, [:engine, :profile, :progress, :relations, :timeout, :workers], "solve/3")
 
     # A query of the graph is versioned by the code this module reaches
     # (`Roux.Code` reads each module's remote calls), and this module is

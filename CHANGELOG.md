@@ -65,8 +65,8 @@ which a change appeared; older names and APIs may have changed since then.
   ```
 
   The option is one of the check's (`Herbrand.check/2`), and so of
-  `Herbrand.solve/3` and `Herbrand.FlowLog.prepare/2`. The program
-  solved is the
+  `Herbrand.solve/3` and `Herbrand.FlowLog.prepare/2`, and
+  `Argus.FlowLog.solve/3` passes it through. The program solved is the
   one that declares each relation asked for an output
   (`Herbrand.Elaborated.answering/2`, which an elaborated program is
   given to directly), so both engines answer the same rows, each
@@ -78,7 +78,8 @@ which a change appeared; older names and APIs may have changed since then.
 
   For FlowLog the relations asked for are outputs of the text the
   engine is given, which is another text than the program's own and so
-  another engine. A relation with a boolean or a record column is refused
+  another engine; argus runs it in the generic engine, which builds
+  nothing. A relation with a boolean or a record column is refused
   there, as an output with one is, and the reference engine answers it.
 
   `Herbrand.Reference.solve/3` had `relations: :all`, which

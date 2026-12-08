@@ -33,7 +33,7 @@ defmodule Argus.FlowLog.Hosted do
   def solve(program, inputs, opts \\ []) do
     deadline = deadline(Keyword.get(opts, :timeout, FlowLog.default_timeout()))
 
-    with {:ok, prepared} <- prepared(program) do
+    with {:ok, prepared} <- prepared(program, Keyword.get(opts, :relations, :outputs)) do
       dir = scratch_dir()
 
       try do
@@ -98,7 +98,7 @@ defmodule Argus.FlowLog.Hosted do
           keyword()
         ) :: {:ok, Path.t()} | {:error, term()}
   def write(program, path, opts \\ []) do
-    with {:ok, prepared} <- prepared(with_inputs(program, opts[:inputs])) do
+    with {:ok, prepared} <- prepared(with_inputs(program, opts[:inputs]), :outputs) do
       File.mkdir_p!(Path.dirname(path))
       File.write!(path, prepared.text)
       sidecar = FlowLog.Values.sidecar(path)
@@ -512,13 +512,29 @@ defmodule Argus.FlowLog.Hosted do
     Argus.Values.spelled_type(name, outline)
   end
 
-  defp prepared(%Prepared{} = prepared), do: {:ok, prepared}
+  # The program prepared to answer `relations`
+  # (`t:Herbrand.Elaborated.relations/0`): its outputs, or those and
+  # the relations asked for beside them, which are outputs of the
+  # program an engine is given.
+  defp prepared(%Prepared{} = prepared, :outputs), do: {:ok, prepared}
+
+  defp prepared(%Prepared{}, _relations) do
+    raise ArgumentError,
+          "`relations:` asks a program for more outputs before it is lowered: name the rule " <>
+            "module or the linked program, or prepare it so " <>
+            "(`Herbrand.FlowLog.prepare(program, relations: ...)`), not one prepared already"
+  end
 
   # A rule module is the program linked from it. One that does not link
   # raises `Herbrand.Link.Error`, as it does where it is compiled.
-  defp prepared(entry) when is_atom(entry), do: prepared(Herbrand.Link.trace!(entry))
+  defp prepared(entry, relations) when is_atom(entry),
+    do: prepared(Herbrand.Link.trace!(entry), relations)
 
-  defp prepared(%Herbrand.Elaborated{} = elaborated), do: Herbrand.FlowLog.prepare(elaborated)
+  # An elaborated program is checked already, and is asked for more as
+  # it stands (`Herbrand.Elaborated.answering/2`).
+  defp prepared(%Herbrand.Elaborated{} = elaborated, relations) do
+    elaborated |> Herbrand.Elaborated.answering(relations) |> Herbrand.FlowLog.prepare()
+  end
 
   # A program is checked once, as it is prepared, and for itself
   # (`interface: false`, where the preparation's own check is of a
@@ -527,8 +543,8 @@ defmodule Argus.FlowLog.Hosted do
   # over what the checker answered, and it is not checked again. Only
   # its errors are answered, so every module's are asked for: an error
   # of a library it includes is said as itself.
-  defp prepared(program) do
-    case Herbrand.FlowLog.prepare(program, interface: false, of: :all) do
+  defp prepared(program, relations) do
+    case Herbrand.FlowLog.prepare(program, interface: false, of: :all, relations: relations) do
       {:error, [%Herbrand.Diagnostic{} | _] = diagnostics} ->
         {:error, {:unchecked, Enum.filter(diagnostics, &Herbrand.Diagnostic.error?/1)}}
 
