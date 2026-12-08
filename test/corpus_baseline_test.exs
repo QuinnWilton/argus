@@ -334,8 +334,17 @@ defmodule Argus.CorpusBaselineTest do
       assert {:dirty, "the tree has uncommitted changes"} = Baseline.commit(root)
     end
 
-    test "a directory that is no git checkout is no commit", %{tmp_dir: tmp} do
-      assert {:dirty, "git says: " <> _} = Baseline.commit(tmp)
+    # ExUnit's tmp_dir is under the project, and in a clean checkout of
+    # argus git answers for it with argus's own commit: the directory has
+    # to be outside every repository.
+    test "a directory that is no git checkout is no commit" do
+      outside =
+        Path.join(System.tmp_dir!(), "argus-no-checkout-#{System.unique_integer([:positive])}")
+
+      File.mkdir_p!(outside)
+      on_exit(fn -> File.rm_rf!(outside) end)
+
+      assert {:dirty, "git says: " <> _} = Baseline.commit(outside)
     end
 
     test "is written beside the worktree's when a commit directory is given, and read by --base",
