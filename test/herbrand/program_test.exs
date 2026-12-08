@@ -979,7 +979,7 @@ defmodule Herbrand.ProgramTest do
         walked: [[["x", "y"]], [[]]]
       }
 
-      given = Program.given(options(), rows)
+      assert {:ok, given} = Program.given(options(), rows)
 
       assert Enum.map(Program.manifest!(given).inputs, & &1.name) == ["edge"]
 
@@ -997,7 +997,7 @@ defmodule Herbrand.ProgramTest do
     end
 
     test "a relation given no rows holds none, and one not named stays an input" do
-      given = Program.given(options(), %{"never" => [["c"]], "walked" => []})
+      {:ok, given} = Program.given(options(), %{"never" => [["c"]], "walked" => []})
 
       assert Enum.map(Program.manifest!(given).inputs, & &1.name) == ["edge", "skipped"]
 
@@ -1010,8 +1010,8 @@ defmodule Herbrand.ProgramTest do
 
     test "other rows are another program's text" do
       text = fn rows ->
-        {:ok, prepared} =
-          Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(Program.given(options(), rows)))
+        {:ok, given} = Program.given(options(), rows)
+        {:ok, prepared} = Herbrand.FlowLog.prepare(Herbrand.TestCheck.check!(given))
 
         prepared.text
       end
@@ -1021,23 +1021,49 @@ defmodule Herbrand.ProgramTest do
       assert text.(%{never: []}) != text.(%{})
     end
 
-    test "what is no row of an input of the program is refused, saying which" do
+    test "what is no row of an input of the program is answered, saying which" do
       refused = fn rows ->
-        assert_raise(ArgumentError, fn -> Program.given(options(), rows) end).message
+        assert {:error, {:bad_input, message}} = Program.given(options(), rows)
+        message
       end
 
-      assert refused.(%{nope: []}) =~ "declares no relation `nope`"
-      assert refused.(%{kept: []}) =~ "`kept` is no input of the program"
-      assert refused.(%{never: [["a", "b"]]}) =~ "a row of `never` is a list of 1 values (name)"
-      assert refused.(%{never: [[1]]}) =~ "1 is no value of the type `symbol`, which `never.name`"
+      assert refused.(%{nope: []}) =~
+               "rows are given for `nope`, and the program declares no relation of that name"
+
+      assert refused.(%{kept: []}) =~
+               "rows are given for `kept`, which is no input of the program"
+
+      assert refused.(%{never: [["a", "b"]]}) =~
+               ~s|["a", "b"] is given as row 1 of the input `never`, and holds 2 values | <>
+                 "where the relation has 1 column (`name`)"
+
+      assert refused.(%{never: [[1]]}) =~
+               "1 is given in column 1, `name`, of the input `never` (row 1: [1]), and is no " <>
+                 "`symbol`: the column holds a string"
 
       assert refused.(%{skipped: [["a", {:att, "s", 1}]]}) =~
-               ~s|{:att, "s", 1} is no value of the type `where`, which `skipped.where` holds|
+               ~s|{:att, "s", 1} is given in column 2, `where`, of the input `skipped`|
 
       assert refused.(%{skipped: [["a", {:at, "s", "deep"}]]}) =~
-               ~s|"deep" is no value of the type `int32`, which `skipped.where`'s `depth` holds|
+               ~s|"deep" is given in column 2, `where`, of the input `skipped`, as the | <>
+                 "`depth` of an `at`"
 
-      assert refused.(%{walked: [[["x" | "y"]]]}) =~ "which `walked.trail` holds"
+      assert refused.(%{walked: [[["x" | "y"]]]}) =~ "of the input `walked`"
+    end
+
+    test "a row is refused in the words a solve refuses it in" do
+      for rows <- [
+            %{"never" => [["a", "b"]]},
+            %{"never" => [[1]]},
+            %{"never" => :rows},
+            %{"skipped" => [["a", {:at, "s", "deep"}]]},
+            %{"never" => [["c"]], "NEVER" => [["d"]]}
+          ] do
+        assert {:error, {:bad_input, message}} = Program.given(options(), rows)
+
+        assert {:error, %Herbrand.Reference.Error{kind: :bad_input, message: ^message}} =
+                 Herbrand.Reference.solve(Herbrand.TestCheck.check!(options()), rows)
+      end
     end
 
     test "a value the checker would refuse as a constant is refused as a row" do
@@ -1063,25 +1089,32 @@ defmodule Herbrand.ProgramTest do
       program = Herbrand.Link.link!(module)
 
       refused = fn rows ->
-        assert_raise(ArgumentError, fn -> Program.given(program, rows) end).message
+        assert {:error, {:bad_input, message}} = Program.given(program, rows)
+        message
       end
 
-      assert refused.(%{narrow: [[300, 0, 0]]}) =~ "300 is outside the width of the type `uint8`"
-      assert refused.(%{narrow: [[0, -1, 0]]}) =~ "-1 is outside the width of the type `uint32`"
-      assert refused.(%{narrow: [[0, 0, 128]]}) =~ "128 is outside the width of the type `int8`"
+      assert refused.(%{narrow: [[300, 0, 0]]}) =~
+               "300 is given in column 1, `small`, of the input `narrow` (row 1: [300, 0, 0]), " <>
+                 "and is outside the type: a `uint8` is a whole number from 0 to 255"
+
+      assert refused.(%{narrow: [[0, -1, 0]]}) =~ "-1 is given in column 2, `big`"
+      assert refused.(%{narrow: [[0, 0, 128]]}) =~ "128 is given in column 3, `signed`"
 
       assert refused.(%{spec: [["permanet"]]}) =~
-               ~s|"permanet" is no member of the closed type `restart`|
+               ~s|"permanet" is given in column 1, `restart`, of the input `spec` | <>
+                 ~s|(row 1: ["permanet"]), and is no member of the closed type `restart`|
 
-      assert refused.(%{listed: [[["a", "b", "c"]]]}) =~ "a list of at most 2"
+      assert refused.(%{listed: [[["a", "b", "c"]]]}) ==
+               ~s|["a", "b", "c"] is given in `listed.few` (row 1), and holds a list of 3, | <>
+                 "where `few` is a list of at most 2"
 
       assert refused.(%{"spec" => [["permanent"]], "SPEC" => [["transient"]]}) =~
                "which are one relation"
 
-      assert refused.(%{spec: "permanent"}) =~ "the rows given to `spec` are a list of rows"
+      assert refused.(%{spec: "permanent"}) =~ "the rows given for `spec` are no list"
 
       # What is within each is given as before.
-      given =
+      {:ok, given} =
         Program.given(program, %{
           narrow: [[255, 4_294_967_295, -128]],
           spec: [["transient"]],
@@ -1090,6 +1123,31 @@ defmodule Herbrand.ProgramTest do
 
       assert Herbrand.Reference.solve(Herbrand.TestCheck.check!(given), %{}) ==
                {:ok, %{"out" => [[255]]}}
+    end
+
+    test "an infinity and the NaN are rows of an input, and no fact holds one" do
+      [{module, _binary}] =
+        Code.compile_string("""
+        defmodule Herbrand.ProgramTest.GivenInfinity#{System.unique_integer([:positive])} do
+          use Herbrand.Rules
+          input measured(wide: f64)
+          relation out(wide: f64)
+          output out
+          rule out(w), do: measured(w)
+        end
+        """)
+
+      program = Herbrand.Link.link!(module)
+
+      assert {:ok, %{"out" => [[:infinity]]}} =
+               Herbrand.solve(program, %{"measured" => [[:infinity]]})
+
+      assert {:error, {:bad_input, message}} = Program.given(program, %{measured: [[:nan]]})
+
+      assert message ==
+               ":nan is given in `measured.wide` (row 1), and is written into the program as " <>
+                 "a fact, which holds a float a rule can write: an infinity and the NaN are " <>
+                 "given to a solve's inputs"
     end
 
     property "a float given is the constant a rule would write for it: no exponent, the same float" do
@@ -1114,7 +1172,7 @@ defmodule Herbrand.ProgramTest do
               max_runs: Herbrand.Test.Property.runs(200)
             ) do
         float = mantissa * :math.pow(10, exponent)
-        given = Program.given(program, %{measured: [[float, 1.5]]})
+        {:ok, given} = Program.given(program, %{measured: [[float, 1.5]]})
 
         assert [%IR.Fact{args: [%IR.Float{text: text}, %IR.Float{text: "1.5"}]}] =
                  for(%IR.Fact{relation: "measured"} = fact <- given.statements, do: fact)

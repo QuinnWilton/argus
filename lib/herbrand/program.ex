@@ -594,7 +594,7 @@ defmodule Herbrand.Program do
 
       input skipped(name: symbol)
 
-      Herbrand.Program.given(program, %{skipped: [["init"], ["terminate"]]})
+      {:ok, given} = Herbrand.Program.given(program, %{skipped: [["init"], ["terminate"]]})
 
   A row is a list with a value for each column, as
   `Herbrand.Reference.solve/3` takes it: text for a `symbol` (or a
@@ -603,15 +603,19 @@ defmodule Herbrand.Program do
   (`{:mfa, "Mod", "name", 1}`), a list for a list's, and a tuple of the
   fields' values for a record's. A relation given no rows holds none.
 
-  Raises `ArgumentError` for a name that is no input the program
-  declares outside its components, rows that are no list, a relation
-  given twice under names that differ only in case, a row with a column
-  too many or too few, and a term that is no value of its column's
-  type: a number outside the type's width, a string that is no member
-  of a closed type, and a list longer than its type's `max:` among
-  them.
+  Answers `{:error, {:bad_input, message}}` for rows that are none of
+  an input's, as `Herbrand.FlowLog.inputs/2` does and in the words
+  `Herbrand.solve/3` refuses the same rows in: rows that are no list, a
+  row with a column too many or too few, and a term that is no value of
+  its column's type (a number outside the type's width, a string that
+  is no member of a closed type), each by its input, row and column. So
+  are a name that is no input the program declares outside its
+  components, a relation given twice under names that differ only in
+  case, and a value no fact holds: a list longer than its type's
+  `max:`, an infinity and the NaN.
   """
-  @spec given(IR.Program.t(), %{optional(atom() | String.t()) => [[term()]]}) :: IR.Program.t()
+  @spec given(IR.Program.t(), %{optional(atom() | String.t()) => [[term()]]}) ::
+          {:ok, IR.Program.t()} | {:error, {:bad_input, String.t()}}
   defdelegate given(program, rows), to: Given
 
   @doc "The program's manifest, or why its names do not resolve."

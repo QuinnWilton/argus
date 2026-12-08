@@ -365,8 +365,15 @@ defmodule Argus.FlowLog.Hosted do
 
   defp with_inputs(%Herbrand.Link.Linked{program: program}, rows), do: with_inputs(program, rows)
 
-  defp with_inputs(%Herbrand.IR.Program{} = program, rows),
-    do: Herbrand.Program.given(program, given(program, rows))
+  # Rows that are none of an input's are the caller's fault here, as
+  # `Argus.FlowLog.write/3` says: Herbrand answers what is wrong with
+  # them, and argus raises it.
+  defp with_inputs(%Herbrand.IR.Program{} = program, rows) do
+    case Herbrand.Program.given(program, given(program, rows)) do
+      {:ok, given} -> given
+      {:error, {:bad_input, message}} -> raise ArgumentError, message
+    end
+  end
 
   # Rows as the host spells them (`t:Argus.Analysis.inputs/0`: what a row
   # argus hands out holds for the column, `Argus.FlowLog.Values`, "How a

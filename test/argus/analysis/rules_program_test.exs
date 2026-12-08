@@ -282,9 +282,13 @@ defmodule Argus.Analysis.RulesProgramTest do
       end
 
       # A number is an integer, and its digits are no number.
-      assert_raise ArgumentError, ~r/"0" is no value of the type `int32`.*`handed.times`/, fn ->
-        Argus.analyze(@modules, handed, inputs: %{handed: [List.replace_at(row, 5, "0")]})
-      end
+      assert_raise ArgumentError,
+                   ~r/"0" is given in column 6, `times`, of the input `handed`/,
+                   fn ->
+                     Argus.analyze(@modules, handed,
+                       inputs: %{handed: [List.replace_at(row, 5, "0")]}
+                     )
+                   end
     end
 
     test "a program that holds no union value answers its numbers as integers" do
@@ -335,7 +339,7 @@ defmodule Argus.Analysis.RulesProgramTest do
       end
 
       assert_raise ArgumentError,
-                   ~r/"two" is no value of the type `int32`.*`of_arity.arity`/,
+                   ~r/"two" is given in column 1, `arity`, of the input `of_arity`.* is no `number`/,
                    fn ->
                      Argus.analyze(@modules, @named, inputs: %{of_arity: [["two"]], skipped: []})
                    end

@@ -948,7 +948,7 @@ defmodule Herbrand.RulesTest do
         end
         """)
 
-      given = Herbrand.Program.given(inputs.__herbrand__(:ir), %{shaped: rows})
+      {:ok, given} = Herbrand.Program.given(inputs.__herbrand__(:ir), %{shaped: rows})
       stated = for %IR.Fact{relation: "shaped", args: args} <- statements(Tables), do: args
 
       assert for(%IR.Fact{args: args} <- given.statements, do: Enum.map(args, &untyped/1)) ==

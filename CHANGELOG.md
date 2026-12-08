@@ -79,6 +79,16 @@ which a change appeared; older names and APIs may have changed since then.
   the same of the same rows, the first fault by input's name, row and
   column. `Herbrand.FlowLog.Prepared` holds `columns` where it held
   `closed`.
+- `Herbrand.Program.given/2` answers `{:ok, program}`, and
+  `{:error, {:bad_input, message}}` for rows that are none of an
+  input's, where it raised `ArgumentError`: as
+  `Herbrand.FlowLog.inputs/2` answers, and in the words
+  `Herbrand.solve/3` refuses the same rows in (the row, the column by
+  its place and name, what the column holds). It had a validator and a
+  wording of its own. A caller matches `{:ok, program}`. An infinity
+  and the NaN, which are rows of an input and no constant a fact holds,
+  are refused as rows to write into a program; they were a
+  `FunctionClauseError`.
 - `H0407` and `H0404` say what to write where two number types that do
   not meet are computed with or compared, by the rule's own names. An
   integer and a float: the conversion (`to_float(q)`, and `trunc(p)`
