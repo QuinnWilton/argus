@@ -113,6 +113,8 @@ defmodule Herbrand.FlowLogTest do
   alias Herbrand.FlowLogTest.Wears
   alias Herbrand.Link
   alias Herbrand.Reference
+  alias Herbrand.Test.Generate
+  alias Herbrand.Test.Mutate
   alias Herbrand.Values
 
   @reach """
@@ -223,15 +225,15 @@ defmodule Herbrand.FlowLogTest do
     # unless it is asked not to.
     property "is the check and then the preparation of what it answers" do
       check all(
-              %{program: program} <- Herbrand.Test.Generate.program(),
-              kind <- member_of([:none, :no_input | Herbrand.Test.Mutate.kinds()]),
+              %{program: program} <- Generate.program(),
+              kind <- member_of([:none, :no_input | Mutate.kinds()]),
               pick <- integer(0..255),
               opts <- member_of([[], [interface: false], [interface: false, of: :all]]),
               max_runs: Herbrand.Test.Property.runs(60)
             ) do
         program =
           with true <- kind not in [:none, :no_input],
-               {:ok, _what, mutant} <- Herbrand.Test.Mutate.mutate(program, kind, pick) do
+               {:ok, _what, mutant} <- Mutate.mutate(program, kind, pick) do
             mutant
           else
             _unchanged when kind == :no_input -> without_inputs(program)
