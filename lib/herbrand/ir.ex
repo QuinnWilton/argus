@@ -436,14 +436,21 @@ defmodule Herbrand.IR do
     @moduledoc """
     A comparison of two expressions. With `:eq` it also binds: a variable or
     tuple pattern on one side takes the other side's value.
+
+    `argument` is set where the equality is an atom's computed argument,
+    written out (`level_xp(l + 1, next)` as `level_xp(value, next)` and
+    `value = l + 1`), and is the argument as its author wrote it (`"l +
+    1"`): the left is the variable that stands in the atom, and a fault
+    of the equality's types is reported as the argument's.
     """
     @enforce_keys [:op, :left, :right]
-    defstruct [:op, :left, :right]
+    defstruct [:op, :left, :right, argument: nil]
 
     @type t :: %__MODULE__{
             op: Herbrand.IR.compare_op(),
             left: Herbrand.IR.expr(),
-            right: Herbrand.IR.expr()
+            right: Herbrand.IR.expr(),
+            argument: String.t() | nil
           }
   end
 

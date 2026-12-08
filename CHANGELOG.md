@@ -14,6 +14,17 @@ which a change appeared; older names and APIs may have changed since then.
   written once, beside what it protects. A limit of an attribute was
   refused as "not `@closure_rows`".
 
+### Changed
+
+- An expression of the wrong type as an atom's argument is reported at
+  the argument, as a constant there is: `held(id: i, pos: "a" <> i)`
+  with `pos: number` is `H0402`, "a string is given where `held.pos`
+  holds a `number`", where it was `H0404`, "a `number` is compared with
+  a `symbol`", of a comparison its author did not write.
+  `Herbrand.IR.Compare` gains `argument`, the argument as written where
+  the equality is one written out, so a rule module compiled by an
+  earlier build is recompiled.
+
 ## 0.26.0 — 2026-12-08
 
 The Datalog rules are Elixir modules. Every program argus solves is

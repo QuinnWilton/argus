@@ -416,6 +416,15 @@ defmodule Herbrand.Faults do
         new: "        for name <- Enum.uniq(vars(expr)), not is_map_key(bound, name), false do\n"
       },
       %{
+        name: "argument-fault-a-comparison's",
+        what:
+          "an expression of the wrong type as an atom's argument is reported as a " <>
+            "comparison of two types, which its author did not write",
+        file: "lib/herbrand/check/types.ex",
+        old: "      computed_argument!(left, r, path, bindings)\n",
+        new: ""
+      },
+      %{
         name: "attribute-atom-read",
         what:
           "a module attribute that holds an atom is read as a constant, as one that " <>

@@ -86,7 +86,8 @@ defmodule Herbrand.Check.Normal do
           required(:args) => [value()],
           required(:head) => path(),
           required(:body) => [pred()],
-          optional(:idle) => [pred()]
+          optional(:idle) => [pred()],
+          optional(:arguments) => %{String.t() => String.t()}
         }
 
   @doc "Whether a variable's name is one a rewrite made (an aggregate's, a term's, or a `_`'s)."
@@ -127,9 +128,47 @@ defmodule Herbrand.Check.Normal do
       {args, {more, _next}} = Enum.map_reduce(args, {[], next}, &hoist(&1, head, &2))
       {preds, counter} = name_body(preds ++ Enum.reverse(more), 0)
       {args, _counter} = Enum.map_reduce(args, counter, &name/2)
-      %{relation: relation, args: args, head: head, body: split(preds)}
+
+      %{
+        relation: relation,
+        args: args,
+        head: head,
+        body: split(preds),
+        arguments: literals |> Enum.map(&elem(&1, 0)) |> arguments()
+      }
     end
   end
+
+  # The variables that stand for an atom's computed argument
+  # (`Herbrand.IR.Compare`), an aggregate's body's among them, each with
+  # the argument as written: a variable is named for one argument alone.
+  defp arguments(literals) when is_list(literals) do
+    Enum.reduce(literals, %{}, fn
+      %IR.Compare{argument: written, left: %IR.Var{name: name}, right: right}, found
+      when is_binary(written) ->
+        found |> Map.put(name, written) |> Map.merge(arguments(right))
+
+      %IR.Compare{left: left, right: right}, found ->
+        found |> Map.merge(arguments(left)) |> Map.merge(arguments(right))
+
+      %IR.Atom{args: args}, found ->
+        Enum.reduce(IR.values(args), found, &Map.merge(&2, arguments(&1)))
+
+      %IR.Not{literal: literal}, found ->
+        Map.merge(found, arguments([literal]))
+
+      _other, found ->
+        found
+    end)
+  end
+
+  defp arguments(%IR.Aggregate{target: target, body: body}),
+    do: Map.merge(arguments(body), if(target, do: arguments(target), else: %{}))
+
+  defp arguments(%_{} = value),
+    do: value |> IR.parts() |> Enum.reduce(%{}, &Map.merge(&2, arguments(&1)))
+
+  defp arguments(_leaf), do: %{}
 
   # Each alternative of a conjunction: the product of its disjunctions'
   # alternatives, in the order they are written, each literal with its path.

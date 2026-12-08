@@ -270,7 +270,9 @@ defmodule Herbrand.Check.Types do
       arity!(name, columns, rule.args, rule.head, "the head")
       rule = resolve_casts(Map.merge(rule, %{name: name, columns: columns}), env)
 
-      bindings = bind_atoms(rule.body, env, %{env: env})
+      bindings =
+        bind_atoms(rule.body, env, %{env: env, arguments: Map.get(rule, :arguments, %{})})
+
       bindings = if opts[:head] == :given, do: bind_head(rule, bindings), else: bindings
       bindings = bind_matches(rule.body, bindings)
       bindings = bind_aggregates(rule.body, rule, env, bindings)
@@ -1638,6 +1640,8 @@ defmodule Herbrand.Check.Types do
     r = infer(right, bindings, path)
 
     if l != nil and r != nil and merge(l, r) == nil do
+      computed_argument!(left, r, path, bindings)
+
       fault(%{
         code: :compare_types,
         message: "a `#{name(defaulted(l))}` is compared with a `#{name(defaulted(r))}`",
@@ -1668,6 +1672,28 @@ defmodule Herbrand.Check.Types do
   end
 
   defp ordered?(type), do: numeric?(type) or type == :symbol
+
+  # An atom's computed argument is written out as a variable in the atom
+  # and an equality (`Herbrand.IR.Compare`). Its author wrote a value in
+  # a column and no comparison, so a value of another type is the
+  # argument's fault, as a constant's there is.
+  defp computed_argument!(%IR.Var{name: var}, kind, path, bindings) do
+    with %{^var => written} <- Map.get(bindings, :arguments, %{}),
+         %{^var => %{relation: relation, column: column, type: type}} <- bindings do
+      fault(%{
+        code: :constant_kind,
+        message: "#{given(kind)} is given where `#{relation}.#{column}` holds a `#{name(type)}`",
+        # The argument as written is where the source holds it.
+        at: {path, written},
+        label: "`#{relation}.#{column}` is a `#{name(type)}`"
+      })
+    end
+  end
+
+  defp computed_argument!(_value, _kind, _path, _bindings), do: :ok
+
+  defp given(kind) when kind in [:symbol, :int_lit, :float_lit, :bool], do: "a #{written(kind)}"
+  defp given(kind), do: article(kind)
 
   # ---------------------------------------------------------------------------
   # The head

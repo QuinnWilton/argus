@@ -11,6 +11,12 @@ defmodule Herbrand.RulesArgumentsPropertyTest do
   names its variables as the macro does, and the same rows on the
   reference engine whatever it names them. A variable that nothing
   binds is refused at the expression as it is written.
+
+  The one thing the macro's equality says that the hand's does not is
+  that it was an argument, and what the argument was. So an expression
+  of a type its column does not hold is the argument's fault, as a
+  constant's there is, and no fault of a comparison its author never
+  wrote.
   """
 
   use ExUnit.Case, async: true
@@ -262,9 +268,144 @@ defmodule Herbrand.RulesArgumentsPropertyTest do
       sugar = compile(source(rule, nil))
       hand = compile(source(rule, &documented/2))
 
-      assert sugar.__herbrand__(:ir) == hand.__herbrand__(:ir), source(rule, nil)
+      # The macro's equality says it was an argument, and holds the
+      # argument as written: the hand's says nothing.
+      {plain, written} = unmarked(sugar.__herbrand__(:ir))
+
+      assert plain == hand.__herbrand__(:ir), source(rule, nil)
+      assert {_same, []} = unmarked(hand.__herbrand__(:ir))
       assert sugar.__herbrand__(:spans) == hand.__herbrand__(:spans), source(rule, nil)
+
+      assert Enum.sort(written) ==
+               rule.items
+               |> Enum.flat_map(&computed/1)
+               |> Enum.map(fn {:computed, _field, text} ->
+                 text |> Code.string_to_quoted!() |> Macro.to_string()
+               end)
+               |> Enum.sort()
     end
+  end
+
+  # A program with no equality marked as an argument, and the arguments
+  # that were marked, as written.
+  defp unmarked(%Herbrand.IR.Compare{argument: written} = compare) when is_binary(written) do
+    {compare, found} = unmarked(%{compare | argument: nil})
+    {compare, [written | found]}
+  end
+
+  defp unmarked(%module{} = struct) do
+    {fields, found} = struct |> Map.from_struct() |> Map.to_list() |> unmarked()
+    {struct(module, fields), found}
+  end
+
+  defp unmarked(list) when is_list(list) do
+    {list, found} = list |> Enum.map(&unmarked/1) |> Enum.unzip()
+    {list, Enum.concat(found)}
+  end
+
+  defp unmarked(tuple) when is_tuple(tuple) do
+    {list, found} = tuple |> Tuple.to_list() |> unmarked()
+    {List.to_tuple(list), found}
+  end
+
+  defp unmarked(leaf), do: {leaf, []}
+
+  # An expression of the other column's type, in a rule's body, in an
+  # alternative and in an aggregate's body.
+  defp mistyped do
+    gen all(
+          names <- names(),
+          {relation, field, expression} <-
+            one_of([
+              map(text(names), &{"p", "n", &1}),
+              map(number(names), &{"q", "k", &1})
+            ]),
+          by_name? <- boolean(),
+          place <- member_of([:body, :alternative, :count])
+        ) do
+      atom = fn other ->
+        case {relation, by_name?} do
+          {"p", false} -> "p(#{expression}, #{other})"
+          {"p", true} -> "p(m: #{other}, n: #{expression})"
+          {"q", false} -> "q(#{expression}, #{other})"
+          {"q", true} -> "q(n: #{other}, k: #{expression})"
+        end
+      end
+
+      literal =
+        case place do
+          :body -> atom.("r")
+          :alternative -> "(#{atom.("r")}) or p(r, r)"
+          :count -> "r = count(#{atom.("_")})"
+        end
+
+      source = """
+      rule out(#{names.x}, #{names.s}, r) do
+        b(#{names.x}, #{names.y}, #{names.s})
+        #{literal}
+      end
+      """
+
+      %{source: source, column: "#{relation}.#{field}", expression: expression}
+    end
+  end
+
+  property "an expression of a type its column does not hold is the argument's fault" do
+    check all(rule <- mistyped(), max_runs: Property.runs(60)) do
+      module = compile(rule.source)
+      assert {:error, diagnostics} = Herbrand.check(module), rule.source
+      assert [diagnostic] = Enum.filter(diagnostics, &(&1.severity == :error)), rule.source
+
+      held = if rule.column == "p.n", do: "number", else: "symbol"
+      # Arithmetic over constants alone is a number of no type yet, as
+      # a constant is.
+      given = if held == "number", do: ["a string"], else: ["a `number`", "a number"]
+
+      assert diagnostic.code == "H0402", rule.source
+
+      assert diagnostic.message in for(
+               given <- given,
+               do: "#{given} is given where `#{rule.column}` holds a `#{held}`"
+             )
+
+      # At the argument, on the atom's line: the third of the rule, which
+      # opens on the ninth of the module.
+      written = rule.expression |> Code.string_to_quoted!() |> Macro.to_string()
+      assert %Herbrand.Diagnostic.Span{line: 11, token: ^written} = diagnostic.span
+      assert diagnostic.label == "`#{rule.column}` is a `#{held}`"
+    end
+  end
+
+  test "a constant and an expression in one place are one fault" do
+    refused = fn argument ->
+      module =
+        compile("""
+        rule out(x, s, 0) do
+          b(x, _, s)
+          p(m: x, n: #{argument})
+        end
+        """)
+
+      assert {:error, [diagnostic]} = Herbrand.check(module)
+      {diagnostic.code, diagnostic.message, diagnostic.span.line}
+    end
+
+    assert refused.(~s|"a" <> s|) == refused.(~s|"a"|)
+    assert refused.(~s|"a"|) == {"H0402", "a string is given where `p.n` holds a `number`", 11}
+  end
+
+  test "an equality an author wrote is a comparison still" do
+    module =
+      compile("""
+      rule out(x, s, 0) do
+        b(x, _, s)
+        p(m: x, n: n)
+        n = "a" <> s
+      end
+      """)
+
+    assert {:error, [%{code: "H0404", message: "a `number` is compared with a `symbol`"}]} =
+             Herbrand.check(module)
   end
 
   property "it reads the rows its equality reads, whatever the variable is named" do

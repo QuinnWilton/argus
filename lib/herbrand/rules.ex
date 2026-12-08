@@ -155,7 +155,9 @@ defmodule Herbrand.Rules do
   expression's value. The expression reads its variables and the atom
   binds none of them, so each has its value from another literal, as a
   comparison's do, and a rule that leaves one unbound is refused at the
-  expression.
+  expression. An expression of a type the column does not hold is
+  refused at the argument, as a constant there is (`H0402`): `held(id:
+  i, pos: "a" <> i)` gives a string where `held.pos` holds a `number`.
 
   The atoms that bind are a rule's positive atoms and the atoms of an
   aggregate's body, which takes an expression the same way: the
@@ -1882,11 +1884,12 @@ defmodule Herbrand.Rules do
     {var, {inner ++ [equality | equalities], taken}}
   end
 
-  defp argument_out({:computed, expr, _written, _line}, field, {equalities, taken}) do
+  defp argument_out({:computed, expr, written, _line}, field, {equalities, taken}) do
     name = Herbrand.Pass.fresh(field || "value", nil, taken)
     var = %IR.Var{name: name}
     {expr, taken} = expr_out(expr, [name | taken])
-    {var, {[%IR.Compare{op: :eq, left: var, right: expr} | equalities], taken}}
+    equality = %IR.Compare{op: :eq, left: var, right: expr, argument: written}
+    {var, {[equality | equalities], taken}}
   end
 
   defp argument_out(value, _field, {equalities, taken}) do
