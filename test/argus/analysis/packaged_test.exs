@@ -1509,9 +1509,11 @@ defmodule Argus.Analysis.PackageTest do
       analyze(%{width_of: []})
     end
 
-    assert_raise ArgumentError, ~r/"two" is no value of the type `int32`.*`at_least.arity`/, fn ->
-      analyze(%{at_least: [["two"]], skipped: []})
-    end
+    assert_raise ArgumentError,
+                 ~r/"two" is given in column 1, `arity`, of the input `at_least`.*is no `number`/,
+                 fn ->
+                   analyze(%{at_least: [["two"]], skipped: []})
+                 end
 
     assert_raise ArgumentError, ~r/Argus.Extractors.ETS is one of argus's own/, fn ->
       Argus.analyze(@modules, @rules, extractors: [Argus.Extractors.ETS])
