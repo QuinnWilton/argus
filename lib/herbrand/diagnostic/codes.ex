@@ -176,7 +176,7 @@ defmodule Herbrand.Diagnostic.Codes do
         "A row holds, in each column, a value of the column's type. An integer fills a column of an integer type that holds every value of its own, with nothing written.",
         "derive a value of the column's type, converting it if that is meant: `to_int32(n)` is the `number` an `int64` is, where it is one"},
        {"H0415", :aggregate_type, :error,
-        "`sum`, `min` or `max` is taken of what is not a number",
+        "`sum`, `mean`, `min` or `max` is taken of what is not a number",
         "The aggregates combine numbers.", "aggregate a number, or `count` the matches"}
      ]},
     {"Nominal, closed and sealed types",

@@ -415,7 +415,7 @@ The partial functions:
 ## Aggregates
 
 <a id="aggregate.body"></a>An aggregate is a value computed over the matches of its own body:
-`count(body)`, or `sum`, `min` or `max` of a target expression
+`count(body)`, or `sum`, `mean`, `min` or `max` of a target expression
 (`sum(x, over: body)`). Its body is atoms and comparisons.
 
 - <a id="aggregate.group"></a>A variable the aggregate shares with the rest of its rule selects a group.
@@ -442,9 +442,9 @@ targets in the real numbers, divided by how many they are, and rounded once
 to the nearest float of the type the mean is held at (an `f64` where nothing
 says). An integer target is summed in the integers, whatever its width, and
 a float target as a float `sum` is (`float.sum`), so a mean does not depend
-on the order of its bindings. A `mean` of no match has no value. FlowLog's
-text spells it (`m = mean x : { ... }`) and a rule module has no word for
-it yet.
+on the order of its bindings. A `mean` of no match has no value. A rule
+module writes it `mean(x, over: body)`, and FlowLog's text
+`m = mean x : { ... }`.
 
 ## Lattice columns
 

@@ -261,7 +261,7 @@ defmodule Herbrand.Rules do
   `{:name, a, b}` is a
   union value and `[a | rest]` a list (see "Union values and lists"
   below); `count(atom(...))` counts an atom's matches, as in `n =
-  count(edge(from: f))`, and `sum`, `min` and `max` take `over:` (see
+  count(edge(from: f))`, and `sum`, `mean`, `min` and `max` take `over:` (see
   "Aggregates" below); `as(x, type)` is `x` read
   as another type of the same representation, which a nominal subtype
   needs where two of them meet on purpose (`v = as(f, instr_id)`), or
@@ -304,6 +304,7 @@ defmodule Herbrand.Rules do
 
       n = count(edge(from: f, to: t))
       total = sum(w, over: employee(dept: d, wage: w) and w > 0)
+      usual = mean(v, over: employee(dept: d, wage: v))
       first = min(rank, over: breaks(site, kind, other) and type_order(other, rank))
       last = max(l, over: joined(site: s, last: l))
 
@@ -329,6 +330,12 @@ defmodule Herbrand.Rules do
         recipe(o)
         v = sum(to_float(q) * p, over: ingredient(o, i, q) and sells(i, p))
       end
+
+  A `mean` is of numbers of any type and is a float, whatever they
+  are: their sum as the numbers they are, over how many they are,
+  rounded once to the nearest float. It is an `f64`, or an `f32` where
+  the column or the comparison it stands in is one, and like a `min`
+  or a `max` it has no value over no match, where a `sum` is 0.
 
   `min(a, b)` and `max(a, b)` of two values or more are no aggregates:
   they are the least and the greatest of the values given.

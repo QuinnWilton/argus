@@ -41,10 +41,18 @@ defmodule Herbrand.RulesDocTest do
       input type_order(type: symbol, rank: number)
       input joined(site: symbol, last: number)
       input scope(func: symbol, dept: symbol, site: symbol, kind: symbol)
-      relation shown(func: symbol, n: number, total: number, first: number, last: number)
+      relation shown(
+                 func: symbol,
+                 n: number,
+                 total: number,
+                 usual: f64,
+                 first: number,
+                 last: number
+               )
+
       output shown
 
-      rule shown(func: f, n: n, total: total, first: first, last: last) do
+      rule shown(func: f, n: n, total: total, usual: usual, first: first, last: last) do
         scope(func: f, dept: d, site: site, kind: kind)
         <<example>>
       end

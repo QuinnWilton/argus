@@ -40,12 +40,33 @@ defmodule Herbrand.RulesDialectTest do
     relation summed(a: number)
     rule summed(sum(y * 2, over: n(_, y))), do: n(_, _)
 
+    relation usual(a: number, b: f64, c: f32)
+
+    rule usual(x, mean(y, over: n(x, y)), narrow) do
+      n(x, _)
+      narrow = mean(z * 2, over: n(x, z) and z > 0)
+    end
+
     relation ranged(a: number, b: number)
 
     rule ranged(x, at) do
       n(x, y)
       at = range(x, y)
       less(x, at)
+    end
+  end
+
+  defmodule Means do
+    use Herbrand.Rules
+
+    input n(x: number, y: number)
+
+    relation usual(a: number, b: f64, c: f32)
+    output usual
+
+    rule usual(x, mean(y, over: n(x, y)), narrow) do
+      n(x, _)
+      narrow = mean(z * 2, over: n(x, z) and z > 0)
     end
   end
 
@@ -118,6 +139,29 @@ defmodule Herbrand.RulesDialectTest do
              rule("summed")
 
     assert target == op(:mul, v("y"), %IR.Int{value: 2})
+  end
+
+  test "`mean` with `over:` is an aggregate, a float of its column's width" do
+    assert %IR.Rule{heads: [%IR.Atom{args: [_x, wide, _narrow]}], body: [_atom, narrow]} =
+             rule("usual")
+
+    assert %IR.Aggregate{op: :mean, target: target, body: [_atom]} = wide
+    assert target == v("y")
+
+    assert %IR.Compare{right: %IR.Aggregate{op: :mean, target: target, body: [_atom, _test]}} =
+             narrow
+
+    assert target == op(:mul, v("z"), %IR.Int{value: 2})
+
+    # A mean of whole numbers is no whole number, and is rounded once
+    # to its column's width. Over no match it has no value: the rule
+    # derives no row for `2`, whose numbers are not above zero.
+    assert {:ok, %{"usual" => rows}} =
+             Herbrand.solve(Means, %{n: [[1, 1], [1, 2], [1, 7], [2, -4]]})
+
+    third = 10 / 3
+    <<narrow::float-32>> = <<20 / 3::float-32>>
+    assert rows == [[1, third, narrow]]
   end
 
   test "a range is a call, and an inline relation says so" do

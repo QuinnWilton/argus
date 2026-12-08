@@ -38,6 +38,14 @@ which a change appeared; older names and APIs may have changed since then.
   `ddf015febb37353eec14e0cd35cc1f599211d36d`, so every engine is built
   again on first use.
 
+- `mean(x, over: body)` in a rule module: the mean of a target over the
+  matches of a body, written as `sum`, `min` and `max` are. The IR, the
+  reference engine and FlowLog had the aggregate (`m = mean x : { ... }`
+  in FlowLog's text), and a rule module had no word for it. It is a
+  float whatever number its targets are, an `f64` or an `f32` by the
+  column or the comparison it stands in, and has no value over no
+  match.
+
 - A statement's own constants read a module attribute, as a rule's and a
   fact's values do: a limit's rows (`limit reaches, @closure_rows`), an
   output's file, a rule's tier, a type's `bound:`, a list's `max:` and a

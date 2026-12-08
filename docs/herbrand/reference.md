@@ -295,7 +295,7 @@ argument that is not read, write `_`, `_owner`, or leave the field out.
 | `as(x, type)` | `x` read as another type of the same representation, or an integer as an integer type that holds every value of its own (`as(n, int64)`); no value changes (`H0504`). |
 | `{a, b}` | A record's tuple, built or taken apart; `_` skips a component. |
 | `{:name, a, b}`, `[]`, `[head \| tail]`, `[a, b]` | A union's value and a list ([Union values and lists](#union-values-and-lists)). |
-| `count(body)`, `sum(x, over: body)`, `min(x, over: body)`, `max(x, over: body)` | Aggregates ([Aggregates](#aggregates)). |
+| `count(body)`, `sum(x, over: body)`, `mean(x, over: body)`, `min(x, over: body)`, `max(x, over: body)` | Aggregates ([Aggregates](#aggregates)). |
 
 Any other name called as a function is `H0412`. A function that has no value
 for its arguments (a division by zero, `to_number("x")`, a slice from past
@@ -388,6 +388,12 @@ defmodule Stockroom.Rules.Stock do
     total = sum(c, over: part_of(p, a) and price(p, c))
     most = max(d, over: part_of(q, a) and price(q, d))
   end
+
+  @doc "What a part of an assembly costs on average."
+  relation usual(assembly: symbol, cents: f64)
+  output usual
+
+  rule usual(a, mean(c, over: part_of(p, a) and price(p, c))), do: assembly(a)
 end
 ```
 
@@ -398,11 +404,14 @@ iex> inputs = %{
 ...>   price: [["hinge", 250], ["bolt", 10]]
 ...> }
 iex> Herbrand.solve(Stockroom.Rules.Stock, inputs)
-{:ok, %{"bill" => [["door", 2, 260, 250]]}}
+{:ok, %{"bill" => [["door", 2, 260, 250]], "usual" => [["door", 130.0]]}}
 ```
 
-A `count` of no match is 0, so the rule gives every assembly a row; `min`
-and `max` of no match have no value, and the rule derives no row. An
+A `count` of no match is 0, so the rule gives every assembly a row; `min`,
+`max` and `mean` of no match have no value, and the rule derives no row. A
+`sum` is of its targets' type and is exact; a `mean` is a float whatever
+number its targets are (an `f64`, or an `f32` where its column is one): the
+float nearest their sum over their count. An
 aggregate reads no relation of its own recursion (`H0702`).
 
 ## Preference

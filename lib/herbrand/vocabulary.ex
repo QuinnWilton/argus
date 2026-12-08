@@ -37,8 +37,8 @@ defmodule Herbrand.Vocabulary do
   An option: its name, what takes it (a statement's name, or a form
   inside one: `:use` for `use Herbrand.Rules`, `:type_parameter` for a
   component's `type name`, `:prefer` for a relation's preference,
-  `:list` for a list type, `:aggregate` for `sum`, `min` and `max`
-  over a body, `:program` for `use Herbrand.Program`), and how it is
+  `:list` for a list type, `:aggregate` for `sum`, `mean`, `min` and
+  `max` over a body, `:program` for `use Herbrand.Program`), and how it is
   written.
   """
   @type option :: %{name: atom(), of: atom(), written: String.t()}
@@ -188,7 +188,7 @@ defmodule Herbrand.Vocabulary do
     bsr: :bshr
   }
 
-  @aggregates %{sum: :sum, min: :min, max: :max}
+  @aggregates %{sum: :sum, mean: :mean, min: :min, max: :max}
 
   # The string tests, each written with the text it is asked of first, as
   # `String.contains?/2` is. The IR holds FlowLog's order: what is looked
