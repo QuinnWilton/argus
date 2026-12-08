@@ -47,6 +47,12 @@ defmodule Herbrand.WideningPropertyTest do
     ])
   end
 
+  # Some numbers of `type`, each once. Half the draws are of a type's
+  # few ends, so a list is given many tries to find another number: the
+  # ten StreamData gives run out in a run of some thousands.
+  defp numbers(type),
+    do: uniq_list_of(number(type), min_length: 1, max_length: 8, max_tries: 100)
+
   defp solve(text, inputs) do
     Reference.solve(Herbrand.TestCheck.check!(Answers.parse(text)), inputs)
   end
@@ -56,7 +62,7 @@ defmodule Herbrand.WideningPropertyTest do
       check all(
               from <- member_of(@integers),
               to <- member_of(Enum.filter(@integers, &(Types.holding(from, &1) == &1))),
-              values <- uniq_list_of(number(from), min_length: 1, max_length: 8)
+              values <- numbers(from)
             ) do
         text = """
         .decl n(x: #{from}) mutable
@@ -125,7 +131,7 @@ defmodule Herbrand.WideningPropertyTest do
       check all(
               from <- member_of(@integers),
               to <- member_of(@integers),
-              values <- uniq_list_of(number(from), min_length: 1, max_length: 8)
+              values <- numbers(from)
             ) do
         text = """
         .decl n(x: #{from}) mutable
