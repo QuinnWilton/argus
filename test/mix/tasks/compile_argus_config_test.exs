@@ -174,5 +174,23 @@ defmodule Mix.Tasks.Compile.ArgusConfigTest do
         assert_raise Argus.ConfigError, ~r/unknown analyses \[:nonsense\]/, fn -> compile!() end
       end)
     end
+
+    # `mix argus` compiles first, so in a project that lists the
+    # compiler the compile is where a wrong configuration is met: the
+    # task ends with the status it has for one all the same.
+    @tag flowlog: false
+    test "mix argus ends with status 2 for it, as where the compiler is not listed",
+         %{peer: peer} do
+      project = checkout!([fail_onn: :warning], :depot_badkey)
+
+      in_project(peer, project, fn _log ->
+        {status, stderr} =
+          ExUnit.CaptureIO.with_io(:stderr, fn -> catch_exit(Mix.Task.rerun("argus", [])) end)
+
+        assert status == {:shutdown, 2}
+        assert stderr =~ "argus: unknown key :fail_onn"
+        assert stderr =~ "did you mean :fail_on?"
+      end)
+    end
   end
 end

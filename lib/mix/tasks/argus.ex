@@ -80,9 +80,18 @@ defmodule Mix.Tasks.Argus do
         IO.write(Argus.CLI.list(configured()))
 
       :analyze ->
-        Project.Mix.compile!()
+        compile!()
         analyze(options)
     end
+  end
+
+  # A project that lists the `:argus` compiler reads its configuration
+  # in the compile, before this task does: a configuration that is wrong
+  # is the same status 2 there as where this task reads it first.
+  defp compile! do
+    Project.Mix.compile!()
+  rescue
+    error in Argus.ConfigError -> stop_for(error)
   end
 
   # Ends the task as the escript ends (`Argus.CLI`): the message on
@@ -97,9 +106,12 @@ defmodule Mix.Tasks.Argus do
   defp config(options) do
     Argus.CLI.override(Argus.Config.load(), options)
   rescue
-    error in Argus.ConfigError ->
-      stop(2, String.replace_prefix(Exception.message(error), "argus: ", ""))
+    error in Argus.ConfigError -> stop_for(error)
   end
+
+  @spec stop_for(Argus.ConfigError.t()) :: no_return()
+  defp stop_for(error),
+    do: stop(2, String.replace_prefix(Exception.message(error), "argus: ", ""))
 
   # The analyses of packages the project's configuration names
   # (`Argus.Package`, `Argus.Analysis.Packaged`), for `--list`. Their
@@ -111,9 +123,11 @@ defmodule Mix.Tasks.Argus do
     entries = if Keyword.keyword?(raw), do: List.wrap(Keyword.get(raw, :analyses, [])), else: []
 
     if Enum.any?(entries, &module_entry?/1) do
-      Project.Mix.compile!()
+      compile!()
       Argus.Config.load()
     end
+  rescue
+    error in Argus.ConfigError -> stop_for(error)
   end
 
   defp module_entry?({module, _options}) when is_atom(module), do: true
