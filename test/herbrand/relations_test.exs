@@ -21,6 +21,7 @@ defmodule Herbrand.RelationsTest do
   alias Herbrand.Conformance
   alias Herbrand.Elaborated
   alias Herbrand.IR
+  alias Herbrand.Link.Origins
   alias Herbrand.Reference
   alias Herbrand.Test.Asked
   alias Herbrand.Test.Generate
@@ -269,8 +270,8 @@ defmodule Herbrand.RelationsTest do
       declared =
         Enum.find_index(asking.program.statements, &match?(%IR.Relation{name: "open"}, &1))
 
-      assert %{module: Reach} = place = Herbrand.Link.Origins.place(asking.origins, [at])
-      assert place == Herbrand.Link.Origins.place(asking.origins, [declared])
+      assert %{module: Reach} = place = Origins.place(asking.origins, [at])
+      assert place == Origins.place(asking.origins, [declared])
 
       # Asked for nothing new, the program is the one it was.
       assert Elaborated.answering(elaborated, [:reaches]) == elaborated
