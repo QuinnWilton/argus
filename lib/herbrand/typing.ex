@@ -129,12 +129,11 @@ defmodule Herbrand.Typing do
   defp inside({:proj, inner, _index}, env, ctx), do: inside(inner, env, ctx)
   defp inside(%_{} = value, env, ctx), do: Enum.reduce(IR.parts(value), env, &inside(&1, &2, ctx))
 
-  @doc "What a value says of its variables where `type` is held."
-  @spec expect(IR.expr(), IR.column_type(), env(), ctx()) :: env()
-  def expect(%IR.Var{name: name}, type, env, ctx),
+  # What a value says of its variables where `type` is held.
+  defp expect(%IR.Var{name: name}, type, env, ctx),
     do: Map.put_new(env, name, canonical(type, ctx))
 
-  def expect(%IR.Construct{args: args} = term, type, env, ctx) do
+  defp expect(%IR.Construct{args: args} = term, type, env, ctx) do
     case constructor(term, type, ctx) do
       {:ok, %{fields: fields}, _union} ->
         args
@@ -146,7 +145,7 @@ defmodule Herbrand.Typing do
     end
   end
 
-  def expect(%IR.Tuple{elements: elements}, type, env, ctx) do
+  defp expect(%IR.Tuple{elements: elements}, type, env, ctx) do
     case Schema.kind(ctx.schema, type) do
       {:tuple, fields} when length(fields) == length(elements) ->
         elements
@@ -160,7 +159,7 @@ defmodule Herbrand.Typing do
     end
   end
 
-  def expect(%IR.Cons{head: head, tail: tail}, type, env, ctx) do
+  defp expect(%IR.Cons{head: head, tail: tail}, type, env, ctx) do
     case Schema.kind(ctx.schema, type) do
       {:list, _name, element} ->
         tail |> expect(type, expect(head, element, env, ctx), ctx)
@@ -170,7 +169,7 @@ defmodule Herbrand.Typing do
     end
   end
 
-  def expect(%IR.Cast{} = cast, _type, env, ctx) do
+  defp expect(%IR.Cast{} = cast, _type, env, ctx) do
     case uncast(cast, ctx) do
       %IR.Construct{type: union} = term -> expect(term, {:named, union}, env, ctx)
       %IR.Cast{} -> env
@@ -179,13 +178,13 @@ defmodule Herbrand.Typing do
 
   # Arithmetic's operands are of its type, and so are the arguments of
   # the functions that answer one of them.
-  def expect(%IR.BinOp{left: left, right: right}, type, env, ctx),
+  defp expect(%IR.BinOp{left: left, right: right}, type, env, ctx),
     do: right |> expect(type, expect(left, type, env, ctx), ctx)
 
-  def expect(%IR.Call{name: name, args: args}, type, env, ctx) when name in ~w[min max range],
+  defp expect(%IR.Call{name: name, args: args}, type, env, ctx) when name in ~w[min max range],
     do: Enum.reduce(args, env, &expect(&1, type, &2, ctx))
 
-  def expect(_other, _type, env, _ctx), do: env
+  defp expect(_other, _type, env, _ctx), do: env
 
   @doc """
   The type a value says itself, or `nil` where only its place says: a
