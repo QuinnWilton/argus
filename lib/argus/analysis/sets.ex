@@ -1,8 +1,9 @@
 defmodule Argus.Analysis.Sets do
   @moduledoc false
 
-  # The concern vocabulary, the named sets of analyses, and how a
-  # selection (`Argus.Findings.run/2`'s `:analyses`) resolves to modules.
+  # The concern vocabulary and the named sets of analyses a selection
+  # (`Argus.Findings.run/2`'s `:analyses`, expanded by
+  # `Argus.Analysis.Selection`) names.
   #
   # An analysis answers "what goes wrong". Mechanism (rpc vs
   # GenServer.call), phase (init vs terminate) and proximity (export vs
@@ -21,7 +22,6 @@ defmodule Argus.Analysis.Sets do
   # `Argus.Analysis` delegates `sets/0` and `set/1` here.
 
   alias Argus.Analysis.Catalog
-  alias Argus.Analysis.Selection
 
   @doc """
   The named sets of analyses `Argus.run_analyses/2` accepts in place of a
@@ -88,44 +88,4 @@ defmodule Argus.Analysis.Sets do
   @doc "The analyses in a named set: `{:ok, names}` or `:error`."
   @spec set(atom()) :: {:ok, [atom()]} | :error
   def set(name) when is_atom(name), do: Map.fetch(sets(), name)
-
-  @doc """
-  The analysis modules a selection of argus's own analyses names, each
-  once, in the order first asked for. A selection is a set name or a
-  list of analysis names and set names (`Argus.Analysis.Selection`,
-  which every entry that takes a selection expands it by); an unknown
-  name is `{:error, {:unknown_analysis, name}}`, anything else
-  `{:error, {:invalid_analyses, selection}}`. The analysis modules a set
-  brings besides (`modules/1`) are no built-in, and are left out.
-
-      iex> Argus.Analysis.Sets.resolve([:mailbox, :startup, :mailbox])
-      {:ok, [Argus.Analyses.Mailbox, Argus.Analyses.Startup]}
-
-      iex> Argus.Analysis.Sets.resolve([:effects, :mailbox])
-      {:ok, [Argus.Analyses.Effects, Argus.Analyses.Mailbox]}
-
-      iex> Argus.Analysis.Sets.resolve([:supervision])
-      {:error, {:unknown_analysis, :supervision}}
-
-      iex> Argus.Analysis.Sets.resolve(:nope)
-      {:error, {:invalid_analyses, :nope}}
-  """
-  @spec resolve(atom() | [atom()] | term()) :: {:ok, [module()]} | {:error, term()}
-  def resolve(selection) do
-    with {:ok, %Selection{analyses: names, packaged: packaged}} <- Selection.resolve(selection) do
-      (names -- Selection.names(packaged))
-      |> Enum.reduce_while({:ok, []}, fn name, {:ok, acc} ->
-        case Catalog.fetch(name) do
-          {:ok, mod} -> {:cont, {:ok, [mod | acc]}}
-          :error -> {:halt, {:error, {:unknown_analysis, name}}}
-        end
-      end)
-      |> case do
-        {:ok, mods} -> {:ok, Enum.reverse(mods)}
-        error -> error
-      end
-    else
-      {:error, fault} -> Selection.error(fault)
-    end
-  end
 end
