@@ -18,7 +18,7 @@ defmodule Argus.Docs.GuidesTest do
   @guides Path.expand("../../docs/guides", __DIR__)
   @beams Path.join([System.tmp_dir!(), "argus-guides", Atom.to_string(Mix.env())])
 
-  for guide <- ~w(package-author.md reading-facts.md rule-author.md) do
+  for guide <- ~w(design-review.md package-author.md reading-facts.md rule-author.md) do
     path = Path.join(@guides, guide)
     @external_resource path
     DocExamples.compile!(path, beams: Path.join(@beams, Path.rootname(guide)))
@@ -51,7 +51,7 @@ defmodule Argus.Docs.GuidesTest do
 
   test "every guide under docs/guides is held here, and every fence names its language" do
     for path <- Path.wildcard(Path.join(@guides, "*.md")) do
-      assert Path.basename(path) in ~w(package-author.md reading-facts.md rule-author.md),
+      assert Path.basename(path) in ~w(design-review.md package-author.md reading-facts.md rule-author.md),
              "#{path} is not held"
 
       assert Enum.all?(DocExamples.blocks(path), &(&1.language in ["elixir", "sh", "text"]))

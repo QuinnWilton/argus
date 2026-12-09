@@ -193,7 +193,9 @@ The analyses marked ✓ run by default.
 
 Use analysis names or these sets in `analyses:`:
 
-- `:default`: the analyses marked ✓;
+- `:default`: the analyses marked ✓, and the design review's exports only
+  their own module calls and constant arguments
+  ([below](#review-a-projects-design));
 - `:all`: every analysis in the table;
 - `:security`: `unsafe_input` and `exposure`;
 - `:effects`: `effects`;
@@ -216,6 +218,17 @@ leaves nothing out is a warning.
 See the
 [configuration reference](https://hexdocs.pm/argus_beam/Argus.Config.html) for
 severity, ignore rules and compiler settings.
+
+## Review a project's design
+
+`mix argus.design PATH` reviews a compiled project's design rather than
+looking for defects. It reports exports nothing uses, exports only their own
+module or only tests use, parameters every call fixes, servers that keep no
+state, and stale doc references, and a baseline holds the findings a
+project has decided about. The compiler's default analyses report its two
+kinds that were found to state nothing untrue: exports only their own
+module calls and constant arguments. See
+[reviewing a project's design](docs/guides/design-review.md).
 
 ## Interpret findings
 
