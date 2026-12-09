@@ -8,7 +8,7 @@ defmodule Herbrand.Diagnostic.Codes.Examples do
   # names it `Example`.
   #
   # Each is the statements of a rule module, written after the
-  # statements of `prelude/0` unless it is `whole?`. A diagnostic with
+  # statements of `@prelude` unless it is `whole?`. A diagnostic with
   # no example says why in `unshown/0`.
 
   @prelude """
@@ -1548,10 +1548,6 @@ defmodule Herbrand.Diagnostic.Codes.Examples do
 
   @typedoc "A program at fault, the program put right, and the message of the first."
   @type t :: Herbrand.Diagnostic.Codes.example()
-
-  @doc false
-  @spec prelude() :: String.t()
-  def prelude, do: @prelude
 
   @doc false
   @spec all() :: %{atom() => t()}
