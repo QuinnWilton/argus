@@ -173,7 +173,7 @@ facts directory alike; it is never read as an empty relation.
 Where a declaration stands in its module decides nothing. FlowLog lists a
 program's inputs and outputs in the order they are declared, but no row
 depends on that order, the engine and argus address each by name, and a plan
-is compared with them in a fixed order (`Argus.Changes.ordered/1`). A stage's
+is compared with them in a fixed order (`Argus.Changes.digest/1`). A stage's
 relations are one module, and a reader declares all of them: FlowLog prunes
 the ones it does not read.
 

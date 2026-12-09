@@ -183,53 +183,51 @@ defmodule Argus.Changes do
     :sha256 |> :crypto.hash(canonical(ordered(plan))) |> Base.encode16(case: :lower)
   end
 
-  @doc """
-  A plan with everything in an order of its own, not the one the program
-  declares its statements in.
-
-  FlowLog lists a program's inputs and outputs in the order they are
-  declared, and the engine keeps them so, but no row depends on it.
-  What it keeps (`Prepared` in `native/flowlog/tool/src/generic.rs`) is
-  the host's inputs and outputs, the plan's, and `input_index` and
-  `output_order`, each host relation's position among the plan's. Those
-  two are the only positions into the lists: a step of the plan names a
-  collection by its fingerprint, and the host names an input by its
-  name. So the plan's are put by their relations' fingerprints, the
-  host's by name, and the two lists of positions rewritten to say the
-  same thing.
-
-  Inside the plan the order of statements shows three ways, and each is
-  taken out (`dataflow/1`). A stratum lists its steps in the order the
-  rules that need them are written, a head its parts, a relation of
-  facts its rows, and the plan its strata among those that do not read
-  each other: each list is sorted, since a step names what it reads and
-  any order that puts a step after the steps it reads is one dataflow.
-  And a collection a step computes is named by a fingerprint that
-  differs with the rule FlowLog first planned it for: it is named here
-  by a digest of the step itself, with what it reads named the same
-  way, down to the relations it starts from, which FlowLog names by
-  their names. The labels, which only describe a collection for a
-  person, are kept for the relations alone.
-
-  What is left is what is computed: every step with what it reads, how
-  it keys, maps and filters, the relations each stratum binds and of
-  which parts, the loops, the limits and the facts. A step written twice
-  stays two.
-
-  Anything that is not such a plan is left as it is. One that is, and
-  whose positions do not fit its lists or whose strata are not the
-  engine's, raises: it is not a plan this knows how to read.
-  """
+  # A plan with everything in an order of its own, not the one the program
+  # declares its statements in.
+  #
+  # FlowLog lists a program's inputs and outputs in the order they are
+  # declared, and the engine keeps them so, but no row depends on it.
+  # What it keeps (`Prepared` in `native/flowlog/tool/src/generic.rs`) is
+  # the host's inputs and outputs, the plan's, and `input_index` and
+  # `output_order`, each host relation's position among the plan's. Those
+  # two are the only positions into the lists: a step of the plan names a
+  # collection by its fingerprint, and the host names an input by its
+  # name. So the plan's are put by their relations' fingerprints, the
+  # host's by name, and the two lists of positions rewritten to say the
+  # same thing.
+  #
+  # Inside the plan the order of statements shows three ways, and each is
+  # taken out (`dataflow/1`). A stratum lists its steps in the order the
+  # rules that need them are written, a head its parts, a relation of
+  # facts its rows, and the plan its strata among those that do not read
+  # each other: each list is sorted, since a step names what it reads and
+  # any order that puts a step after the steps it reads is one dataflow.
+  # And a collection a step computes is named by a fingerprint that
+  # differs with the rule FlowLog first planned it for: it is named here
+  # by a digest of the step itself, with what it reads named the same
+  # way, down to the relations it starts from, which FlowLog names by
+  # their names. The labels, which only describe a collection for a
+  # person, are kept for the relations alone.
+  #
+  # What is left is what is computed: every step with what it reads, how
+  # it keys, maps and filters, the relations each stratum binds and of
+  # which parts, the loops, the limits and the facts. A step written twice
+  # stays two.
+  #
+  # Anything that is not such a plan is left as it is. One that is, and
+  # whose positions do not fit its lists or whose strata are not the
+  # engine's, raises: it is not a plan this knows how to read.
   @spec ordered(term()) :: term()
-  def ordered(
-        %{
-          "inputs" => inputs,
-          "outputs" => outputs,
-          "input_index" => input_index,
-          "output_order" => output_order,
-          "plan" => %{"inputs" => planned_inputs, "outputs" => planned_outputs} = plan
-        } = prepared
-      ) do
+  defp ordered(
+         %{
+           "inputs" => inputs,
+           "outputs" => outputs,
+           "input_index" => input_index,
+           "output_order" => output_order,
+           "plan" => %{"inputs" => planned_inputs, "outputs" => planned_outputs} = plan
+         } = prepared
+       ) do
     {planned_inputs, inputs, input_index} = reorder(planned_inputs, inputs, input_index)
     {planned_outputs, outputs, output_order} = reorder(planned_outputs, outputs, output_order)
 
@@ -243,7 +241,7 @@ defmodule Argus.Changes do
     }
   end
 
-  def ordered(other), do: other
+  defp ordered(other), do: other
 
   # The fields of a step that name a collection it reads
   # (`Step` in `native/flowlog/tool/src/generic.rs`).

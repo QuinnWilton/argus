@@ -532,13 +532,11 @@ defmodule Argus.Corpus do
     :sha256 |> :crypto.hash(source_root()) |> Base.encode16(case: :lower) |> binary_part(0, 16)
   end
 
-  @doc """
-  `manifest`, seeded when absent from the newest manifest another
-  worktree kept beside it (a copy, which this worktree then keeps as its
-  own); returns `manifest`.
-  """
+  # `manifest`, seeded when absent from the newest manifest another
+  # worktree kept beside it (a copy, which this worktree then keeps as its
+  # own); returns `manifest`.
   @spec seed_manifest(Path.t()) :: Path.t()
-  def seed_manifest(manifest) do
+  defp seed_manifest(manifest) do
     dir = Path.dirname(manifest)
 
     unless File.exists?(manifest) do
@@ -571,20 +569,18 @@ defmodule Argus.Corpus do
     manifest
   end
 
-  @doc """
-  How many checkouts `analyze_all/2` runs at once: `ARGUS_CORPUS_JOBS`,
-  or 4 (at most the scheduler count). Each is extraction at scheduler
-  width on a cold cache and up to four solves on a warm one, so more
-  than a few only contend.
-
-  When only solves run (extraction kept, a rule edited), a few more do
-  help: on eight fast cores, eight at a time finished a tenth sooner
-  than four, and ten no sooner than eight. The run is then bound by the
-  work, not by how much of it is side by side: every solve starts an
-  engine that reads and parses its inputs afresh.
-  """
+  # How many checkouts `analyze_all/2` runs at once: `ARGUS_CORPUS_JOBS`,
+  # or 4 (at most the scheduler count). Each is extraction at scheduler
+  # width on a cold cache and up to four solves on a warm one, so more
+  # than a few only contend.
+  #
+  # When only solves run (extraction kept, a rule edited), a few more do
+  # help: on eight fast cores, eight at a time finished a tenth sooner
+  # than four, and ten no sooner than eight. The run is then bound by the
+  # work, not by how much of it is side by side: every solve starts an
+  # engine that reads and parses its inputs afresh.
   @spec jobs() :: pos_integer()
-  def jobs do
+  defp jobs do
     case Argus.Env.get(:corpus_jobs) do
       nil ->
         min(4, System.schedulers_online())
