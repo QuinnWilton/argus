@@ -119,6 +119,32 @@ defmodule Herbrand.DialectPropertyTest do
            ) > 20
 
     assert reads_inline.(:aggregate) > 8
+
+    # A reader that has nothing bound in either column of an inline
+    # relation whose rule holds one variable in both and names it in no
+    # literal: the reading that holds a `_` to nothing, and a variable
+    # nothing gives a value to nothing either.
+    loose_read =
+      Enum.count(programs, fn program ->
+        twice =
+          for %IR.Rule{heads: [%IR.Atom{relation: "q" <> _ = name, args: [same, same]}]} = rule <-
+                program.statements,
+              is_struct(same, IR.Var),
+              same.name not in Enum.flat_map(rule.body, &IR.variables/1),
+              do: name
+
+        Enum.any?(program.statements, fn
+          %IR.Rule{heads: [%IR.Atom{args: held}], body: [_source, %IR.Atom{} = read]} ->
+            read.relation in twice and
+              Enum.all?(read.args, &(is_struct(&1, IR.Wildcard) or is_struct(&1, IR.Var))) and
+              not Enum.any?(read.args, &(&1 in held))
+
+          _other ->
+            false
+        end)
+      end)
+
+    assert loose_read > 15
     assert count.(&match?(%IR.Relation{fields: [%IR.Field{type: :f64} | _], mode: nil}, &1)) > 200
     assert count.(&match?(%IR.Fact{args: [%IR.Float{} | _]}, &1)) > 15
 

@@ -40,10 +40,13 @@ defmodule Herbrand.Test.GenerateDialect do
       aggregate inside (a count, and a greatest that some groups do
       not have), rules that only test what they are given, with `or`
       and with values that always have one, one inline relation reading
-      another; read positively, with a constant or `_` for an argument,
-      in a recursion, where their rules stand alone by a negation and
-      by a count, and where their rules only test by a negation that is
-      read with nothing computed.
+      another, a rule whose head holds a variable its body does not
+      name (in one column, or in both); read positively, with a
+      constant or `_` for an argument, with a variable nothing else
+      gives a value where a rule says nothing of the column, in a
+      recursion, where their rules stand alone by a negation and by a
+      count, and where their rules only test by a negation that is read
+      with nothing computed.
 
   `standalone?` says every inline relation of the program has rules
   that stand alone: such a program means the same with `inline` taken
@@ -93,6 +96,19 @@ defmodule Herbrand.Test.GenerateDialect do
         {inline ++ [relation], st}
       end)
 
+    # At times an inline relation a rule of which says nothing of a
+    # column, which `kept` then reads with that column unbound.
+    {inline, loose, st} =
+      case pick(st, 4) do
+        {3, st} ->
+          {relation, st} = loose_relation(length(inline), sources, st)
+          {read, st} = loose(relation, st)
+          {inline ++ [relation], [read], st}
+
+        {_none, st} ->
+          {inline, [], st}
+      end
+
     {count, st} = pick(st, 5)
 
     {relations, _sources, _st} =
@@ -121,6 +137,7 @@ defmodule Herbrand.Test.GenerateDialect do
             heads: [atom("kept", [v("x"), v("y")])],
             body: [atom("n", [v("x"), v("y")])]
           }
+          | loose
         ]
 
     %{
@@ -203,7 +220,8 @@ defmodule Herbrand.Test.GenerateDialect do
   # its second column a value where its reader gives the first,
   # `predicate?` that each only tests what it is given, `partial?` that
   # some rule computes a second column that may have no value,
-  # `stated?` that some rule is a fact, and `small?` that the second column is small wherever the first is.
+  # `stated?` that some rule is a fact, and `small?` that the second
+  # column is small wherever the first is.
   defp inline_relation(index, sources, earlier, st) do
     name = "q#{index}"
     small = Enum.filter(sources, &(&1.type == :int32 and &1.small?))
@@ -311,6 +329,48 @@ defmodule Herbrand.Test.GenerateDialect do
        partial?: kind == 11,
        # The kind that is a fact.
        stated?: kind == 4,
+       small?: true
+     }, st}
+  end
+
+  # An inline relation a rule of which says nothing of a column: its
+  # head holds a variable its body does not name, in the second column
+  # or in both, and the rule holds whatever its reader has there. Beside
+  # it, at times, a rule that stands alone. Drawn apart from the others,
+  # with a reader of its own that leaves such a column unbound
+  # (`loose/2`): it is that reading the reference engine holds to
+  # nothing (`Herbrand.Reference.Inline`), and among the other readers
+  # the relation is seldom the one read so.
+  defp loose_relation(index, sources, st) do
+    name = "q#{index}"
+    [source | _] = Enum.filter(sources, &(&1.type == :int32 and &1.small?))
+    {x, y} = {v("x"), v("y")}
+    {twice, st} = pick(st, 2)
+    {c, st} = one_of(st, [3, 0, 2, 5, -1])
+
+    {head, body} =
+      if twice == 1,
+        do: {[y, y], [atom(source.name, [wild(), wild()])]},
+        else: {[x, y], [atom(source.name, [x, wild()])]}
+
+    standalone = %IR.Rule{
+      heads: [atom(name, [x, y])],
+      body: [atom(source.name, [x, y]), is(:lt, x, int(c))]
+    }
+
+    {beside, st} = one_of(st, [[], [standalone]])
+
+    {%{
+       name: name,
+       statements: [
+         decl(name, :int32, nil, true),
+         %IR.Rule{heads: [atom(name, head)], body: body} | beside
+       ],
+       standalone?: false,
+       gives?: twice == 1,
+       predicate?: false,
+       partial?: false,
+       stated?: false,
        small?: true
      }, st}
   end
@@ -619,6 +679,22 @@ defmodule Herbrand.Test.GenerateDialect do
         body = [atom(source.name, [x, y]), atom(inline.name, [x, wild()])]
         {rule(ctx, [x, y], body, true), st}
     end
+  end
+
+  # A rule of `kept` that reads an inline relation some rule of which
+  # says nothing of a column, with `_` there or with a variable nothing
+  # else gives a value, in either column or both: the row stands where
+  # the relation's other rule holds, or where that rule's body does.
+  defp loose(relation, st) do
+    {x, y, z} = {v("x"), v("y"), v("z")}
+    {args, st} = one_of(st, [[x, z], [z, wild()], [wild(), wild()], [wild(), z], [x, wild()]])
+
+    rule = %IR.Rule{
+      heads: [atom("kept", [x, y])],
+      body: [atom("n", [x, y]), atom(relation.name, args)]
+    }
+
+    {rule, st}
   end
 
   # An inline relation whose rules only test what they are given,
