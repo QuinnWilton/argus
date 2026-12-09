@@ -89,19 +89,6 @@ defmodule Argus.Pipeline.Emit do
     end
   end
 
-  @doc """
-  Emits facts for a single module: its name, its exports (which mark the
-  functions exported), its function definitions, and its Line-chunk
-  table (`BeamSpy.Source.parse_line_table/1`), which resolves line
-  markers to source lines for `line_info`
-  (`Argus.Pipeline.Disassemble.marker_line/2`). Returns a map of relation
-  name to fact rows.
-  """
-  @spec emit_module(atom(), list(), list(), map()) :: Argus.Facts.raw()
-  def emit_module(module, exports, functions, line_table \\ %{}) do
-    emit_functions(module, exports, functions, fn _function -> line_table end, :all)
-  end
-
   # `table_of` gives the line table a function's markers are read in.
   # `mode` is which relations are written: `:all`, `:extracted` (all but
   # the in-process ones) or `:in_process` (those alone).

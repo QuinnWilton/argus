@@ -19,7 +19,12 @@ defmodule Argus.Pipeline.EmitTest do
     exports = Keyword.get(opts, :exports, [{name, arity, entry}])
     line_table = Keyword.get(opts, :line_table, %{})
 
-    Emit.emit_module(mod, exports, [{:function, name, arity, entry, instructions}], line_table)
+    Emit.emit(%{
+      module: mod,
+      exports: exports,
+      functions: [{:function, name, arity, entry, instructions}],
+      line_table: line_table
+    })
   end
 
   describe "module-level facts" do
@@ -33,14 +38,14 @@ defmodule Argus.Pipeline.EmitTest do
 
     test "marks non-exported functions" do
       facts =
-        Emit.emit_module(
-          MyMod,
-          [{:public_fn, 0, 1}],
-          [
+        Emit.emit(%{
+          module: MyMod,
+          exports: [{:public_fn, 0, 1}],
+          functions: [
             {:function, :public_fn, 0, 1, [{:label, 1}, :return]},
             {:function, :private_fn, 0, 2, [{:label, 2}, :return]}
           ]
-        )
+        })
 
       defs = facts[:function_def]
       public = Enum.find(defs, fn [_, _, name, _, _] -> name == "public_fn" end)
@@ -67,7 +72,7 @@ defmodule Argus.Pipeline.EmitTest do
         for {{name, _kind}, label} <- Enum.with_index(names, 1),
             do: {:function, name, 1, label, [{:label, label}, :return]}
 
-      facts = Emit.emit_module(MyMod, [], functions)
+      facts = Emit.emit(%{module: MyMod, functions: functions})
 
       assert Enum.sort(facts[:function_kind]) ==
                Enum.sort(for {name, kind} <- names, do: ["MyMod:#{name}/1", kind])
@@ -95,7 +100,7 @@ defmodule Argus.Pipeline.EmitTest do
               ),
             do: {:function, name, 1, label, [{:label, label}, :return]}
 
-      facts = Emit.emit_module(MyMod, [], functions)
+      facts = Emit.emit(%{module: MyMod, functions: functions})
 
       assert Enum.sort(facts[:closure_of]) == [
                ["MyMod:-MACRO-run/1-fun-0-/1", "MyMod:MACRO-run/1"],
