@@ -385,13 +385,13 @@ defmodule Herbrand.Dl.Parser do
 
   defp directive("comp", ts, ctx, :program, pos) do
     {name, _pos, ts} = identifier(ts, ctx, "a component name")
-    ts = no_type_arguments(ts, ctx, "a component with type parameters")
+    ts = no_type_arguments(ts, ctx)
 
     {parent, ts} =
       case ts do
         [{:":", nil, _} | ts] ->
           {parent, _pos, ts} = identifier(ts, ctx, "the inherited component's name")
-          ts = no_type_arguments(ts, ctx, "a component with type parameters")
+          ts = no_type_arguments(ts, ctx)
 
           case ts do
             [{:",", nil, at} | _] -> unsupported(ctx, at, "a component that inherits several")
@@ -412,7 +412,7 @@ defmodule Herbrand.Dl.Parser do
     {name, _pos, ts} = identifier(ts, ctx, "an instance name")
     ts = expect(ts, :=, ctx, "`=` after the instance's name")
     {component, _pos, ts} = identifier(ts, ctx, "a component name")
-    ts = no_type_arguments(ts, ctx, "a component with type parameters")
+    ts = no_type_arguments(ts, ctx)
     {entry(%IR.Init{name: name, component: component}, ctx, pos), ts}
   end
 
@@ -422,8 +422,13 @@ defmodule Herbrand.Dl.Parser do
   defp directive(name, _ts, ctx, _where, pos),
     do: fail(ctx, pos, "unknown directive `.#{name}`")
 
-  defp no_type_arguments([{:<, nil, at} | _], ctx, what), do: unsupported(ctx, at, what)
-  defp no_type_arguments(ts, _ctx, _what), do: ts
+  # The text's type arguments of a component (`.comp Walk<T>`) are not
+  # read: refused wherever a component's name is written, in its
+  # declaration, its parent and an instance, with the one message.
+  defp no_type_arguments([{:<, nil, at} | _], ctx),
+    do: unsupported(ctx, at, "a component with type parameters")
+
+  defp no_type_arguments(ts, _ctx), do: ts
 
   defp mode([{:ident, "mutable", _} | ts]), do: {:mutable, ts}
   defp mode([{:ident, "static", _} | ts]), do: {:static, ts}
