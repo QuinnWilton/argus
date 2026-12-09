@@ -153,11 +153,11 @@ defmodule Argus.Extractors.ProcessRegistry do
     case mfa do
       # Process.register/2 — Process.register(pid, name), name is x1.
       {Process, :register, 2} ->
-        emit_register(facts, mod_str, ctx, {:x, 1}, "register")
+        emit_register(facts, mod_str, ctx, {:x, 1})
 
       # :erlang.register/2 — :erlang.register(name, pid), name is x0.
       {:erlang, :register, 2} ->
-        emit_register(facts, mod_str, ctx, {:x, 0}, "register")
+        emit_register(facts, mod_str, ctx, {:x, 0})
 
       {mod, func, 3} when mod in [GenServer, GenStateMachine] and func in [:start_link, :start] ->
         maybe_named_start(facts, ctx, Atom.to_string(func), {:x, 2}, {:started, {:x, 0}})
@@ -319,15 +319,17 @@ defmodule Argus.Extractors.ProcessRegistry do
     |> add_fact(:name_lookup, [id, ctx.func_id, "registry_lookup", scope(registry), key, checked])
   end
 
-  defp emit_register(facts, mod_str, ctx, name_reg, method) do
+  # A register/2 call (`Process.register/2` or `:erlang.register/2`), its
+  # name in `name_reg`: a `process_register` row of method `register`.
+  defp emit_register(facts, mod_str, ctx, name_reg) do
     id = InstrId.mint(ctx.func_id, ctx.idx)
     name = resolve_name(ctx.instrs, ctx.idx, name_reg)
 
     facts
     |> track_dynamic(name, ctx, :process_register_name, :process_register)
-    |> add_fact(:process_register, [id, ctx.func_id, name, method])
+    |> add_fact(:process_register, [id, ctx.func_id, name, "register"])
     |> maybe_emit_named_process(mod_str, name)
-    |> emit_creating_operation(ctx, method, {:registered}, name_reg)
+    |> emit_creating_operation(ctx, "register", {:registered}, name_reg)
   end
 
   # Direct register/2 calls inside a module's own code typically register
