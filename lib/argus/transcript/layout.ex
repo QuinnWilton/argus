@@ -137,15 +137,9 @@ defmodule Argus.Transcript.Layout do
     }
   ]
 
-  @laid_out @shapes |> Enum.map(& &1.op) |> Enum.uniq()
-
   @doc "The printed shapes of the opcodes that are laid out, in the order they are tried."
   @spec shapes() :: [shape()]
   def shapes, do: @shapes
-
-  @doc "The opcodes whose operands do not sit where their tuple has them."
-  @spec laid_out() :: [atom()]
-  def laid_out, do: @laid_out
 
   @doc "An instruction's opcode."
   @spec op(instr()) :: atom()

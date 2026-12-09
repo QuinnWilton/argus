@@ -95,6 +95,9 @@ defmodule Argus.Transcript.LayoutTest do
             beam <- Path.wildcard(Path.join([to_string(:code.lib_dir(app)), "ebin", "*.beam"])),
             do: beam
 
+      # The opcodes whose operands do not sit where their tuple has them.
+      laid_out = Layout.shapes() |> Enum.map(& &1.op) |> Enum.uniq()
+
       unknown =
         beams
         |> Task.async_stream(
@@ -103,7 +106,7 @@ defmodule Argus.Transcript.LayoutTest do
 
             for {:function, _name, _arity, _entry, instrs} <- data.functions,
                 instr <- instrs,
-                Layout.op(instr) in Layout.laid_out(),
+                Layout.op(instr) in laid_out,
                 not laid_out?(instr),
                 uniq: true,
                 do: {Layout.op(instr), elem(instr, 1), tuple_size(instr)}
@@ -132,8 +135,7 @@ defmodule Argus.Transcript.LayoutTest do
 
   describe "shapes/0" do
     test "names the opcodes laid out" do
-      assert Layout.laid_out() == [:test, :bif, :gc_bif]
-      assert Enum.all?(Layout.shapes(), &(&1.op in Layout.laid_out()))
+      assert Layout.shapes() |> Enum.map(& &1.op) |> Enum.uniq() == [:test, :bif, :gc_bif]
     end
   end
 end
