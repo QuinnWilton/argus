@@ -272,10 +272,6 @@ defmodule Herbrand.Pass.Constructors do
   defp uses?(%IR.TypeDecl{} = decl), do: Schema.declares?(decl)
   defp uses?(_other), do: false
 
-  @doc "The name of the output that holds the list types a rule would have built past their bound."
-  @spec bound() :: String.t()
-  def bound, do: @bound
-
   @impl true
   def lower(%IR.Program{} = program) do
     %{program: lowered, sources: sources} = lowered(program)

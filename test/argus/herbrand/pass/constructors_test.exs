@@ -854,8 +854,7 @@ defmodule Herbrand.Pass.ConstructorsTest do
 
       assert text =~ ".output herbrand__bound"
 
-      assert Constructors.lowered(Link.link!(Bounds.Walk)).boundary.bound ==
-               Constructors.bound()
+      assert Constructors.lowered(Link.link!(Bounds.Walk)).boundary.bound == "herbrand__bound"
 
       assert Constructors.lowered(Link.link!(Chain)).boundary.bound == nil
     end
