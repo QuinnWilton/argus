@@ -17,6 +17,11 @@ defmodule Argus.Schema.Types do
   are here too: every rule module sees `Argus.Rules.Types`, and host
   code reads a table's fact as the tuple a rule writes
   (`Argus.Tables`).
+
+  A value's id is computed from its type's and constructor's names, so a
+  change to a constructor here moves the ids a facts directory holds: it
+  bumps `Argus.Facts.Format`'s format in the same commit, and a
+  directory written before is refused rather than read as other values.
   """
 
   alias Argus.Schema.Reads

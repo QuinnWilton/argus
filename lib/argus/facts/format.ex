@@ -19,6 +19,12 @@ defmodule Argus.Facts.Format do
   hand, with ids from `Argus.Values.encode/2`, is marked by its maker.
   """
 
+  # The format moves with every change to how a directory's values are
+  # spelled. Most come from `Argus.Schema.Types`: an id is computed from
+  # its type's and constructor's names, so a constructor that is added,
+  # renamed or given other fields there is a new format here, in the same
+  # commit.
+  #
   # 2: an id is the first 128 bits of the value's hash. A directory with
   # no marker was written before there was one, when an id was 64 bits.
   # 3: an id is computed from the names of its value's type and
