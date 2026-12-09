@@ -48,9 +48,30 @@ defmodule Herbrand.Faults do
         name: "inline-unnamed-held",
         what:
           "the reference engine holds a reader's `_` equal to a variable of an inline " <>
-            "rule's head that no literal of the rule names, and so asks it for a value",
+            "rule's head that the rule's body does not name, and so asks it for a value " <>
+            "(a head that holds the variable in two columns)",
         file: "lib/herbrand/reference/inline.ex",
-        old: "        not (is_struct(arg, IR.Wildcard) and is_struct(value, IR.Var)),\n",
+        old: "  defp unread?(%IR.Wildcard{}, %IR.Var{}), do: true\n",
+        new: ""
+      },
+      %{
+        name: "inline-lone-held",
+        what:
+          "the reference engine holds a reader's variable equal to a variable of an " <>
+            "inline rule's head that nothing else in the rule names, and so asks two " <>
+            "variables nothing binds for a value",
+        file: "lib/herbrand/reference/inline.ex",
+        old: "        not (is_struct(value, IR.Var) and named[value.name] == 1),\n",
+        new: ""
+      },
+      %{
+        name: "inline-blank-first-given",
+        what:
+          "the inline pass gives a variable an inline rule's head holds twice a variable " <>
+            "of its own where the reader's `_` comes first, and holds the other column's " <>
+            "argument equal to it: a reader's variable there has no value",
+        file: "lib/herbrand/pass/inline.ex",
+        old: "      |> Enum.sort_by(&match?({%IR.Wildcard{}, %IR.Var{}}, &1))\n",
         new: ""
       },
       %{

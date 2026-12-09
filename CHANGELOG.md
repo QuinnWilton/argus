@@ -154,6 +154,15 @@ which a change appeared; older names and APIs may have changed since then.
   is `x = y`), which gave the variable a value: FlowLog derived a row
   for every `x`, and the reference engine refused the rule.
 
+- A rule of an inline relation that holds a variable of its head in
+  two columns and names it in no literal holds of anything its reader
+  has there, as a column the rule says nothing of does: a reader with
+  `_` in one of the two and a variable nothing else binds in the other
+  (`dup(x, _, z)` or `dup(x, z, _)`, with
+  `rule dup(x, y, y), do: n(x)`) is accepted and runs on both engines.
+  With the `_` first it was `H0602`, and with it last the checker
+  accepted it, FlowLog ran it, and the reference engine refused it.
+
 - A rule that reads an inline relation with a constant where each rule
   of the relation has another (`one(x, 0)`, with `fact one(1, 5)`)
   derives nothing, and is checked all the same, as a rule that a

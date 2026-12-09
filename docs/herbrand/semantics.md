@@ -255,7 +255,10 @@ is given nothing by the `_`.
   is. And a variable of the head that no literal
   of the rule names is in no literal of what is written in, for anything to
   bind: the rule says nothing of that column, and holds whatever its reader
-  has there, `_` included.
+  has there, `_` included. One the head holds in two columns, as in
+  `rule dup(x, y, y), do: n(x)`, holds the two columns equal, and nothing
+  else: where the reader has `_` in one of them, the other holds whatever
+  the reader has there (`dup(x, _, z)` and `dup(x, z, _)` alike).
 - <a id="inline.columns"></a>An inline relation is a relation, and an atom of it an atom: each argument
   is of its column's type, as any atom's is, whatever the relation's rules
   would make of another type written in. An integer of another type than its

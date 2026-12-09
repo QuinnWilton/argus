@@ -351,6 +351,39 @@ defmodule Herbrand.Conformance.Dialect do
         inline: ["small", "between"]
       ),
       c(
+        "an inline rule says nothing of a column its body does not name: its reader's `_` or a variable with no value there holds of every row",
+        ~w[inline.reader],
+        [:inline],
+        @numbers <>
+          """
+          .decl one(x: number, y: number)
+          one(x, y) :- n(x).
+          .decl dup(x: number, y: number, z: number)
+          dup(x, y, y) :- n(x).
+          .decl unread(x: number)
+          .output unread
+          unread(x) :- n(x), one(x, free).
+          .decl blank(x: number)
+          .output blank
+          blank(x) :- n(x), dup(x, free, _).
+          .decl first(x: number)
+          .output first
+          first(x) :- n(x), dup(x, _, free).
+          .decl same(x: number, y: number)
+          .output same
+          same(x, y) :- n(x), n(y), dup(x, y, y).
+          """,
+        %{"n" => [[0], [1]]},
+        {:ok,
+         %{
+           "unread" => [[0], [1]],
+           "blank" => [[0], [1]],
+           "first" => [[0], [1]],
+           "same" => [[0, 0], [0, 1], [1, 0], [1, 1]]
+         }},
+        inline: ["one", "dup"]
+      ),
+      c(
         "an inline relation is read at its columns' types, and its rule compares, converts and widens between them",
         ~w[inline.columns inline.reader integer.widening],
         [:inline, :integer_types],

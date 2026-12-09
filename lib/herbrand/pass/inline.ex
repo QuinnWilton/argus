@@ -611,9 +611,14 @@ defmodule Herbrand.Pass.Inline do
           do: {var, true}
 
     # A head's variable is the atom's argument, wherever the rule names it.
+    # The columns of `_` against a variable come last: a variable the
+    # head holds twice is the argument of the column that reads it, and
+    # given one of its own by a `_` before it, the two would be held
+    # equal and neither have a value.
     {given, equalities, guards, state} =
       args
       |> Enum.zip(head)
+      |> Enum.sort_by(&match?({%IR.Wildcard{}, %IR.Var{}}, &1))
       |> Enum.reduce({%{}, [], [], state}, fn
         # A column the reader does not read, which the rule only takes
         # from one atom, is a column of that atom nothing reads either:

@@ -258,7 +258,7 @@ defmodule Herbrand.Test.Regressions do
     output out
   end
 
-  # The next two hold a variable written once in a reader, which the
+  # The next three hold a variable written once in a reader, which the
   # rule module warns of (`H0613`): written `_`, each is another program
   # (the first is then `:inline_column_unnamed`'s, and the second a `_`
   # under `not`). They are compiled as they are read, the warning
@@ -288,6 +288,20 @@ defmodule Herbrand.Test.Regressions do
   output out
   """
 
+  @inline_column_twice """
+  input pair(a: number, b: number)
+
+  # The rule's head holds `y` in two columns and its body names it
+  # nowhere, and the reader has `_` in one of the two and a variable
+  # nothing gives a value in the other.
+  relation dup(a: number, b: number, c: number), inline: true
+  rule dup(x, y, y), do: pair(x, _)
+
+  relation out(a: number)
+  rule out(a), do: pair(a, _) and dup(a, z, _)
+  output out
+  """
+
   @doc "The regressions' names."
   @spec names() :: [atom(), ...]
   def names,
@@ -308,7 +322,8 @@ defmodule Herbrand.Test.Regressions do
       :inline_width_read,
       :inline_equality_given,
       :inline_column_unread,
-      :inline_negation_gives
+      :inline_negation_gives,
+      :inline_column_twice
     ]
 
   @doc """
@@ -405,7 +420,14 @@ defmodule Herbrand.Test.Regressions do
       a negation of a variable with no value. The checker now refuses
       it (`H0602`), as it refuses any negated atom's. Found by the
       mutation property over the programs of several integer types:
-      the atom that bound the variable deleted.
+      the atom that bound the variable deleted;
+    * `:inline_column_twice` — a column as `:inline_column_unread`'s,
+      of a variable the inline rule's head holds in two columns, read
+      with `_` in one: the reference engine read past the `_`, held the
+      reader's variable equal to the rule's, which it counted as named
+      twice, and refused the rule as unsafe. Found by reading the fix of
+      `:inline_column_unread`, which counted the `_`'s column among
+      those that name the variable.
   """
   @spec program(atom()) :: {Herbrand.IR.Program.t(), Herbrand.Reference.rows()}
   def program(:value_left_unlowered),
@@ -474,6 +496,9 @@ defmodule Herbrand.Test.Regressions do
 
   def program(:inline_negation_gives),
     do: {warned(@inline_negation_gives, "y"), %{"pair" => [[1, 2], [2, 3]]}}
+
+  def program(:inline_column_twice),
+    do: {warned(@inline_column_twice, "z"), %{"pair" => [[1, 2], [2, 3]]}}
 
   def program(:doubling_quieted),
     do: {Herbrand.Link.link!(DoublingQuieted), %{"given" => [[{:unit}], [{:leaf, 1}]]}}

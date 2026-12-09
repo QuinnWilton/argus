@@ -180,19 +180,25 @@ defmodule Herbrand.Reference.Inline do
   defp literal(other, _env, _stack, next), do: {[other], next}
 
   # Each argument held equal to the head's value in its column. A `_`
-  # against a head's variable holds nothing: the body says what the
-  # variable is. And a variable the rule names once, in its head, is in
-  # no literal of the rule for anything to bind: the rule says nothing
-  # of that column, and holds whatever its reader has there, a variable
-  # nothing gives a value included.
+  # against a head's variable reads nothing of it: the body says what
+  # the variable is, or the other columns that hold it do. And a
+  # variable of the head named once among the columns that are read
+  # and the body is held to nothing else: the rule says nothing of that
+  # column, and holds whatever its reader has there, a variable nothing
+  # gives a value included. A variable the head holds twice is one of
+  # those where the reader has `_` in one of the two columns.
   defp held(args, head, body) do
-    named = Enum.frequencies(Enum.flat_map(head ++ body, &IR.variables/1))
+    read = Enum.zip(args, head)
+    read = Enum.reject(read, fn {arg, value} -> unread?(arg, value) end)
+    named = Enum.frequencies(Enum.flat_map(Enum.map(read, &elem(&1, 1)) ++ body, &IR.variables/1))
 
-    for {arg, value} <- Enum.zip(args, head),
-        not (is_struct(arg, IR.Wildcard) and is_struct(value, IR.Var)),
+    for {arg, value} <- read,
         not (is_struct(value, IR.Var) and named[value.name] == 1),
         do: %IR.Compare{op: :eq, left: arg, right: value}
   end
+
+  defp unread?(%IR.Wildcard{}, %IR.Var{}), do: true
+  defp unread?(_arg, _value), do: false
 
   # A value has a value: it is equal to something.
   defp valued(value), do: %IR.Compare{op: :eq, left: %IR.Wildcard{}, right: value}
