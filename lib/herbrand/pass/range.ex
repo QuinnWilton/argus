@@ -183,9 +183,8 @@ defmodule Herbrand.Pass.Range do
   @spec prefix() :: String.t()
   def prefix, do: "herbrand__range"
 
-  @doc "The name of the relation of a type's powers of two."
-  @spec powers(IR.primitive()) :: String.t()
-  def powers(type), do: "herbrand__pow2__#{type}"
+  # The name of the relation of a type's powers of two.
+  defp powers(type), do: "herbrand__pow2__#{type}"
 
   @impl true
   def lower(%IR.Program{} = program) do
