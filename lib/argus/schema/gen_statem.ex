@@ -2,6 +2,10 @@ defmodule Argus.Schema.GenStatem do
   @moduledoc """
   Layer-2 gen_statem facts: states, transitions, timeouts, and handled event types. \
   Exposed through `Argus.Schema`.
+
+  `Argus.Extractors.GenStatem` writes these rows, column for column in
+  the order declared here, and its comment lists the relations by what
+  a row says: a column changed here changes there in the same commit.
   """
 
   @doc "The relations, in the order `Argus.Schema.all/0` lists them."

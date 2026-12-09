@@ -20,6 +20,11 @@ defmodule Argus.Extractors.GenStatem do
   #
   # ## Emitted facts
   #
+  # Each relation is declared, with its columns' types and docs, in
+  # `Argus.Schema.GenStatem`. A column added, dropped or reordered here
+  # changes there in the same commit: the rows are written in the
+  # declaration's order, and the rules read them by it.
+  #
   # - `statem_event_clause(mod, func, event_type)` — a clause head matches this event type
   # - `statem_call_unreplied(mod, func, site, tag)` — a `{:call, from}` clause
   #   whose last pattern test is `site` (comparing against `tag`) returns
