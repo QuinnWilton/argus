@@ -19,6 +19,7 @@ defmodule Argus.Graph.Functions do
   alias Roux.Blob
   alias Roux.Runtime, as: R
 
+  # The producers whose facts depend only on one function's prepared body.
   @local [
     Argus.Extractors.Arguments,
     Argus.Extractors.CallVerdicts,
@@ -46,10 +47,6 @@ defmodule Argus.Graph.Functions do
     Argus.Extractors.Specs,
     Argus.Extractors.Tooling
   ]
-
-  @doc "The producers whose facts depend only on one function's prepared body."
-  @spec local_producers() :: [module()]
-  def local_producers, do: @local
 
   defquery :extraction_disassembly, key: module, store: :none do
     case R.query(db, :module_beam, module) do
