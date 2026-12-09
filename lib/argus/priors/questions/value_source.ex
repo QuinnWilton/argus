@@ -119,6 +119,9 @@ defmodule Argus.Priors.Questions.ValueSource do
   def subjects(facts) do
     index = Code.index(facts)
 
+    # The bounds are `sink_arg_bounded`'s (`Argus.Schema.CallValues`), as
+    # `Argus.Extractors.ParamFlow` writes them: a kind of bound added
+    # there is decided here too, as one that makes a sink harmless or not.
     # A bounded atom or deserialization is no sink; a code sink is one
     # whatever its command (Argus.Rules.Analyses.UnsafeInput's `sink`). An atom made of
     # atoms is reported only where the atoms are a caller's choice or its

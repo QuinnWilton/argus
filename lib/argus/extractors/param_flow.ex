@@ -40,7 +40,10 @@ defmodule Argus.Extractors.ParamFlow do
   #   literal list. `atom_name` is the narrowest of the second: on every path
   #   the argument is exactly the name of an atom that exists
   #   (`Atom.to_string/1` of one, read back in the same encoding), so the
-  #   conversion makes no atom at all, whoever chose it.
+  #   conversion makes no atom at all, whoever chose it. Besides the rules,
+  #   `Argus.Priors.Questions.ValueSource` reads the kind of bound to skip
+  #   a harmless sink: a new kind, or one that comes to mean another set,
+  #   is decided there in the same commit.
   # - `call_arg_chosen(caller, callee, arg_pos)` and `sink_arg_chosen(id,
   #   func, arg_pos)` — the argument is made of an atom an existing-atom
   #   lookup returned (`String.to_existing_atom/1`,

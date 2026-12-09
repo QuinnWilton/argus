@@ -431,6 +431,9 @@ defmodule Argus.Schema.CallValues do
         request parameters.
         """
       },
+      # `Argus.Priors.Questions.ValueSource` skips the sinks a bound makes
+      # harmless, by the bound's kind: a kind added here, or one that
+      # comes to mean another set, is decided there in the same commit.
       %{
         name: :sink_arg_bounded,
         layer: 2,
