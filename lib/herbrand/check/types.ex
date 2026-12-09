@@ -173,13 +173,6 @@ defmodule Herbrand.Check.Types do
   @builtins Herbrand.Vocabulary.functions()
   @own_type Herbrand.Vocabulary.own_type_functions()
 
-  @doc """
-  Whether a function's value has its arguments' one type (`min`, `max`,
-  `range`), which is the type an integer constant among them takes.
-  """
-  @spec own_type?(String.t()) :: boolean()
-  def own_type?(name), do: is_map_key(@own_type, name)
-
   @doc "The name a type is written by."
   @spec name(kind() | tid()) :: String.t()
   def name(:symbol), do: "symbol"
