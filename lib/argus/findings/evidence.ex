@@ -113,14 +113,12 @@ defmodule Argus.Findings.Evidence do
      Enum.reverse(failures)}
   end
 
-  @doc """
-  What a finding row of `relation` joins its evidence by: the relation
-  and the values of the join columns, or nil for a relation with no
-  evidence.
-  """
+  # What a finding row of `relation` joins its evidence by: the relation
+  # and the values of the join columns, or nil for a relation with no
+  # evidence.
   @spec key(joins(), Analysis.output_relation(), Analysis.row()) ::
           {atom(), Analysis.row()} | nil
-  def key(joins, relation, row) do
+  defp key(joins, relation, row) do
     case Map.fetch(joins, relation.name) do
       {:ok, {_evidence_name, positions}} ->
         {relation.name, Enum.map(positions, fn {_, at} -> joined(Enum.at(row, at)) end)}

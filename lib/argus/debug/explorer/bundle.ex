@@ -71,9 +71,9 @@ defmodule Argus.Debug.Explorer.Bundle do
   end
 
   @spec filter!(String.t()) :: [{String.t(), String.t()}]
-  def filter!(""), do: []
+  defp filter!(""), do: []
 
-  def filter!(filter) do
+  defp filter!(filter) do
     case String.split(filter, "=", parts: 2) do
       [column, value] when column != "" -> [{column, value}]
       _ -> raise ArgumentError, "Use column=value, for example kind=never_runs"

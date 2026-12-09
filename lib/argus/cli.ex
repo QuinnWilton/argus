@@ -471,9 +471,9 @@ defmodule Argus.CLI do
 
   defp describe_store_error(reason), do: inspect(reason)
 
-  @doc "argus's version, the runtime's, and the engine toolchain's."
+  # argus's version, the runtime's, and the engine toolchain's.
   @spec version() :: String.t()
-  def version do
+  defp version do
     _ = Application.load(:argus_beam)
     vsn = Application.spec(:argus_beam, :vsn) || ~c"unknown"
     flowlog = "FlowLog #{binary_part(Argus.FlowLog.Native.flowlog_revision(), 0, 12)}"

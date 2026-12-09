@@ -141,9 +141,9 @@ defmodule Argus.Priors.Cache do
     end
   end
 
-  @doc "The generation directory name."
+  # The generation directory name.
   @spec generation_dir(generation()) :: String.t()
-  def generation_dir(%{model: model, question: question, prompt_version: v}) do
+  defp generation_dir(%{model: model, question: question, prompt_version: v}) do
     short = question |> String.replace_prefix("Elixir.", "") |> String.split(".") |> List.last()
     sanitize("#{model}--#{short}--v#{v}")
   end

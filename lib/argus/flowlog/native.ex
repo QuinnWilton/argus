@@ -44,9 +44,9 @@ defmodule Argus.FlowLog.Native do
   @spec digest() :: String.t()
   def digest, do: @digest
 
-  @doc "Every source file, by its path relative to `native/flowlog`, with its content."
+  # Every source file, by its path relative to `native/flowlog`, with its content.
   @spec files() :: EmbeddedTree.files()
-  def files, do: EmbeddedTree.unpack(@payload)
+  defp files, do: EmbeddedTree.unpack(@payload)
 
   @doc """
   The FlowLog revision the toolchain pins, as its `Cargo.toml`s name it.

@@ -75,12 +75,10 @@ defmodule Argus.Extractors.ClauseHeads do
     end
   end
 
-  @doc """
-  The head of the first clause of `name/arity` that takes any call and
-  tests nothing, as the source spells it, or nil.
-  """
+  # The head of the first clause of `name/arity` that takes any call and
+  # tests nothing, as the source spells it, or nil.
   @spec untested(map(), atom(), arity()) :: String.t() | nil
-  def untested(module_data, name, arity) do
+  defp untested(module_data, name, arity) do
     case Helpers.debug_info(module_data) do
       {:ok, {:debug_info_v1, :erl_abstract_code, {forms, _opts}}} when is_list(forms) ->
         erlang(forms, name, arity)

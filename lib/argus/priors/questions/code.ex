@@ -186,11 +186,11 @@ defmodule Argus.Priors.Questions.Code do
     |> Enum.take(limit)
   end
 
-  @doc "Whether a function is the compiler's rather than the author's."
+  # Whether a function is the compiler's rather than the author's.
   @spec generated?(func() | nil) :: boolean()
-  def generated?(nil), do: true
+  defp generated?(nil), do: true
 
-  def generated?(%{name: name}) do
+  defp generated?(%{name: name}) do
     String.starts_with?(name, "-") or String.starts_with?(name, "__") or
       String.starts_with?(name, "MACRO-") or name == "module_info" or
       String.contains?(name, "(overridable")

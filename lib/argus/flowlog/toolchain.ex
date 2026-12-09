@@ -894,14 +894,12 @@ defmodule Argus.FlowLog.Toolchain do
     )
   end
 
-  @doc """
-  How many compiles a build runs at once: `ARGUS_FLOWLOG_BUILD_JOBS`, or
-  as many as there are cores and, at 4 GB each, memory for. A large
-  program's compile holds gigabytes (argus's largest peaks near 7 GB),
-  and a dozen side by side on a laptop would swap rather than finish.
-  """
+  # How many compiles a build runs at once: `ARGUS_FLOWLOG_BUILD_JOBS`, or
+  # as many as there are cores and, at 4 GB each, memory for. A large
+  # program's compile holds gigabytes (argus's largest peaks near 7 GB),
+  # and a dozen side by side on a laptop would swap rather than finish.
   @spec build_jobs() :: pos_integer()
-  def build_jobs do
+  defp build_jobs do
     case Argus.Env.positive(:flowlog_build_jobs) do
       n when is_integer(n) ->
         n

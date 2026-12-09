@@ -105,9 +105,9 @@ defmodule Argus.Project do
   @spec kinds() :: [kind()]
   def kinds, do: Keyword.keys(@adapters)
 
-  @doc "The adapter of `kind`."
+  # The adapter of `kind`.
   @spec adapter(kind()) :: module()
-  def adapter(kind), do: Keyword.fetch!(@adapters, kind)
+  defp adapter(kind), do: Keyword.fetch!(@adapters, kind)
 
   @doc """
   The kind of project at `root`, from the files its build tool keeps

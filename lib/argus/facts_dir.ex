@@ -98,9 +98,8 @@ defmodule Argus.FactsDir do
   # `input_relations/2` for a program as argus's own code names it
   # (`t:Argus.Analysis.Catalog.program/0`): a debug bundle's text and a
   # program the graph keys by its file are asked here.
-  @doc false
   @spec program_inputs(Catalog.program(), keyword()) :: {:ok, [String.t()]} | {:error, term()}
-  def program_inputs(analysis, opts \\ []) do
+  defp program_inputs(analysis, opts) do
     with_program_store(analysis, Keyword.get(opts, :store), fn store ->
       with {:ok, rules_path} <- Catalog.rules_path(analysis, store: store) do
         Argus.FlowLog.input_relations(rules_path, Keyword.take(opts, [:progress]))
@@ -681,9 +680,8 @@ defmodule Argus.FactsDir do
 
   # Derives the values stage into `facts_dir` when one of `analyses` reads
   # it and it is not already there, as `ensure_points_to/3` does.
-  @doc false
   @spec ensure_values(Path.t(), [Catalog.program()], keyword()) :: :ok | {:error, term()}
-  def ensure_values(facts_dir, analyses, opts) do
+  defp ensure_values(facts_dir, analyses, opts) do
     cond do
       Keyword.get(opts, :stage0, :auto) == :provided ->
         :ok
@@ -771,9 +769,8 @@ defmodule Argus.FactsDir do
   # there, as `ensure_stage0/2` does stage 0, and with the same opt-out
   # (`stage0: :provided`). A relation of the stage the directory states
   # itself is kept.
-  @doc false
   @spec ensure_arguments(Path.t(), keyword()) :: :ok | {:error, term()}
-  def ensure_arguments(facts_dir, opts) do
+  defp ensure_arguments(facts_dir, opts) do
     cond do
       Keyword.get(opts, :stage0, :auto) == :provided ->
         :ok

@@ -238,25 +238,23 @@ defmodule Argus.Graph.Pack do
     end
   end
 
-  @doc """
-  Puts back the blobs of `pack` the store lost, by extracting the module
-  `beam_key` again: every producer `query` keeps rows of, as a cold run
-  does, each segment put again and the pack with them. The same beam
-  under the same code makes the same bytes (extraction is
-  deterministic), so they come back under the digests `pack` names:
-  `:ok`; `{:error, {:not_reproduced, made}}` when the extraction made
-  another pack, or the extraction's error.
-
-  Emits `[:argus, :graph, :pack]` when rebuilding a function pack. Reads the
-  graph without edges and records no read of the schema: the entry
-  whose value names `pack` depends on what made it already.
-  """
+  # Puts back the blobs of `pack` the store lost, by extracting the module
+  # `beam_key` again: every producer `query` keeps rows of, as a cold run
+  # does, each segment put again and the pack with them. The same beam
+  # under the same code makes the same bytes (extraction is
+  # deterministic), so they come back under the digests `pack` names:
+  # `:ok`; `{:error, {:not_reproduced, made}}` when the extraction made
+  # another pack, or the extraction's error.
+  #
+  # Emits `[:argus, :graph, :pack]` when rebuilding a function pack. Reads the
+  # graph without edges and records no read of the schema: the entry
+  # whose value names `pack` depends on what made it already.
   @spec restore(
           Roux.Database.t(),
           {:module_facts | :module_in_process, term()},
           Blob.digest()
         ) :: :ok | {:error, term()}
-  def restore(db, {query, beam_key}, pack) do
+  defp restore(db, {query, beam_key}, pack) do
     {result, _reads} =
       Argus.Schema.Reads.isolated(fn ->
         Runtime.untracked(fn ->

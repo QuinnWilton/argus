@@ -24,16 +24,14 @@ defmodule Argus.Pipeline.Emit.Applies do
   alias Argus.Extractor.Resolve
   alias Argus.InstrId
 
-  @doc """
-  The target of the apply at `idx` of `instrs`, or `:error` when it is
-  not an apply or its target does not resolve.
-  """
+  # The target of the apply at `idx` of `instrs`, or `:error` when it is
+  # not an apply or its target does not resolve.
   @spec resolve([tuple() | atom()], non_neg_integer(), tuple() | atom()) ::
           {:ok, {module(), atom(), arity()}} | :error
-  def resolve(instrs, idx, {:apply, n}), do: module_function(instrs, idx, n, n)
-  def resolve(instrs, idx, {:apply_last, n, _dealloc}), do: module_function(instrs, idx, n, n)
+  defp resolve(instrs, idx, {:apply, n}), do: module_function(instrs, idx, n, n)
+  defp resolve(instrs, idx, {:apply_last, n, _dealloc}), do: module_function(instrs, idx, n, n)
 
-  def resolve(instrs, idx, instr) do
+  defp resolve(instrs, idx, instr) do
     case Helpers.match_remote_call(instr) do
       {:ok, :erlang, :apply, 3} ->
         case Resolve.list_length(instrs, idx, {:x, 2}) do

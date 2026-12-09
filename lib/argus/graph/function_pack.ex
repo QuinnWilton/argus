@@ -93,10 +93,9 @@ defmodule Argus.Graph.FunctionPack do
     end)
   end
 
-  @doc false
   @spec rebuild(Roux.Database.t(), term(), Pack.kind()) ::
           {:ok, Pack.t(), [Roux.Blob.digest()]} | {:error, term()}
-  def rebuild(db, module, kind) do
+  defp rebuild(db, module, kind) do
     with {:ok, _pack, held} = result <- R.query(db, :extraction_pack, {module, kind}) do
       if Enum.all?(held, &Roux.Blob.member?(db.blob, &1)),
         do: result,

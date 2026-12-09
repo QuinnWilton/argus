@@ -250,15 +250,13 @@ defmodule Argus.Extractors.ErrorHandling.Boundary do
               String.to_atom(name)
             end)
 
-  @doc """
-  Whether the region `visited` is straight-line code that builds and
-  emits log lines and does nothing else that can raise: every call or
-  raising instruction in it other than a log call is pure and produces a
-  value that reaches a log call's arguments.
-  """
+  # Whether the region `visited` is straight-line code that builds and
+  # emits log lines and does nothing else that can raise: every call or
+  # raising instruction in it other than a log call is pure and produces a
+  # value that reaches a log call's arguments.
   @spec log_region?(Enumerable.t(non_neg_integer()), tuple(), %{pos_integer() => pos_integer()}) ::
           boolean()
-  def log_region?(visited, table, line_table) do
+  defp log_region?(visited, table, line_table) do
     set = MapSet.new(visited)
 
     with true <- map_size(line_table) > 0,
