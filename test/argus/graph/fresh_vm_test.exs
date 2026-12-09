@@ -180,7 +180,7 @@ defmodule Argus.Graph.FreshVmTest do
     db = Graph.new_db(%{caller: path}, store: Roux.Blob.open!(store))
 
     try do
-      {:ok, _} = Argus.Graph.Extraction.module_facts(db, Path.expand(path))
+      {:ok, _} = Argus.Graph.FunctionPack.module_facts(db, Path.expand(path))
       # The event is VM-wide: other tests' graphs extract beside this one.
       for {module} <- :ets.tab2list(table), module == :argus_fresh_vm_caller, do: module
     after

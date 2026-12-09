@@ -7,7 +7,7 @@ defmodule Argus.Graph.SitesTest do
 
   use ExUnit.Case, async: true
 
-  alias Argus.Graph.{Extraction, Pack, Sites}
+  alias Argus.Graph.{FunctionPack, Pack, Sites}
   alias Argus.InstrId
   alias Argus.Test.Graph
   alias Roux.Runtime
@@ -15,7 +15,7 @@ defmodule Argus.Graph.SitesTest do
   @moduletag :tmp_dir
 
   defp ids(db, key, relations) do
-    {:ok, %{pack: pack}} = Extraction.module_facts(db, key)
+    {:ok, %{pack: pack}} = FunctionPack.module_facts(db, key)
     {:ok, chunks} = Pack.read_chunks(db, :module_facts, key, pack, relations)
     for {_relation, chunk} <- chunks, [id | _] <- Argus.Tsv.decode(chunk), do: id
   end

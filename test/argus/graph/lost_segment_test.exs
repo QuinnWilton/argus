@@ -44,7 +44,7 @@ defmodule Argus.Graph.LostSegmentTest do
     db = Graph.new_db(%{module => path(module)}, store: Blob.open!(store))
 
     try do
-      {:ok, %{pack: pack}} = Argus.Graph.Extraction.module_facts(db, path(module))
+      {:ok, %{pack: pack}} = Argus.Graph.FunctionPack.module_facts(db, path(module))
       {:ok, index} = Blob.get_term(db.blob, pack)
       [segment] = for {:base, segment, _relations} <- index, do: segment
       if is_binary(segment), do: segment, else: pack

@@ -1,7 +1,7 @@
 defmodule Argus.Graph.Extraction do
   @moduledoc false
 
-  # The producers used by the extraction graph. Query entry points delegate to
+  # The producers used by the extraction graph. Its queries live in
   # `Argus.Graph.FunctionPack`, which assembles cached function and producer facts.
 
   @doc "Every producer the graph extracts: `:base` and `extractors/0`, in that order."
@@ -28,11 +28,4 @@ defmodule Argus.Graph.Extraction do
     |> Enum.uniq()
     |> Enum.sort()
   end
-
-  @spec module_facts(Roux.Database.t(), term()) :: {:ok, Argus.Graph.Pack.t()} | {:error, term()}
-  defdelegate module_facts(db, key), to: Argus.Graph.FunctionPack
-
-  @spec module_semantic(Roux.Database.t(), term()) ::
-          {:ok, %{atom() => binary()}} | {:error, term()}
-  defdelegate module_semantic(db, key), to: Argus.Graph.FunctionPack
 end

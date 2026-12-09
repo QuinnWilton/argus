@@ -41,7 +41,7 @@ defmodule Argus.Graph.TraceGoneTest do
       )
 
     try do
-      {:ok, facts} = Argus.Graph.Extraction.module_facts(db, Path.expand(path()))
+      {:ok, facts} = Argus.Graph.FunctionPack.module_facts(db, Path.expand(path()))
       {facts, extracted?()}
     after
       :telemetry.detach(handler)

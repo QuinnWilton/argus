@@ -10,7 +10,7 @@ defmodule Argus.Graph.SpecsSourceTest do
   # The query log counts executions across the node's databases.
   use ExUnit.Case, async: false
 
-  alias Argus.Graph.{Extraction, Relations}
+  alias Argus.Graph.{FunctionPack, Relations}
   alias Argus.Specs.Source
   alias Argus.Test.{Graph, Projects}
   alias Roux.QueryLog
@@ -69,7 +69,7 @@ defmodule Argus.Graph.SpecsSourceTest do
     key = Path.expand(ledger)
 
     try do
-      {:ok, _} = Extraction.module_facts(db, key)
+      {:ok, _} = FunctionPack.module_facts(db, key)
       assert {:ok, deps} = Roux.Memo.dependencies(db, {:installed_specs, :telemetry})
       assert {:input, :app_code, telemetry} in deps
 
@@ -77,7 +77,7 @@ defmodule Argus.Graph.SpecsSourceTest do
 
       try do
         :ok = Roux.Input.set(db, :app_code, telemetry, "telemetry rebuilt")
-        {:ok, _} = Extraction.module_facts(db, key)
+        {:ok, _} = FunctionPack.module_facts(db, key)
 
         assert :telemetry in QueryLog.executions(log, :installed_specs)
         # Its specs came out equal: the module is not extracted again.

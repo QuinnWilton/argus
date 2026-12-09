@@ -20,7 +20,7 @@ defmodule Argus.Graph.SpecsTest do
 
   alias Argus.Test.Facts, as: TestFacts
 
-  alias Argus.Graph.Extraction
+  alias Argus.Graph.FunctionPack
   alias Argus.Test.Graph
   alias Roux.QueryLog
 
@@ -154,7 +154,7 @@ defmodule Argus.Graph.SpecsTest do
       :argus_beam |> :code.lib_dir() |> List.to_string() |> Path.join("ebin") |> Path.expand()
 
     try do
-      for key <- Map.values(paths), do: {:ok, _} = Extraction.module_facts(db, key)
+      for key <- Map.values(paths), do: {:ok, _} = FunctionPack.module_facts(db, key)
 
       # The specs of `Argus.Schema.names/0` were read off the code
       # path, from argus's own directory.
@@ -169,7 +169,7 @@ defmodule Argus.Graph.SpecsTest do
         :ok = Roux.Input.set(db, :app_code, argus, "argus rebuilt")
 
         for key <- Map.values(paths),
-            do: {:ok, _} = Extraction.module_facts(db, key)
+            do: {:ok, _} = FunctionPack.module_facts(db, key)
 
         assert :installed_specs
                |> then(&QueryLog.executions(log, &1))
