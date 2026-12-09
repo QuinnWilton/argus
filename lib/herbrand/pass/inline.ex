@@ -290,14 +290,14 @@ defmodule Herbrand.Pass.Inline do
   end
 
   # The relations a body reads other than by a positive atom, less the
-  # negated tests (`negated_test?/2`).
+  # negated tests (`tested_in?/2`).
   defp as_relation(body, tests) do
     Enum.flat_map(body, fn
       %IR.Atom{args: args} ->
         args |> IR.values() |> Enum.flat_map(&aggregate_reads/1)
 
       %IR.Not{literal: %IR.Atom{relation: name, args: args}} = negation ->
-        if(negated_test?(negation, tests, :tests), do: [], else: [name]) ++
+        if(tested_in?(negation, tests), do: [], else: [name]) ++
           (args |> IR.values() |> Enum.flat_map(&aggregate_reads/1))
 
       %IR.Not{literal: literal} ->
@@ -328,9 +328,10 @@ defmodule Herbrand.Pass.Inline do
 
   defp aggregate_reads(value), do: value |> IR.parts() |> Enum.flat_map(&aggregate_reads/1)
 
-  # Whether a negated atom is of a relation of tests and gives every
-  # column a value.
-  defp negated_test?(%IR.Not{literal: %IR.Atom{relation: name, args: args}}, tests, :tests),
+  # Whether a negated atom is of a relation of `tests` and gives every
+  # column a value: what `negated_test?/2` asks of the atom once the
+  # relations of tests are found.
+  defp tested_in?(%IR.Not{literal: %IR.Atom{relation: name, args: args}}, tests),
     do: is_map_key(tests, key(name)) and not Enum.any?(IR.values(args), &blank?/1)
 
   defp blank?(%IR.Wildcard{}), do: true
@@ -440,7 +441,7 @@ defmodule Herbrand.Pass.Inline do
   @spec negated_test?(IR.Not.t(), env()) :: boolean()
   def negated_test?(%IR.Not{literal: %IR.Atom{relation: name}} = negation, %{} = env) do
     case env[key(name)] do
-      %{test?: true} -> negated_test?(negation, %{key(name) => true}, :tests)
+      %{test?: true} -> tested_in?(negation, %{key(name) => true})
       _other -> false
     end
   end
