@@ -97,16 +97,23 @@ defmodule Herbrand.Test.GenerateDialect do
       end)
 
     # At times an inline relation a rule of which says nothing of a
-    # column, which `kept` then reads with that column unbound.
-    {inline, loose, st} =
+    # column, which `kept` then reads with that column unbound. One
+    # whose head casts the variable is read by `kept` alone: another
+    # reader with a variable against the cast and none against the
+    # variable is refused (`H0602`), an equality gives no value through
+    # a cast.
+    {inline, apart, loose, st} =
       case pick(st, 4) do
         {3, st} ->
           {relation, st} = loose_relation(length(inline), sources, st)
           {read, st} = loose(relation, st)
-          {inline ++ [relation], [read], st}
+
+          if relation.cast?,
+            do: {inline, [relation], [read], st},
+            else: {inline ++ [relation], [], [read], st}
 
         {_none, st} ->
-          {inline, [], st}
+          {inline, [], [], st}
       end
 
     {count, st} = pick(st, 5)
@@ -128,7 +135,7 @@ defmodule Herbrand.Test.GenerateDialect do
         %IR.Relation{name: "s", fields: [%IR.Field{name: "a", type: :symbol}], mode: :mutable},
         %IR.Input{relation: "s"}
       ] ++
-        Enum.flat_map(inline, & &1.statements) ++
+        Enum.flat_map(inline ++ apart, & &1.statements) ++
         Enum.flat_map(relations, & &1.statements) ++
         [
           decl("kept", :int32),
@@ -143,7 +150,7 @@ defmodule Herbrand.Test.GenerateDialect do
     %{
       program: %IR.Program{statements: statements},
       inputs: inputs,
-      standalone?: Enum.all?(inline, & &1.standalone?)
+      standalone?: Enum.all?(inline ++ apart, & &1.standalone?)
     }
   end
 
@@ -335,7 +342,8 @@ defmodule Herbrand.Test.GenerateDialect do
 
   # An inline relation a rule of which says nothing of a column: its
   # head holds a variable its body does not name, in the second column
-  # or in both, and the rule holds whatever its reader has there. Beside
+  # or in both (in the first as a cast of it, `as(y, int32)`, at times),
+  # and the rule holds whatever its reader has there. Beside
   # it, at times, a rule that stands alone. Drawn apart from the others,
   # with a reader of its own that leaves such a column unbound
   # (`loose/2`): it is that reading the reference engine holds to
@@ -345,13 +353,15 @@ defmodule Herbrand.Test.GenerateDialect do
     name = "q#{index}"
     [source | _] = Enum.filter(sources, &(&1.type == :int32 and &1.small?))
     {x, y} = {v("x"), v("y")}
-    {twice, st} = pick(st, 2)
+    {shape, st} = one_of(st, [:once, :twice, :cast])
     {c, st} = one_of(st, [3, 0, 2, 5, -1])
 
     {head, body} =
-      if twice == 1,
-        do: {[y, y], [atom(source.name, [wild(), wild()])]},
-        else: {[x, y], [atom(source.name, [x, wild()])]}
+      case shape do
+        :once -> {[x, y], [atom(source.name, [x, wild()])]}
+        :twice -> {[y, y], [atom(source.name, [wild(), wild()])]}
+        :cast -> {[%IR.Cast{expr: y, type: :int32}, y], [atom(source.name, [wild(), wild()])]}
+      end
 
     standalone = %IR.Rule{
       heads: [atom(name, [x, y])],
@@ -367,7 +377,8 @@ defmodule Herbrand.Test.GenerateDialect do
          %IR.Rule{heads: [atom(name, head)], body: body} | beside
        ],
        standalone?: false,
-       gives?: twice == 1,
+       gives?: shape != :once,
+       cast?: shape == :cast,
        predicate?: false,
        partial?: false,
        stated?: false,
@@ -687,7 +698,12 @@ defmodule Herbrand.Test.GenerateDialect do
   # the relation's other rule holds, or where that rule's body does.
   defp loose(relation, st) do
     {x, y, z} = {v("x"), v("y"), v("z")}
-    {args, st} = one_of(st, [[x, z], [z, wild()], [wild(), wild()], [wild(), z], [x, wild()]])
+    # Against a cast, a reader that reads the column is held to the
+    # cast's value, which gives its variable none: only `_` there.
+    {args, st} =
+      if relation.cast?,
+        do: one_of(st, [[wild(), wild()], [wild(), z]]),
+        else: one_of(st, [[x, z], [z, wild()], [wild(), wild()], [wild(), z], [x, wild()]])
 
     rule = %IR.Rule{
       heads: [atom("kept", [x, y])],

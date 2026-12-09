@@ -127,9 +127,10 @@ defmodule Herbrand.DialectPropertyTest do
     loose_read =
       Enum.count(programs, fn program ->
         twice =
-          for %IR.Rule{heads: [%IR.Atom{relation: "q" <> _ = name, args: [same, same]}]} = rule <-
+          for %IR.Rule{heads: [%IR.Atom{relation: "q" <> _ = name, args: [first, same]}]} = rule <-
                 program.statements,
               is_struct(same, IR.Var),
+              first == same,
               same.name not in Enum.flat_map(rule.body, &IR.variables/1),
               do: name
 
@@ -145,6 +146,28 @@ defmodule Herbrand.DialectPropertyTest do
       end)
 
     assert loose_read > 15
+
+    # The same reading where the head's first column is a cast of the
+    # variable: a `_` against a value that always has one reads nothing.
+    cast_read =
+      Enum.count(programs, fn program ->
+        cast =
+          for %IR.Rule{
+                heads: [%IR.Atom{relation: "q" <> _ = name, args: [%IR.Cast{expr: same}, same]}]
+              } <-
+                program.statements,
+              do: name
+
+        Enum.any?(program.statements, fn
+          %IR.Rule{body: [_source, %IR.Atom{relation: read, args: [%IR.Wildcard{}, _]}]} ->
+            read in cast
+
+          _other ->
+            false
+        end)
+      end)
+
+    assert cast_read > 8
     assert count.(&match?(%IR.Relation{fields: [%IR.Field{type: :f64} | _], mode: nil}, &1)) > 200
     assert count.(&match?(%IR.Fact{args: [%IR.Float{} | _]}, &1)) > 15
 
