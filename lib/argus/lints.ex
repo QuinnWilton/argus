@@ -57,12 +57,10 @@ defmodule Argus.Lints do
     {Argus.Schema.names(), Argus.Schema.in_process_only(), generated_modules()}
   end
 
-  @doc """
-  Every rule of a linked program with its id: a top-level rule's
-  `[index]`, a component's rule's `[index, member]`.
-  """
+  # Every rule of a linked program with its id: a top-level rule's
+  # `[index]`, a component's rule's `[index, member]`.
   @spec rules(Herbrand.Link.Linked.t()) :: [{IR.Rule.t(), IR.id()}]
-  def rules(linked) do
+  defp rules(linked) do
     linked.program.statements
     |> Enum.with_index()
     |> Enum.flat_map(fn
