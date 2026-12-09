@@ -46,8 +46,8 @@ defmodule Argus.Pipeline.Forwarders do
   #
   # ## Which functions
   #
-  # What a helper does for its caller is its summary (`summary/1`), read
-  # from the helper alone. A function is such a helper only when:
+  # What a helper does for its caller is its summary (`tagged_summary/2`),
+  # read from the helper alone. A function is such a helper only when:
   #
   # - no code out of the module's own local calls can reach it, and one
   #   does: it is not exported and no fun is made of it (`closed/1`), so
@@ -81,16 +81,6 @@ defmodule Argus.Pipeline.Forwarders do
 
   @typedoc "A function as the disassembly holds it."
   @type function_form :: {:function, atom(), arity(), non_neg_integer(), [term()]}
-
-  @typedoc """
-  What a helper does for its caller: the instructions of its body, in
-  order, and how it ends: by returning, or with a tail call of another
-  module's function.
-  """
-  @type summary :: %{
-          body: [Instr.instr()],
-          ending: :return | {:call, arity(), {:extfunc, module(), atom(), arity()}}
-        }
 
   @typedoc """
   Where an instruction of a presented function came from: its index in
@@ -171,21 +161,6 @@ defmodule Argus.Pipeline.Forwarders do
         do: {index, helper, helper_index, depth, at}
   end
 
-  @doc """
-  The summary of each helper of the module that is read at its callers,
-  by name and arity.
-  """
-  @spec summaries(map()) :: %{{atom(), arity()} => summary()}
-  def summaries(%{functions: functions} = data) do
-    tagged =
-      for {:function, name, arity, entry, instrs} <- functions,
-          do: {name, arity, entry, Enum.with_index(instrs)}
-
-    Map.new(tagged_summaries(data, tagged), fn {key, %{body: body, ending: {ending, _chain}}} ->
-      {key, %{body: Enum.map(body, &elem(&1, 0)), ending: ending}}
-    end)
-  end
-
   defp tagged_summaries(%{module: module} = data, tagged) do
     functions = for {name, arity, entry, instrs} <- tagged, do: plain(name, arity, entry, instrs)
     closed = closed(%{data | functions: functions})
@@ -237,23 +212,14 @@ defmodule Argus.Pipeline.Forwarders do
         do: {name, arity}
   end
 
-  @doc """
-  What a function's body does for its caller, when it is one straight
-  line: `{:ok, summary}`, or `:error` for a function of its own.
-  """
-  @spec summary([term()]) :: {:ok, summary()} | :error
-  def summary(instrs) do
-    with {:ok, %{body: body, ending: {ending, _chain}}} <-
-           tagged_summary(nil, Enum.with_index(instrs)) do
-      {:ok, %{body: Enum.map(body, &elem(&1, 0)), ending: ending}}
-    end
-  end
-
-  # The summary with, beside each instruction, the helpers it stands in
-  # once it is read at a caller of `helper`: this helper for its own,
-  # and for one read into it from another, that one's and then this
-  # one's, at the call it took the place of.
-  @spec tagged_summary({atom(), arity()} | nil, [tagged()]) ::
+  # What a helper does for its caller, when its body is one straight
+  # line: the instructions of its body, in order, and how it ends (by
+  # returning, or with a tail call of another module's function); `:error`
+  # for a function of its own. Beside each instruction are the helpers it
+  # stands in once it is read at a caller of `helper`: this helper for
+  # its own, and for one read into it from another, that one's and then
+  # this one's, at the call it took the place of.
+  @spec tagged_summary({atom(), arity()}, [tagged()]) ::
           {:ok, %{body: [{term(), chain()}], ending: {term(), chain()}}} | :error
   defp tagged_summary(helper, instrs) do
     case Enum.drop_while(instrs, &(not match?({{:func_info, _, _, _}, _}, &1))) do

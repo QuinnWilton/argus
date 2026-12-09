@@ -315,7 +315,6 @@ defmodule Argus.Pipeline.ForwardersTest do
   test "a fixture module presented is presented no further" do
     for data <- fixtures() do
       presented = Forwarders.present(data)
-      assert Forwarders.summaries(presented) == %{}
       assert Forwarders.present(presented) == %{presented | inlined: %{}}
     end
   end
