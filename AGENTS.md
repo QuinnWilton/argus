@@ -42,10 +42,11 @@ one).
 
 Three, in order of how often they run. `dev/gate.sh` runs all of them for a
 commit: `dev/gate.sh --fast DIR` is the fast check with the generated rules
-and the documentation, and `dev/gate.sh DIR` the whole gate (the suite, the
-scenarios' whole product, parity, Herbrand's exported suite at its seeds
-and under its faults, the milestone report, the floor toolchain's suite
-last). It refuses a tree that differs from its tip, changes nothing in it,
+and the documentation, and `dev/gate.sh DIR` the gate at a tip: the fast
+check, the suite, and what CI does not run (the scenarios' whole product,
+the other toolchain's fixtures, Herbrand's export under its faults, the
+milestone report). CI runs parity and the floor toolchain's suite on every
+push and the export's seeds nightly; a step named runs here too. It refuses a tree that differs from its tip, changes nothing in it,
 and writes each step's log and a `summary` line (the step, its exit status,
 its seconds, the commit) to `DIR`, which is outside the checkout. A step
 that failed is fixed, committed and run alone: `dev/gate.sh DIR suite`. CI

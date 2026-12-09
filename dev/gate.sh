@@ -18,11 +18,13 @@
 # suite_without_scenarios, scenarios_full, parity, toolchains, export,
 # seeds, faults, milestone, floor.
 #
-# The gate is of a commit, so it refuses a tree that differs from its tip
-# (an untracked file counts): OUT_DIR/tip holds the commit, OUT_DIR/tree
-# says `clean` or `dirty`, and OUT_DIR/status what differed. It never
-# changes the tree: no rebase, no stash, no checkout. OUT_DIR is therefore
-# outside the checkout, or somewhere the checkout ignores.
+# With no step named, the gate runs the fast check, the suite on the
+# current toolchain, the steps only a desk runs (scenarios_full,
+# toolchains, faults, milestone) and export, which faults runs in. It
+# leaves out parity and floor, which CI runs on every push
+# (.github/workflows/ci.yml), seeds, which CI runs nightly (seeds.yml),
+# and suite_without_scenarios, the suite a second time, which is named
+# after a change to how tests share state.
 #
 # What differs between machines is read from the environment:
 #
@@ -46,6 +48,7 @@
 set -u
 
 all_steps="format compile prod credo dialyzer genrules docs suite suite_without_scenarios scenarios_full parity toolchains export seeds faults milestone floor"
+default_steps="format compile prod credo dialyzer genrules docs suite scenarios_full toolchains export faults milestone"
 fast_steps="format compile prod credo dialyzer genrules docs"
 
 usage() {
@@ -98,7 +101,7 @@ if $fast; then
 elif [ $# -gt 0 ]; then
   selected=$*
 else
-  selected=$all_steps
+  selected=$default_steps
 fi
 
 # The repository is the one this script is in, wherever it is run from.
