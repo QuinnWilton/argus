@@ -20,7 +20,8 @@ defmodule Argus.Test.Rows do
 
     results
     |> Map.get(relation, [])
-    |> Argus.Relation.select(fields!(analysis, relation), where: where, drop: drop)
+    |> Argus.Relation.stream(fields!(analysis, relation), where: where, drop: drop)
+    |> Enum.to_list()
   end
 
   defp fields!(analysis, relation) do

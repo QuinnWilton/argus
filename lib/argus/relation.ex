@@ -8,10 +8,6 @@ defmodule Argus.Relation do
   # Selection preserves row order. Unknown columns and malformed rows raise
   # rather than silently selecting the wrong tuple.
 
-  @doc "Select matching rows, optionally dropping named columns."
-  @spec select(Enumerable.t(), [atom() | String.t()], keyword()) :: [[String.t()]]
-  def select(rows, fields, opts \\ []), do: rows |> stream(fields, opts) |> Enum.to_list()
-
   @doc "Lazy selection: validates column names once, then checks each row's width."
   @spec stream(Enumerable.t(), [atom() | String.t()], keyword()) :: Enumerable.t()
   def stream(rows, fields, opts \\ []) do

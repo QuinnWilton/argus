@@ -6,25 +6,28 @@ defmodule Argus.RelationTest do
   test "filters by name, accepts alternatives and drops columns without reordering" do
     rows = [["A", "safe", "1"], ["B", "leak", "2"], ["C", "unknown", "3"]]
 
-    assert Relation.select(rows, [:mod, :kind, :site],
-             where: [{"kind", ["leak", "unknown"]}],
-             drop: [:kind]
-           ) == [["B", "2"], ["C", "3"]]
+    selected =
+      Relation.stream(rows, [:mod, :kind, :site],
+        where: [{"kind", ["leak", "unknown"]}],
+        drop: [:kind]
+      )
+
+    assert Enum.to_list(selected) == [["B", "2"], ["C", "3"]]
   end
 
   test "validates names even for empty relations" do
     assert_raise ArgumentError, ~r/unknown column missing/, fn ->
-      Relation.select([], [:site], where: [missing: "x"])
+      Relation.stream([], [:site], where: [missing: "x"])
     end
 
     assert_raise ArgumentError, ~r/unknown column missing/, fn ->
-      Relation.select([], [:site], drop: [:missing])
+      Relation.stream([], [:site], drop: [:missing])
     end
   end
 
   test "malformed rows are errors, not absent matches" do
     assert_raise ArgumentError, ~r/expected 2 columns/, fn ->
-      Relation.select([["a"]], [:func, :site], where: [func: "b"])
+      [["a"]] |> Relation.stream([:func, :site], where: [func: "b"]) |> Enum.to_list()
     end
   end
 
