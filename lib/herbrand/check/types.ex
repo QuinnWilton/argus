@@ -1932,14 +1932,13 @@ defmodule Herbrand.Check.Types do
   # Values
   # ---------------------------------------------------------------------------
 
-  @doc "The kind two kinds make together, or `nil` when they do not mix."
-  @spec merge(kind(), kind()) :: kind() | nil
-  def merge(same, same), do: same
-  def merge(:int_lit, other), do: if(spelled_by_integers?(other), do: other)
-  def merge(other, :int_lit), do: if(spelled_by_integers?(other), do: other)
-  def merge(:float_lit, other) when other in [:f32, :f64], do: other
-  def merge(other, :float_lit) when other in [:f32, :f64], do: other
-  def merge(_one, _other), do: nil
+  # The kind two kinds make together, or `nil` when they do not mix.
+  defp merge(same, same), do: same
+  defp merge(:int_lit, other), do: if(spelled_by_integers?(other), do: other)
+  defp merge(other, :int_lit), do: if(spelled_by_integers?(other), do: other)
+  defp merge(:float_lit, other) when other in [:f32, :f64], do: other
+  defp merge(other, :float_lit) when other in [:f32, :f64], do: other
+  defp merge(_one, _other), do: nil
 
   # The kind two kinds meet at where a rule computes with both or
   # compares them: the one they make together, or, for two integer
@@ -2058,11 +2057,10 @@ defmodule Herbrand.Check.Types do
   # and `id128`, whose values are written as the numbers their bits make.
   defp spelled_by_integers?(type), do: integer?(type) or type == :id128
 
-  @doc "Whether a value of `kind` can stand where `expected` is held."
-  @spec fits?(kind(), data()) :: boolean()
-  def fits?(:int_lit, expected), do: spelled_by_integers?(expected)
-  def fits?(:float_lit, expected), do: expected in [:f32, :f64]
-  def fits?(kind, expected), do: kind == expected
+  # Whether a value of `kind` can stand where `expected` is held.
+  defp fits?(:int_lit, expected), do: spelled_by_integers?(expected)
+  defp fits?(:float_lit, expected), do: expected in [:f32, :f64]
+  defp fits?(kind, expected), do: kind == expected
 
   defp defaulted(:int_lit), do: :int32
   defp defaulted(:float_lit), do: :f32
