@@ -227,6 +227,8 @@ defmodule Argus.Analysis do
     * `c:inputs/0` (optional) is the rows of the program's own inputs.
       A caller replaces a relation's with `{MyApp.Analyses.Slow,
       inputs: %{threshold: [[500]]}}` where it names the analysis.
+      Rows read from the project the run analyzes (what its sources
+      say) are `c:project_inputs/1`'s instead, which is handed the project.
 
   #### Several names over one program
 
@@ -439,6 +441,15 @@ defmodule Argus.Analysis do
   @callback inputs() :: inputs()
 
   @doc """
+  Rows for the inputs of the program's own, read from the project the
+  run analyzes (`t:project/0`): what its sources or its build say,
+  which its beams do not. Called once a run, as the run loads the
+  analysis, and never where a configuration is read. A relation's rows
+  here replace `c:inputs/0`'s, and a caller's `inputs:` replaces both.
+  """
+  @callback project_inputs(project()) :: inputs()
+
+  @doc """
   Converts one output-relation row into finding attributes.
 
   Receives the relation name (as declared in `output_relations/0`) and the
@@ -488,7 +499,7 @@ defmodule Argus.Analysis do
   """
   @callback kind(relation :: atom(), row :: row()) :: String.t() | nil
 
-  @optional_callbacks analyses: 1, inputs: 0, finding: 2, evidence: 2, kind: 2
+  @optional_callbacks analyses: 1, inputs: 0, project_inputs: 1, finding: 2, evidence: 2, kind: 2
 
   # Public API types.
 
@@ -506,6 +517,12 @@ defmodule Argus.Analysis do
   (`options:`, a keyword list).
   """
   @type packaged :: module() | {module(), [inputs: inputs(), options: keyword()]}
+
+  @typedoc """
+  The project a run analyzes, as `c:project_inputs/1` is handed it: `root`,
+  its directory (a run of `Argus.run_analyses/2`, the current one).
+  """
+  @type project :: %{root: Path.t()}
 
   @typedoc """
   Rows for the inputs of a rule module's own, by relation: each row a

@@ -173,7 +173,7 @@ defmodule Argus.Run.Core do
   # that names no package's analysis clears.
   defp units(db, entries) do
     specs = for {spec, _names} <- entries, do: spec
-    loaded = Packaged.load_each(specs, store: db.blob)
+    loaded = Packaged.load_each(specs, store: db.blob, project: project(db))
     packages = for {:ok, package} <- loaded, do: package
 
     {producers, analyses} = Packaged.extension(packages)
@@ -198,6 +198,16 @@ defmodule Argus.Run.Core do
       end)
 
     units
+  end
+
+  # The project the run analyzes, as an analysis that reads more than
+  # its beams is handed it (`c:Argus.Analysis.project_inputs/1`): the root the
+  # frontend set (`Argus.Graph.set_environment/2`).
+  defp project(db) do
+    case Roux.Input.fetch(db, :project_root, :all) do
+      {:ok, root} when is_binary(root) -> %{root: root}
+      _unset -> %{root: File.cwd!()}
+    end
   end
 
   defp run_one(_db, _program, %{key: {:error, _reason} = error} = unit), do: {unit, error, 0}

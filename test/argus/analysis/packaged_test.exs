@@ -113,6 +113,46 @@ defmodule Argus.Analysis.PackageTest.Analysis do
   end
 end
 
+defmodule Argus.Analysis.PackageTest.FromProject do
+  @moduledoc """
+  The package's analysis with rows read from the project the run
+  analyzes (`project_inputs/1`): it tells the test that asked which project it
+  was handed.
+  """
+
+  @behaviour Argus.Analysis
+
+  alias Argus.Analysis.PackageTest.Analysis
+
+  @impl true
+  def name, do: :wide_from_project
+
+  @impl true
+  def description, do: "functions of many arguments, by the project's rows"
+
+  @impl true
+  def rules, do: Analysis.rules()
+
+  @impl true
+  def extractors, do: Analysis.extractors()
+
+  @impl true
+  def project_inputs(project) do
+    case :persistent_term.get({__MODULE__, :asker}, nil) do
+      nil -> :ok
+      pid -> send(pid, {:inputs, project})
+    end
+
+    %{at_least: [[2]], skipped: []}
+  end
+
+  @impl true
+  def output_relations, do: Analysis.output_relations()
+
+  @impl true
+  def finding(relation, row), do: Analysis.finding(relation, row)
+end
+
 defmodule Argus.Analysis.PackageTest.Two do
   @moduledoc """
   A package of two programs whose inputs differ: `Wide` declares
@@ -524,6 +564,28 @@ defmodule Argus.Analysis.PackageTest do
       assert_raise ArgumentError, ~r/`function_def` is a relation of argus's facts/, fn ->
         Analysis.Packaged.given({__MODULE__.Analysis, inputs: %{function_def: []}})
       end
+    end
+
+    test "rows read from the project are read by the run, which hands it the project, and by no configuration",
+         %{tmp_dir: dir} do
+      :persistent_term.put({__MODULE__.FromProject, :asker}, self())
+      on_exit(fn -> :persistent_term.erase({__MODULE__.FromProject, :asker}) end)
+
+      config = Argus.Config.load(analyses: [:structure, __MODULE__.FromProject])
+      assert :wide_from_project in config.analyses
+      refute_received {:inputs, _}
+
+      assert {:ok, found} =
+               Argus.run_analyses(@modules,
+                 analyses: [__MODULE__.FromProject],
+                 store: Path.join(dir, "store")
+               )
+
+      root = File.cwd!()
+      assert_received {:inputs, %{root: ^root}}
+      refute_received {:inputs, _}
+
+      assert Enum.any?(found.findings, &(&1.analysis == :wide_from_project))
     end
 
     test "the inputs of its own are read from its rule modules, with nothing linked" do

@@ -219,9 +219,14 @@ defmodule Argus.Analysis.Packaged do
 
   `store:` is the blob store of the run (a `Roux.Blob`, or the root of
   one): the program is written under it, and under the default store
-  without one.
+  without one. `project:` is the project the run analyzes, which
+  `c:Argus.Analysis.project_inputs/1` is handed (`t:Argus.Analysis.project/0`;
+  the current directory without one).
   """
-  @spec load(Analysis.packaged(), store: Roux.Blob.t() | Path.t()) ::
+  @spec load(Analysis.packaged(),
+          store: Roux.Blob.t() | Path.t(),
+          project: Analysis.project()
+        ) ::
           {:ok, t()} | {:error, term()}
   def load(spec, run \\ []) when is_list(run) do
     [loaded] = load_each([spec], run)
@@ -238,11 +243,13 @@ defmodule Argus.Analysis.Packaged do
   first's `load_us` counts it. (A warm run writes none:
   `Argus.Analysis.Catalog.written/3`.)
   """
-  @spec load_each([Analysis.packaged()], store: Roux.Blob.t() | Path.t()) :: [
-          {:ok, t()} | {:error, term()}
-        ]
+  @spec load_each([Analysis.packaged()],
+          store: Roux.Blob.t() | Path.t(),
+          project: Analysis.project()
+        ) :: [{:ok, t()} | {:error, term()}]
   def load_each(specs, run \\ []) when is_list(specs) and is_list(run) do
-    checked = Enum.map(specs, &checked/1)
+    {project, run} = Keyword.pop_lazy(run, :project, fn -> %{root: File.cwd!()} end)
+    checked = Enum.map(specs, &checked(&1, project))
 
     {loaded, _written} =
       Enum.map_reduce(checked, %{}, fn {spec, extractors, inputs}, written ->
@@ -301,20 +308,22 @@ defmodule Argus.Analysis.Packaged do
   """
   @spec given(Analysis.packaged()) :: {Analysis.inputs() | nil, keyword()}
   def given(spec) do
-    {spec, _extractors, inputs} = checked(spec)
+    {spec, _extractors, inputs} = checked(spec, :given)
     {_module, options} = module_options!(spec)
     {inputs, options}
   end
 
-  # A spec, its package's own extractors and its inputs, each checked.
-  defp checked(module) when is_atom(module), do: checked({module, []})
+  # A spec, its package's own extractors and its inputs, each checked:
+  # the rows the spec gives (`:given`), or with the module's own under
+  # them, read from the run's project.
+  defp checked(module, project) when is_atom(module), do: checked({module, []}, project)
 
-  defp checked({module, opts} = spec) when is_atom(module) and is_list(opts) do
+  defp checked({module, opts} = spec, project) when is_atom(module) and is_list(opts) do
     {module, _options} = module_options!(spec)
     _name = name!(module)
     extractors = Enum.uniq(module.extractors()) -- Argus.Graph.Extraction.extractors()
     Argus.Run.check_extractors!(extractors)
-    inputs = inputs(module, Keyword.get(opts, :inputs))
+    inputs = inputs(module, Keyword.get(opts, :inputs), project)
     if inputs, do: Argus.Run.check_inputs!(inputs, extractors)
     if inputs, do: declared_inputs!(module, inputs)
     {spec, extractors, inputs}
@@ -447,9 +456,23 @@ defmodule Argus.Analysis.Packaged do
 
   # The rows the analysis declares, each relation's replaced by the
   # caller's; nil when neither gives any (a program with no input of its
-  # own).
-  defp inputs(module, given) do
-    declared = if function_exported?(module, :inputs, 0), do: module.inputs()
+  # own). Where a spec is compared with another (`:given`), only the
+  # caller's: a module's own are the same for every spec of it, and may
+  # cost a read of the whole project.
+  defp inputs(_module, given, :given), do: given && by_name(given)
+
+  defp inputs(module, given, project) do
+    declared =
+      [
+        function_exported?(module, :inputs, 0) && module.inputs(),
+        function_exported?(module, :project_inputs, 1) && module.project_inputs(project)
+      ]
+      |> Enum.filter(& &1)
+      |> Enum.map(&by_name/1)
+      |> case do
+        [] -> nil
+        rows -> Enum.reduce(rows, &Map.merge(&2, &1))
+      end
 
     case {declared, given} do
       {nil, nil} -> nil
