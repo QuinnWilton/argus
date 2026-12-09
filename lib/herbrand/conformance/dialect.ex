@@ -372,6 +372,11 @@ defmodule Herbrand.Conformance.Dialect do
           .decl same(x: number, y: number)
           .output same
           same(x, y) :- n(x), n(y), dup(x, y, y).
+          .decl cast(x: int64, y: number)
+          cast(as(y, int64), y) :- n(_).
+          .decl unread_cast(x: number)
+          .output unread_cast
+          unread_cast(x) :- n(x), cast(_, _).
           """,
         %{"n" => [[0], [1]]},
         {:ok,
@@ -379,9 +384,10 @@ defmodule Herbrand.Conformance.Dialect do
            "unread" => [[0], [1]],
            "blank" => [[0], [1]],
            "first" => [[0], [1]],
-           "same" => [[0, 0], [0, 1], [1, 0], [1, 1]]
+           "same" => [[0, 0], [0, 1], [1, 0], [1, 1]],
+           "unread_cast" => [[0], [1]]
          }},
-        inline: ["one", "dup"]
+        inline: ["one", "dup", "cast"]
       ),
       c(
         "an inline relation is read at its columns' types, and its rule compares, converts and widens between them",

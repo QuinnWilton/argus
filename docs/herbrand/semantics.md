@@ -241,7 +241,8 @@ atom holds nothing equal: that column of the head is not read. A value the
 head computes there has to exist all the same, as it does in every row of a
 relation: a rule whose head computes there a value that has none (`x / 0`, a
 `max` over nothing) is no way the atom holds. A variable the head has there
-is given nothing by the `_`.
+is given nothing by the `_`, and nor is one of a value there that always has
+one, such as `as(y, int32)`.
 
 - <a id="inline.reader"></a>A rule of an inline relation may leave variables of its head to the rule
   that reads it: `rule small(x), do: x < 3` holds of no rows that could be listed,

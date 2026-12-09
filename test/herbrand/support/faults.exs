@@ -51,8 +51,18 @@ defmodule Herbrand.Faults do
             "rule's head that the rule's body does not name, and so asks it for a value " <>
             "(a head that holds the variable in two columns)",
         file: "lib/herbrand/reference/inline.ex",
-        old: "  defp unread?(%IR.Wildcard{}, %IR.Var{}), do: true\n",
+        old: "  defp unread?(%IR.Wildcard{}, value), do: given?(value, IR.variables(value))\n",
         new: ""
+      },
+      %{
+        name: "inline-total-unread",
+        what:
+          "the reference engine holds a reader's `_` to a value of an inline rule's " <>
+            "head that always has one (a cast of a variable), and so asks the variable " <>
+            "for a value",
+        file: "lib/herbrand/reference/inline.ex",
+        old: "  defp unread?(%IR.Wildcard{}, value), do: given?(value, IR.variables(value))\n",
+        new: "  defp unread?(%IR.Wildcard{}, %IR.Var{}), do: true\n"
       },
       %{
         name: "inline-lone-held",

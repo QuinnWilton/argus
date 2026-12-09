@@ -258,6 +258,23 @@ defmodule Herbrand.Test.Regressions do
     output out
   end
 
+  defmodule InlineCastUnread do
+    @moduledoc false
+    use Herbrand.Rules
+
+    input pair(a: number, b: number)
+
+    # The head holds `y` in two columns, one of them as a value of it
+    # that always has one, and its body names it nowhere: the reader
+    # reads neither column.
+    relation cast(a: int64, b: number), inline: true
+    rule cast(as(y, int64), y), do: pair(_, _)
+
+    relation out(a: number)
+    rule out(a), do: pair(a, _) and cast(_, _)
+    output out
+  end
+
   # The next three hold a variable written once in a reader, which the
   # rule module warns of (`H0613`): written `_`, each is another program
   # (the first is then `:inline_column_unnamed`'s, and the second a `_`
@@ -323,7 +340,8 @@ defmodule Herbrand.Test.Regressions do
       :inline_equality_given,
       :inline_column_unread,
       :inline_negation_gives,
-      :inline_column_twice
+      :inline_column_twice,
+      :inline_cast_unread
     ]
 
   @doc """
@@ -427,7 +445,14 @@ defmodule Herbrand.Test.Regressions do
       reader's variable equal to the rule's, which it counted as named
       twice, and refused the rule as unsafe. Found by reading the fix of
       `:inline_column_unread`, which counted the `_`'s column among
-      those that name the variable.
+      those that name the variable;
+    * `:inline_cast_unread` — a column as `:inline_column_twice`'s,
+      whose head has a cast of the variable (`as(y, int64)`) in one of
+      the two columns: the reference engine read past a `_` only
+      against a variable, held the `_` to the cast having a value, and
+      refused the rule as unsafe, where the inline pass reads past a
+      value that always has one. Found by the mutation property (a
+      cast added to the head of `:inline_column_twice`'s shape).
   """
   @spec program(atom()) :: {Herbrand.IR.Program.t(), Herbrand.Reference.rows()}
   def program(:value_left_unlowered),
@@ -499,6 +524,9 @@ defmodule Herbrand.Test.Regressions do
 
   def program(:inline_column_twice),
     do: {warned(@inline_column_twice, "z"), %{"pair" => [[1, 2], [2, 3]]}}
+
+  def program(:inline_cast_unread),
+    do: {Herbrand.Link.link!(InlineCastUnread), %{"pair" => [[1, 2], [2, 3]]}}
 
   def program(:doubling_quieted),
     do: {Herbrand.Link.link!(DoublingQuieted), %{"given" => [[{:unit}], [{:leaf, 1}]]}}

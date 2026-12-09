@@ -154,6 +154,13 @@ which a change appeared; older names and APIs may have changed since then.
   is `x = y`), which gave the variable a value: FlowLog derived a row
   for every `x`, and the reference engine refused the rule.
 
+- A reader's `_` against a value of an inline rule's head that always
+  has one, such as `as(y, int64)`, reads nothing of the value's
+  variables, as a `_` against a variable does: with
+  `rule cast(as(y, int64), y), do: pair(_, _)`, the reader `cast(_, _)`
+  is accepted and runs on both engines. The checker accepted it and
+  FlowLog ran it, and the reference engine refused it as unsafe.
+
 - A rule of an inline relation that holds a variable of its head in
   two columns and names it in no literal holds of anything its reader
   has there, as a column the rule says nothing of does: a reader with

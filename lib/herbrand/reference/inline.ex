@@ -181,7 +181,9 @@ defmodule Herbrand.Reference.Inline do
 
   # Each argument held equal to the head's value in its column. A `_`
   # against a head's variable reads nothing of it: the body says what
-  # the variable is, or the other columns that hold it do. And a
+  # the variable is, or the other columns that hold it do. Nor does one
+  # against a value of the head's variables that always has one
+  # (`as(y, int32)`): it says nothing of them, and always holds. And a
   # variable of the head named once among the columns that are read
   # and the body is held to nothing else: the rule says nothing of that
   # column, and holds whatever its reader has there, a variable nothing
@@ -197,7 +199,7 @@ defmodule Herbrand.Reference.Inline do
         do: %IR.Compare{op: :eq, left: arg, right: value}
   end
 
-  defp unread?(%IR.Wildcard{}, %IR.Var{}), do: true
+  defp unread?(%IR.Wildcard{}, value), do: given?(value, IR.variables(value))
   defp unread?(_arg, _value), do: false
 
   # A value has a value: it is equal to something.
