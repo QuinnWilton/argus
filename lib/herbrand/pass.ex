@@ -397,7 +397,7 @@ defmodule Herbrand.Pass do
   # A lowered program declares each relation once. The passes name what
   # they make for what they lower (`near__value`, `shape__circle`), and
   # the checker refuses the written names it knows a pass will make
-  # (`H1115`, `H1115`); this holds every name a pass made to every other,
+  # (`H1115`); this holds every name a pass made to every other,
   # so that two relations of one name are a refusal here and never one
   # relation of both their rows in an engine.
   defp distinct!(%IR.Program{statements: statements} = program) do
