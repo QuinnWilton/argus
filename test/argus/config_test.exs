@@ -175,6 +175,25 @@ defmodule Argus.ConfigTest do
       assert e.message =~ "did you mean :analyses?"
     end
 
+    test "the design review's options are validated, in either spelling" do
+      assert Config.load([]).design == %{}
+
+      assert Config.load(design: [consumers: ["../web"], kind: :library]).design ==
+               %{consumers: ["../web"], kind: :library}
+
+      erlang = Config.load([{:design, [{:baseline, ~c"held.txt"}]}], {:rebar3, "rebar.config"})
+      assert erlang.design == %{baseline: "held.txt"}
+
+      e = error(design: [consumer: ["../web"]])
+      assert e.key == [:design, :consumer]
+      assert e.message =~ "did you mean :consumers?"
+
+      assert error(design: [consumers: "../web"]).key == [:design, :consumers]
+      assert error(design: :on).key == [:design]
+      assert Config.load(design: [kind: :library]).design == %{kind: :library}
+      assert error(design: [kind: :service]).key == [:design, :kind]
+    end
+
     test "a config that is not a keyword list fails" do
       assert error(:all).key == []
       assert error([:mailbox]).key == []

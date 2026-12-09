@@ -126,6 +126,25 @@ defmodule Argus.Config do
   `Argus.Store.root/0`). "What a run writes, and where" in `Argus`
   says what else a run writes.
 
+  `design:` sets the design review's options (`mix argus.design`,
+  `Argus.Design`), each optional:
+
+      argus: [
+        design: [
+          baseline: ".argus/design.baseline",
+          consumers: ["../my_app_web", "../my_cli"],
+          kind: :application
+        ]
+      ]
+
+  `baseline:` is the file the review's ratchet holds findings in, from
+  the project's root. `consumers:` are the roots of projects that use
+  this one, whose calls of it are uses (without it, the projects beside
+  this one that depend on it). `kind:` says whether the project is an `:application`, whose every
+  export is its own to take back, or a `:library`, whose documented
+  exports are for code the review cannot see; without it, a project
+  published as a package is a library.
+
   `priors:` asks a model questions the bytecode cannot answer and gives
   the analyses the answers as facts (`t:priors/0`): `:off` (the
   default) asks nothing, `:cached_only` reads the answers a run before
@@ -149,7 +168,7 @@ defmodule Argus.Config do
     :priors,
     :origin
   ]
-  defstruct @enforce_keys ++ [packaged: %{}, store: nil, fail_on_set?: false]
+  defstruct @enforce_keys ++ [packaged: %{}, store: nil, fail_on_set?: false, design: %{}]
 
   @typedoc """
   An `ignore: [findings: ...]` entry: as written (`entry`), and the
@@ -169,6 +188,17 @@ defmodule Argus.Config do
   `batch_size:`). See `Argus.Graph.Priors`.
   """
   @type priors :: %{mode: :off | :cached_only | :live, opts: keyword()}
+
+  @typedoc """
+  `design:` — the design review's options, each present only where it
+  was written (`Argus.Design`): the baseline's path, the roots of the
+  projects that use this one, and the project's kind.
+  """
+  @type design :: %{
+          optional(:baseline) => Path.t(),
+          optional(:consumers) => [Path.t()],
+          optional(:kind) => :application | :library
+        }
 
   @typedoc """
   The analysis modules of packages' own a configuration knows, each by
@@ -200,6 +230,7 @@ defmodule Argus.Config do
           engine: :warn | :require,
           store: Path.t() | nil,
           priors: priors(),
+          design: design(),
           origin: origin()
         }
 
@@ -212,7 +243,18 @@ defmodule Argus.Config do
   @type origin :: :inline | :cli | {:mix, Path.t()} | {:rebar3, Path.t()} | {:file, Path.t()}
 
   @severities [:error, :warning, :info]
-  @keys [:analyses, :severity, :ignore, :include_deps, :fail_on, :engine, :store, :priors]
+  @keys [
+    :analyses,
+    :severity,
+    :ignore,
+    :include_deps,
+    :fail_on,
+    :engine,
+    :store,
+    :priors,
+    :design
+  ]
+  @design_keys [:baseline, :consumers, :kind]
   @ignore_keys [:modules, :files, :findings]
 
   # Keys the rebar3 plugin reads from `{argus_plugin, [...]}`: written
@@ -265,6 +307,7 @@ defmodule Argus.Config do
       engine: enum!(ctx, [:engine], Keyword.get(raw, :engine, :warn), [:warn, :require]),
       store: store!(ctx, Keyword.get(raw, :store)),
       priors: priors!(ctx, Keyword.get(raw, :priors, :off)),
+      design: design!(ctx, Keyword.get(raw, :design, [])),
       origin: origin
     }
   end
@@ -758,6 +801,34 @@ defmodule Argus.Config do
     else
       fail(ctx, key, value, "#{expected}, got: #{show(ctx, value)}")
     end
+  end
+
+  defp design!(ctx, raw) do
+    raw = keyword!(ctx, [:design], raw, "design must be a keyword list")
+    unknown_keys(ctx, [:design], raw, @design_keys)
+
+    Map.new(raw, fn
+      {:baseline, path} ->
+        {:baseline, string!(ctx, [:design, :baseline], path, "design baseline must be a path")}
+
+      {:consumers, roots} when is_list(roots) ->
+        {:consumers,
+         Enum.map(
+           roots,
+           &string!(ctx, [:design, :consumers], &1, "design consumers must be paths")
+         )}
+
+      {:consumers, other} ->
+        fail(
+          ctx,
+          [:design, :consumers],
+          other,
+          "design consumers must be a list of paths, got: #{show(ctx, other)}"
+        )
+
+      {:kind, kind} ->
+        {:kind, enum!(ctx, [:design, :kind], kind, [:application, :library])}
+    end)
   end
 
   defp store!(_ctx, nil), do: nil

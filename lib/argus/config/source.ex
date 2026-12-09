@@ -69,6 +69,79 @@ defmodule Argus.Config.Source do
   end
 
   @doc """
+  The `argus:` keyword of the Mix project whose `mix.exs` is at `path`,
+  read from its syntax: the file is parsed, never evaluated, so it can
+  be read from outside the project. The keyword must be written out in
+  `project/0` (literals, module names and `~r` regexes); one computed
+  by a call raises `Argus.ConfigError`, which says to run from the
+  project itself, where `mix/1` reads it as Mix does.
+  """
+  @spec mix_file(Path.t()) :: t()
+  def mix_file(path) do
+    origin = {:mix, path}
+
+    with {:ok, text} <- File.read(path),
+         {:ok, ast} <- Code.string_to_quoted(text, file: path) do
+      {project_argus(ast, path), origin}
+    else
+      {:error, {meta, message, token}} ->
+        raise ConfigError.unreadable(path, "line #{meta[:line]}: #{message}#{token}")
+
+      {:error, reason} ->
+        raise ConfigError.unreadable(path, :file.format_error(reason) |> IO.chardata_to_string())
+    end
+  end
+
+  # `argus:` in the keyword `project/0` returns, as written.
+  defp project_argus(ast, path) do
+    {_, found} =
+      Macro.prewalk(ast, nil, fn
+        {:def, _, [{:project, _, args}, [do: body]]} = node, nil when args in [nil, []] ->
+          {node, last_expr(body)}
+
+        node, found ->
+          {node, found}
+      end)
+
+    with keyword when is_list(keyword) <- found,
+         {:ok, written} <- Keyword.fetch(keyword, :argus) do
+      literal!(written, path)
+    else
+      _ -> []
+    end
+  end
+
+  defp last_expr({:__block__, _, exprs}), do: List.last(exprs)
+  defp last_expr(expr), do: expr
+
+  defp literal!(list, path) when is_list(list), do: Enum.map(list, &literal!(&1, path))
+  defp literal!({a, b}, path), do: {literal!(a, path), literal!(b, path)}
+
+  defp literal!({:{}, _, elements}, path),
+    do: List.to_tuple(Enum.map(elements, &literal!(&1, path)))
+
+  defp literal!({:__aliases__, _, parts} = node, path) do
+    if Enum.all?(parts, &is_atom/1), do: Module.concat(parts), else: computed!(node, path)
+  end
+
+  defp literal!({:sigil_r, _, [{:<<>>, _, [source]}, modifiers]}, _path) when is_binary(source),
+    do: Regex.compile!(source, to_string(modifiers))
+
+  defp literal!(value, _path)
+       when is_atom(value) or is_binary(value) or is_number(value),
+       do: value
+
+  defp literal!(node, path), do: computed!(node, path)
+
+  defp computed!(node, path) do
+    raise ConfigError.unreadable(
+            path,
+            "argus: in project/0 computes #{Macro.to_string(node)}, which is read only by running " <>
+              "from the project itself (`mix argus.design .` there)"
+          )
+  end
+
+  @doc """
   The configuration of a project rooted at `root`, from its own source:
   `rebar.config` for rebar3, `argus.config` for the rest, `[]` when the
   file is not there. `config` (`--config`) names a file to read instead:
