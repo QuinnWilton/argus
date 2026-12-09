@@ -8,7 +8,9 @@ defmodule Argus.Analysis.Selection do
   # A selection is a set's name, or a list in which each entry is
   #
   #   * the name of one of argus's analyses (`:mailbox`);
-  #   * a set's name, which stands for its members (`:default`);
+  #   * a set's name, which stands for its members (`:default`), and for
+  #     the analysis modules of argus's own it brings
+  #     (`Argus.Analysis.Sets.modules/1`) as such a module does;
   #   * an analysis module of a package's own, alone or with rows for its
   #     inputs and its user's options (`Argus.Analysis.Packaged`), which
   #     stands for the names it reports under that are default;
@@ -25,6 +27,7 @@ defmodule Argus.Analysis.Selection do
 
   alias Argus.Analysis
   alias Argus.Analysis.Packaged
+  alias Argus.Analysis.Sets
 
   @enforce_keys [:analyses, :packaged]
   defstruct [:analyses, :packaged]
@@ -169,6 +172,12 @@ defmodule Argus.Analysis.Selection do
 
         Packaged.package?(entry) ->
           {:cont, {:ok, [{:modules, [entry]} | expanded]}}
+
+        is_atom(entry) ->
+          case Sets.modules(entry) do
+            [] -> {:cont, {:ok, [{:name, entry} | expanded]}}
+            modules -> {:cont, {:ok, [{:modules, modules}, {:name, entry} | expanded]}}
+          end
 
         true ->
           {:cont, {:ok, [{:name, entry} | expanded]}}

@@ -91,7 +91,8 @@ defmodule Argus.MixProject do
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: :dev, runtime: false},
       {:ex_doc, "~> 0.31", only: :dev, runtime: false},
-      {:presubmit, "~> 0.2.0", only: [:dev, :test], runtime: false}
+      # Optional: `Argus.Design.Presubmit` compiles where a build has it.
+      {:presubmit, "~> 0.2.0", optional: true, runtime: false}
     ]
   end
 
@@ -298,7 +299,9 @@ defmodule Argus.MixProject do
 
   defp dialyzer do
     [
-      plt_add_apps: [:mix, :breeze],
+      # presubmit is optional: `Argus.Design.Presubmit` is checked where
+      # the build has it.
+      plt_add_apps: [:mix, :breeze, :presubmit],
       plt_file: {:no_warn, "priv/plts/dialyzer.plt"}
     ]
   end

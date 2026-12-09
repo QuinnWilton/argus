@@ -6,9 +6,26 @@ defmodule Argus.ConfigTest do
 
   doctest Argus.Config, only: [ignore_hint: 2]
 
-  test "the default analyses are argus's default set" do
-    assert Config.load([]).analyses == Argus.Graph.default_analyses()
-    assert {:ok, Config.load([]).analyses} == Argus.Analysis.set(:default)
+  test "the default analyses are argus's default set, with the design review's default kinds" do
+    config = Config.load([])
+    {:ok, default} = Argus.Analysis.set(:default)
+
+    assert config.analyses == default ++ [:private_candidate, :constant_argument]
+    assert config.analyses == Config.load(analyses: [:default]).analyses
+    assert %{design: %{spec: Argus.Design.Analysis}} = config.packaged
+  end
+
+  test "a kind of the design review's beside the default set runs too" do
+    {:ok, default} = Argus.Analysis.set(:default)
+
+    assert Config.load(analyses: [:default, :unused_export]).analyses ==
+             default ++ [:private_candidate, :constant_argument, :unused_export]
+  end
+
+  test "a list that leaves the default set out leaves the design review out" do
+    config = Config.load(analyses: [:mailbox])
+    assert config.analyses == [:mailbox]
+    assert config.packaged == %{}
   end
 
   test "a named set expands to its members, once" do

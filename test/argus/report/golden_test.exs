@@ -52,8 +52,14 @@ defmodule Argus.Report.GoldenTest do
         # findings are what the report's entries say, place and prose.
         beams = Path.wildcard(Path.join(Mix.Project.compile_path(), "*.beam"))
 
+        # `--all` is every analysis the configuration knows: argus's own,
+        # and every kind of the design review the default set brings.
         {:ok, found} =
-          Argus.run_analyses(beams, analyses: :all)
+          Argus.run_analyses(beams,
+            analyses:
+              [:all, Argus.Design.Analysis] ++
+                Argus.Analysis.Selection.names(Argus.Config.load([]).packaged)
+          )
 
         %{
           text: text,

@@ -77,6 +77,21 @@ defmodule Argus.TiersTest do
     Argus.Values.Renaming
   ]
 
+  # The design review: what a project runs (`mix argus.design`, the
+  # presubmit rules, the analysis), the baseline it keeps, and the parts
+  # a tool reads back.
+  @reviewing [
+    Argus.Design,
+    Argus.Design.Analysis,
+    Argus.Design.Presubmit,
+    Argus.Design.Project,
+    Argus.Design.Ratchet,
+    Argus.Design.Report,
+    Argus.Design.Rules,
+    Argus.Design.Sources,
+    Mix.Tasks.Argus.Design
+  ]
+
   # The tasks of work on argus itself: compiled from `dev/`, and what
   # `mix help` prints for them is their documentation.
   @working [
@@ -124,7 +139,7 @@ defmodule Argus.TiersTest do
           do: module
 
     assert Enum.sort(documented) ==
-             Enum.sort(@running ++ @findings ++ @writing ++ @reading ++ @working)
+             Enum.sort(@running ++ @findings ++ @writing ++ @reading ++ @reviewing ++ @working)
   end
 
   test "every other module is internal: it says `@moduledoc false`" do

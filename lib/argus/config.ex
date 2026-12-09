@@ -42,8 +42,9 @@ defmodule Argus.Config do
                     {findings, [{shutdown, my_writer}, {races, {my_reading, retry, 2}}]}]}
       ]}.
 
-  Every key is optional. `analyses` defaults to argus's `:default` set
-  (`Argus.Graph.default_analyses/0`); a name is validated against the
+  Every key is optional. `analyses` defaults to argus's `:default` set,
+  which brings the design review's default kinds besides its members
+  (`Argus.Design.Analysis`); a name is validated against the
   registry, so a typo stops the run instead of silently analyzing
   nothing. A named set (`:all`, `:default`, `:otp`, `:security`,
   `:effects`) stands for its members. Findings report under their
@@ -292,7 +293,7 @@ defmodule Argus.Config do
     # with every name each reports under, whichever of them it runs
     # when none is named: names `severity:` and `ignore:` take too.
     %Selection{analyses: analyses, packaged: packaged} =
-      select!(ctx, Keyword.get(raw, :analyses, Argus.Graph.default_analyses()), %{})
+      select!(ctx, Keyword.get(raw, :analyses, [:default]), %{})
 
     %__MODULE__{
       analyses: analyses,

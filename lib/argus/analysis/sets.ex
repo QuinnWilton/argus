@@ -15,7 +15,8 @@ defmodule Argus.Analysis.Sets do
   # analyzed code), `:default` (what the `:argus` compiler runs without configuration),
   # `:security`, `:effects` and `:otp` (everything else). A selection is a
   # set or a list of concern names and sets; a name that is not a built-in
-  # is an unknown analysis.
+  # is an unknown analysis. `:default` brings an analysis module of
+  # argus's own besides, which is no built-in (`modules/1`).
   #
   # `Argus.Analysis` delegates `sets/0` and `set/1` here.
 
@@ -72,6 +73,18 @@ defmodule Argus.Analysis.Sets do
     ]
   end
 
+  @doc """
+  The analysis modules of argus's own a set brings besides its members,
+  each standing for its default names as a package's analysis module
+  does (`Argus.Analysis.Selection`). They are no built-in: they read the
+  project as well as its beams. `:default` brings the design review
+  (`Argus.Design.Analysis`), whose default kinds were found to state
+  nothing untrue of the projects it was checked against.
+  """
+  @spec modules(atom()) :: [module()]
+  def modules(:default), do: [Argus.Design.Analysis]
+  def modules(_set), do: []
+
   @doc "The analyses in a named set: `{:ok, names}` or `:error`."
   @spec set(atom()) :: {:ok, [atom()]} | :error
   def set(name) when is_atom(name), do: Map.fetch(sets(), name)
@@ -82,7 +95,8 @@ defmodule Argus.Analysis.Sets do
   list of analysis names and set names (`Argus.Analysis.Selection`,
   which every entry that takes a selection expands it by); an unknown
   name is `{:error, {:unknown_analysis, name}}`, anything else
-  `{:error, {:invalid_analyses, selection}}`.
+  `{:error, {:invalid_analyses, selection}}`. The analysis modules a set
+  brings besides (`modules/1`) are no built-in, and are left out.
 
       iex> Argus.Analysis.Sets.resolve([:mailbox, :startup, :mailbox])
       {:ok, [Argus.Analyses.Mailbox, Argus.Analyses.Startup]}
@@ -98,8 +112,8 @@ defmodule Argus.Analysis.Sets do
   """
   @spec resolve(atom() | [atom()] | term()) :: {:ok, [module()]} | {:error, term()}
   def resolve(selection) do
-    with {:ok, %Selection{analyses: names}} <- Selection.resolve(selection) do
-      names
+    with {:ok, %Selection{analyses: names, packaged: packaged}} <- Selection.resolve(selection) do
+      (names -- Selection.names(packaged))
       |> Enum.reduce_while({:ok, []}, fn name, {:ok, acc} ->
         case Catalog.fetch(name) do
           {:ok, mod} -> {:cont, {:ok, [mod | acc]}}
