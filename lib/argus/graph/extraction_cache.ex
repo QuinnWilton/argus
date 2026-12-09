@@ -13,9 +13,21 @@ defmodule Argus.Graph.ExtractionCache do
   end
 
   defp grouped(db, module, run) do
-    # This chooses a storage partition; the trace identity covers the data.
-    name = Roux.Runtime.untracked(fn -> Roux.Runtime.query(db, :module_name, module) end)
-    Roux.Blob.Trace.Pack.with_group(db.blob, {:argus_extraction, name}, run, write: :loose)
+    Roux.Blob.Trace.Pack.with_group(db.blob, group(db, module), run, write: :loose)
+  end
+
+  @doc """
+  The blob group `module`'s extraction is stored under: one partition
+  per module, which this cache writes function and producer traces into
+  and `Argus.Graph.FunctionPack` reads the module's pack from. The two
+  must name the same group, or the pack looks for its traces where none
+  were written. It chooses a partition only; the trace identity covers
+  the data, so the read of the module's name records no dependency.
+  """
+  @spec group(Roux.Database.t(), term()) :: {:argus_extraction, term()}
+  def group(db, module) do
+    {:argus_extraction,
+     Roux.Runtime.untracked(fn -> Roux.Runtime.query(db, :module_name, module) end)}
   end
 
   defp fetch_trace(db, module, kind, identity, compute) do

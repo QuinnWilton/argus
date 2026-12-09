@@ -7,7 +7,7 @@ defmodule Argus.Graph.FunctionPack do
     code: [exclude: &Argus.Graph.Reads.schema_module?/1],
     around: {Argus.Graph.Reads, :around}
 
-  alias Argus.Graph.{ModuleTrace, Pack}
+  alias Argus.Graph.{ExtractionCache, ModuleTrace, Pack}
   alias Roux.Runtime, as: R
 
   defquery :module_facts,
@@ -45,8 +45,8 @@ defmodule Argus.Graph.FunctionPack do
   @doc false
   @spec packed(Roux.Database.t(), atom(), term(), (-> result)) :: result when result: var
   def packed(db, _query, module, run) do
-    name = R.untracked(fn -> R.query(db, :module_name, module) end)
-    Roux.Blob.Trace.Pack.with_group(db.blob, {:argus_extraction, name}, run, lookup: :snapshot)
+    group = ExtractionCache.group(db, module)
+    Roux.Blob.Trace.Pack.with_group(db.blob, group, run, lookup: :snapshot)
   end
 
   defp cached(db, module, kind) do
