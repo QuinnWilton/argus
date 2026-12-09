@@ -139,10 +139,6 @@ defmodule Argus.Staged do
   @spec relations(stage()) :: [String.t()]
   def relations(stage), do: Keyword.fetch!(@published, stage)
 
-  @doc "The files a stage writes for its readers: each published relation's `.facts`."
-  @spec files(stage()) :: [String.t()]
-  def files(stage), do: Enum.map(relations(stage), &(&1 <> ".facts"))
-
   @doc "The stage that publishes a relation, or `:error` when none does."
   @spec stage_of(String.t()) :: {:ok, stage()} | :error
   def stage_of(relation) when is_binary(relation), do: Map.fetch(@stage_of, relation)

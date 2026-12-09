@@ -78,7 +78,8 @@ defmodule Argus.StagedTest do
       assert {:ok, manifest} = Argus.FlowLog.manifest(Argus.RuleTree.path(file))
 
       written = for %{file: file} <- manifest.outputs, Path.extname(file) == ".facts", do: file
-      assert {name, Enum.sort(written)} == {name, Enum.sort(Staged.files(stage))}
+      published = for relation <- Staged.relations(stage), do: relation <> ".facts"
+      assert {name, Enum.sort(written)} == {name, Enum.sort(published)}
     end
   end
 
