@@ -5,6 +5,38 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+## 0.27.0 — 2026-12-08
+
+Integers of two types meet in a rule wherever no value can be lost, and
+what may lose one is written as a conversion. A solve answers the
+relations it is asked for beside the outputs, and a linked program has
+an identity a host keys its answers by. A row an input refuses says
+what is wrong with it.
+
+### Upgrading
+
+A project that only runs argus changes nothing but the first item. The
+rest is for code that brings rules of its own or calls into
+`Herbrand.*`.
+
+- The engine toolchain is built again: the FlowLog fork argus pins
+  moved, for the integer conversions. A machine without Rust takes
+  this release's prebuilt bundle, as before.
+- An atom of an inline relation is held to its columns' types, as any
+  atom is: an inline relation read at several integer widths is
+  `H0401` where it was accepted and ran on one engine at most. Name
+  the value the column's type before the atom (`wide = as(x, int64)`),
+  or declare a relation for each type. An equality in an inline rule
+  that gives a head's variable a value its column does not hold is
+  `H0414`, and a variable of a negated inline atom of tests that
+  nothing binds is `H0602`.
+- `Herbrand.Program.given/2` answers `{:ok, program}` or
+  `{:error, {:bad_input, message}}`, where it answered the program or
+  raised `ArgumentError`.
+- `Herbrand.FlowLog.Prepared` holds `columns` where it held `closed`.
+- `Herbrand.IR.Compare` gains `argument`, so a rule module compiled by
+  an earlier build is recompiled.
+
 ### Added
 
 - Integers of two types meet in a rule with nothing written, wherever no

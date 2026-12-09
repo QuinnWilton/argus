@@ -3,7 +3,7 @@
 %%
 %%     {plugins, [rebar3_argus]}.
 %%     {argus, [{analyses, [coupling, mailbox]}]}.       % argus's own configuration
-%%     {argus_plugin, [{version, "0.26.0"}, {fail_above, 0}]}.
+%%     {argus_plugin, [{version, "0.27.0"}, {fail_above, 0}]}.
 %%     {provider_hooks, [{post, [{compile, argus}]}]}.  % optional: after every compile
 %%
 %% `rebar3 argus [--analyses A,B] [--all] [--format text|json]

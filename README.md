@@ -81,7 +81,7 @@ Add Argus to your dependencies:
 ```elixir
 def deps do
   [
-    {:argus_beam, "~> 0.26", only: [:dev, :test], runtime: false}
+    {:argus_beam, "~> 0.27", only: [:dev, :test], runtime: false}
   ]
 end
 ```
@@ -142,7 +142,7 @@ project and downloads the specified Argus escript.
 
 ```erlang
 {plugins, [rebar3_argus]}.
-{argus_plugin, [{version, "0.26.0"}]}.
+{argus_plugin, [{version, "0.27.0"}]}.
 {argus, [{analyses, [default, ets]}]}.           % optional
 {provider_hooks, [{post, [{compile, argus}]}]}.  % optional: run after compilation
 ```
