@@ -71,19 +71,10 @@ defmodule Herbrand.Dl.Lexer do
   @puncts ~w[:- != <= >= <: -> ( ) { } , ; : . = < > + - * / % ^ !]
 
   @doc """
-  The tokens of `source`, ending in `:eof`, and its stand-alone comments.
-  Raises `Herbrand.Dl.ParseError` (with no file) on text that is no token.
-  """
-  @spec tokenize(String.t()) :: {[token()], comments()}
-  def tokenize(source) when is_binary(source) do
-    {tokens, comments, _trailing} = scan(source)
-    {tokens, comments}
-  end
-
-  @doc """
-  The tokens and stand-alone comments of `source` (`tokenize/1`), and the
-  comments that follow a token on its line, by line number too. A printer
-  that keeps every comment needs both.
+  The tokens of `source`, ending in `:eof`, its stand-alone comments, and
+  the comments that follow a token on its line, by line number too. A
+  printer that keeps every comment needs both kinds. Raises
+  `Herbrand.Dl.ParseError` (with no file) on text that is no token.
   """
   @spec scan(String.t()) :: {[token()], comments(), comments()}
   def scan(source) when is_binary(source) do
