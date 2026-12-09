@@ -145,8 +145,9 @@ by a pid a caller passes in.
 
 ## Interference model
 
-`CheckThenAct.meets` relates a read to an act it controls or supplies, translating
-resource and key identities through parameters, returns and loops. A rival is
+The `CheckThenAct` component's `meets` relation relates a read to an act it controls
+or supplies, translating resource and key identities through parameters, returns and
+loops. A rival is
 another execution of the pair or a compatible operation in another process.
 `:ets.setopts/2` and `:ets.give_away/3` change a table's options and owner, not its
 rows, and are no rivals. Parameter-keyed writes are evaluated at their callers; an
