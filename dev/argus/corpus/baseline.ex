@@ -160,11 +160,6 @@ defmodule Argus.Corpus.Baseline do
     |> Enum.sort_by(&{&1.entry, &1.lines})
   end
 
-  @doc "The names of a checkout's findings, sorted (`records/2` without the rest)."
-  @spec entries(Corpus.checkout(), Argus.Findings.t() | %{findings: [map()]}) :: [entry()]
-  def entries(%{dir: dir}, %{findings: findings}),
-    do: findings |> Enum.map(&entry(&1, dir)) |> Enum.sort()
-
   @doc "A record of `entry` alone, as an old baseline holds a finding."
   @spec record(entry()) :: finding_record()
   def record(entry), do: %{entry: entry, digest: nil, lines: nil}

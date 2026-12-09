@@ -69,9 +69,6 @@ defmodule Argus.CorpusBaselineTest do
 
       assert [%{entry: {:ets, "A title", :warning, "Foo.f/1", "lib/foo.ex:12"}}] =
                Baseline.records(co, %{findings: [finding(file: file, line: 12)]})
-
-      assert Baseline.entries(co, %{findings: [finding(file: file, line: 12)]}) ==
-               [{:ets, "A title", :warning, "Foo.f/1", "lib/foo.ex:12"}]
     end
 
     test "names a finding without a function by its module, and one without a file by none",
