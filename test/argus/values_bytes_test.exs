@@ -1,7 +1,7 @@
 defmodule Argus.ValuesBytesTest do
   @moduledoc """
   A value's id over bytes that are not UTF-8 text: the id the host
-  writes in a fact file (`Argus.Values.encode/3`) is the id an engine
+  writes in a fact file (`Argus.Values.encode/2`) is the id an engine
   computes when a rule builds the same value from the same text.
 
   A field is any binary, and an engine's symbols are UTF-8 text: a byte

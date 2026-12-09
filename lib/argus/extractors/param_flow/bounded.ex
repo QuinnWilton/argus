@@ -246,7 +246,7 @@ defmodule Argus.Extractors.ParamFlow.Bounded do
   @doc """
   A bounded fallback for sinks whose independently joined registers lose
   correlations between guard alternatives. It uses the same transfers as
-  `at/4`, retaining at most 32 incoming states per block before joining all
+  `at/7`, retaining at most 32 incoming states per block before joining all
   of them. Only blocks that can reach the requested sink are considered.
   A fixed instruction-step budget returns no proof if exhausted.
   """

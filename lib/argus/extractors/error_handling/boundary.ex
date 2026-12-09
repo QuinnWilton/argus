@@ -112,7 +112,7 @@ defmodule Argus.Extractors.ErrorHandling.Boundary do
   Whether the region `visited` (instruction indices into `table`, the
   function's instructions as a tuple) holds at least one boundary
   operation and nothing else that can raise, or builds and emits a log
-  line and nothing else (`log_region?/2`).
+  line and nothing else (`log_region?/3`).
   """
   @spec region?(Enumerable.t(non_neg_integer()), tuple(), %{pos_integer() => pos_integer()}) ::
           boolean()

@@ -5,7 +5,7 @@ defmodule Argus.Test.Facts do
   A column of a union type takes the value (`{:param, 0}`, `{:self}`),
   and a function's column the function's ID (`"M:f/1"`). Each is written
   as its id with the row of its constructor's given relation beside it
-  (`Argus.Values.encode/3`), so that a program solved over the directory
+  (`Argus.Values.encode/2`), so that a program solved over the directory
   reads what it reads over extracted facts. A number's column takes the
   integer, as a producer hands it, or its digits, as a `.facts` file
   holds it, and every other column is text.

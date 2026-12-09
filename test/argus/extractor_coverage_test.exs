@@ -40,7 +40,7 @@ defmodule Argus.ExtractorCoverageTest do
   # declaration is held to the source by Argus.ExtractorRelationsTest.
   # An extractor that writes a column of a union type hands the values,
   # so its rows are also the rows of that type's given relations, which
-  # a program reads the values from (`Argus.Values.encode/3`).
+  # a program reads the values from (`Argus.Values.encode/2`).
   defp extractor_outputs do
     for extractor <-
           Analysis.builtin_analysis_modules() |> Enum.flat_map(& &1.extractors()) |> Enum.uniq(),
