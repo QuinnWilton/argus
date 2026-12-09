@@ -258,36 +258,35 @@ defmodule Herbrand.Test.Regressions do
     output out
   end
 
-  defmodule InlineColumnUnread do
-    @moduledoc false
-    use Herbrand.Rules
+  # The next two hold a variable written once in a reader, which the
+  # rule module warns of (`H0613`): written `_`, each is another program
+  # (the first is then `:inline_column_unnamed`'s, and the second a `_`
+  # under `not`). They are compiled as they are read, the warning
+  # captured, so that the suite compiles with no warning.
+  @inline_column_unread """
+  input pair(a: number, b: number)
 
-    input pair(a: number, b: number)
+  # The rule names its head's first variable nowhere, and its reader
+  # has a variable there that nothing gives a value.
+  relation later(a: number, b: number, c: number), inline: true
+  rule later(a, b, c), do: c = b + 1
 
-    # The rule names its head's first variable nowhere, and its reader
-    # has a variable there that nothing gives a value.
-    relation later(a: number, b: number, c: number), inline: true
-    rule later(a, b, c), do: c = b + 1
+  relation out(b: number, c: number)
+  rule out(y, z), do: pair(_, y) and later(x, y, z)
+  output out
+  """
 
-    relation out(b: number, c: number)
-    rule out(y, z), do: pair(_, y) and later(x, y, z)
-    output out
-  end
+  @inline_negation_gives """
+  input pair(a: number, b: number)
 
-  defmodule InlineNegationGives do
-    @moduledoc false
-    use Herbrand.Rules
+  relation apart(a: number, b: number), inline: true
+  rule apart(x, y), do: x != y
 
-    input pair(a: number, b: number)
-
-    relation apart(a: number, b: number), inline: true
-    rule apart(x, y), do: x != y
-
-    # Nothing gives `y` a value, and the negation written in is `x = y`.
-    relation out(a: number)
-    rule out(x), do: pair(x, _) and not apart(x, y)
-    output out
-  end
+  # Nothing gives `y` a value, and the negation written in is `x = y`.
+  relation out(a: number)
+  rule out(x), do: pair(x, _) and not apart(x, y)
+  output out
+  """
 
   @doc "The regressions' names."
   @spec names() :: [atom(), ...]
@@ -471,14 +470,44 @@ defmodule Herbrand.Test.Regressions do
     do: {Herbrand.Link.link!(InlineEqualityGiven), %{"pair" => [[1, 2], [300, 3]]}}
 
   def program(:inline_column_unread),
-    do: {Herbrand.Link.link!(InlineColumnUnread), %{"pair" => [[1, 2], [2, 3]]}}
+    do: {warned(@inline_column_unread, "x"), %{"pair" => [[1, 2], [2, 3]]}}
 
   def program(:inline_negation_gives),
-    do: {Herbrand.Link.link!(InlineNegationGives), %{"pair" => [[1, 2], [2, 3]]}}
+    do: {warned(@inline_negation_gives, "y"), %{"pair" => [[1, 2], [2, 3]]}}
 
   def program(:doubling_quieted),
     do: {Herbrand.Link.link!(DoublingQuieted), %{"given" => [[{:unit}], [{:leaf, 1}]]}}
 
   def program(:record_compared),
     do: {Herbrand.Link.link!(RecordCompared), %{"edge" => [["b", "c"]]}}
+
+  # A rule module of `body`, compiled under a name of its own so that
+  # tests beside one another never redefine it, and linked. The one
+  # warning it is to give, of the variable `lone` used once, is the
+  # program's point; any other diagnostic is the regression broken.
+  defp warned(body, lone) do
+    module = Module.concat(__MODULE__, "Warned#{System.unique_integer([:positive])}")
+
+    source = """
+    defmodule #{inspect(module)} do
+      use Herbrand.Rules
+
+    #{body}
+    end
+    """
+
+    {_modules, diagnostics} =
+      Code.with_diagnostics(fn -> Code.compile_string(source, "regressions.ex") end)
+
+    expected = "the variable `#{lone}` is used once"
+
+    warned? =
+      match?([%{severity: :warning}], diagnostics) and
+        String.starts_with?(hd(diagnostics).message, expected)
+
+    if not warned?,
+      do: raise("#{inspect(module)} was to warn #{expected}, alone: #{inspect(diagnostics)}")
+
+    Herbrand.Link.link!(module)
+  end
 end

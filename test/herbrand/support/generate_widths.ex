@@ -358,6 +358,26 @@ defmodule Herbrand.Test.GenerateWidths do
     ]
   end
 
+  # A range gives `v` its numbers, of its ends' type, into a column of
+  # that type or a wider one.
+  defp output(name, {:ranged, {from, toward, far}, steps}, env, _types) do
+    {from, type} = typed(from, env)
+    column = if type, do: wider(type, steps), else: Enum.at(@integers -- [:uint64], steps)
+    keyed(name, column, var("v"), @all ++ [test(:eq, var("v"), range(from, toward, far))])
+  end
+
+  # A range tests a value, which is of its own type. Where no type
+  # holds both, the `uint64` is converted first, as in a comparison.
+  defp output(name, {:ranged_test, shape, {from, toward, far}, flipped?}, env, _types) do
+    {{value, _type}, {from, _same}} = both(typed(shape, env), typed(from, env))
+    range = range(from, toward, far)
+
+    declared(name, [{"k", :symbol}], %IR.Rule{
+      heads: [atom(name, [var("k")])],
+      body: @all ++ [if(flipped?, do: test(:eq, range, value), else: test(:eq, value, range))]
+    })
+  end
+
   # An inline test of `x` and `y`, read through `read`. An equality of
   # two head variables of two types would give either the other's value
   # where a reader left one (`H0414`), so it names the narrower the
@@ -424,26 +444,6 @@ defmodule Herbrand.Test.GenerateWidths do
         {:ok, "`#{name}.#{field}` is declared #{type}, not #{was}",
          %{program | statements: List.replace_at(statements, at, %{relation | fields: fields})}}
     end
-  end
-
-  # A range gives `v` its numbers, of its ends' type, into a column of
-  # that type or a wider one.
-  defp output(name, {:ranged, {from, toward, far}, steps}, env, _types) do
-    {from, type} = typed(from, env)
-    column = if type, do: wider(type, steps), else: Enum.at(@integers -- [:uint64], steps)
-    keyed(name, column, var("v"), @all ++ [test(:eq, var("v"), range(from, toward, far))])
-  end
-
-  # A range tests a value, which is of its own type. Where no type
-  # holds both, the `uint64` is converted first, as in a comparison.
-  defp output(name, {:ranged_test, shape, {from, toward, far}, flipped?}, env, _types) do
-    {{value, _type}, {from, _same}} = both(typed(shape, env), typed(from, env))
-    range = range(from, toward, far)
-
-    declared(name, [{"k", :symbol}], %IR.Rule{
-      heads: [atom(name, [var("k")])],
-      body: @all ++ [if(flipped?, do: test(:eq, range, value), else: test(:eq, value, range))]
-    })
   end
 
   # A range of so many numbers from `from`, up or down. One from a
