@@ -283,6 +283,20 @@ defmodule Herbrand.CodesTest do
       end
     end
 
+    test "holds every code the library's documentation and comments cite" do
+      # The language's documentation (`Herbrand.Rules`) and the passes
+      # cite the diagnostics that back what they say by code, as prose
+      # the compiler never reads: a code renumbered or merged in the
+      # table would leave them citing one that is not there.
+      held = MapSet.new(Codes.all(), & &1.code)
+
+      for file <- sources("herbrand/**/*.ex") ++ sources("mix/tasks/*herbrand*.ex"),
+          [code] <- Regex.scan(~r/\bH\d{3,4}\b/, File.read!(file)),
+          uniq: true do
+        assert code in held, "#{Path.basename(file)} cites #{code}, which is no diagnostic"
+      end
+    end
+
     test "names every diagnostic the library gives, and holds none it does not" do
       {library, _cases} = library()
       text = Enum.map_join(library, "\n", &File.read!/1)
