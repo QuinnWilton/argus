@@ -491,15 +491,6 @@ defmodule Argus.FlowLog do
     end
   end
 
-  @doc false
-  # The files a program reads its inputs from in a facts directory, sorted.
-  @spec input_files(Path.t(), keyword()) :: {:ok, [String.t()]} | {:error, term()}
-  def input_files(rules_path, opts \\ []) do
-    with {:ok, manifest} <- manifest(rules_path, opts) do
-      {:ok, manifest.inputs |> Enum.map(& &1.file) |> Enum.sort()}
-    end
-  end
-
   # The toolchain, as `{:ok, toolchain}` or `{:error, {:flowlog_unavailable, reason}}`.
   @doc false
   @spec toolchain(keyword()) :: {:ok, Toolchain.t()} | {:error, term()}

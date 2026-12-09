@@ -101,8 +101,8 @@ defmodule Argus.FlowLog.PrebuiltTest do
   # Every input stage 0 reads, empty: enough for its engine to answer.
   defp empty_facts!(dir, program) do
     File.mkdir_p!(dir)
-    {:ok, files} = FlowLog.input_files(program)
-    for file <- files, do: File.write!(Path.join(dir, file), "")
+    {:ok, %{inputs: inputs}} = FlowLog.manifest(program)
+    for %{file: file} <- inputs, do: File.write!(Path.join(dir, file), "")
     :ok = Argus.Facts.Format.mark(dir)
     dir
   end

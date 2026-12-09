@@ -49,8 +49,8 @@ defmodule Argus.Analysis.PointsToBudgetTest do
   # for the merged heap's summaries.
   defp merged_heap!(dir, {callers, helpers}) do
     File.mkdir_p!(dir)
-    {:ok, inputs} = Argus.FlowLog.input_files(Argus.FactsDir.points_to_rules_path())
-    for file <- inputs, do: File.write!(Path.join(dir, file), "")
+    {:ok, %{inputs: inputs}} = Argus.FlowLog.manifest(Argus.FactsDir.points_to_rules_path())
+    for %{file: file} <- inputs, do: File.write!(Path.join(dir, file), "")
 
     merge = "M:merge/1"
     # A term is named as extraction names one: by the instruction that

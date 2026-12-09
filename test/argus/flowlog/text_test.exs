@@ -54,7 +54,8 @@ defmodule Argus.FlowLog.TextTest do
       out(x) :- a(x), b(x).
       """)
 
-      assert {:ok, ["a.facts", "other.facts"]} = Argus.FlowLog.input_files(rules)
+      assert {:ok, %{inputs: inputs}} = Argus.FlowLog.manifest(rules)
+      assert inputs |> Enum.map(& &1.file) |> Enum.sort() == ["a.facts", "other.facts"]
       assert {:ok, ["a", "b"]} = Argus.FlowLog.input_relations(rules)
     end
   end
