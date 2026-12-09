@@ -128,11 +128,11 @@ defmodule Argus.Extractors.GenStatem.EnterClauses do
   defp step(:if_end, _path), do: :raised
 
   defp step({:put_tuple2, dst, {:list, [{:atom, head} | _]}}, path) when head in @stops,
-    do: {:continue, write(path, dst, :stop)}
+    do: {:continue, write_stop(path, dst)}
 
   defp step({:move, {:literal, value}, dst}, path)
        when is_tuple(value) and tuple_size(value) > 1 and elem(value, 0) in @stops,
-       do: {:continue, write(path, dst, :stop)}
+       do: {:continue, write_stop(path, dst)}
 
   defp step(instr, path) do
     cond do
@@ -161,9 +161,11 @@ defmodule Argus.Extractors.GenStatem.EnterClauses do
 
   defp struct_name(path, _instr), do: path
 
-  defp write(path, dst, value) do
+  # A stop tuple built into `dst`: in x0 it is what a return answers; over
+  # the event or the data it is no longer the value the clause was handed.
+  defp write_stop(path, dst) do
     case slot(dst) do
-      @x0 -> %{path | event: false, x0: value}
+      @x0 -> %{path | event: false, x0: :stop}
       @data -> %{path | data: false}
       _ -> path
     end
