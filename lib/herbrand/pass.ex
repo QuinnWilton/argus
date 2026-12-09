@@ -400,9 +400,7 @@ defmodule Herbrand.Pass do
   # (`H1115`, `H1115`); this holds every name a pass made to every other,
   # so that two relations of one name are a refusal here and never one
   # relation of both their rows in an engine.
-  @doc false
-  @spec distinct!(IR.Program.t()) :: IR.Program.t()
-  def distinct!(%IR.Program{statements: statements} = program) do
+  defp distinct!(%IR.Program{statements: statements} = program) do
     for {_key, [first, _second | _]} <-
           statements
           |> Enum.flat_map(fn
