@@ -39,7 +39,6 @@ defmodule Argus.Findings.Anchor do
 
   alias Argus.Findings.Scope
   alias Argus.InstrId
-  alias Argus.Sites
 
   @typedoc "Code location attached to a finding (`t:Argus.Findings.anchor/0`)."
   @type t :: Argus.Findings.anchor()
@@ -58,18 +57,6 @@ defmodule Argus.Findings.Anchor do
   """
   @spec at_instr(String.t()) :: t()
   def at_instr(id) when is_binary(id), do: anchored(Scope.fetch(id))
-
-  @doc """
-  Anchor for an instruction ID, looked up in `sites`.
-
-      iex> sites = Argus.Sites.of_table(Argus.Sites.table(Demo, [{:run, 1, 3}]))
-      iex> Argus.Findings.Anchor.at_instr(sites, "Demo:run/1#2").mfa
-      {Demo, :run, 1}
-      iex> Argus.Findings.Anchor.at_instr(sites, "Demo:run/1#7")
-      %{module: nil, mfa: nil, instr: nil}
-  """
-  @spec at_instr(Sites.t(), String.t()) :: t()
-  def at_instr(%Sites{} = sites, id) when is_binary(id), do: anchored(Sites.fetch(sites, id))
 
   defp anchored({:ok, %InstrId{} = instr}) do
     anchor = at_parts(instr.module, instr.func, instr.arity)
