@@ -118,7 +118,10 @@ defmodule Herbrand.Pass.Prefer do
   end
 
   # The tiers of each relation with a preference, by its key: those of
-  # the rules and facts that derive it.
+  # the rules and facts that derive it. `Herbrand.Check` counts them
+  # again over its entries, before there is an `IR.Program`, to name the
+  # relations this pass makes (`generated/2`): what tier a rule or a fact
+  # is in changes in both, in the same commit.
   defp tiers(%IR.Program{statements: statements}) do
     preferred =
       for %IR.Relation{name: name, prefer: by} <- statements, by != nil, into: %{} do

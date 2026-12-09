@@ -1658,6 +1658,11 @@ defmodule Herbrand.Check do
         Report.diagnostic(:error, fault, origin, ctx)
       end
 
+    # A relation's tiers as `Herbrand.Pass.Prefer` counts them over the
+    # program it lowers (each rule's, and 0 for a fact), to name here the
+    # relations that pass will make. The two counts are over different
+    # forms of the program; what tier a rule or a fact is in changes in
+    # both, in the same commit.
     tiers =
       for {_index, %{rule: rule, tier: tier}} <- state.entries, reduce: %{} do
         acc -> Map.update(acc, rule.relation, [tier], &[tier | &1])
