@@ -45,6 +45,11 @@ nothing untrue ([reviewing a project's design](docs/guides/design-review.md)).
   Its facts are `loop_append` and `loop_index`, and `fixed_list`,
   `list_from` and `fixed_answer` for a fold over a list whose length the
   code fixes (`Argus.Extractors.Performance`).
+- An `options` analysis, run where named: a keyword option a call writes
+  and neither the function it calls nor any it hands the list to reads
+  (`unread_option`) ([options](docs/analyses/options.md)). Its facts are
+  `option_read`, `option_handed`, `option_open` and `option_given`
+  (`Argus.Extractors.Options`).
 
 ### Changed
 

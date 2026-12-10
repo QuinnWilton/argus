@@ -190,6 +190,7 @@ The analyses marked ✓ run by default.
 | `effects` | effects inside a transaction that a rollback cannot undo | |
 | `unsafe_input` | atom exhaustion, unsafe deserialization and code execution | |
 | `exposure` | inspect-visible secrets and TLS connections without peer verification | |
+| `options` | keyword options a call writes and the function never reads | |
 | `performance` | lists appended to or read by position in loops, and receive loops that grow the stack | |
 
 Use analysis names or these sets in `analyses:`:

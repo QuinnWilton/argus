@@ -940,6 +940,30 @@ defmodule Argus.Rules.Layer2 do
   input node_list_arg(id: instr_id, pos: number, nodes: node_list)
 
   @doc """
+  The call at `id` hands `callee`'s parameter `pos` a keyword list holding `key`, written in the code (`f(x, timeout: 5)`, `[timeout: t | opts]`).
+
+  """
+  input option_given(id: instr_id, caller: func_id, callee: func_id, pos: number, key: symbol)
+
+  @doc """
+  `func` hands the keyword list its parameter `pos` holds, whole or changed, to `callee`'s parameter `callee_pos`.
+
+  """
+  input option_handed(func: func_id, pos: number, callee: func_id, callee_pos: number)
+
+  @doc """
+  `func` uses the keyword list its parameter `pos` holds in a way that may read any key: it returns it, stores it, captures it in a closure, walks it, or reads a key it computes. Only for a parameter `func` reads a key of or hands on.
+
+  """
+  input option_open(func: func_id, pos: number)
+
+  @doc """
+  `func` reads `key` of the keyword list its parameter `pos` holds (`Keyword.get/2,3`, `fetch/2`, `pop/2,3`, `opts[:key]`, `:proplists.get_value/2,3`, ...), or names it among the keys it takes, drops or validates. Through the lists `Keyword.merge/2`, `put/3`, `++` and the rest `Keyword.pop/2` answers make of it.
+
+  """
+  input option_read(func: func_id, pos: number, key: symbol)
+
+  @doc """
   The string an atom is made of at `id` is, on every reaching path, an option's value: the second element of a list's pair whose first element the function compares to literal atoms, or what a lookup in an option list (proplists, Keyword) answers under a literal atom key (`Argus.Extractors.OptionValues`).
 
   """
