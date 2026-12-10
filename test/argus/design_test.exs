@@ -316,6 +316,46 @@ defmodule Argus.DesignTest do
     assert ids(solve(inputs)["unpassed_option"]) == [["App.B:fetch/2", 1, "retries"]]
   end
 
+  # The configuration sets five keys of `:app`: `t/0` reads `:timeout`,
+  # `get/1` reads the key its caller names (`:pool`), `:mode` is read at
+  # compile time, `App.Repo` is the Repo's own, and `Logger.add_handlers/1`
+  # reads `:logger`. `:api_url` is read by
+  # nothing; `:logger`'s key is another application's.
+  test "a configuration key nothing reads, beside keys read in every way" do
+    inputs =
+      defs([{"App.D:t/0", 1}, {"App.D:get/1", 0}, {"App.D:u/0", 1}, {"App.Repo:config/0", 1}])
+      |> Map.merge(%{
+        "remote_call" => [
+          remote("e1", "App.D:t/0", "Application:get_env/2"),
+          remote("e2", "App.D:get/1", "Application:fetch_env!/2"),
+          remote("h1", "App.D:t/0", "Logger:add_handlers/1")
+        ],
+        "local_call" => [local("l1", "App.D:u/0", "App.D:get/1")],
+        "arg_term" => [
+          ["e1", 0, "atom", ":app"],
+          ["e1", 1, "atom", ":timeout"],
+          ["e2", 0, "atom", ":app"],
+          ["l1", 0, "atom", ":pool"],
+          ["h1", 0, "atom", ":app"]
+        ],
+        "arg_param" => [["e2", 1, 0]],
+        "config_set" => [
+          [":app", ":api_url", "config/config.exs", 3],
+          [":app", ":timeout", "config/config.exs", 4],
+          [":app", ":pool", "config/config.exs", 5],
+          [":app", ":mode", "config/config.exs", 6],
+          [":app", "App.Repo", "config/config.exs", 7],
+          [":app", ":logger", "config/config.exs", 9],
+          [":logger", ":level", "config/config.exs", 8]
+        ],
+        "project_app" => [[":app"]],
+        "compile_env_read" => [[":app", ":mode"]],
+        "project_kind" => [["application"]]
+      })
+
+    assert solve(inputs)["unread_config"] == [[":app", ":api_url", "config/config.exs", 3]]
+  end
+
   # `best_cached(snap, goal \\ :kills)`: a call of the stub gives the
   # default, and a call of the full arity may give another value.
   test "a call through a default argument's stub gives the default" do

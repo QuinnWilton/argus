@@ -25,14 +25,10 @@ defmodule Argus.Design.Report do
     private = Map.get(rows, "private_candidate", [])
     tests = Map.get(rows, "test_only_export", [])
 
-    constants =
-      rows |> Map.get("constant_argument", []) |> Enum.sort_by(fn [f, p | _] -> {show(f), p} end)
-
-    unread_params =
-      rows |> Map.get("unread_parameter", []) |> Enum.sort_by(fn [f, p] -> {show(f), p} end)
-
-    unpassed =
-      rows |> Map.get("unpassed_option", []) |> Enum.sort_by(fn [f, p, k] -> {show(f), p, k} end)
+    constants = by_function(rows, "constant_argument")
+    unread_params = by_function(rows, "unread_parameter")
+    unpassed = by_function(rows, "unpassed_option")
+    unread_config = rows |> Map.get("unread_config", []) |> Enum.sort()
 
     """
     # Design review of #{Path.basename(project.root)}
@@ -42,11 +38,12 @@ defmodule Argus.Design.Report do
     | Finding | Rows |
     |---|---|
     | Unused exports | #{length(unused)} (and #{length(generator)} in Phoenix's generated modules) |
-    | Exports only their own module calls | #{Enum.count(private, &match?([_, 0], &1))} (and #{Enum.count(private, &match?([_, 1], &1))} helpers of templates or macros) |
-    | Exports only tests use | #{Enum.count(tests, &match?([_, 0], &1))} (and #{Enum.count(tests, &match?([_, 1], &1))} helpers tests reach) |
+    | Exports only their own module calls | #{tier(private, 0)} (and #{tier(private, 1)} helpers of templates or macros) |
+    | Exports only tests use | #{tier(tests, 0)} (and #{tier(tests, 1)} helpers tests reach) |
     | Constant arguments | #{length(constants)} |
     | Parameters nothing reads | #{length(unread_params)} |
     | Options no call gives | #{length(unpassed)} |
+    | Configuration nothing reads | #{length(unread_config)} |
     | Docs naming functions that do not exist | #{length(stale)} |
     | Servers that keep no state | #{length(servers)} |
     | Held in the baseline | #{map_size(held)}#{if gone == [], do: "", else: " (and #{length(gone)} it holds that are gone)"} |
@@ -59,7 +56,7 @@ defmodule Argus.Design.Report do
     cannot see (a library that calls the function by a name it builds,
     an operator's remote console), then delete it.
 
-    #{grouped(unused, fn f -> show(f) end)}
+    #{grouped(unused, &show/1)}
 
     ### In Phoenix's generated modules
 
@@ -67,14 +64,14 @@ defmodule Argus.Design.Report do
     components, telemetry metrics for a dashboard that is not mounted).
     Delete them when convenient; they are not a design's decision.
 
-    #{grouped(generator, fn f -> show(f) end)}
+    #{grouped(generator, &show/1)}
 
     ## Exports only their own module calls
 
     Make each private (`defp`): nothing outside its module calls it or
     names it.
 
-    #{grouped(for([f, 0] <- private, do: [f]), fn f -> show(f) end)}
+    #{grouped(of_tier(private, 0), &show/1)}
 
     ### Helpers only templates or a macro's code call
 
@@ -84,7 +81,7 @@ defmodule Argus.Design.Report do
     template's helper `defp` is safe and changes little; for one a
     macro's code calls, check the macro does not need it public.
 
-    #{grouped(for([f, 1] <- private, do: [f]), fn f -> show(f) end)}
+    #{grouped(of_tier(private, 1), &show/1)}
 
     ## Exports only tests use
 
@@ -92,7 +89,7 @@ defmodule Argus.Design.Report do
     calls: code that is dead but for its test, or a helper that belongs
     in `test/support`. Delete it and its test, or move it.
 
-    #{grouped(for([f, 0] <- tests, do: [f]), fn f -> show(f) end)}
+    #{grouped(of_tier(tests, 0), &show/1)}
 
     ### Tests reaching past the interface
 
@@ -105,7 +102,7 @@ defmodule Argus.Design.Report do
 
     <details><summary>#{Enum.count(tests, &match?([_, 1], &1))} helpers</summary>
 
-    #{grouped(for([f, 1] <- tests, do: [f]), fn f -> show(f) end)}
+    #{grouped(of_tier(tests, 1), &show/1)}
 
     </details>
 
@@ -135,6 +132,16 @@ defmodule Argus.Design.Report do
     function and drop the option, unless a caller is coming.
 
     #{table(["Function", "Parameter", "Option"], for([f, p, k] <- unpassed, do: [code(show(f)), p + 1, code(k <> ":")]))}
+
+    ## Configuration nothing reads
+
+    A key a configuration file sets for one of the project's own
+    applications that no call reads, no compile-time read names, and no
+    read of a key the code computes could. A misspelt key leaves its
+    reader on the default. Check the spelling against the reader, or
+    drop the key.
+
+    #{table(["Application", "Key", "Set at"], for([a, k, f, l] <- unread_config, do: [code(a), code(k), "#{f}:#{l}"]))}
 
     ## Servers that keep no state
 
@@ -201,6 +208,16 @@ defmodule Argus.Design.Report do
 
   # Each name as its language writes it: `MyApp.Repo.get/2`,
   # `syn_pg:join/3`.
+  # The functions of a kind's rows with the tier: 0 for the finding
+  # itself, 1 for the helpers beside it.
+  defp of_tier(rows, tier), do: for([f, ^tier] <- rows, do: [f])
+
+  defp tier(rows, tier), do: rows |> of_tier(tier) |> length()
+
+  # A kind's rows in the order of the function each names first.
+  defp by_function(rows, kind),
+    do: rows |> Map.get(kind, []) |> Enum.sort_by(fn [f | rest] -> {show(f), rest} end)
+
   defp show({:mfa, ":" <> mod, fun, arity}), do: "#{mod}:#{fun}/#{arity}"
   defp show({:mfa, mod, fun, arity}), do: "#{mod}.#{fun}/#{arity}"
   defp show(other), do: to_string(other)

@@ -83,6 +83,7 @@ defmodule Argus.TiersTest do
   @reviewing [
     Argus.Design,
     Argus.Design.Analysis,
+    Argus.Design.Config,
     Argus.Design.Presubmit,
     Argus.Design.Project,
     Argus.Design.Ratchet,

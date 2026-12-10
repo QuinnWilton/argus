@@ -60,6 +60,7 @@ defmodule Argus.Design.Ratchet do
   defp line("unread_parameter", [f, pos]), do: ["unread_parameter #{func(f)} #{pos}"]
   defp line("unpassed_option", [f, pos, key]), do: ["unpassed_option #{func(f)} #{pos} #{key}"]
 
+  defp line("unread_config", [app, key, file, _line]), do: ["unread_config #{app} #{key} #{file}"]
   defp line("stateless_server", [m, _handlers]), do: ["stateless_server #{m}"]
   defp line("stale_doc_ref", [m, names, _exists]), do: ["stale_doc_ref #{m} #{names}"]
   defp line(_relation, _row), do: []

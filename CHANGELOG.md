@@ -6,10 +6,12 @@ which a change appeared; older names and APIs may have changed since then.
 ## Unreleased
 
 A design review, beside the analyses: code a project carries and no
-longer needs, parameters nothing varies or reads, options no call
-gives, servers that hold nothing, and docs that name what is gone. Its findings are leads, never defects, and the
-compiler's default analyses report the two kinds that were found to state
-nothing untrue ([reviewing a project's design](docs/guides/design-review.md)).
+longer needs, parameters nothing varies or reads, options and
+configuration nothing reads or gives, servers that hold nothing, and
+docs that name what is gone. Its findings are leads, never defects, and
+the compiler's default analyses report the two kinds that were found to
+state nothing untrue ([reviewing a project's
+design](docs/guides/design-review.md)).
 
 ### Added
 
@@ -17,8 +19,9 @@ nothing untrue ([reviewing a project's design](docs/guides/design-review.md)).
   writes a report: exports nothing uses, exports only their own module or
   only tests use, parameters every call gives one constant, parameters a
   function only hands on that nothing down the line reads, options a
-  function reads that no call gives, GenServers whose process holds
-  nothing, and docs naming functions that do not exist (`Argus.Design`).
+  function reads that no call gives, configuration keys no code reads
+  (`Argus.Design.Config`), GenServers whose process holds nothing, and
+  docs naming functions that do not exist (`Argus.Design`).
 - A ratchet: `--update-baseline` holds the findings the project has
   decided about, each with its reason, and `--check` fails on a new one.
 - `Argus.Design.Presubmit`, the ratchet as a presubmit rule, where

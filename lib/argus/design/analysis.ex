@@ -53,6 +53,7 @@ defmodule Argus.Design.Analysis do
       default: false
     ],
     unpassed_option: [doc: "options a function reads that no call gives", default: false],
+    unread_config: [doc: "configuration keys no code reads", default: false],
     unused_export: [doc: "exports nothing calls or names", default: false],
     test_only_export: [doc: "exports only tests call", default: false],
     stateless_server: [doc: "GenServers whose process holds nothing", default: false],
@@ -151,6 +152,17 @@ defmodule Argus.Design.Analysis do
         doc: "An option a function reads that no call of it gives."
       },
       %{
+        name: :unread_config,
+        fields: [
+          {:app, :symbol, "the application"},
+          {:key, :symbol, "the key"},
+          {:file, :symbol, "the configuration file setting it"},
+          {:line, :number, "its line"}
+        ],
+        key: [:app, :key, :file],
+        doc: "A key the configuration sets for the project's own application that no code reads."
+      },
+      %{
         name: :stateless_server,
         fields: [
           {:mod, :symbol, "the GenServer"},
@@ -238,6 +250,16 @@ defmodule Argus.Design.Analysis do
         "gives one: the read's default is all it answers.",
       at: Findings.at_func(func),
       help: ["say the default in #{func} and drop the option, unless a caller is coming"]
+    )
+  end
+
+  defp build(:unread_config, [app, key, file, line]) do
+    Findings.new(
+      :info,
+      "Configuration nothing reads",
+      "#{file}:#{line} sets #{key} of #{app}'s environment, and no code reads it: " <>
+        "a misspelt key, or one whose reader is gone.",
+      help: ["check the key's spelling against its reader, or drop it from #{file}"]
     )
   end
 

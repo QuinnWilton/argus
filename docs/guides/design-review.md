@@ -22,6 +22,7 @@ argus: reviewing /home/me/my_app (my_app)
   constant_argument: 3
   unread_parameter: 0
   unpassed_option: 1
+  unread_config: 0
   unused_export: 2
   test_only_export: 1
   stateless_server: 0
@@ -39,6 +40,7 @@ argus: wrote /home/me/my_app/_build/argus_design/report.md
 | Constant argument | A parameter every call gives the same constant, over two calls or more | Let the function say the value; where it is a mode, ask whether the other mode is dead |
 | Parameter nothing reads | A parameter a function only hands on, down a line of functions that end in one ignoring it (`_opts`) | Drop it along the line |
 | Option no call gives | An option a function reads (`Keyword.get(opts, :retries, 3)`) that no call of it gives, where every call is the program's and writes its options out | Say the default in the function and drop the option |
+| Configuration nothing reads | A key `config/` sets for the project's own application that no code reads, at run time or compile time | Check its spelling against its reader, or drop it |
 | Server that keeps no state | A GenServer whose process holds nothing between messages | Make its calls plain functions, or say why its callers queue |
 | Stale doc reference | A doc, guide or README naming a function nothing defines | Point it at what replaced the function |
 
@@ -115,6 +117,9 @@ sources for these:
 - `doctest Mod` runs the examples in its functions' docs: each is tested,
   and kept public.
 - Templates and shell scripts under `rel/` are read for `Mod.fun`.
+- The configuration (`config/*.exs`, an Erlang `config/*.config`) is read
+  for the keys it sets of each application's environment, and each built
+  `.app` for the keys its code reads at compile time (`compile_env`).
 - The README and `docs/` or `guides/` are read for the functions they name:
   `` `MyApp.Repo.get/2` `` or `` `my_repo:get/2` ``, the name alone between the
   backticks. A changelog, a release's notes (`NEWS.md`) and a migration

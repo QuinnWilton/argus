@@ -18,6 +18,7 @@ defmodule Argus.Design.Rules do
     * `unread_parameter`: a parameter a function only hands on, and
       nothing down the line reads;
     * `unpassed_option`: an option a function reads that no call gives;
+    * `unread_config`: a key the configuration sets that no code reads;
     * `stateless_server`: a GenServer whose process holds nothing;
     * `stale_doc_ref`: a function a doc names that nothing defines.
 
@@ -88,6 +89,18 @@ defmodule Argus.Design.Rules do
 
   @doc "A program module and the source file it is compiled from, relative to the repository."
   input module_file(mod: module_name, file: symbol)
+
+  @doc """
+  A key a configuration file sets: the application and the key as
+  `arg_term` spells atoms, the file from the project's root, its line.
+  """
+  input config_set(app: symbol, key: symbol, file: symbol, line: number)
+
+  @doc "An application the project builds, spelled as an atom."
+  input project_app(app: symbol)
+
+  @doc "A key the project's code reads of an application's environment at compile time (`compile_env`)."
+  input compile_env_read(app: symbol, key: symbol)
 
   @doc "A source file whose head says it is generated."
   input generated_file(file: symbol)
@@ -744,6 +757,196 @@ defmodule Argus.Design.Rules do
     not default_stub(stub: g)
     in_module(g, m)
     not generated_module(m)
+  end
+
+  # ---------------------------------------------------------------------------
+  # Configuration nothing reads
+  # ---------------------------------------------------------------------------
+
+  @doc """
+  The calls reading the application environment: the argument naming
+  the application and the one naming the key, -1 where the call reads
+  every key (`get_all_env/1`).
+  """
+  relation app_env_api(mod: module_name, func: symbol, arity: number, app: number, key: number)
+
+  facts app_env_api: [
+          {"Application", "get_env", 2, 0, 1},
+          {"Application", "get_env", 3, 0, 1},
+          {"Application", "fetch_env", 2, 0, 1},
+          {"Application", "fetch_env!", 2, 0, 1},
+          {"Application", "get_all_env", 1, 0, -1},
+          {":application", "get_env", 2, 0, 1},
+          {":application", "get_env", 3, 0, 1},
+          {":application", "get_all_env", 1, 0, -1}
+        ]
+
+  @doc "A call reading the application environment, and where it names the application and key."
+  relation app_env_call(id: instr_id, caller: func_id, app: number, key: number)
+
+  rule app_env_call(id: i, caller: c, app: ap, key: kp) do
+    remote_call(id: i, caller: c, mod: m, func: n, arity: a)
+    app_env_api(mod: m, func: n, arity: a, app: ap, key: kp)
+  end
+
+  @doc "The application a call reads the environment of, as the code writes it."
+  relation app_env_app(id: instr_id, app: symbol)
+
+  rule app_env_app(i, a) do
+    app_env_call(id: i, app: ap)
+    arg_term(id: i, pos: ap, kind: "atom", value: a)
+  end
+
+  @doc """
+  A function whose parameter `param` is the key its calls read of
+  application `app`'s environment (`get(key) -> application:get_env(app, key)`),
+  or the path whose first key is (`Config.get([:instance, :name])`).
+  """
+  relation app_env_key_param(func: func_id, param: number, app: symbol)
+
+  rule app_env_key_param(w, q, a) do
+    app_env_call(id: i, caller: w, key: kp)
+    app_env_app(i, a)
+    arg_param(i, kp, q)
+  end
+
+  rule app_env_key_param(c, q2, a) do
+    app_env_key_param(w, q, a)
+    site_of(j, c, w)
+    arg_param(j, q, q2)
+  end
+
+  @doc "A key some call reads of an application's environment, as the code writes it."
+  relation app_env_read(app: symbol, key: symbol)
+
+  rule app_env_read(a, k) do
+    app_env_call(id: i, key: kp)
+    app_env_app(i, a)
+    arg_term(id: i, pos: kp, kind: "atom", value: k)
+  end
+
+  rule app_env_read(a, k) do
+    app_env_key_param(w, q, a)
+    site_of(callee: w, id: j)
+    arg_term(id: j, pos: q, kind: "atom", value: k)
+  end
+
+  rule app_env_read(a, k) do
+    app_env_key_param(w, q, a)
+    site_of(callee: w, id: j)
+    arg_term(id: j, pos: q, kind: "list", value: path)
+    term_element(term: path, index: 0, kind: "atom", value: k)
+  end
+
+  # `Logger.add_handlers(:app)` installs the handlers `config :app,
+  # :logger` lists.
+  rule app_env_read(a, ":logger") do
+    remote_call(id: i, mod: "Logger", func: "add_handlers", arity: 1)
+    arg_term(id: i, pos: 0, kind: "atom", value: a)
+  end
+
+  rule app_env_read(a, ":logger") do
+    remote_call(id: i, mod: ":logger", func: "add_handlers", arity: 1)
+    arg_term(id: i, pos: 0, kind: "atom", value: a)
+  end
+
+  @doc "A key Erlang's `application:get_env/1` reads of its caller's own application, whichever."
+  relation app_env_read_own(key: symbol)
+
+  rule app_env_read_own(k) do
+    remote_call(id: i, mod: ":application", func: "get_env", arity: 1)
+    arg_term(id: i, pos: 0, kind: "atom", value: k)
+  end
+
+  @doc "A call's key argument that a read above follows: written, a path, or a parameter."
+  relation app_env_key_known(id: instr_id, pos: number)
+
+  rule app_env_key_known(i, p), do: arg_term(id: i, pos: p, kind: "atom")
+  rule app_env_key_known(i, p), do: arg_param(id: i, pos: p)
+
+  rule app_env_key_known(i, p) do
+    arg_term(id: i, pos: p, kind: "list", value: path)
+    term_element(term: path, index: 0, kind: "atom")
+  end
+
+  @doc """
+  An application some call reads keys of that the code computes, or
+  every key of, or whose key a caller outside the program may give: any
+  key of it may be read.
+  """
+  relation app_env_open(app: symbol)
+
+  rule app_env_open(a) do
+    app_env_call(id: i, key: kp)
+    app_env_app(i, a)
+    not app_env_key_known(i, kp)
+  end
+
+  rule app_env_open(a) do
+    app_env_key_param(w, q, a)
+    site_of(callee: w, id: j)
+    not app_env_key_known(j, q)
+  end
+
+  rule app_env_open(a), do: app_env_key_param(func: w, app: a) and taken(w)
+  rule app_env_open(a), do: app_env_key_param(func: w, app: a) and entry(w)
+
+  rule app_env_open(a) do
+    app_env_key_param(func: w, app: a)
+    function_def(func: w, exported: 1)
+    not application()
+  end
+
+  @doc "A call reading an application's environment where the code computes the application: any may be read."
+  relation app_env_open_any()
+
+  rule app_env_open_any() do
+    app_env_call(id: i)
+    not app_env_app(id: i)
+  end
+
+  rule app_env_open_any() do
+    remote_call(id: i, mod: ":application", func: "get_env", arity: 1)
+    not arg_term(id: i, pos: 0, kind: "atom")
+  end
+
+  @doc """
+  Keys of an application's environment a tool reads by its own name:
+  Ecto's tasks read `ecto_repos`, Phoenix's generators `generators` and
+  `namespace`, Ash `ash_domains`.
+  """
+  relation app_env_tool_key(key: symbol)
+
+  facts app_env_tool_key: [
+          {":ecto_repos"},
+          {":generators"},
+          {":namespace"},
+          {":ash_domains"},
+          {":ash_apis"}
+        ]
+
+  @doc """
+  A key a configuration file sets for one of the project's own
+  applications that no code reads: no call names it, no compile-time
+  read does (`compile_env`), and no read of the application takes a key
+  it computes. A key that names a module of the program is the module's
+  own configuration, which a library reads by its `otp_app` (a Repo, an
+  Endpoint, a Mailer): not judged.
+  """
+  relation unread_config(app: symbol, key: symbol, file: symbol, line: number)
+  output unread_config
+
+  rule unread_config(app: a, key: k, file: f, line: l) do
+    reviewed()
+    config_set(app: a, key: k, file: f, line: l)
+    project_app(a)
+    not app_env_read(a, k)
+    not app_env_read_own(k)
+    not compile_env_read(a, k)
+    not app_env_open(a)
+    not app_env_open_any()
+    not program_module(k)
+    not app_env_tool_key(k)
   end
 
   # ---------------------------------------------------------------------------

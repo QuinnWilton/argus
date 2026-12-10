@@ -304,7 +304,18 @@ defmodule Argus.Design do
           ["whereis_name", "unregister_name", 1],
           ["whereis_name", "send", 2]
         ],
-        "stale_doc" => stale_doc_refs(sources, beams)
+        "stale_doc" => stale_doc_refs(sources, beams),
+        "config_set" =>
+          for(
+            {app, key, file, line} <- Argus.Design.Config.sets(project.root),
+            do: [inspect(app), inspect(key), file, line]
+          ),
+        "project_app" => for(app <- project.apps, do: [":" <> app]),
+        "compile_env_read" =>
+          for(
+            {app, key} <- Argus.Design.Config.compile_env(project.ebins),
+            do: [inspect(app), inspect(key)]
+          )
       }
       |> Map.merge(by_name(beams, sources))
       |> Map.merge(from_beams(project, beams, program))
