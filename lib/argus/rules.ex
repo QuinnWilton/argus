@@ -40,6 +40,7 @@ defmodule Argus.Rules do
     Argus.Rules.Analyses.Exposure,
     Argus.Rules.Analyses.Failure,
     Argus.Rules.Analyses.Mailbox,
+    Argus.Rules.Analyses.Performance,
     Argus.Rules.Analyses.Races,
     Argus.Rules.Analyses.Shutdown,
     Argus.Rules.Analyses.Startup,

@@ -121,6 +121,7 @@ defmodule Argus.Schema do
     Argus.Schema.SqlInjection,
     Argus.Schema.HtmlInjection,
     Argus.Schema.PathTraversal,
+    Argus.Schema.Performance,
     Argus.Schema.ErrorHandling,
     Argus.Schema.Distribution,
     Argus.Schema.GenStatem,

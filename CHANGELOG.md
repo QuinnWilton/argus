@@ -38,6 +38,12 @@ nothing untrue ([reviewing a project's design](docs/guides/design-review.md)).
   `rebar.config`.
 - `Argus.Config.Source.mix_file/1` reads a project's `argus:` keyword from
   its `mix.exs` without running it, for a project reviewed from outside.
+- A `performance` analysis, run where named: lists a loop appends to
+  (`append_in_loop`) and receive loops that grow the stack
+  (`receive_loop_grows`) ([performance](docs/analyses/performance.md)).
+  Its facts are `loop_append`, and `fixed_list`, `list_from` and
+  `fixed_answer` for a fold over a list whose length the code fixes
+  (`Argus.Extractors.Performance`).
 
 ### Changed
 

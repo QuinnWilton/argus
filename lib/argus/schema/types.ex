@@ -895,6 +895,15 @@ defmodule Argus.Schema.Types do
         members: ["none", "peer", "absent"]
       },
       %{
+        name: :append_carry,
+        doc: """
+        How a loop carries what an append answers: back to its own call
+        (`recursion`), as its answer (`answer`), or appended to as its own
+        call's answer (`body`).
+        """,
+        members: ["recursion", "answer", "body"]
+      },
+      %{
         name: :options_form,
         doc: """
         How a call's options are written: a literal list, or a value the code computes.
