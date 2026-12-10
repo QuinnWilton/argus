@@ -18,6 +18,18 @@ defmodule Argus.Extractors.Options do
   # - `option_given(id, caller, callee, pos, key)` — the call at `id`
   #   hands `callee`'s parameter `pos` a keyword list holding `key`, written
   #   in the code (`f(x, timeout: 5)`, `[timeout: t | opts]`).
+  # - `option_shared(id, pos)` — the list the call at `id` hands as `pos`
+  #   is read elsewhere too: a bag of options for every function it
+  #   reaches, whose keys are not all the callee's.
+  # - `option_listed(id, pos)` — the call at `id` hands as `pos` a list
+  #   whose every key the code writes (`[]`, `[timeout: 5]`), over the
+  #   caller's parameters named by `option_tail`.
+  # - `option_tail(id, pos, param)` — the list the call at `id` hands as
+  #   `pos` is the caller's parameter `param`, or one the code writes keys
+  #   over (`[timeout: t | opts]`), on some path.
+  # - `param_tested(func, pos)` — `func` matches its parameter `pos`
+  #   against a pattern or a guard, or takes an element of it: a read of
+  #   no key, but a read.
   #
   # A list is followed through the functions that answer it changed
   # (`Keyword.merge/2`, `put/3`, `delete/2`, `validate!/2`, `++`, the
@@ -88,7 +100,17 @@ defmodule Argus.Extractors.Options do
   }
 
   @impl true
-  def relations, do: [:option_read, :option_handed, :option_open, :option_given]
+  def relations,
+    do: [
+      :option_read,
+      :option_handed,
+      :option_open,
+      :option_given,
+      :option_shared,
+      :option_listed,
+      :option_tail,
+      :param_tested
+    ]
 
   @impl true
   @spec extract(Argus.Extractor.module_data()) :: Argus.Facts.raw()
@@ -101,11 +123,10 @@ defmodule Argus.Extractors.Options do
         reads = ValueFlow.reads_by_function(reaching)
 
         for {:function, name, arity, _entry, instrs} <- functions,
-            not generated?(name),
             func_id = InstrId.func_id(mod, name, arity),
             code = List.to_tuple(instrs),
             func_reads = Map.get(reads, func_id, %{}),
-            fact <- uses(func_id, code, func_reads) ++ given(func_id, code, func_reads),
+            fact <- uses(func_id, code, func_reads) ++ given(name, func_id, code, func_reads),
             reduce: %{} do
           acc -> add(acc, fact)
         end
@@ -132,11 +153,16 @@ defmodule Argus.Extractors.Options do
   defp row(func_id, {:read, p, key}), do: {:read, [func_id, p, key]}
   defp row(func_id, {:handed, p, {callee, q}}), do: {:handed, [func_id, p, callee, q]}
   defp row(func_id, {:open, p, _}), do: {:open, [func_id, p]}
+  defp row(func_id, {:tested, p}), do: {:tested, [func_id, p]}
 
   defp add(facts, {:read, row}), do: Facts.add_fact(facts, :option_read, row)
   defp add(facts, {:handed, row}), do: Facts.add_fact(facts, :option_handed, row)
   defp add(facts, {:open, row}), do: Facts.add_fact(facts, :option_open, row)
   defp add(facts, {:given, row}), do: Facts.add_fact(facts, :option_given, row)
+  defp add(facts, {:shared, row}), do: Facts.add_fact(facts, :option_shared, row)
+  defp add(facts, {:listed, row}), do: Facts.add_fact(facts, :option_listed, row)
+  defp add(facts, {:tail, row}), do: Facts.add_fact(facts, :option_tail, row)
+  defp add(facts, {:tested, row}), do: Facts.add_fact(facts, :param_tested, row)
 
   # A function the compiler or a macro writes (`module_info/1`,
   # `__info__/1`, `__using__/1`, a DSL's `__verify_spark_dsl__/1`) holds no
@@ -217,8 +243,11 @@ defmodule Argus.Extractors.Options do
     instr = elem(code, idx)
 
     cond do
-      copy?(instr) or harmless?(instr) ->
+      copy?(instr) ->
         []
+
+      harmless?(instr) ->
+        [{:tested, p}]
 
       match?({:ok, _, _, _}, Helpers.match_remote_call(instr)) ->
         {:ok, m, f, a} = Helpers.match_remote_call(instr)
@@ -327,17 +356,43 @@ defmodule Argus.Extractors.Options do
 
   # ── The keyword lists calls hand ───────────────────────────────────────
 
+  # A call made in a function the compiler or a macro writes hands on
+  # what a `use` was given, for others to read: no list of its own.
+  defp given(name, func_id, code, reads) do
+    if generated?(name), do: [], else: given(func_id, code, reads)
+  end
+
   defp given(func_id, code, reads) do
     for idx <- 0..(tuple_size(code) - 1)//1,
         {callee, arity} <- callee(elem(code, idx)),
         j <- 0..(arity - 1)//1,
         reg = "x#{j}",
-        keys = given_keys(code, reads, idx, reg),
-        keys != [],
-        only_reader?(code, reads, idx, reg),
-        key <- keys,
+        {:ok, keys, params} <- [list_keys(code, reads, idx, reg, 0)],
+        id = InstrId.mint(func_id, idx),
+        fact <- site({id, func_id, callee, j}, keys, params, {code, reads, idx, reg}),
         uniq: true,
-        do: {:given, [InstrId.mint(func_id, idx), func_id, callee, j, key]}
+        do: fact
+  end
+
+  # A list only parameters reach is the caller's own, which `arg_param`
+  # says it hands on; one the code writes is listed, with its keys.
+  defp site({id, func_id, callee, j}, keys, params, {code, reads, idx, reg}) do
+    listed? = Enum.any?(Origins.origins(code, reads, idx, reg), &match?({:def, _}, &1))
+    keys = keys |> Enum.uniq() |> Enum.map(&Atom.to_string/1)
+
+    if listed? do
+      shared =
+        if keys != [] and not only_reader?(code, reads, idx, reg),
+          do: [{:shared, [id, j]}],
+          else: []
+
+      [{:listed, [id, j]}] ++
+        shared ++
+        for(key <- keys, do: {:given, [id, func_id, callee, j, key]}) ++
+        for(q <- Enum.uniq(params), do: {:tail, [id, j, q]})
+    else
+      []
+    end
   end
 
   # Whether the call at `idx` is all that reads the lists `reg` holds
@@ -367,19 +422,12 @@ defmodule Argus.Extractors.Options do
     end
   end
 
-  # The keys of the keyword list `reg` holds at `idx` that the code
-  # writes, where every list that reaches it is one: none where any is
-  # something else.
-  defp given_keys(code, reads, idx, reg) do
-    case list_keys(code, reads, idx, reg, 0) do
-      {:ok, keys} -> keys |> Enum.uniq() |> Enum.map(&Atom.to_string/1)
-      :error -> []
-    end
-  end
-
   # A list is followed down its tail no deeper than this.
   @depth 64
 
+  # The keys of the keyword list `reg` holds at `idx` that the code
+  # writes, and the caller's parameters it writes them over, where every
+  # list that reaches it is one: `:error` where any is something else.
   defp list_keys(_code, _reads, _idx, _reg, depth) when depth > @depth, do: :error
 
   defp list_keys(code, reads, idx, reg, depth) do
@@ -388,28 +436,31 @@ defmodule Argus.Extractors.Options do
         :error
 
       origins ->
-        Enum.reduce_while(origins, {:ok, []}, fn origin, {:ok, acc} ->
+        Enum.reduce_while(origins, {:ok, [], []}, fn origin, {:ok, keys, params} ->
           case origin_keys(code, reads, origin, depth) do
-            {:ok, keys} -> {:cont, {:ok, keys ++ acc}}
+            {:ok, more, over} -> {:cont, {:ok, more ++ keys, over ++ params}}
             :error -> {:halt, :error}
           end
         end)
     end
   end
 
-  # A parameter, or a list the code does not write, adds no key: what the
-  # code wrote beside it is still handed.
-  defp origin_keys(_code, _reads, {:param, _k}, _depth), do: {:ok, []}
+  # A parameter adds no key of the code's: what the code wrote beside it
+  # is still handed, over what the caller was handed.
+  defp origin_keys(_code, _reads, {:param, k}, _depth), do: {:ok, [], [k]}
 
   defp origin_keys(code, reads, {:def, d}, depth) do
     case elem(code, d) do
-      {:move, {:literal, list}, _dst} when is_list(list) and list != [] ->
-        if Keyword.keyword?(list), do: {:ok, Keyword.keys(list)}, else: :error
+      {:move, nil, _dst} ->
+        {:ok, [], []}
+
+      {:move, {:literal, list}, _dst} when is_list(list) ->
+        if Keyword.keyword?(list), do: {:ok, Keyword.keys(list), []}, else: :error
 
       {:put_list, head, tail, _dst} ->
         with {:ok, key} <- head_key(code, reads, d, head),
-             {:ok, keys} <- tail_keys(code, reads, d, tail, depth) do
-          {:ok, [key | keys]}
+             {:ok, keys, params} <- tail_keys(code, reads, d, tail, depth) do
+          {:ok, [key | keys], params}
         end
 
       _other ->
@@ -429,10 +480,10 @@ defmodule Argus.Extractors.Options do
     end
   end
 
-  defp tail_keys(_code, _reads, _d, nil, _depth), do: {:ok, []}
+  defp tail_keys(_code, _reads, _d, nil, _depth), do: {:ok, [], []}
 
   defp tail_keys(_code, _reads, _d, {:literal, list}, _depth) when is_list(list) do
-    if Keyword.keyword?(list), do: {:ok, Keyword.keys(list)}, else: :error
+    if Keyword.keyword?(list), do: {:ok, Keyword.keys(list), []}, else: :error
   end
 
   defp tail_keys(code, reads, d, tail, depth) do

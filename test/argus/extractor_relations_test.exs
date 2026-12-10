@@ -52,10 +52,12 @@ defmodule Argus.ExtractorRelationsTest do
   # program's file is the program whole: it declares every fact relation
   # its entry module includes, read or not, so a relation's name in a
   # declaration says nothing of a rule that reads it.
+  # Every program's rules, the design review's among them: its rules
+  # read argus's facts as the built-in analyses' do.
   defp rules_source do
     Enum.map_join(Argus.Rules.entries(), "\n", fn entry ->
       entry |> Argus.Rules.path() |> Argus.RuleTree.path() |> File.read!() |> rules_of()
-    end)
+    end) <> "\n" <> File.read!("lib/argus/design/rules.ex")
   end
 
   defp rules_of(text) do

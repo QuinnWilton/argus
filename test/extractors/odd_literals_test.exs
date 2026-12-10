@@ -27,7 +27,8 @@ defmodule Argus.Extractors.OddLiteralsTest do
   # The extractors that record what every function has (its calls'
   # arguments, what its result depends on, what it can raise through,
   # its spec, whether its docs hide it, as PlainModule's `@moduledoc
-  # false` does, the literal it returns): the rest read a shape, a
+  # false` does, the literal it returns, what it does with each
+  # parameter): the rest read a shape, a
   # process, a table, a socket, a security call, and have nothing to say
   # of a module with none.
   @every_function [
@@ -37,6 +38,7 @@ defmodule Argus.Extractors.OddLiteralsTest do
     Argus.Extractors.Docs,
     Argus.Extractors.ErrorHandling,
     Argus.Extractors.LiveView,
+    Argus.Extractors.Options,
     Argus.Extractors.ParamFlow,
     Argus.Extractors.ResultChecks,
     Argus.Extractors.SecurityValues,

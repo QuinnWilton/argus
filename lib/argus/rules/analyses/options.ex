@@ -58,6 +58,7 @@ defmodule Argus.Rules.Analyses.Options do
 
   rule unread_option(caller: c, site: id, callee: g, key: k) do
     option_given(id: id, caller: c, callee: g, pos: p, key: k)
+    not option_shared(id, p)
     option_list(g, p)
     not option_escapes(g, p)
     not option_reads(g, p, k)

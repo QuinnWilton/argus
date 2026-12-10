@@ -107,8 +107,8 @@ defmodule Mix.Tasks.Argus.Design do
     Mix.shell().info("argus: reviewing #{project.root} (#{Enum.join(project.apps, ", ")})")
     result = Argus.Design.run(project, out, opts)
 
-    for name <-
-          ~w[unused_export private_candidate test_only_export constant_argument stale_doc_ref stateless_server],
+    for {kind, _opts} <- Argus.Design.Analysis.analyses([]),
+        name = Atom.to_string(kind),
         do: Mix.shell().info("  #{name}: #{length(Map.get(result.rows, name, []))}")
 
     Mix.shell().info("argus: wrote #{result.report}")

@@ -48,6 +48,11 @@ defmodule Argus.Design.Analysis do
   @kinds [
     private_candidate: [doc: "exports only their own module calls", default: true],
     constant_argument: [doc: "parameters every call gives one constant", default: true],
+    unread_parameter: [
+      doc: "parameters a function only hands on, which nothing reads",
+      default: false
+    ],
+    unpassed_option: [doc: "options a function reads that no call gives", default: false],
     unused_export: [doc: "exports nothing calls or names", default: false],
     test_only_export: [doc: "exports only tests call", default: false],
     stateless_server: [doc: "GenServers whose process holds nothing", default: false],
@@ -127,6 +132,25 @@ defmodule Argus.Design.Analysis do
         doc: "A parameter every call gives the same constant."
       },
       %{
+        name: :unread_parameter,
+        fields: [
+          {:func, :symbol, "the function"},
+          {:pos, :number, "the parameter's position, from 0"}
+        ],
+        key: [:func, :pos],
+        doc: "A parameter a function only hands on, which nothing down the line reads."
+      },
+      %{
+        name: :unpassed_option,
+        fields: [
+          {:func, :symbol, "the function reading the option"},
+          {:pos, :number, "its parameter holding the options, from 0"},
+          {:key, :symbol, "the option"}
+        ],
+        key: [:func, :pos, :key],
+        doc: "An option a function reads that no call of it gives."
+      },
+      %{
         name: :stateless_server,
         fields: [
           {:mod, :symbol, "the GenServer"},
@@ -192,6 +216,28 @@ defmodule Argus.Design.Analysis do
       help: [
         "drop the parameter and say #{value} in #{func}; where it is a mode, ask whether the other is dead"
       ]
+    )
+  end
+
+  defp build(:unread_parameter, [func, pos]) do
+    Findings.new(
+      :info,
+      "Parameter nothing reads",
+      "#{func} only hands its parameter #{pos + 1} on, and nothing it reaches reads it: " <>
+        "what its callers give it does nothing.",
+      at: Findings.at_func(func),
+      help: ["drop the parameter from #{func} and the functions it hands it to"]
+    )
+  end
+
+  defp build(:unpassed_option, [func, pos, key]) do
+    Findings.new(
+      :info,
+      "Option no call gives",
+      "#{func} reads the option `#{key}:` of its parameter #{pos + 1}, and no call of it " <>
+        "gives one: the read's default is all it answers.",
+      at: Findings.at_func(func),
+      help: ["say the default in #{func} and drop the option, unless a caller is coming"]
     )
   end
 

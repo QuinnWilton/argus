@@ -6,8 +6,8 @@ which a change appeared; older names and APIs may have changed since then.
 ## Unreleased
 
 A design review, beside the analyses: code a project carries and no
-longer needs, parameters nothing varies, servers that hold nothing, and
-docs that name what is gone. Its findings are leads, never defects, and the
+longer needs, parameters nothing varies or reads, options no call
+gives, servers that hold nothing, and docs that name what is gone. Its findings are leads, never defects, and the
 compiler's default analyses report the two kinds that were found to state
 nothing untrue ([reviewing a project's design](docs/guides/design-review.md)).
 
@@ -15,9 +15,10 @@ nothing untrue ([reviewing a project's design](docs/guides/design-review.md)).
 
 - `mix argus.design PATH` reviews a compiled Mix or rebar3 project and
   writes a report: exports nothing uses, exports only their own module or
-  only tests use, parameters every call gives one constant, GenServers
-  whose process holds nothing, and docs naming functions that do not
-  exist (`Argus.Design`).
+  only tests use, parameters every call gives one constant, parameters a
+  function only hands on that nothing down the line reads, options a
+  function reads that no call gives, GenServers whose process holds
+  nothing, and docs naming functions that do not exist (`Argus.Design`).
 - A ratchet: `--update-baseline` holds the findings the project has
   decided about, each with its reason, and `--check` fails on a new one.
 - `Argus.Design.Presubmit`, the ratchet as a presubmit rule, where
@@ -48,7 +49,9 @@ nothing untrue ([reviewing a project's design](docs/guides/design-review.md)).
 - An `options` analysis, run where named: a keyword option a call writes
   and neither the function it calls nor any it hands the list to reads
   (`unread_option`) ([options](docs/analyses/options.md)). Its facts are
-  `option_read`, `option_handed`, `option_open` and `option_given`
+  `option_read`, `option_handed`, `option_open` and `option_given`, with
+  `option_shared`, `option_listed` and `option_tail` for the list a call
+  writes, and `param_tested` for a parameter a pattern or guard reads
   (`Argus.Extractors.Options`).
 
 ### Changed

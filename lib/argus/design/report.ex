@@ -28,6 +28,12 @@ defmodule Argus.Design.Report do
     constants =
       rows |> Map.get("constant_argument", []) |> Enum.sort_by(fn [f, p | _] -> {show(f), p} end)
 
+    unread_params =
+      rows |> Map.get("unread_parameter", []) |> Enum.sort_by(fn [f, p] -> {show(f), p} end)
+
+    unpassed =
+      rows |> Map.get("unpassed_option", []) |> Enum.sort_by(fn [f, p, k] -> {show(f), p, k} end)
+
     """
     # Design review of #{Path.basename(project.root)}
 
@@ -39,6 +45,8 @@ defmodule Argus.Design.Report do
     | Exports only their own module calls | #{Enum.count(private, &match?([_, 0], &1))} (and #{Enum.count(private, &match?([_, 1], &1))} helpers of templates or macros) |
     | Exports only tests use | #{Enum.count(tests, &match?([_, 0], &1))} (and #{Enum.count(tests, &match?([_, 1], &1))} helpers tests reach) |
     | Constant arguments | #{length(constants)} |
+    | Parameters nothing reads | #{length(unread_params)} |
+    | Options no call gives | #{length(unpassed)} |
     | Docs naming functions that do not exist | #{length(stale)} |
     | Servers that keep no state | #{length(servers)} |
     | Held in the baseline | #{map_size(held)}#{if gone == [], do: "", else: " (and #{length(gone)} it holds that are gone)"} |
@@ -109,6 +117,24 @@ defmodule Argus.Design.Report do
     other mode is dead.
 
     #{table(["Function", "Parameter", "Always", "Calls"], for([f, p, v, n] <- constants, do: [code(show(f)), p + 1, code(v), n]))}
+
+    ## Parameters nothing reads
+
+    A parameter a function only hands on, to functions that only hand
+    it on in turn, down to one that ignores it. Elixir warns of a
+    parameter a function never uses, not of one it only passes along.
+    Every caller is in the program: drop the parameter along the line.
+
+    #{table(["Function", "Parameter"], for([f, p] <- unread_params, do: [code(show(f)), p + 1]))}
+
+    ## Options no call gives
+
+    An option a function reads (`Keyword.get(opts, :retries, 3)`) that
+    no call of it gives, where every call is in the program and writes
+    its options out. The default is all the read answers: say it in the
+    function and drop the option, unless a caller is coming.
+
+    #{table(["Function", "Parameter", "Option"], for([f, p, k] <- unpassed, do: [code(show(f)), p + 1, code(k <> ":")]))}
 
     ## Servers that keep no state
 

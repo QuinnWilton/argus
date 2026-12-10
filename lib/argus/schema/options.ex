@@ -2,7 +2,9 @@ defmodule Argus.Schema.Options do
   @moduledoc """
   Layer-2 facts of keyword options: the keys a function reads of a list
   it is handed, where it hands the list on, and the keys a call writes in
-  the list it hands. Exposed through `Argus.Schema`.
+  the list it hands. What they say of a list's parameter (read, tested,
+  handed on, used otherwise) they say of any parameter. Exposed through
+  `Argus.Schema`.
   """
 
   @doc "The relations, in the order `Argus.Schema.all/0` lists them."
@@ -66,6 +68,57 @@ defmodule Argus.Schema.Options do
         doc: """
         The call at `id` hands `callee`'s parameter `pos` a keyword list holding \
         `key`, written in the code (`f(x, timeout: 5)`, `[timeout: t | opts]`).
+        """
+      },
+      %{
+        name: :option_shared,
+        layer: 2,
+        fields: [
+          {:id, :instr_id, "the call"},
+          {:pos, :number, "the callee's parameter the list is handed as"}
+        ],
+        doc: """
+        The keyword list the call at `id` hands as `pos` is read elsewhere too: a \
+        bag of options for every function it reaches, whose keys are not all the \
+        callee's.
+        """
+      },
+      %{
+        name: :option_listed,
+        layer: 2,
+        fields: [
+          {:id, :instr_id, "the call"},
+          {:pos, :number, "the callee's parameter the list is handed as"}
+        ],
+        doc: """
+        The call at `id` hands as `pos` a list whose every key the code writes \
+        (`[]`, `[timeout: 5]`, `[timeout: t | opts]`), over the caller's parameters \
+        `option_tail` names: the keys are `option_given`'s and the parameters'.
+        """
+      },
+      %{
+        name: :option_tail,
+        layer: 2,
+        fields: [
+          {:id, :instr_id, "the call"},
+          {:pos, :number, "the callee's parameter the list is handed as"},
+          {:param, :number, "the caller's parameter, from 0"}
+        ],
+        doc: """
+        The list the call at `id` hands as `pos` is, on some path, the caller's \
+        parameter `param`, or a list the code writes keys over it.
+        """
+      },
+      %{
+        name: :param_tested,
+        layer: 2,
+        fields: [
+          {:func, :func_id, "the function"},
+          {:pos, :number, "its parameter, from 0"}
+        ],
+        doc: """
+        `func` matches its parameter `pos` against a pattern or a guard, or takes \
+        an element of it: a read of the value, though of no key of a list.
         """
       }
     ])

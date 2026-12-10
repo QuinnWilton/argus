@@ -18,12 +18,14 @@ mix argus.design .
 
 ```text
 argus: reviewing /home/me/my_app (my_app)
-  unused_export: 2
   private_candidate: 7
-  test_only_export: 1
   constant_argument: 3
-  stale_doc_ref: 1
+  unread_parameter: 0
+  unpassed_option: 1
+  unused_export: 2
+  test_only_export: 1
   stateless_server: 0
+  stale_doc_ref: 1
 argus: wrote /home/me/my_app/_build/argus_design/report.md
 ```
 
@@ -35,6 +37,8 @@ argus: wrote /home/me/my_app/_build/argus_design/report.md
 | Export only its own module calls | Exported, but called only from inside its module | Make it private |
 | Export only tests use | Called by nothing in the program, named by tests | Delete it and its test, or move it to `test/support` |
 | Constant argument | A parameter every call gives the same constant, over two calls or more | Let the function say the value; where it is a mode, ask whether the other mode is dead |
+| Parameter nothing reads | A parameter a function only hands on, down a line of functions that end in one ignoring it (`_opts`) | Drop it along the line |
+| Option no call gives | An option a function reads (`Keyword.get(opts, :retries, 3)`) that no call of it gives, where every call is the program's and writes its options out | Say the default in the function and drop the option |
 | Server that keeps no state | A GenServer whose process holds nothing between messages | Make its calls plain functions, or say why its callers queue |
 | Stale doc reference | A doc, guide or README naming a function nothing defines | Point it at what replaced the function |
 

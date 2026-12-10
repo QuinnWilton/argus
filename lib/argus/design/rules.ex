@@ -15,6 +15,9 @@ defmodule Argus.Design.Rules do
       calls;
     * `test_only_export`: an exported function only tests name;
     * `constant_argument`: a parameter every call site gives one constant;
+    * `unread_parameter`: a parameter a function only hands on, and
+      nothing down the line reads;
+    * `unpassed_option`: an option a function reads that no call gives;
     * `stateless_server`: a GenServer whose process holds nothing;
     * `stale_doc_ref`: a function a doc names that nothing defines.
 
@@ -570,6 +573,176 @@ defmodule Argus.Design.Rules do
     not open_stub(f)
     not default_stub(stub: f)
     in_module(f, m)
+    not generated_module(m)
+  end
+
+  # ---------------------------------------------------------------------------
+  # Parameters nothing reads
+  # ---------------------------------------------------------------------------
+
+  @doc """
+  A parameter whose value something may read: the function tests it,
+  reads a key of it or uses it otherwise, or hands it to a function the
+  program does not hold all the calls of (a library's, a callback, one
+  taken as a value), or to one whose parameter is read.
+  """
+  relation param_read(func: func_id, pos: number)
+
+  rule param_read(f, p), do: param_tested(f, p)
+  rule param_read(f, p), do: option_read(func: f, pos: p)
+  rule param_read(f, p), do: option_open(f, p)
+
+  rule param_read(f, p) do
+    option_handed(func: f, pos: p, callee: g)
+    not closed(g)
+  end
+
+  rule param_read(f, p) do
+    option_handed(func: f, pos: p, callee: g, callee_pos: q)
+    param_read(g, q)
+  end
+
+  # A function that calls another's lambda directly was handed that fun
+  # by every call, and the compiler called it in place of the parameter
+  # (`Fun(Msg, Acc)` in `foldl(Fun, Acc, List)`): the source reads a
+  # parameter the beam does not.
+  rule param_read(g, q) do
+    option_handed(callee: g, callee_pos: q)
+    calls_lambda(g)
+  end
+
+  rule param_read(f, p), do: option_handed(func: f, pos: p) and calls_lambda(f)
+
+  @doc "A function that calls a lambda of another function's directly: a fun the compiler inlined."
+  relation calls_lambda(func: func_id)
+
+  rule calls_lambda(f) do
+    local_call(caller: f, target: g)
+    closure_def(parent_func: p, closure_func: g)
+    p != f
+  end
+
+  @doc "A function a function a macro or generator wrote calls: its signature is the generated code's."
+  relation generated_caller(func: func_id)
+
+  rule generated_caller(f), do: site_of(caller: c, callee: f) and generated(c)
+
+  @doc """
+  A parameter a function only hands on, to functions that only hand it
+  on in turn, down to one that ignores it (`_opts`): what its callers
+  give it reaches nothing. Elixir warns of a parameter a function never
+  uses, not of one it only passes along. The function's every caller is
+  in the program, so the parameter can go.
+  """
+  relation unread_parameter(func: func_id, pos: number)
+  output unread_parameter
+
+  rule unread_parameter(f, p) do
+    reviewed()
+    option_handed(func: f, pos: p)
+    closed(f)
+    not param_read(f, p)
+    not generated_caller(f)
+    not default_stub(stub: f)
+    in_module(f, m)
+    not generated_module(m)
+  end
+
+  # ---------------------------------------------------------------------------
+  # Options no caller gives
+  # ---------------------------------------------------------------------------
+
+  @doc """
+  A call hands its callee's parameter `pos` what its own parameter
+  `param` holds: the parameter itself, or a list the code writes keys
+  over it.
+  """
+  relation option_forward(id: instr_id, pos: number, param: number)
+
+  rule option_forward(i, p, q), do: arg_param(i, p, q)
+  rule option_forward(i, p, q), do: option_tail(i, p, q)
+
+  @doc "A parameter holding options a function reads, or hands on to one that does."
+  relation option_carrier(func: func_id, pos: number)
+
+  rule option_carrier(g, p), do: option_read(func: g, pos: p)
+
+  rule option_carrier(c, q) do
+    option_carrier(g, p)
+    site_of(i, c, g)
+    option_forward(i, p, q)
+  end
+
+  @doc """
+  An options parameter whose keys are not all known: a caller outside
+  the program may give it, or a call gives it a list neither written in
+  the code nor the caller's own options.
+  """
+  relation options_unknown(func: func_id, pos: number)
+
+  rule options_unknown(g, p), do: option_carrier(g, p) and not closed(g)
+
+  # A function nothing calls gives its options none of the keys a caller
+  # might: it is no evidence that a key is never given.
+  rule options_unknown(g, p), do: option_carrier(g, p) and not live_site(g)
+
+  @doc """
+  A function something calls: a caller other than its own default
+  argument's head, or a head something calls.
+  """
+  relation live_site(func: func_id)
+
+  rule live_site(g), do: site_of(caller: c, callee: g) and not default_stub(c, g)
+  rule live_site(g), do: default_stub(stub, g) and site_of(callee: stub)
+
+  rule options_unknown(g, p) do
+    option_carrier(g, p)
+    site_of(callee: g, id: i)
+    not arg_param(id: i, pos: p)
+    not option_listed(i, p)
+  end
+
+  rule options_unknown(g, p) do
+    option_carrier(g, p)
+    site_of(i, c, g)
+    option_forward(i, p, q)
+    options_unknown(c, q)
+  end
+
+  @doc "A key some call gives an options parameter, written there or by a caller up the line."
+  relation option_passed(func: func_id, pos: number, key: symbol)
+
+  rule option_passed(g, p, k) do
+    option_carrier(g, p)
+    site_of(callee: g, id: i)
+    option_given(id: i, pos: p, key: k)
+  end
+
+  rule option_passed(g, p, k) do
+    option_carrier(g, p)
+    site_of(i, c, g)
+    option_forward(i, p, q)
+    option_passed(c, q, k)
+  end
+
+  @doc """
+  An option a function reads that no call gives it: every call is in
+  the program and writes its options out, and none writes this key, so
+  the read's default is all it ever answers.
+  """
+  relation unpassed_option(func: func_id, pos: number, key: symbol)
+  output unpassed_option
+
+  rule unpassed_option(g, p, k) do
+    reviewed()
+    option_read(func: g, pos: p, key: k)
+    closed(g)
+    live_site(g)
+    not named_in(g, "test")
+    not options_unknown(g, p)
+    not option_passed(g, p, k)
+    not default_stub(stub: g)
+    in_module(g, m)
     not generated_module(m)
   end
 

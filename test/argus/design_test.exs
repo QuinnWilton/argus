@@ -245,6 +245,77 @@ defmodule Argus.DesignTest do
     assert ids(solve(inputs)["constant_argument"]) == [["App.A:mode/2", 1, ":fast", 2]]
   end
 
+  # `run(job, opts)` hands `opts` to `step/2`, which hands it to
+  # `last/2`, which ignores it: neither `run` nor `step` needs it. `keep`
+  # hands its list to a function that tests it, `lib` to a library's.
+  test "a parameter only handed on, down to a function that ignores it" do
+    inputs =
+      defs([
+        {"App.A:run/2", 0},
+        {"App.A:step/2", 0},
+        {"App.A:last/2", 0},
+        {"App.A:keep/2", 0},
+        {"App.A:tests/2", 0},
+        {"App.A:lib/1", 0}
+      ])
+      |> Map.merge(%{
+        "option_handed" => [
+          [fun("App.A:run/2"), 1, fun("App.A:step/2"), 1],
+          [fun("App.A:step/2"), 1, fun("App.A:last/2"), 1],
+          [fun("App.A:step/2"), 1, fun("App.A:step/2"), 1],
+          [fun("App.A:keep/2"), 1, fun("App.A:tests/2"), 1],
+          [fun("App.A:lib/1"), 0, fun("Enum:map/2"), 0]
+        ],
+        "param_tested" => [[fun("App.A:tests/2"), 1]],
+        "project_kind" => [["application"]]
+      })
+
+    assert ids(solve(inputs)["unread_parameter"]) == [["App.A:run/2", 1], ["App.A:step/2", 1]]
+  end
+
+  # `fetch/2` reads `retries:` and `timeout:`; `a/0` gives it `timeout:`,
+  # and `b/0` gives `forward/1` `timeout:`, which hands its options on.
+  # No call gives `retries:`. `open/2`'s one call hands it a list the
+  # code does not write; `stubbed/2`'s only call is its default
+  # argument's head, which nothing calls.
+  test "an option no call gives, beside one a caller up the line gives" do
+    inputs =
+      defs([
+        {"App.B:fetch/2", 0},
+        {"App.B:forward/1", 0},
+        {"App.B:a/0", 1},
+        {"App.B:b/0", 1},
+        {"App.B:open/2", 0},
+        {"App.B:stubbed/1", 0},
+        {"App.B:stubbed/2", 0}
+      ])
+      |> Map.merge(%{
+        "local_call" => [
+          local("i1", "App.B:a/0", "App.B:fetch/2"),
+          local("i2", "App.B:b/0", "App.B:forward/1"),
+          local("i3", "App.B:forward/1", "App.B:fetch/2"),
+          local("i4", "App.B:a/0", "App.B:open/2"),
+          local("i5", "App.B:stubbed/1", "App.B:stubbed/2")
+        ],
+        "tail_call" => [["i5"]],
+        "option_read" => [
+          [fun("App.B:fetch/2"), 1, "retries"],
+          [fun("App.B:fetch/2"), 1, "timeout"],
+          [fun("App.B:open/2"), 1, "x"],
+          [fun("App.B:stubbed/2"), 1, "y"]
+        ],
+        "option_listed" => [["i1", 1], ["i2", 0], ["i5", 1]],
+        "option_given" => [
+          ["i1", fun("App.B:a/0"), fun("App.B:fetch/2"), 1, "timeout"],
+          ["i2", fun("App.B:b/0"), fun("App.B:forward/1"), 0, "timeout"]
+        ],
+        "arg_param" => [["i3", 1, 0], ["i5", 0, 0]],
+        "project_kind" => [["application"]]
+      })
+
+    assert ids(solve(inputs)["unpassed_option"]) == [["App.B:fetch/2", 1, "retries"]]
+  end
+
   # `best_cached(snap, goal \\ :kills)`: a call of the stub gives the
   # default, and a call of the full arity may give another value.
   test "a call through a default argument's stub gives the default" do

@@ -952,6 +952,12 @@ defmodule Argus.Rules.Layer2 do
   input option_handed(func: func_id, pos: number, callee: func_id, callee_pos: number)
 
   @doc """
+  The call at `id` hands as `pos` a list whose every key the code writes (`[]`, `[timeout: 5]`, `[timeout: t | opts]`), over the caller's parameters `option_tail` names: the keys are `option_given`'s and the parameters'.
+
+  """
+  input option_listed(id: instr_id, pos: number)
+
+  @doc """
   `func` uses the keyword list its parameter `pos` holds in a way that may read any key: it returns it, stores it, captures it in a closure, walks it, or reads a key it computes. Only for a parameter `func` reads a key of or hands on.
 
   """
@@ -964,6 +970,18 @@ defmodule Argus.Rules.Layer2 do
   input option_read(func: func_id, pos: number, key: symbol)
 
   @doc """
+  The keyword list the call at `id` hands as `pos` is read elsewhere too: a bag of options for every function it reaches, whose keys are not all the callee's.
+
+  """
+  input option_shared(id: instr_id, pos: number)
+
+  @doc """
+  The list the call at `id` hands as `pos` is, on some path, the caller's parameter `param`, or a list the code writes keys over it.
+
+  """
+  input option_tail(id: instr_id, pos: number, param: number)
+
+  @doc """
   The string an atom is made of at `id` is, on every reaching path, an option's value: the second element of a list's pair whose first element the function compares to literal atoms, or what a lookup in an option list (proplists, Keyword) answers under a literal atom key (`Argus.Extractors.OptionValues`).
 
   """
@@ -974,6 +992,12 @@ defmodule Argus.Rules.Layer2 do
 
   """
   input param_decided(id: instr_id, func: func_id, pos: number)
+
+  @doc """
+  `func` matches its parameter `pos` against a pattern or a guard, or takes an element of it: a read of the value, though of no key of a list.
+
+  """
+  input param_tested(func: func_id, pos: number)
 
   @doc "A call made after Supervisor.start_link returned, in the same function."
   input post_start_call(func: func_id, site: instr_id, callee: func_id)
