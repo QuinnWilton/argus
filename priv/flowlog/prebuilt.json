@@ -1,24 +1,24 @@
 {
   "bundles": {
     "aarch64-apple-darwin": {
-      "bytes": 148616827,
-      "sha256": "18c970bcf0ceb8b8c24898e223bd1729154948bf500dfd1815eeca1b83e6898f",
-      "url": "https://github.com/QuinnWilton/argus/releases/download/v0.27.0/argus-flowlog-aarch64-apple-darwin.tar.gz"
+      "bytes": 152836358,
+      "sha256": "2d7ac446657cbe1eaa4b8062045f10a5848d87ede9435e3e770261ceb6d464d7",
+      "url": "https://github.com/QuinnWilton/argus/releases/download/v0.28.0/argus-flowlog-aarch64-apple-darwin.tar.gz"
     },
     "aarch64-unknown-linux-musl": {
-      "bytes": 258728909,
-      "sha256": "4a391a636d6f7b619e9c6e413a7d82e2102976f7faf2caec4ae626ca29130ee9",
-      "url": "https://github.com/QuinnWilton/argus/releases/download/v0.27.0/argus-flowlog-aarch64-unknown-linux-musl.tar.gz"
+      "bytes": 265236175,
+      "sha256": "4919d1da9d1410a1b486bf8ccfac2b8b146be5f8bd4f3333422c418b3d10c08c",
+      "url": "https://github.com/QuinnWilton/argus/releases/download/v0.28.0/argus-flowlog-aarch64-unknown-linux-musl.tar.gz"
     },
     "x86_64-apple-darwin": {
-      "bytes": 147854452,
-      "sha256": "4f3d6ba17ba244187ca7ddac0a498a18af7293ddfcf83453b194c3e9a1b9758c",
-      "url": "https://github.com/QuinnWilton/argus/releases/download/v0.27.0/argus-flowlog-x86_64-apple-darwin.tar.gz"
+      "bytes": 152144206,
+      "sha256": "9790a3c3ec77b1d78ca75461949bf60a653f1ee4f5cd668c10902fe14444ae77",
+      "url": "https://github.com/QuinnWilton/argus/releases/download/v0.28.0/argus-flowlog-x86_64-apple-darwin.tar.gz"
     },
     "x86_64-unknown-linux-musl": {
-      "bytes": 264161832,
-      "sha256": "dc79e17d53cb3e83d8c82ab295f810c9bd8432237ab56b844c9654975e7f8ec2",
-      "url": "https://github.com/QuinnWilton/argus/releases/download/v0.27.0/argus-flowlog-x86_64-unknown-linux-musl.tar.gz"
+      "bytes": 270777368,
+      "sha256": "ee50124b1b74dd4ef9ae33ef493cb5100acab9acdbff784c286a5653f671fa83",
+      "url": "https://github.com/QuinnWilton/argus/releases/download/v0.28.0/argus-flowlog-x86_64-unknown-linux-musl.tar.gz"
     }
   },
   "format": 1,
