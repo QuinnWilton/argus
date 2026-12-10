@@ -6,11 +6,13 @@ defmodule Argus.ConfigTest do
 
   doctest Argus.Config, only: [ignore_hint: 2]
 
+  @design [:private_candidate, :constant_argument, :unread_parameter, :unpassed_option]
+
   test "the default analyses are argus's default set, with the design review's default kinds" do
     config = Config.load([])
     {:ok, default} = Argus.Analysis.set(:default)
 
-    assert config.analyses == default ++ [:private_candidate, :constant_argument]
+    assert config.analyses == default ++ @design
     assert config.analyses == Config.load(analyses: [:default]).analyses
     assert %{design: %{spec: Argus.Design.Analysis}} = config.packaged
   end
@@ -19,7 +21,7 @@ defmodule Argus.ConfigTest do
     {:ok, default} = Argus.Analysis.set(:default)
 
     assert Config.load(analyses: [:default, :unused_export]).analyses ==
-             default ++ [:private_candidate, :constant_argument, :unused_export]
+             default ++ @design ++ [:unused_export]
   end
 
   test "a list that leaves the default set out leaves the design review out" do

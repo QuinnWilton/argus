@@ -9,7 +9,7 @@ defmodule Argus.Design.AnalysisTest do
   @moduletag :flowlog
   @moduletag timeout: 300_000
 
-  @precise [:private_candidate, :constant_argument]
+  @precise [:private_candidate, :constant_argument, :unread_parameter, :unpassed_option]
 
   test "the kinds that state nothing untrue run by default, the others where named" do
     declared = Packaged.declared!(Argus.Design.Analysis)

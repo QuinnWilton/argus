@@ -19,8 +19,10 @@ defmodule Argus.Design.Analysis do
   Each kind of finding is an analysis of its own name, reported under
   it. The kinds that state nothing untrue of the projects the review was
   checked against run by default: an export only its own module calls
-  (`private_candidate`) and a parameter every call gives one constant
-  (`constant_argument`). The others run where they are named beside the
+  (`private_candidate`), a parameter every call gives one constant
+  (`constant_argument`), a parameter a function only hands on, which
+  nothing reads (`unread_parameter`), and an option a function reads
+  that no call gives (`unpassed_option`). The others run where they are named beside the
   set (`analyses: [:default, :unused_export]`): a caller the review
   cannot see makes them wrong at times. The module's own name,
   `design`, stands for its default kinds.
@@ -50,9 +52,9 @@ defmodule Argus.Design.Analysis do
     constant_argument: [doc: "parameters every call gives one constant", default: true],
     unread_parameter: [
       doc: "parameters a function only hands on, which nothing reads",
-      default: false
+      default: true
     ],
-    unpassed_option: [doc: "options a function reads that no call gives", default: false],
+    unpassed_option: [doc: "options a function reads that no call gives", default: true],
     unread_config: [doc: "configuration keys no code reads", default: false],
     unused_export: [doc: "exports nothing calls or names", default: false],
     test_only_export: [doc: "exports only tests call", default: false],

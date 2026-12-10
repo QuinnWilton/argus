@@ -7,9 +7,10 @@ that hold nothing, and docs that name what is gone. Its findings are leads for a
 person, or an agent, deciding what to change, never defects. Each says what
 it is evidence of and what to do about it.
 
-The `:argus` compiler runs the two kinds that were found to state nothing
-untrue, an export only its own module calls and a parameter every call gives
-one constant, as part of its default analyses. The task reports every kind,
+The `:argus` compiler runs the kinds that were found to state nothing
+untrue, an export only its own module calls, a parameter every call gives one
+constant, a parameter only handed on and an option no call gives, as part of
+its default analyses. The task reports every kind,
 with what to check before acting on each:
 
 ```sh
@@ -171,8 +172,10 @@ reported, from the `:argus` compiler, `mix argus` and the `argus` command,
 each kind under its own name. argus's `:default` set brings it, with the
 kinds that were found to state nothing untrue of the projects the review was
 checked against: an export only its own module calls (`private_candidate`)
-and a parameter every call gives one constant (`constant_argument`). A
-project that names no analyses runs them. The other kinds run where they are
+a parameter every call gives one constant (`constant_argument`), a parameter
+a function only hands on, which nothing reads (`unread_parameter`), and an
+option a function reads that no call gives (`unpassed_option`). A project
+that names no analyses runs them. The other kinds run where they are
 named beside the set, since a caller the review cannot see makes them wrong
 at times:
 
