@@ -26,6 +26,7 @@ defmodule Argus.Extractors.Performance do
 
   alias Argus.Extractor.Facts
   alias Argus.Extractor.Helpers
+  alias Argus.Extractor.Origins
   alias Argus.Extractor.ValueFlow
   alias Argus.Instr
   alias Argus.InstrId
@@ -87,7 +88,7 @@ defmodule Argus.Extractors.Performance do
 
   defp function_appends(func_id, self, instrs, reads) do
     last = tuple_size(instrs) - 1
-    origin = &origins(instrs, reads, &1, &2)
+    origin = &Origins.origins(instrs, reads, &1, &2)
     appended_at = fn d -> d >= 0 and d <= last and append?(elem(instrs, d)) end
     lefts = fn d -> for {:param, k} <- origin.(d, "x0"), do: k end
     row = fn d, pos, how -> [InstrId.mint(func_id, d), func_id, pos, how] end
@@ -177,33 +178,6 @@ defmodule Argus.Extractors.Performance do
   defp self_call?({:call_last, _arity, mfa, _dealloc}, mfa), do: true
   defp self_call?(_instr, _self), do: false
 
-  # Where the value register `reg` holds at instruction `idx` comes from:
-  # a parameter, or the instruction that wrote it, through copies.
-  defp origins(instrs, reads, idx, reg), do: origins(instrs, reads, idx, reg, %{})
-
-  defp origins(instrs, reads, idx, reg, seen) do
-    if Map.has_key?(seen, {idx, reg}) do
-      []
-    else
-      seen = Map.put(seen, {idx, reg}, true)
-
-      reads
-      |> Map.get(idx, %{})
-      |> Map.get(reg, [])
-      |> Enum.flat_map(fn
-        {:param, k} ->
-          [{:param, k}]
-
-        {:def, d} ->
-          case copied_from(elem(instrs, d), reg) do
-            nil -> [{:def, d}]
-            src -> origins(instrs, reads, d, src, seen)
-          end
-      end)
-      |> Enum.uniq()
-    end
-  end
-
   # ── Lists whose length the code fixes ────────────────────────────────
 
   # The folds, by the position of the list they run over.
@@ -232,7 +206,7 @@ defmodule Argus.Extractors.Performance do
           idx <- 0..(tuple_size(instrs) - 1)//1,
           {:ok, m, f, a} <- [Helpers.match_remote_call(elem(instrs, idx))],
           {:ok, pos} <- [Map.fetch(@folds, {m, f, a})],
-          origins = origins(instrs, func_reads, idx, "x#{pos}"),
+          origins = Origins.origins(instrs, func_reads, idx, "x#{pos}"),
           row <- fold_rows(func_id, idx, instrs, origins, fixed),
           do: row
 
@@ -292,7 +266,7 @@ defmodule Argus.Extractors.Performance do
     exits != [] and
       Enum.all?(exits, fn
         {idx, :return} ->
-          origins = origins(instrs, reads, idx, "x0")
+          origins = Origins.origins(instrs, reads, idx, "x0")
           origins != [] and Enum.all?(origins, &fixed?(instrs, &1, fixed))
 
         {_idx, call} ->
@@ -319,16 +293,4 @@ defmodule Argus.Extractors.Performance do
       _none -> false
     end
   end
-
-  # The register a copy instruction read what it wrote into `reg` from.
-  defp copied_from(instr, reg) do
-    case Instr.copy_source(instr, parse_reg(reg)) do
-      {kind, n} when kind in [:x, :y] -> "#{kind}#{n}"
-      _other -> nil
-    end
-  end
-
-  defp parse_reg("x" <> n), do: {:x, String.to_integer(n)}
-  defp parse_reg("y" <> n), do: {:y, String.to_integer(n)}
-  defp parse_reg(other), do: other
 end
