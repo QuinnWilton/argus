@@ -286,7 +286,7 @@ defmodule Argus.TableDecisionsTest do
             uniq: true,
             do: {pos, store, arg}
 
-      assert asked == [{"2", ":watched", "1"}]
+      assert asked == [{2, ":watched", 1}]
     end
   end
 

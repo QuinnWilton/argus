@@ -74,7 +74,7 @@ defmodule Argus.Extractors.CodeInjection do
               _ -> {:derived}
             end
 
-          add_fact(acc, :code_arg_identity, [id, site.func_id, to_string(pos), value])
+          add_fact(acc, :code_arg_identity, [id, site.func_id, pos, value])
       end
 
     {cfg, checks} = Map.fetch!(functions, site.func_id)

@@ -186,7 +186,13 @@ defmodule Argus.Graph.Functions do
 
   defquery :extraction_locations, key: module, store: :none do
     with {:ok, data} <- R.query(db, :extraction_disassembly, module) do
-      rows = Argus.Pipeline.Emit.locations(data.module, data.functions, data.line_table)
+      # Spelled as the pipeline spells a producer's rows, whose
+      # `line_info` these are.
+      rows =
+        data.module
+        |> Argus.Pipeline.Emit.locations(data.functions, data.line_table)
+        |> Argus.Values.encode(Argus.Values.declared())
+
       {:ok, Argus.Pipeline.Writer.encode(rows, MapSet.new([:line_info]))}
     end
   end

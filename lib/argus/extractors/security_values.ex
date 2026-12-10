@@ -76,7 +76,7 @@ defmodule Argus.Extractors.SecurityValues do
     for pos <- positions(arity), reduce: facts do
       facts ->
         value = identity_at(site.instrs, site.idx, {:x, pos})
-        prefix = [id, site.func_id, to_string(pos)]
+        prefix = [id, site.func_id, pos]
 
         facts =
           if value do
@@ -98,7 +98,7 @@ defmodule Argus.Extractors.SecurityValues do
           # A bound past 64 bits bounds nothing a column can hold: no row.
           if value != nil and checked == value and is_int64(limit) and
                edge_covers?(cfg, at, edge, site.idx),
-             do: add_fact(acc, :security_arg_limit, prefix ++ ["byte_size", to_string(limit)]),
+             do: add_fact(acc, :security_arg_limit, prefix ++ ["byte_size", limit]),
              else: acc
         end)
     end

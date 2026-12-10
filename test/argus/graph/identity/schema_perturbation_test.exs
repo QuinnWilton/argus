@@ -100,11 +100,16 @@ defmodule Argus.Graph.Identity.SchemaPerturbationTest do
         moved = Peer.run(peer, fn -> digests(reads) end)
 
         # The columns of a relation that holds a value are in the valued
-        # relations too, for a producer that read those.
+        # relations too, and of one that holds a number in the numeric
+        # ones, for a producer that read those.
         with_it =
-          if is_map_key(Argus.Schema.valued(), relation) and "valued" in reads,
-            do: [read, "valued"],
-            else: [read]
+          [read] ++
+            for {all, held} <- [
+                  {"valued", Argus.Schema.valued()},
+                  {"numeric", Argus.Schema.numeric()}
+                ],
+                is_map_key(held, relation) and all in reads,
+                do: all
 
         for read <- with_it, do: assert(moved[read] != digests[read])
         assert Map.drop(moved, with_it) == Map.drop(digests, with_it)
@@ -296,6 +301,12 @@ defmodule Argus.Graph.Identity.SchemaPerturbationTest do
         ["valued"] ->
           %{cover | columns: Enum.into(Map.keys(Argus.Schema.valued()), cover.columns)}
 
+        # The relations with a column of a number, each with its
+        # columns: theirs are held, and no other relation gains such a
+        # column, since no retyping makes one.
+        ["numeric"] ->
+          %{cover | columns: Enum.into(Map.keys(Argus.Schema.numeric()), cover.columns)}
+
         # The relations with a column of a closed type, each such column
         # by its place in the row: their columns are held, and no other
         # relation gains such a column.
@@ -377,16 +388,19 @@ defmodule Argus.Graph.Identity.SchemaPerturbationTest do
         {:"#{name}_perturbed", retype(kind), doc}
       end
 
-    %{relation | fields: fields ++ [{:perturbed, :number, "an added column"}]}
+    %{relation | fields: fields ++ [{:perturbed, :symbol, "an added column"}]}
   end
 
-  defp retype(:symbol), do: :number
+  # No column becomes a number's: every producer reads the relations
+  # that hold one (`numeric`), whose answer a number's column made
+  # elsewhere would move.
+  defp retype(:symbol), do: :instr_id
   defp retype(:number), do: :symbol
   defp retype(:int64), do: :symbol
-  defp retype(:instr_id), do: :label
+  defp retype(:instr_id), do: :symbol
   defp retype(:label), do: :instr_id
-  defp retype(:func_id), do: :number
-  defp retype(:module_name), do: :number
+  defp retype(:func_id), do: :symbol
+  defp retype(:module_name), do: :symbol
   # The relation holds no value then, and is none of the valued ones.
   defp retype({:value, _type}), do: :symbol
   defp retype({:one_of, _type}), do: :symbol

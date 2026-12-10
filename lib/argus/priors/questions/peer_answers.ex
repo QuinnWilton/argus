@@ -204,8 +204,8 @@ defmodule Argus.Priors.Questions.PeerAnswers do
               kind,
               subject,
               choice,
-              Integer.to_string(permille(probability(probs, choice))),
-              Integer.to_string(permille(probability(probs, "local")))
+              permille(probability(probs, choice)),
+              permille(probability(probs, "local"))
             ]
           ]
 

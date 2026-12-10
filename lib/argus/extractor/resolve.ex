@@ -1173,21 +1173,22 @@ defmodule Argus.Extractor.Resolve do
   defp append(_a, _b), do: :unknown
 
   @doc """
-  A timeout argument as the schema spells it: the milliseconds, `"-1"`
-  for `:infinity`, `"0"` when it could not be read. `:gen_statem.call/3`'s
-  `{:dirty_timeout, t}` and `{:clean_timeout, t}` are the timeout `t`.
+  A timeout argument as an `:int64` column holds it: the milliseconds,
+  `-1` for `:infinity`, `0` when it could not be read.
+  `:gen_statem.call/3`'s `{:dirty_timeout, t}` and `{:clean_timeout, t}`
+  are the timeout `t`.
   """
-  @spec timeout_ms([tuple()], non_neg_integer(), register()) :: String.t()
+  @spec timeout_ms([tuple()], non_neg_integer(), register()) :: integer()
   def timeout_ms(instrs, idx, register) do
     case resolve_register(instrs, idx, register) do
-      {:ok, {tag, t}} when tag in [:dirty_timeout, :clean_timeout] -> spell_timeout(t)
-      {:ok, t} -> spell_timeout(t)
-      _ -> "0"
+      {:ok, {tag, t}} when tag in [:dirty_timeout, :clean_timeout] -> timeout(t)
+      {:ok, t} -> timeout(t)
+      _ -> 0
     end
   end
 
   # A timeout past 64 bits is no timeout Erlang accepts: it stays unknown.
-  defp spell_timeout(n) when is_int64(n) and n > 0, do: to_string(n)
-  defp spell_timeout(:infinity), do: "-1"
-  defp spell_timeout(_unknown), do: "0"
+  defp timeout(n) when is_int64(n) and n > 0, do: n
+  defp timeout(:infinity), do: -1
+  defp timeout(_unknown), do: 0
 end

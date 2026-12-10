@@ -900,7 +900,7 @@ defmodule Argus.Pipeline do
               data
               |> Argus.Extractor.Handed.within(fn -> extractor.extract(data) end)
               |> valued(extractor)
-              |> well_formed!()
+              |> well_formed!(extractor)
             end,
             []
           )
@@ -914,34 +914,64 @@ defmodule Argus.Pipeline do
   end
 
   # A producer hands a value where a column is declared of a union
-  # type or of a function, the schema's or, for an extractor, its own
-  # (`Argus.Values.declared/1`): each becomes its id here, with its
-  # constructors' given rows among the producer's own, so everything
-  # past this point holds text. A term that is no value of its column's
-  # type fails the producer's step, but for a value of a constructor
-  # the type does not declare, which is the producer's code at fault on
-  # every module and raises out of the run. Every producer hands a
-  # function, so every producer's rows are read against the declared types.
+  # type or of a function, and an integer where it is declared a number,
+  # the schema's or, for an extractor, its own
+  # (`Argus.Values.declared/1`): each value becomes its id here, with
+  # its constructors' given rows among the producer's own, and each
+  # number its decimal text, so everything past this point holds text.
+  # A term that is no value of its column's type, and a cell of a
+  # number's column that is no integer of its range, fails the
+  # producer's step, but for a value of a constructor the type does not
+  # declare, which is the producer's code at fault on every module and
+  # raises out of the run.
   defp valued(facts, producer) do
     declared = Argus.Values.declared(if producer == :base, do: [], else: [producer])
-    if Argus.Values.any?(declared), do: Argus.Values.encode(facts, declared), else: facts
+    Argus.Values.encode(facts, declared)
   end
 
-  # Every column is a string, as `Argus.Tsv` writes it. A value of any
-  # other type is the extractor's bug, and it fails the extractor's own
-  # step here: met later, by the writer, it failed the whole module, and
-  # that failure was recorded as the base's, kept under a key that holds
-  # none of the extractor's code, so the kept rows went on serving the
-  # lost module after the extractor was fixed.
-  defp well_formed!(facts) do
+  # Every column is a string once its values and numbers are spelled
+  # (`valued/2`), as `Argus.Tsv` writes it. Anything else, an integer
+  # in a column of text among it, is the extractor's bug, and it fails
+  # the extractor's own step here: met later, by the writer, it failed
+  # the whole module, and that failure was recorded as the base's, kept
+  # under a key that holds none of the extractor's code, so the kept
+  # rows went on serving the lost module after the extractor was fixed.
+  defp well_formed!(facts, extractor) do
     Enum.each(facts, fn {relation, rows} ->
-      case Enum.find(rows, &(not Enum.all?(&1, fn value -> is_binary(value) end))) do
-        nil -> :ok
-        row -> raise ArgumentError, "a #{relation} row holds a non-string: #{inspect(row)}"
-      end
+      Enum.each(rows, fn row ->
+        case Enum.find_index(row, &(not is_binary(&1))) do
+          nil -> :ok
+          at -> raise ArgumentError, not_text(relation, row, at, extractor)
+        end
+      end)
     end)
 
     facts
+  end
+
+  # Read only when a row is refused: the column by its name where the
+  # schema or the extractor declares the relation, by its place where
+  # neither does.
+  defp not_text(relation, row, at, extractor) do
+    declared =
+      for %{name: ^relation, fields: fields} <- Argus.Values.declarations(extractor).relations,
+          do: fields
+
+    fields =
+      case {Argus.Schema.columns(relation), declared} do
+        {{:ok, fields}, _} -> fields
+        {:error, [fields | _]} -> fields
+        {:error, []} -> []
+      end
+
+    column =
+      case Enum.at(fields, at) do
+        {name, _kind} -> "the column #{name}"
+        nil -> "the column at #{at} (from 0)"
+      end
+
+    "#{column} of the relation #{relation} holds text, and the row " <>
+      "#{inspect(row, limit: :infinity)} holds #{inspect(Enum.at(row, at))} there"
   end
 
   # The base kept for a later run; a base that cannot be kept is not,

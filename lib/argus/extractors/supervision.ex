@@ -933,18 +933,18 @@ defmodule Argus.Extractors.Supervision do
         acc
         |> add_fact(:supervisor_child, [
           mod_str,
-          to_string(idx),
+          idx,
           inspect(child_mod),
           restart_word(restart),
           word(type)
         ])
-        |> add_fact(:supervisor_child_form, [mod_str, to_string(idx), to_string(form)])
+        |> add_fact(:supervisor_child_form, [mod_str, idx, to_string(form)])
         |> shorthand_arg(mod_str, inspect(child_mod), {:listed, idx}, restart)
 
       # A registered `:name` rides alongside the child at the same position,
       # so a name-keyed `start_child` can later anchor to this exact child.
       if name do
-        add_fact(acc, :supervisor_child_name, [mod_str, to_string(idx), name])
+        add_fact(acc, :supervisor_child_name, [mod_str, idx, name])
       else
         acc
       end

@@ -175,8 +175,8 @@ defmodule Argus.Priors.Questions.Sensitivity do
               field,
               kind,
               detail,
-              Integer.to_string(permille(p)),
-              Integer.to_string(permille(mass))
+              permille(p),
+              permille(mass)
             ]
           ]
 

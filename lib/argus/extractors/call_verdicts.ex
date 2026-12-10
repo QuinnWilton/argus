@@ -79,7 +79,7 @@ defmodule Argus.Extractors.CallVerdicts do
       pos ->
         add_fact(facts, :node_list_arg, [
           InstrId.mint(ctx.func_id, ctx.idx),
-          Integer.to_string(pos),
+          pos,
           Resolve.node_list(ctx.instrs, ctx.idx, {:x, pos})
         ])
     end

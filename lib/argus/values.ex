@@ -148,6 +148,12 @@ defmodule Argus.Values do
   # "A module" and "An object").
   @spelled [:func_id, :module, :runs, :object]
 
+  # The kinds of column and of field that hold an integer, and the
+  # ranges of the engine's types for them (`number?/2`).
+  @number_kinds [:number, :int64, :label]
+  @int32 -0x80000000..0x7FFFFFFF
+  @int64 -0x8000000000000000..0x7FFFFFFFFFFFFFFF
+
   # The kinds of start an extractor names a process by
   # (`process_start.kind`): the words a started process's name begins
   # with.
@@ -578,8 +584,8 @@ defmodule Argus.Values do
 
   @doc """
   Whether a run holds any value at all: a declared relation has a column
-  of a declared type. Without one `encode/2` and `decode/2` change
-  nothing, and are not called.
+  of a declared type. Without one `decode/2` changes nothing, and is not
+  called; `encode/2` still spells the rows' numbers.
   """
   @spec any?(declared()) :: boolean()
   def any?(%{columns: columns}),
@@ -587,6 +593,8 @@ defmodule Argus.Values do
 
   defp value_field?({_name, {:value, _type}}), do: true
   defp value_field?({_name, _kind}), do: false
+
+  defp number_field?({_name, kind}), do: kind in @number_kinds
 
   @doc """
   The given relation of each constructor of `types`, in the types' and
@@ -784,28 +792,100 @@ defmodule Argus.Values do
     do: raise(ArgumentError, "#{inspect(value)} is no value of the type #{type}")
 
   # A field that is no value: a string where the kind is one, an integer
-  # where it is a number.
+  # where it is a number, in the number's range (`number?/2`).
   defp scalar!(field, kind, _value, _type)
        when kind in [:symbol, :instr_id, :module_name] and is_binary(field),
        do: field
 
-  defp scalar!(field, kind, _value, _type)
-       when kind in [:number, :int64, :label] and is_integer(field),
-       do: field
+  defp scalar!(field, kind, value, type) when kind in @number_kinds do
+    if number?(kind, field) do
+      field
+    else
+      raise ArgumentError,
+            "#{inspect(field)} is no #{kind} (#{range(kind)}), in the value #{inspect(value)} " <>
+              "of the type #{type}"
+    end
+  end
 
   defp scalar!(field, kind, value, type) do
     raise ArgumentError,
           "#{inspect(field)} is no #{kind}, in the value #{inspect(value)} of the type #{type}"
   end
 
+  # ── Numbers ─────────────────────────────────────────────────────────
+
+  @doc """
+  Whether `term` is a number of the kind: an integer in the range of
+  the engine's type for it. A `:number` is a 32-bit integer, negative
+  ones among them (`-1` stands for none or for no bound in several
+  relations); an `:int64` a 64-bit one; a `:label` a `:number` no BEAM
+  label makes negative, `0` standing for no label. The engine refuses a
+  fact file that holds a number out of its column's range, which fails
+  every program that reads the relation, so a producer's row that holds
+  one fails the producer's own step where it is handed (`encode/2`).
+
+      iex> Argus.Values.number?(:number, -1)
+      true
+
+      iex> Argus.Values.number?(:label, -1)
+      false
+
+      iex> Argus.Values.number?(:number, 2_147_483_648)
+      false
+
+      iex> Argus.Values.number?(:int64, 2_147_483_648)
+      true
+
+      iex> Argus.Values.number?(:number, "3")
+      false
+  """
+  @spec number?(:number | :int64 | :label, term()) :: boolean()
+  def number?(:number, term), do: is_integer(term) and term in @int32
+  def number?(:label, term), do: is_integer(term) and term >= 0 and term in @int32
+  def number?(:int64, term), do: is_integer(term) and term in @int64
+
+  defp range(:number), do: "an integer of 32 bits"
+  defp range(:label), do: "an integer of 32 bits, not negative"
+  defp range(:int64), do: "an integer of 64 bits"
+
+  # A number's column of a producer's row as text: the integer it holds
+  # in its kind's range, spelled in decimal. Anything else, text that
+  # spells one among it, is the producer's fault.
+  defp spelled_number(relation, column, kind, cell, row) do
+    if number?(kind, cell) do
+      Integer.to_string(cell)
+    else
+      raise ArgumentError, number_error(relation, column, kind, cell, row)
+    end
+  end
+
+  defp number_error(relation, column, kind, cell, row) do
+    "the column #{column} of the relation #{relation} holds a #{kind} (#{range(kind)}), and " <>
+      "the row #{inspect(row, limit: :infinity)} holds #{inspect(cell)} there" <>
+      if(is_binary(cell),
+        do:
+          ": a producer hands a number's column the integer, which is spelled as text " <>
+            "where its rows are taken",
+        else: ""
+      )
+  end
+
   # ── Rows to text ────────────────────────────────────────────────────
 
   @doc """
   A producer's rows as text: each value in a column of a declared type
-  as its id, and under each constructor's given relation a row for each
-  different value the rows hold, at any depth. A relation with no such
-  column is as it was. Rows are in the order they were given; a given
-  relation's are sorted.
+  as its id, each integer in a column of a number (`:number`, `:int64`,
+  `:label`) in decimal, and under each constructor's given relation a
+  row for each different value the rows hold, at any depth. A relation
+  with neither column is as it was. Rows are in the order they were
+  given; a given relation's are sorted.
+
+  A number's column is the declared columns' (`declared/1`, which
+  holds an extractor's relations) or, for a relation they leave out,
+  the schema's (`Argus.Schema.numeric/0`). It holds the integer and
+  nothing else: text that spells one is refused, as an integer in a
+  column of text is where the pipeline takes a producer's rows. So the
+  spelling of a number is one place's, the same for every producer.
 
   A column of a closed type (`Argus.Schema.closed_columns/0`) is held to
   the words its type lists: every producer's rows pass through here
@@ -813,9 +893,10 @@ defmodule Argus.Values do
   the schema does not list goes no further.
 
   Raises `ArgumentError` for a term that is no value of its column's
-  type, for a word that is no member of its column's closed type, and
-  for a row whose width is not its relation's. A value written with a
-  constructor its type does not declare, by name or by its number of
+  type, for a word that is no member of its column's closed type, for
+  a cell of a number's column that is no integer of its kind's range
+  (`number?/2`), and for a row whose width is not its relation's. A
+  value written with a constructor its type does not declare, by name or by its number of
   fields, raises an error of its own, which names the relation, the
   column and the value: the code that wrote the row is at fault, not
   the module it read, and the pipeline does not take it for a module's
@@ -825,24 +906,34 @@ defmodule Argus.Values do
   def encode(facts, declared) when is_map(facts) do
     %{types: types, columns: columns} = declared
     closed = Argus.Schema.closed_columns()
+    numeric = Argus.Schema.numeric()
 
     {encoded, state} =
       Enum.map_reduce(facts, %{memo: %{}, rows: %{}}, fn {relation, rows}, state ->
         with %{^relation => held} <- closed, do: Enum.each(rows, &members!(relation, &1, held))
 
-        case Map.get(columns, relation) do
-          nil ->
+        # A relation the declared columns leave out holds no value to
+        # this encoding, even one the schema's columns type as a value's
+        # (a declaration of only some types), and its numbers are the
+        # schema's.
+        {fields, values?} =
+          case Map.fetch(columns, relation) do
+            {:ok, fields} -> {fields, Enum.any?(fields, &value_field?/1)}
+            :error -> {Map.get(numeric, relation, []), false}
+          end
+
+        cond do
+          values? ->
+            {rows, state} =
+              Enum.map_reduce(rows, state, &encode_row(relation, &1, fields, types, &2))
+
             {{relation, rows}, state}
 
-          fields ->
-            if Enum.any?(fields, &value_field?/1) do
-              {rows, state} =
-                Enum.map_reduce(rows, state, &encode_row(relation, &1, fields, types, &2))
+          Enum.any?(fields, &number_field?/1) ->
+            {{relation, Enum.map(rows, &number_row(relation, &1, fields))}, state}
 
-              {{relation, rows}, state}
-            else
-              {{relation, rows}, state}
-            end
+          true ->
+            {{relation, rows}, state}
         end
       end)
 
@@ -876,12 +967,36 @@ defmodule Argus.Values do
         {id, state} = built_in(relation, name, row, value, type, types, state)
         {Integer.to_string(id), state}
 
+      {cell, {name, kind}}, state when kind in @number_kinds ->
+        {spelled_number(relation, name, kind, cell, row), state}
+
       {column, _field}, state ->
         {column, state}
     end)
   end
 
-  defp encode_row(relation, row, fields, _types, _state) do
+  defp encode_row(relation, row, fields, _types, _state), do: raise_width(relation, row, fields)
+
+  # A row of a relation that holds numbers and no value: each number
+  # spelled, every other column as it is.
+  defp number_row(relation, row, fields) when length(row) == length(fields),
+    do: spelled_numbers(relation, row, fields, row)
+
+  defp number_row(relation, row, fields), do: raise_width(relation, row, fields)
+
+  defp spelled_numbers(_relation, [], [], _row), do: []
+
+  defp spelled_numbers(relation, [cell | cells], [{name, kind} | fields], row)
+       when kind in @number_kinds,
+       do: [
+         spelled_number(relation, name, kind, cell, row)
+         | spelled_numbers(relation, cells, fields, row)
+       ]
+
+  defp spelled_numbers(relation, [cell | cells], [_field | fields], row),
+    do: [cell | spelled_numbers(relation, cells, fields, row)]
+
+  defp raise_width(relation, row, fields) do
     raise ArgumentError,
           "relation #{relation} expects #{length(fields)} fields, got row #{inspect(row)}"
   end

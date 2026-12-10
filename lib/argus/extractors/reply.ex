@@ -132,12 +132,12 @@ defmodule Argus.Extractors.Reply do
   # are not integers.
   defp emit_timeout(facts, id, func_id, callback, tag, [_state, {:integer, ms}])
        when tag in [:ok, :noreply] and is_int64(ms) do
-    add_fact(facts, :callback_timeout, [id, func_id, callback, to_string(ms)])
+    add_fact(facts, :callback_timeout, [id, func_id, callback, ms])
   end
 
   defp emit_timeout(facts, id, func_id, callback, :reply, [_reply, _state, {:integer, ms}])
        when is_int64(ms) do
-    add_fact(facts, :callback_timeout, [id, func_id, callback, to_string(ms)])
+    add_fact(facts, :callback_timeout, [id, func_id, callback, ms])
   end
 
   defp emit_timeout(facts, _id, _func_id, _callback, _tag, _rest), do: facts

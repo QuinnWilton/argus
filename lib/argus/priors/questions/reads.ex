@@ -159,7 +159,7 @@ defmodule Argus.Priors.Questions.Reads do
       case answers["origin__#{i}"] do
         %{"choice" => source, "probabilities" => probs} when source in @sources ->
           p = probs |> Map.get(source, 0.0) |> Argus.Priors.Questions.Sensitivity.permille()
-          [[func, source, Integer.to_string(p)]]
+          [[func, source, p]]
 
         _ ->
           []

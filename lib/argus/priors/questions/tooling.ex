@@ -183,8 +183,8 @@ defmodule Argus.Priors.Questions.Tooling do
             [
               mod,
               choice,
-              Integer.to_string(permille(probability(probs, choice))),
-              Integer.to_string(permille(tooling))
+              permille(probability(probs, choice)),
+              permille(tooling)
             ]
           ]
 

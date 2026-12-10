@@ -39,7 +39,7 @@ defmodule Argus.Priors.Driver do
   - `:batch_size` — subjects per request (default #{@default_batch})
   - `:concurrency` — requests in flight (default #{@default_concurrency})
   """
-  @spec derive(module(), Argus.Facts.t(), keyword()) :: {:ok, [[String.t()]], stats()}
+  @spec derive(module(), Argus.Facts.t(), keyword()) :: {:ok, [[Argus.Facts.cell()]], stats()}
   def derive(question, facts, opts) do
     {rows, stats} = derive_all([question], facts, opts)
     {:ok, Map.fetch!(rows, question), Map.fetch!(stats, question)}
@@ -58,7 +58,7 @@ defmodule Argus.Priors.Driver do
   shows. Options are `derive/3`'s.
   """
   @spec derive_all([module()], Argus.Facts.t(), keyword()) ::
-          {%{module() => [[String.t()]]}, %{module() => stats()}}
+          {%{module() => [[Argus.Facts.cell()]]}, %{module() => stats()}}
   def derive_all(questions, facts, opts) do
     mode = Keyword.fetch!(opts, :mode)
     model = Keyword.get(opts, :model, Argus.Priors.Jev.model())

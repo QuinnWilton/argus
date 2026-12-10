@@ -192,7 +192,7 @@ defmodule Argus.Extractors.SqlInjection do
     id = InstrId.mint(func, at)
 
     Enum.reduce(grouped, facts, fn {{context, param}, occurrences}, acc ->
-      row = [id, func, context, to_string(param)]
+      row = [id, func, context, param]
       acc = add_fact(acc, :sql_input, row)
 
       if known? and Enum.all?(occurrences, &elem(&1, 2)),
@@ -205,7 +205,7 @@ defmodule Argus.Extractors.SqlInjection do
     func = func_id(ctx.mfa)
 
     Enum.reduce(params, facts, fn param, acc ->
-      row = [InstrId.mint(func, at), func, "comment", to_string(param)]
+      row = [InstrId.mint(func, at), func, "comment", param]
       acc = add_fact(acc, :sql_input, row)
       if safe?, do: add_fact(acc, :sql_input_safe, row), else: acc
     end)

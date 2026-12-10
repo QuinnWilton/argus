@@ -300,7 +300,7 @@ defmodule Argus.Extractors.Monitor do
         add_fact(acc, :receive_timeout_param, [
           InstrId.mint(func_id, loop),
           func_id,
-          to_string(param)
+          param
         ])
     end
   end
@@ -656,7 +656,7 @@ defmodule Argus.Extractors.Monitor do
           id,
           ctx.func_id,
           InstrId.mint(ctx.func_id, call),
-          to_string(depth)
+          depth
         ])
       end)
 

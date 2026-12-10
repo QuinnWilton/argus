@@ -65,8 +65,10 @@ defmodule Argus.Graph.Priors do
       )
     end)
 
-    # A question answers a function as its ID, and the programs read
-    # the id of its value, as they read it in the facts the ID came from.
+    # A question answers a function as its ID and a permille as an
+    # integer, and the programs read the id of the function's value and
+    # the permille's digits, as they read them in the facts the ID came
+    # from.
     rows = Argus.Values.encode(rows, declared)
 
     Enum.each(relations(), fn relation ->

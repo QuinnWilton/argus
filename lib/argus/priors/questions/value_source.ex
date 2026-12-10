@@ -217,8 +217,8 @@ defmodule Argus.Priors.Questions.ValueSource do
               func,
               sink,
               choice,
-              Integer.to_string(permille(probability(probs, choice))),
-              Integer.to_string(permille(trusted))
+              permille(probability(probs, choice)),
+              permille(trusted)
             ]
           ]
 

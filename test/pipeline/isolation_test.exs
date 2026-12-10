@@ -48,6 +48,20 @@ defmodule Argus.Pipeline.IsolationTest do
     def extract(%{module: mod}), do: %{malformed: [[inspect(mod), -1]]}
   end
 
+  defmodule Numbered do
+    @moduledoc false
+    @behaviour Argus.Extractor
+    def relations, do: [:tuple_literal]
+    def extract(_data), do: %{tuple_literal: [["M:f/0#1", "x0", ":ok", 2]]}
+  end
+
+  defmodule Spelled do
+    @moduledoc false
+    @behaviour Argus.Extractor
+    def relations, do: [:tuple_literal]
+    def extract(_data), do: %{tuple_literal: [["M:f/0#2", "x0", ":ok", "2"]]}
+  end
+
   setup_all do
     beams =
       for name <- [Fast, Slow] do
@@ -101,7 +115,7 @@ defmodule Argus.Pipeline.IsolationTest do
     end
   end
 
-  describe "an extractor whose row holds a non-string" do
+  describe "an extractor whose row holds a cell of another kind than its column's" do
     # The writer met the value and failed the whole module, recorded as
     # the base's failure: a store kept that under the base's key, which
     # holds none of the extractor's code, and served the lost module
@@ -117,7 +131,20 @@ defmodule Argus.Pipeline.IsolationTest do
       assert read.("works") == [["Argus.Pipeline.IsolationTest.Fast"]]
       assert [["Argus.Pipeline.IsolationTest.Fast", step, reason]] = read.("extraction_error")
       assert step == inspect(Malformed)
-      assert reason =~ "non-string"
+      assert reason =~ "the column at 1 (from 0) of the relation malformed holds text"
+    end
+
+    # A number's column holds the integer, which the pipeline spells:
+    # its digits are a producer spelling the wire format itself.
+    test "a number's column holds the integer, and refuses its digits", %{beams: [fast | _]} do
+      assert {:ok, facts} = Pipeline.extract([fast], extractors: [Numbered, Spelled])
+
+      assert ["M:f/0#1", "x0", ":ok", "2"] in facts[:tuple_literal]
+      refute Enum.any?(facts[:tuple_literal], &match?(["M:f/0#2" | _], &1))
+      assert [[_mod, step, reason]] = facts[:extraction_error]
+      assert step == inspect(Spelled)
+      assert reason =~ "the column size of the relation tuple_literal holds a number"
+      assert reason =~ ~s(["M:f/0#2", "x0", ":ok", "2"])
     end
   end
 

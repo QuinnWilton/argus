@@ -186,7 +186,7 @@ defmodule Argus.InstrTest do
         assert labels(facts, id) == Enum.sort(Instr.targets(instr)), inspect(instr)
       end
 
-      assert [":nrec:get/1#1", "5"] in facts[:line_info]
+      assert [":nrec:get/1#1", 5] in facts[:line_info]
     end
 
     @tag skip: System.otp_release() < "29" && "native records need OTP 29"
@@ -363,7 +363,6 @@ defmodule Argus.InstrTest do
       hd(row) == id,
       do: pick.(row)
     )
-    |> Enum.map(&String.to_integer/1)
     |> Enum.reject(&(&1 == 0))
     |> Enum.uniq()
     |> Enum.sort()

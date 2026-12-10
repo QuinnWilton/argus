@@ -128,8 +128,9 @@ defmodule Argus.Analysis do
   A row is a list with one element for each column, and a column is
   spelled one way wherever argus hands a row out or takes one in: in
   what `run/3` and `Argus.FactsDir.run_rules/3` answer, in the row `c:finding/2`,
-  `c:evidence/2` and `c:kind/2` are handed, and in the rows `inputs:`
-  and `c:inputs/0` give a program. By the column's type:
+  `c:evidence/2` and `c:kind/2` are handed, in the rows `inputs:`
+  and `c:inputs/0` give a program, and in the rows an extractor hands
+  (`c:Argus.Extractor.extract/1`). By the column's type:
 
   | Column | In a row |
   |---|---|
@@ -158,7 +159,9 @@ defmodule Argus.Analysis do
   or a record is no column of an output, and the engine refuses a
   program that has one, naming the column. A program that declares no
   union is read the same way, by the types its relations declare. `Argus.FlowLog.Values` is the
-  one place in the code that says all this ("How a column is spelled").
+  one place in the code that says all this of a solve ("How a column is
+  spelled"); an extractor's rows are spelled as text where the pipeline
+  takes them (`Argus.Values.encode/2`).
 
   `Argus.FlowLog.solve/3` is not one of argus's routes: it is
   Herbrand's solve, on argus's engine, and answers and takes

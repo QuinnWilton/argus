@@ -17,10 +17,13 @@ defmodule Argus.Extractor.Facts do
            when is_integer(n) and n >= -0x8000_0000_0000_0000 and n <= 0x7FFF_FFFF_FFFF_FFFF
 
   @typedoc """
-  A row as an extractor hands it: text, and the value where the column
-  is declared of a union type (`{:at, site}`; `Argus.Values`).
+  A row as an extractor hands it: text, the integer where the column is
+  declared a number (`:number`, `:int64`, `:label`), and the value where
+  it is declared of a union type (`{:at, site}`; `Argus.Values`). The
+  pipeline spells the integers and the values as text
+  (`Argus.Values.encode/2`).
   """
-  @type row :: [String.t() | Argus.Values.value()]
+  @type row :: [String.t() | integer() | Argus.Values.value()]
 
   @typedoc "An extractor's rows by relation."
   @type facts :: %{atom() => [row()]}

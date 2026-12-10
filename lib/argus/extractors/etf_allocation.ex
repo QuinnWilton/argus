@@ -62,7 +62,7 @@ defmodule Argus.Extractors.EtfAllocation do
         {api, bytes} = Map.fetch!(targets, site.mfa)
 
         facts =
-          add_fact(facts, :etf_decode_site, [id, site.func_id, api, Integer.to_string(bytes)])
+          add_fact(facts, :etf_decode_site, [id, site.func_id, api, bytes])
 
         if rejects_compressed?(site, bytes, fun, functions),
           do: add_fact(facts, :etf_compression_rejected, [id, site.func_id]),

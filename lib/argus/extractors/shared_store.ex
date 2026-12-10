@@ -277,7 +277,7 @@ defmodule Argus.Extractors.SharedStore do
         InstrId.mint(ctx.func_id, ctx.idx),
         ctx.func_id,
         InstrId.func_id(mod, fun, arity),
-        to_string(pos),
+        pos,
         if(transform == "", do: {:none}, else: {:function, transform}),
         value
       ])

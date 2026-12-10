@@ -519,7 +519,7 @@ defmodule Argus.Extractors.GenStatem do
         add_fact(acc, :statem_target_param, [
           mod_str,
           InstrId.func_id(mod, name, arity),
-          to_string(k)
+          k
         ])
     end
   end

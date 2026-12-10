@@ -124,7 +124,7 @@ defmodule Argus.Extractors.TermValidation do
   end
 
   defp bytes_prefix(site, pos),
-    do: [InstrId.mint(site.func_id, site.idx), site.func_id, to_string(pos)]
+    do: [InstrId.mint(site.func_id, site.idx), site.func_id, pos]
 
   # The call a value is projected out of, and the projection's path from
   # the call's result outward: `{:field, {:field, {:call, 9}, :tuple, 1},

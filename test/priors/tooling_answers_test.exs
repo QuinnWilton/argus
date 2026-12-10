@@ -34,7 +34,7 @@ defmodule Argus.Priors.Questions.ToolingAnswersTest do
 
     assert %{requests: 17, cached: 17, failed: 0} = stats
 
-    %{rows: Map.new(rows, fn [mod, kind, _kp, p] -> {mod, {kind, String.to_integer(p)}} end)}
+    %{rows: Map.new(rows, fn [mod, kind, _kp, p] -> {mod, {kind, p}} end)}
   end
 
   defp retiered?(rows, mod) do

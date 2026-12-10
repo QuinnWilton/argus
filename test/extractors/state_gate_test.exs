@@ -154,15 +154,15 @@ defmodule Argus.Extractors.StateGateTest do
     test "a monitor taken where the store asked lacks the pid it monitors" do
       # hackney_pool's register_h2: `case maps:is_key(Pid, Mons) of false
       # -> monitor(process, Pid)`, `monitors` the record's position 2.
-      assert asked_at_monitor(:mon_asks_pool) == [{"1", "{2}", "1"}]
+      assert asked_at_monitor(:mon_asks_pool) == [{1, "{2}", 1}]
 
       assert asked_at_monitor(Argus.Test.Fixtures.MonitorLeak.AsksWatched) ==
-               [{"2", ":watched", "1"}]
+               [{2, ":watched", 1}]
     end
 
     test "an ETS lookup answering [] asks the named table" do
       assert asked_at_monitor(Argus.Test.Fixtures.MonitorLeak.AsksItsTable) ==
-               [{"-1", "table :ask_owners", "1"}]
+               [{-1, "table :ask_owners", 1}]
     end
 
     test "an ask about another key, or after the monitor, gates nothing" do

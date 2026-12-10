@@ -1754,7 +1754,7 @@ defmodule Argus.Extractors.TermFlow do
     Enum.reduce(Map.keys(ctx.live), facts, fn key, acc ->
       obj = Map.fetch!(ctx.state.objs, key)
       id = obj_id(ctx.fun, key)
-      acc = add_fact(acc, :term_allocation, [func, id, obj.shape, obj.tag, to_string(obj.arity)])
+      acc = add_fact(acc, :term_allocation, [func, id, obj.shape, obj.tag, obj.arity])
 
       acc =
         Enum.reduce(obj.fields, acc, fn {sel, value}, inner ->
@@ -1823,7 +1823,7 @@ defmodule Argus.Extractors.TermFlow do
         acc,
         at,
         :call_arg_var,
-        [site(at.fun, at.idx), at.fun.func_id, closure, to_string(first + slot), "closure"],
+        [site(at.fun, at.idx), at.fun.func_id, closure, first + slot, "closure"],
         val(ictx, operand)
       )
     end)
@@ -1891,7 +1891,7 @@ defmodule Argus.Extractors.TermFlow do
     |> Enum.reduce(
       facts |> add_fact(:element_fun, [id, func, runs, answers]) |> emit_loads(at, r),
       fn {value, i}, acc ->
-        sources(acc, at, :call_arg_var, [id, func, runs, to_string(i), "element"], value)
+        sources(acc, at, :call_arg_var, [id, func, runs, i, "element"], value)
       end
     )
   end
@@ -2139,8 +2139,8 @@ defmodule Argus.Extractors.TermFlow do
 
       facts
       |> add_fact(:process_remote_var, [id, at.fun.func_id, spell(mfa)])
-      |> add_fact(:call_arg_var, [id, at.fun.func_id, resolver, "1", "resolver", {:remote, id}])
-      |> add_fact(:call_arg_var, [id, at.fun.func_id, resolver, "2", "resolver", {:remote, id}])
+      |> add_fact(:call_arg_var, [id, at.fun.func_id, resolver, 1, "resolver", {:remote, id}])
+      |> add_fact(:call_arg_var, [id, at.fun.func_id, resolver, 2, "resolver", {:remote, id}])
     else
       _ -> facts
     end
@@ -2219,7 +2219,7 @@ defmodule Argus.Extractors.TermFlow do
   defp emit_args(facts, at, ictx, %{mfa: {_m, _f, arity} = mfa} = site) do
     if project?(site) do
       Enum.reduce(0..(arity - 1)//1, facts, fn pos, acc ->
-        prefix = [site(at.fun, at.idx), at.fun.func_id, callee(mfa), to_string(pos)]
+        prefix = [site(at.fun, at.idx), at.fun.func_id, callee(mfa), pos]
 
         acc
         |> sources(at, :call_arg_var, prefix ++ ["call"], val(ictx, {:x, pos}))
@@ -2260,7 +2260,7 @@ defmodule Argus.Extractors.TermFlow do
 
   # A server's init/1 receives the start's init argument.
   defp emit_start_args(facts, at, ictx, %{kind: "server", runs: mod, init_arg: reg}) do
-    prefix = [site(at.fun, at.idx), at.fun.func_id, "#{mod}:init/1", "0"]
+    prefix = [site(at.fun, at.idx), at.fun.func_id, "#{mod}:init/1", 0]
 
     facts
     |> sources(at, :call_arg_var, prefix ++ ["init"], val(ictx, reg))
@@ -2277,7 +2277,7 @@ defmodule Argus.Extractors.TermFlow do
       facts,
       at,
       :call_arg_var,
-      [site(at.fun, at.idx), at.fun.func_id, "#{mod}:start_link/1", "0", "child"],
+      [site(at.fun, at.idx), at.fun.func_id, "#{mod}:start_link/1", 0, "child"],
       arg
     )
   end
@@ -2294,7 +2294,7 @@ defmodule Argus.Extractors.TermFlow do
             acc,
             at,
             :call_arg_var,
-            [site(at.fun, at.idx), at.fun.func_id, runs, to_string(pos), "spawn"],
+            [site(at.fun, at.idx), at.fun.func_id, runs, pos, "spawn"],
             value
           )
         end)
@@ -2487,7 +2487,7 @@ defmodule Argus.Extractors.TermFlow do
 
     facts =
       for {id, tag, arity} <- r.shapes, MapSet.member?(loaded, id), reduce: facts do
-        acc -> add_fact(acc, :field_load_match, [id, tag, to_string(arity)])
+        acc -> add_fact(acc, :field_load_match, [id, tag, arity])
       end
 
     r.loads

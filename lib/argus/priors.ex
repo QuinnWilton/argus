@@ -115,10 +115,12 @@ defmodule Argus.Priors do
   `Argus.Pipeline.extract/2` returns with `format: :typed`, holding at
   least `relations_read/1` — as `{%{relation => rows}, %{question => stats}}`.
   A question that yields nothing still maps to `[]`, so a consumer can
-  set every prior relation, empty or not.
+  set every prior relation, empty or not. A row holds a permille as the
+  integer it is, and a function as its ID, as a producer hands its rows
+  (`t:Argus.Facts.raw/0`): `Argus.Values.encode/2` spells them as text.
   """
   @spec rows(Argus.Facts.t(), keyword()) ::
-          {%{atom() => [[String.t()]]}, %{module() => stats()}}
+          {%{atom() => [[Argus.Facts.cell()]]}, %{module() => stats()}}
   def rows(facts, opts) do
     questions = Keyword.get(opts, :questions, @questions)
     {rows, stats} = Driver.derive_all(questions, facts, opts)

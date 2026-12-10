@@ -176,7 +176,7 @@ defmodule Argus.ValuesTest do
               fixed_list(
                 Enum.map(held, fn {_at, _column, _type, members} -> member_of(members) end)
               ),
-            others <- list_of(string(:alphanumeric, max_length: 6), length: length(columns)),
+            others <- fixed_list(Enum.map(columns, fn {_name, kind} -> cell(kind) end)),
             {at, column, type, members} <- member_of(held)
           ) do
         row =
@@ -213,8 +213,12 @@ defmodule Argus.ValuesTest do
               %{relation: relation, row: row} = made <- closed_row(),
               word <- stranger(made.members)
             ) do
-        facts = %{relation => [row, row]}
-        assert Values.encode(facts, @no_values) == facts
+        # A number's column holds the integer, which is spelled.
+        spelled = Enum.map(row, &if(is_integer(&1), do: Integer.to_string(&1), else: &1))
+
+        assert Values.encode(%{relation => [row, row]}, @no_values) == %{
+                 relation => [spelled, spelled]
+               }
 
         wrong = List.replace_at(row, made.at, word)
 
@@ -252,6 +256,86 @@ defmodule Argus.ValuesTest do
 
       for %{name: name, members: members} <- closed do
         assert Map.fetch(declared, Atom.to_string(name)) == {:ok, members}
+      end
+    end
+  end
+
+  describe "a column of a number" do
+    # A relation of the schema's with a column of a number and none of a
+    # value or a closed type, a row of it, and one of its numbers' places.
+    defp numbered_row do
+      plain =
+        for {relation, fields} <- Enum.sort(Argus.Schema.numeric()),
+            not is_map_key(Argus.Schema.valued(), relation),
+            not is_map_key(Argus.Schema.closed_columns(), relation),
+            do: {relation, fields}
+
+      gen all(
+            {relation, fields} <- member_of(plain),
+            row <- fixed_list(Enum.map(fields, fn {_name, kind} -> cell(kind) end)),
+            {{column, kind}, at} <-
+              member_of(
+                for {{_, kind}, _} = numbered <- Enum.with_index(fields),
+                    kind in [:number, :int64, :label],
+                    do: numbered
+              )
+          ) do
+        %{relation: relation, fields: fields, row: row, at: at, column: column, kind: kind}
+      end
+    end
+
+    defp cell(:number), do: integer(-0x80000000..0x7FFFFFFF)
+    defp cell(:label), do: integer(0..0x7FFFFFFF)
+    defp cell(:int64), do: integer(-0x8000000000000000..0x7FFFFFFFFFFFFFFF)
+    defp cell(_text), do: string(:alphanumeric, max_length: 6)
+
+    # Past the kind's range, on either side.
+    defp outside(:number), do: one_of([constant(-0x80000001), constant(0x80000000)])
+    defp outside(:label), do: one_of([constant(-1), constant(0x80000000)])
+
+    defp outside(:int64),
+      do: one_of([constant(-0x8000000000000001), constant(0x8000000000000000)])
+
+    property "holds the integer, spelled in decimal, and refuses its digits and any integer past its range" do
+      declared = Values.declared()
+
+      check all(
+              %{relation: relation, row: row, at: at} = made <- numbered_row(),
+              far <- outside(made.kind)
+            ) do
+        spelled =
+          Enum.map(row, fn
+            cell when is_integer(cell) -> Integer.to_string(cell)
+            cell -> cell
+          end)
+
+        assert Values.encode(%{relation => [row]}, declared) == %{relation => [spelled]}
+
+        for wrong <- [
+              List.replace_at(row, at, Enum.at(spelled, at)),
+              List.replace_at(row, at, far)
+            ] do
+          error =
+            assert_raise ArgumentError, fn ->
+              Values.encode(%{relation => [row, wrong]}, declared)
+            end
+
+          message = Exception.message(error)
+
+          assert message =~
+                   "the column #{made.column} of the relation #{relation} holds a #{made.kind}"
+
+          assert message =~ inspect(wrong, limit: :infinity)
+        end
+      end
+    end
+
+    test "inside a value is held to the same range" do
+      declared = Values.declared([Extractor])
+      far = {:aimed, "M:f/0#1", {:known, "M", "g", 0x80000000}}
+
+      assert_raise ArgumentError, ~r/2147483648 is no number/, fn ->
+        Values.encode(%{value_call: [["M:f/0", far]]}, declared)
       end
     end
   end

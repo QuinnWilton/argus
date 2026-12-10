@@ -45,5 +45,5 @@ defmodule Argus.Priors.Question do
   @callback questions([subject()]) :: %{String.t() => map()}
 
   @doc "Rows of `relation/0` from the answers; a subject the answers omit yields none."
-  @callback rows([subject()], answers :: %{String.t() => map()}) :: [[String.t()]]
+  @callback rows([subject()], answers :: %{String.t() => map()}) :: [[Argus.Facts.cell()]]
 end

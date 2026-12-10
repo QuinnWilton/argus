@@ -46,7 +46,7 @@ defmodule Argus.Priors.Questions.ProcessRoleTest do
              ~w(mixed other process_facade process_impl pure_helper supervisor)a
 
     assert ProcessRole.rows(subjects, %{"api_messages_a_process__0" => %{"noul" => 0.12}}) ==
-             [[inspect(FacadeHelper), "120"]]
+             [[inspect(FacadeHelper), 120]]
 
     assert ProcessRole.rows(subjects, %{"role__0" => %{"choice" => "pure_helper"}}) == []
   end

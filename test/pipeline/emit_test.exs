@@ -27,7 +27,7 @@ defmodule Argus.Pipeline.EmitTest do
       facts = emit_func([{:label, 1}, :return])
       defs = facts[:function_def]
       assert length(defs) == 1
-      [func_id, "TestMod", "test_func", "0", "1"] = hd(defs)
+      [func_id, "TestMod", "test_func", 0, 1] = hd(defs)
       assert func_id == "TestMod:test_func/0"
     end
 
@@ -46,8 +46,8 @@ defmodule Argus.Pipeline.EmitTest do
       public = Enum.find(defs, fn [_, _, name, _, _] -> name == "public_fn" end)
       private = Enum.find(defs, fn [_, _, name, _, _] -> name == "private_fn" end)
 
-      assert List.last(public) == "1"
-      assert List.last(private) == "0"
+      assert List.last(public) == 1
+      assert List.last(private) == 0
     end
 
     test "emits a function_kind for every function, read from its name" do
@@ -119,7 +119,7 @@ defmodule Argus.Pipeline.EmitTest do
   describe "label facts" do
     test "emits label_at" do
       facts = emit_func([{:label, 42}])
-      assert [["42", _id]] = facts[:label_at]
+      assert [[42, _id]] = facts[:label_at]
     end
   end
 
@@ -171,18 +171,18 @@ defmodule Argus.Pipeline.EmitTest do
   describe "call facts" do
     test "emits remote_call for call_ext" do
       facts = emit_func([{:call_ext, 2, {:extfunc, :erlang, :+, 2}}])
-      assert [[_id, _caller, ":erlang", "+", "2"]] = facts[:remote_call]
+      assert [[_id, _caller, ":erlang", "+", 2]] = facts[:remote_call]
     end
 
     test "emits tail_call for call_ext_only" do
       facts = emit_func([{:call_ext_only, 1, {:extfunc, :lists, :reverse, 1}}])
       assert [[_id]] = facts[:tail_call]
-      assert [[_id, _caller, ":lists", "reverse", "1"]] = facts[:remote_call]
+      assert [[_id, _caller, ":lists", "reverse", 1]] = facts[:remote_call]
     end
 
     test "emits local_call for modern MFA-style calls" do
       facts = emit_func([{:call, 2, {MyMod, :helper, 2}}])
-      assert [[_id, _caller, "MyMod:helper/2", "2"]] = facts[:local_call]
+      assert [[_id, _caller, "MyMod:helper/2", 2]] = facts[:local_call]
     end
 
     test "emits tail_call for call_only" do
@@ -192,12 +192,12 @@ defmodule Argus.Pipeline.EmitTest do
 
     test "emits bif_call for bif" do
       facts = emit_func([{:bif, :element, {:f, 0}, [{:integer, 2}, {:x, 0}], {:x, 0}}])
-      assert [[_id, _caller, ":erlang", "element", "2", "0"]] = facts[:bif_call]
+      assert [[_id, _caller, ":erlang", "element", 2, 0]] = facts[:bif_call]
     end
 
     test "emits bif_call for gc_bif" do
       facts = emit_func([{:gc_bif, :+, {:f, 0}, 1, [{:x, 0}, {:integer, 1}], {:x, 0}}])
-      assert [[_id, _caller, ":erlang", "+", "2", "0"]] = facts[:bif_call]
+      assert [[_id, _caller, ":erlang", "+", 2, 0]] = facts[:bif_call]
     end
 
     # [mod, func, arity, variant, api, source, param, args] of the one row.
@@ -210,12 +210,12 @@ defmodule Argus.Pipeline.EmitTest do
       facts = emit_func([{:call_ext, 3, {:extfunc, :erlang, :spawn, 3}}])
 
       assert spawned(facts) ==
-               ["dynamic", "dynamic", "-1", "spawn", ":erlang:spawn/3", "dynamic", "-1", "2"]
+               ["dynamic", "dynamic", -1, "spawn", ":erlang:spawn/3", "dynamic", -1, 2]
     end
 
     test "emits spawn_call for erlang:spawn_link/3" do
       facts = emit_func([{:call_ext, 3, {:extfunc, :erlang, :spawn_link, 3}}])
-      assert ["dynamic", "dynamic", "-1", "spawn_link" | _] = spawned(facts)
+      assert ["dynamic", "dynamic", -1, "spawn_link" | _] = spawned(facts)
     end
 
     test "emits spawn_call for erlang:spawn_monitor/1" do
@@ -225,12 +225,12 @@ defmodule Argus.Pipeline.EmitTest do
                [
                  "dynamic",
                  "dynamic",
-                 "-1",
+                 -1,
                  "spawn_monitor",
                  ":erlang:spawn_monitor/1",
                  "dynamic",
-                 "-1",
-                 "-1"
+                 -1,
+                 -1
                ]
     end
 
@@ -243,7 +243,7 @@ defmodule Argus.Pipeline.EmitTest do
           {:call_ext, 3, {:extfunc, :erlang, :spawn, 3}}
         ])
 
-      assert ["Cart", "loop", "1", "spawn", ":erlang:spawn/3", "mfa", "-1", "2"] = spawned(facts)
+      assert ["Cart", "loop", 1, "spawn", ":erlang:spawn/3", "mfa", -1, 2] = spawned(facts)
     end
 
     test "spawn_call names what the node-qualified spawn/4 runs" do
@@ -255,7 +255,7 @@ defmodule Argus.Pipeline.EmitTest do
           {:call_ext, 4, {:extfunc, :erlang, :spawn, 4}}
         ])
 
-      assert ["Cart", "loop", "0", "spawn", ":erlang:spawn/4", "mfa", "-1", "3"] = spawned(facts)
+      assert ["Cart", "loop", 0, "spawn", ":erlang:spawn/4", "mfa", -1, 3] = spawned(facts)
     end
 
     test "spawn_call names the function a spawned closure was lifted to" do
@@ -265,7 +265,7 @@ defmodule Argus.Pipeline.EmitTest do
           {:call_ext, 1, {:extfunc, :erlang, :spawn_link, 1}}
         ])
 
-      assert ["Shop", "-start/1-fun-0-", "1", "spawn_link", _, "closure", "-1", "-1"] =
+      assert ["Shop", "-start/1-fun-0-", 1, "spawn_link", _, "closure", -1, -1] =
                spawned(facts)
     end
 
@@ -276,7 +276,7 @@ defmodule Argus.Pipeline.EmitTest do
           {:call_ext_only, 1, {:extfunc, :erlang, :spawn, 1}}
         ])
 
-      assert ["URI", "parse", "1", "spawn", _, "fun", "-1", "-1"] = spawned(facts)
+      assert ["URI", "parse", 1, "spawn", _, "fun", -1, -1] = spawned(facts)
     end
 
     test "a spawned fun the caller was handed is its parameter" do
@@ -292,7 +292,7 @@ defmodule Argus.Pipeline.EmitTest do
           arity: 2
         )
 
-      assert ["dynamic", "dynamic", "-1", "spawn", _, "param", "1", "-1"] = spawned(facts)
+      assert ["dynamic", "dynamic", -1, "spawn", _, "param", 1, -1] = spawned(facts)
     end
 
     test "an argument list with an unknown tail keeps the module and function" do
@@ -304,7 +304,7 @@ defmodule Argus.Pipeline.EmitTest do
           {:call_ext, 3, {:extfunc, :erlang, :spawn, 3}}
         ])
 
-      assert ["Cart", "loop", "-1", "spawn", _, "mfa", "-1", "2"] = spawned(facts)
+      assert ["Cart", "loop", -1, "spawn", _, "mfa", -1, 2] = spawned(facts)
     end
 
     test "an unknown module keeps the literal function beside it" do
@@ -318,12 +318,12 @@ defmodule Argus.Pipeline.EmitTest do
           arity: 1
         )
 
-      assert ["dynamic", "loop", "-1", "spawn", _, "dynamic", "-1", "2"] = spawned(facts)
+      assert ["dynamic", "loop", -1, "spawn", _, "dynamic", -1, 2] = spawned(facts)
     end
 
     test "emits spawn_call for erlang:spawn/1" do
       facts = emit_func([{:call_ext, 1, {:extfunc, :erlang, :spawn, 1}}])
-      assert ["dynamic", "dynamic", "-1", "spawn" | _] = spawned(facts)
+      assert ["dynamic", "dynamic", -1, "spawn" | _] = spawned(facts)
     end
 
     test "spawn_opt's literal options say how the process is tied" do
@@ -341,7 +341,7 @@ defmodule Argus.Pipeline.EmitTest do
             {:call_ext_only, 2, {:extfunc, :erlang, :spawn_opt, 2}}
           ])
 
-        assert ["Shop", "-go/0-fun-0-", "0", ^variant, ":erlang:spawn_opt/2", "closure" | _] =
+        assert ["Shop", "-go/0-fun-0-", 0, ^variant, ":erlang:spawn_opt/2", "closure" | _] =
                  spawned(facts)
       end
 
@@ -356,7 +356,7 @@ defmodule Argus.Pipeline.EmitTest do
           arity: 2
         )
 
-      assert ["dynamic", "dynamic", "-1", "spawn_opt", _, "param", "0", "-1"] = spawned(facts)
+      assert ["dynamic", "dynamic", -1, "spawn_opt", _, "param", 0, -1] = spawned(facts)
     end
 
     test "proc_lib's spawns and starts are spawns" do
@@ -376,7 +376,7 @@ defmodule Argus.Pipeline.EmitTest do
         facts = emit_func(mfa ++ [{:call_ext, arity, {:extfunc, :proc_lib, fun, arity}}])
         api = ":proc_lib:#{fun}/#{arity}"
 
-        assert ["Cart", "init_it", "0", ^variant, ^api, "mfa", "-1", "2"] = spawned(facts)
+        assert ["Cart", "init_it", 0, ^variant, ^api, "mfa", -1, 2] = spawned(facts)
       end
     end
 
@@ -402,7 +402,7 @@ defmodule Argus.Pipeline.EmitTest do
               ]
           )
 
-        assert ["Cart", "init_it", "0", ^variant | _] = spawned(facts)
+        assert ["Cart", "init_it", 0, ^variant | _] = spawned(facts)
       end
     end
   end
@@ -534,8 +534,8 @@ defmodule Argus.Pipeline.EmitTest do
 
       # Each in the position it is handed in: the second argument.
       assert [
-               [each_id, "TestMod:test_func/0", "TestMod:-test_func/0-fun-0-/1", "1"],
-               [map_id, "TestMod:test_func/0", "URI:parse/1", "1"]
+               [each_id, "TestMod:test_func/0", "TestMod:-test_func/0-fun-0-/1", 1],
+               [map_id, "TestMod:test_func/0", "URI:parse/1", 1]
              ] = Enum.sort_by(facts[:fun_handed], &Enum.at(&1, 2))
 
       assert {:ok, %{idx: 1}} = Argus.InstrId.parse(each_id)
@@ -558,12 +558,12 @@ defmodule Argus.Pipeline.EmitTest do
   describe "control flow facts" do
     test "emits jump" do
       facts = emit_func([{:jump, {:f, 5}}])
-      assert [[_id, "5"]] = facts[:jump]
+      assert [[_id, 5]] = facts[:jump]
     end
 
     test "emits branch for test" do
       facts = emit_func([{:test, :is_atom, {:f, 3}, [{:x, 0}]}])
-      assert [[_id, "3"]] = facts[:branch]
+      assert [[_id, 3]] = facts[:branch]
     end
 
     test "emits select_branch for select_val" do
@@ -605,7 +605,7 @@ defmodule Argus.Pipeline.EmitTest do
 
     test "emits receive_start for loop_rec" do
       facts = emit_func([{:loop_rec, {:f, 5}, {:x, 0}}])
-      assert [[_id, _caller, _blocking, "5"]] = facts[:receive_start]
+      assert [[_id, _caller, _blocking, 5]] = facts[:receive_start]
     end
 
     # Phoenix's Channel.Server.close/2: a grace period for the :DOWN, then
@@ -627,7 +627,7 @@ defmodule Argus.Pipeline.EmitTest do
           {:wait, {:f, 3}}
         ])
 
-      assert [["TestMod:test_func/0#1", _, "0", "2"], ["TestMod:test_func/0#7", _, "1", "4"]] =
+      assert [["TestMod:test_func/0#1", _, 0, 2], ["TestMod:test_func/0#7", _, 1, 4]] =
                Enum.sort(facts[:receive_start])
     end
 
@@ -649,7 +649,7 @@ defmodule Argus.Pipeline.EmitTest do
           {:wait, {:f, 3}}
         ])
 
-      assert [["TestMod:test_func/0#1", _, "0", "2"], ["TestMod:test_func/0#6", _, "1", "4"]] =
+      assert [["TestMod:test_func/0#1", _, 0, 2], ["TestMod:test_func/0#6", _, 1, 4]] =
                Enum.sort(facts[:receive_start])
     end
   end
@@ -657,7 +657,7 @@ defmodule Argus.Pipeline.EmitTest do
   describe "exception facts" do
     test "emits try_start" do
       facts = emit_func([{:try, {:y, 0}, {:f, 10}}])
-      assert [[_id, _caller, "try", "10"]] = facts[:try_start]
+      assert [[_id, _caller, "try", 10]] = facts[:try_start]
     end
   end
 
@@ -684,12 +684,12 @@ defmodule Argus.Pipeline.EmitTest do
   describe "type_test facts" do
     test "emits type_test for is_atom against the source register" do
       facts = emit_func([{:test, :is_atom, {:f, 3}, [{:x, 0}]}])
-      assert [[_id, "is_atom", "x0", "3"]] = facts[:type_test]
+      assert [[_id, "is_atom", "x0", 3]] = facts[:type_test]
     end
 
     test "emits type_test for is_integer in the live-count form" do
       facts = emit_func([{:test, :is_integer, {:f, 4}, 1, [{:x, 1}]}])
-      assert [[_id, "is_integer", "x1", "4"]] = facts[:type_test]
+      assert [[_id, "is_integer", "x1", 4]] = facts[:type_test]
     end
 
     test "does not emit type_test for non-type tests like is_eq_exact" do
@@ -699,18 +699,18 @@ defmodule Argus.Pipeline.EmitTest do
 
     test "emits type_test for the structural is_nonempty_list" do
       facts = emit_func([{:test, :is_nonempty_list, {:f, 7}, [{:x, 0}]}])
-      assert [[_id, "is_nonempty_list", "x0", "7"]] = facts[:type_test]
+      assert [[_id, "is_nonempty_list", "x0", 7]] = facts[:type_test]
     end
 
     test "emits type_test for is_tagged_tuple with src as the tested register" do
       facts = emit_func([{:test, :is_tagged_tuple, {:f, 8}, [{:x, 0}, 2, {:atom, :ok}]}])
-      assert [[_id, "is_tagged_tuple", "x0", "8"]] = facts[:type_test]
+      assert [[_id, "is_tagged_tuple", "x0", 8]] = facts[:type_test]
     end
 
     test "still emits the generic branch fact alongside type_test" do
       facts = emit_func([{:test, :is_tuple, {:f, 6}, [{:x, 0}]}])
-      assert [[_id, "6"]] = facts[:branch]
-      assert [[_id2, "is_tuple", "x0", "6"]] = facts[:type_test]
+      assert [[_id, 6]] = facts[:branch]
+      assert [[_id2, "is_tuple", "x0", 6]] = facts[:type_test]
     end
   end
 
@@ -735,17 +735,17 @@ defmodule Argus.Pipeline.EmitTest do
       assert Enum.sort(for [id, _func, _index] <- facts[:instr_at], do: id) == Enum.sort(called)
 
       for [id, func, index] <- facts[:instr_at] do
-        assert id == Argus.InstrId.mint(func, String.to_integer(index))
+        assert id == Argus.InstrId.mint(func, index)
       end
 
-      assert Enum.sort(for [_id, _func, index] <- facts[:instr_at], do: index) == ~w(1 2 3 4 6)
+      assert Enum.sort(for [_id, _func, index] <- facts[:instr_at], do: index) == [1, 2, 3, 4, 6]
     end
   end
 
   describe "line_info facts" do
     test "resolves the Line-chunk reference to a real source line" do
       facts = emit_func([{:line, 2}], line_table: %{1 => 10, 2 => 42})
-      assert [[_id, "42"]] = facts[:line_info]
+      assert [[_id, 42]] = facts[:line_info]
     end
 
     test "emits nothing for reference 0 (no location)" do
@@ -776,10 +776,10 @@ defmodule Argus.Pipeline.EmitTest do
         )
 
       assert [
-               ["TestMod:test_func/0#0", "10"],
-               ["TestMod:test_func/0#1", "10"],
-               ["TestMod:test_func/0#2", "20"],
-               ["TestMod:test_func/0#3", "20"]
+               ["TestMod:test_func/0#0", 10],
+               ["TestMod:test_func/0#1", 10],
+               ["TestMod:test_func/0#2", 20],
+               ["TestMod:test_func/0#3", 20]
              ] = Enum.sort(facts[:line_info])
     end
 
@@ -797,8 +797,8 @@ defmodule Argus.Pipeline.EmitTest do
 
       # Compiler-generated code after the reset must not inherit line 10.
       assert [
-               ["TestMod:test_func/0#0", "10"],
-               ["TestMod:test_func/0#1", "10"]
+               ["TestMod:test_func/0#0", 10],
+               ["TestMod:test_func/0#1", 10]
              ] = Enum.sort(facts[:line_info])
     end
 
@@ -826,10 +826,10 @@ defmodule Argus.Pipeline.EmitTest do
         )
 
       assert [
-               ["TestMod:test_func/0#0", "10"],
-               ["TestMod:test_func/0#1", "10"],
-               ["TestMod:test_func/0#2", "20"],
-               ["TestMod:test_func/0#3", "20"]
+               ["TestMod:test_func/0#0", 10],
+               ["TestMod:test_func/0#1", 10],
+               ["TestMod:test_func/0#2", 20],
+               ["TestMod:test_func/0#3", 20]
              ] = Enum.sort(facts[:line_info])
 
       assert facts == referenced
@@ -845,8 +845,8 @@ defmodule Argus.Pipeline.EmitTest do
         ])
 
       assert [
-               ["TestMod:test_func/0#0", "10"],
-               ["TestMod:test_func/0#1", "10"]
+               ["TestMod:test_func/0#0", 10],
+               ["TestMod:test_func/0#1", 10]
              ] = Enum.sort(facts[:line_info])
     end
 
@@ -864,7 +864,7 @@ defmodule Argus.Pipeline.EmitTest do
             line_table: %{1 => 10, 3 => 30}
           )
 
-        assert ["TestMod:test_func/0#2", "30"] in facts[:line_info], inspect(marker)
+        assert ["TestMod:test_func/0#2", 30] in facts[:line_info], inspect(marker)
       end
     end
 
@@ -890,8 +890,8 @@ defmodule Argus.Pipeline.EmitTest do
         )
 
       assert [
-               ["TestMod:test_func/0#2", "10"],
-               ["TestMod:test_func/0#3", "10"]
+               ["TestMod:test_func/0#2", 10],
+               ["TestMod:test_func/0#3", 10]
              ] = Enum.sort(facts[:line_info])
     end
   end
@@ -899,7 +899,7 @@ defmodule Argus.Pipeline.EmitTest do
   describe "bs_start_match4 facts" do
     test "emits bs_start with its fail label" do
       facts = emit_func([{:bs_start_match4, {:f, 5}, 1, {:x, 0}, {:x, 1}}])
-      assert [[_, "5"]] = facts[:bs_start]
+      assert [[_, 5]] = facts[:bs_start]
     end
   end
 

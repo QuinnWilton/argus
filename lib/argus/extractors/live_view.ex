@@ -110,7 +110,7 @@ defmodule Argus.Extractors.LiveView do
             add_fact(inner, :param_decided, [
               InstrId.mint(func_id, idx),
               func_id,
-              Integer.to_string(pos)
+              pos
             ])
         end
       else

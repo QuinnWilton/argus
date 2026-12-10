@@ -29,7 +29,7 @@ defmodule Argus.Priors.Questions.ValueSourceAnswersTest do
     {:ok, rows, stats} =
       Driver.derive(
         ValueSource,
-        Argus.Facts.decode(Argus.Values.encode(raw, Argus.Values.declared())),
+        Argus.Facts.decode(Argus.Test.Facts.encode(raw)),
         mode: :cached_only,
         cache_dir: dir
       )
@@ -39,7 +39,7 @@ defmodule Argus.Priors.Questions.ValueSourceAnswersTest do
     %{
       rows:
         Map.new(rows, fn [func, sink, source, _sp, p] ->
-          {{func, sink}, {source, String.to_integer(p)}}
+          {{func, sink}, {source, p}}
         end)
     }
   end

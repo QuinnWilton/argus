@@ -116,16 +116,16 @@ defmodule Argus.Priors.Questions.SensitivityTest do
     }
 
     assert Sensitivity.rows(subjects, answers) == [
-             ["schema_field", inspect(S.Heuristic), ":id", "none", "none", "990", "990"],
-             ["schema_field", inspect(S.Heuristic), ":label", "none", "none", "800", "800"],
+             ["schema_field", inspect(S.Heuristic), ":id", "none", "none", 990, 990],
+             ["schema_field", inspect(S.Heuristic), ":label", "none", "none", 800, 800],
              [
                "schema_field",
                inspect(S.Heuristic),
                ":totp_seed",
                "secret",
                "credential",
-               "935",
-               "935"
+               935,
+               935
              ]
            ]
   end
@@ -151,15 +151,15 @@ defmodule Argus.Priors.Questions.SensitivityTest do
     assert Sensitivity.rows(subjects, answers) == [
              # The rest outweigh the choice: a secret at 0.6, and of two
              # equal kinds, the first by name.
-             ["schema_field", inspect(S.Heuristic), ":id", "secret", "credential", "300", "600"],
+             ["schema_field", inspect(S.Heuristic), ":id", "secret", "credential", 300, 600],
              [
                "schema_field",
                inspect(S.Heuristic),
                ":totp_seed",
                "secret",
                "token",
-               "890",
-               "1000"
+               890,
+               1000
              ]
            ]
   end
@@ -172,7 +172,7 @@ defmodule Argus.Priors.Questions.SensitivityTest do
       "kind__0" => %{"choice" => "pii", "probabilities" => %{"pii" => 0.5, "token" => 0.5}}
     }
 
-    assert [["schema_field", _, ":id", "personal", "pii", "500", "500"]] =
+    assert [["schema_field", _, ":id", "personal", "pii", 500, 500]] =
              Sensitivity.rows(subjects, answers)
   end
 
@@ -213,8 +213,8 @@ defmodule Argus.Priors.Questions.SensitivityTest do
                ":id",
                "none",
                "secret_reference",
-               "740",
-               "740"
+               740,
+               740
              ],
              # 0.55 against 0.45 for none: a secret, but at 0.55, far
              # under exposure's 0.9.
@@ -224,8 +224,8 @@ defmodule Argus.Priors.Questions.SensitivityTest do
                ":label",
                "secret",
                "credential",
-               "550",
-               "550"
+               550,
+               550
              ],
              [
                "schema_field",
@@ -233,8 +233,8 @@ defmodule Argus.Priors.Questions.SensitivityTest do
                ":totp_seed",
                "secret",
                "credential",
-               "830",
-               "830"
+               830,
+               830
              ]
            ]
   end

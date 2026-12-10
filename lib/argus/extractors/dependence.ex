@@ -601,7 +601,7 @@ defmodule Argus.Extractors.Dependence do
         add_fact(
           acc,
           :field_compared,
-          [func_id | encode(source)] ++ [to_string(n) | encode(other)]
+          [func_id | encode(source)] ++ [n | encode(other)]
         )
     end
   end
@@ -621,7 +621,7 @@ defmodule Argus.Extractors.Dependence do
     for {_decider, decision} <- tested,
         {:field, n, source} <- decision,
         reduce: facts do
-      acc -> add_fact(acc, :field_decides, [func_id | encode(source)] ++ [to_string(n)])
+      acc -> add_fact(acc, :field_decides, [func_id | encode(source)] ++ [n])
     end
   end
 
@@ -644,7 +644,7 @@ defmodule Argus.Extractors.Dependence do
           rows(
             acc,
             :call_arg_depends,
-            [ctx.func_id, callee, to_string(pos)],
+            [ctx.func_id, callee, pos],
             Map.get(inputs, "x#{pos}", MapSet.new())
           )
         end)
@@ -710,7 +710,7 @@ defmodule Argus.Extractors.Dependence do
               rows(
                 acc,
                 :call_arg_reads,
-                [ctx.func_id, callee, to_string(pos)],
+                [ctx.func_id, callee, pos],
                 Map.get(inputs, "x#{pos}", MapSet.new())
               )
             end)
@@ -731,7 +731,7 @@ defmodule Argus.Extractors.Dependence do
       rows(
         acc,
         :sink_reads,
-        [site, ctx.func_id, to_string(pos)],
+        [site, ctx.func_id, pos],
         Map.get(inputs, "x#{pos}", MapSet.new())
       )
     end)
@@ -742,7 +742,7 @@ defmodule Argus.Extractors.Dependence do
 
   defp emit_element_sink_reads(facts, {:x, n}, idx, inputs, ctx) do
     site = InstrId.mint(ctx.func_id, idx)
-    rows(facts, :sink_reads, [site, ctx.func_id, "0"], Map.get(inputs, "x#{n}", MapSet.new()))
+    rows(facts, :sink_reads, [site, ctx.func_id, 0], Map.get(inputs, "x#{n}", MapSet.new()))
   end
 
   defp emit_closure(facts, nil, _inputs, _here, _ctx), do: facts
@@ -758,7 +758,7 @@ defmodule Argus.Extractors.Dependence do
           rows(
             acc,
             :call_arg_depends,
-            [ctx.func_id, closure, to_string(pos)],
+            [ctx.func_id, closure, pos],
             Map.get(inputs, "#{kind}#{n}", MapSet.new())
           )
 

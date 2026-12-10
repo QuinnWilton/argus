@@ -119,7 +119,7 @@ defmodule Argus.Extractors.MonitorTest do
 
   describe "monitor_answer" do
     test "a pid a start answered, in its {:ok, pid}: one payload down" do
-      assert [[_, func, call, "1"]] = extract(M.MonitorsOwnWorker)[:monitor_answer]
+      assert [[_, func, call, 1]] = extract(M.MonitorsOwnWorker)[:monitor_answer]
       assert func =~ "handle_cast/2"
       assert call =~ "MonitorsOwnWorker:handle_cast/2#"
     end
@@ -135,7 +135,7 @@ defmodule Argus.Extractors.MonitorTest do
     test "a call to a function of the program is named, and the rules decide what it answers" do
       # Sessions.start_session/1 finds the running session on one path:
       # clientlib/answers.dl reads it as answering nothing, not the site.
-      assert [[_, _, call, "1"]] = extract(Argus.Test.Soundness.Mailbox.Tracker)[:monitor_answer]
+      assert [[_, _, call, 1]] = extract(Argus.Test.Soundness.Mailbox.Tracker)[:monitor_answer]
       assert call =~ "Tracker:handle_call/3#"
     end
   end
@@ -213,8 +213,8 @@ defmodule Argus.Extractors.MonitorTest do
     end
 
     test "an `after` whose timeout is a parameter names its position" do
-      assert timeout_params(R.InfinityFromCallback) == [{"request/2", "1"}]
-      assert timeout_params(R.InfinityOnInitPort) == [{"request/3", "2"}]
+      assert timeout_params(R.InfinityFromCallback) == [{"request/2", 1}]
+      assert timeout_params(R.InfinityOnInitPort) == [{"request/3", 2}]
     end
 
     test "a literal timeout, and a receive with no `after`, are none" do
@@ -353,7 +353,7 @@ defmodule Argus.Extractors.MonitorTest do
 
     test "a pid has answers only when every path to the monitor holds one" do
       # Both arms start the child: one row per start, each one payload down.
-      assert [[_, "1"], [_, "1"]] = rows(:monitor_answer, "monitor_started/2")
+      assert [[_, 1], [_, 1]] = rows(:monitor_answer, "monitor_started/2")
       # The parameter on one arm: no rows.
       assert rows(:monitor_answer, "monitor_either/3") == []
     end

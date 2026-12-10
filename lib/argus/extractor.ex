@@ -16,10 +16,36 @@ defmodule Argus.Extractor do
 
         @impl true
         def extract(module_data) do
-          # Analyze module_data and return fact tuples.
-          %{my_relation: [["val1", "val2"]]}
+          # Analyze module_data and return its rows, a list per row with
+          # a cell for each column.
+          %{my_relation: [["Demo:run/1#3", 2]]}
         end
       end
+
+  ## What a cell holds
+
+  A row has a cell for each of its relation's columns, in order, and a
+  cell holds what its column is declared to hold
+  (`t:Argus.Schema.field_type/0`, the schema's or `c:declarations/0`'s):
+
+    * a column of text (`:symbol`, `:instr_id`, `:module_name`, a closed
+      type's `{:one_of, type}`): the string;
+    * a column of a number (`:number`, `:int64`, `:label`): the
+      integer, in the range of the engine's type for it
+      (`Argus.Values.number?/2`): 32 bits for a `:number`, negative ones
+      among them (`-1` for none), 64 for an `:int64`, and not negative
+      for a `:label` (`0` for no label);
+    * a function's column (`:func_id`): the function's ID
+      (`Argus.InstrId.func_id/3`);
+    * a column of a union type (`{:value, type}`): the value.
+
+  The pipeline spells the integers and the values as the text a fact
+  file holds (`Argus.Values.encode/2`), where it takes the extractor's
+  rows, and the extractor spells none of them. A cell of another kind
+  than its column's (text that spells a number among them, or an
+  integer in a column of text) fails the extractor on that module,
+  recorded as an `extraction_error` row that names the relation, the
+  column and the row, and costs no other producer's rows.
 
   A built-in analysis names its extractors in `extractors/0`. See the
   runnable extension in `examples/contributor/` and CONTRIBUTING.md for
@@ -85,6 +111,10 @@ defmodule Argus.Extractor do
   """
   @callback relations() :: [atom()]
 
+  @doc """
+  The module's rows by relation, each cell what its column holds ("What
+  a cell holds"): text, an integer or a value.
+  """
   @callback extract(module_data()) :: Argus.Facts.raw()
 
   @doc """
@@ -121,9 +151,11 @@ defmodule Argus.Extractor do
   Where a column is declared of a union type, `extract/1` hands the
   value (`{:known, ":lists", "map", 2}`), and the pipeline writes its
   id, with the rows of its constructors under their given relations
-  (`Argus.Values.encode/2`). An extractor that declares nothing hands
-  strings alone, and the query graph does not run it: a program reads
-  an extractor's relation there by its declaration.
+  (`Argus.Values.encode/2`); where it is declared a number, the
+  integer, which the pipeline writes in decimal ("What a cell holds").
+  An extractor that declares nothing hands strings alone for its own
+  relations, and the query graph does not run it: a program reads an
+  extractor's relation there by its declaration.
 
   A column's kind is one of `t:Argus.Schema.field_type/0`: `:symbol`,
   `:number`, `:int64`, `:instr_id`, `:func_id` (the extractor hands the

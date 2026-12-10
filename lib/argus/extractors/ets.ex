@@ -538,7 +538,7 @@ defmodule Argus.Extractors.ETS do
         source != "dynamic",
         reduce: facts do
       acc ->
-        add_fact(acc, :ets_call_arg, [id, callee(site), to_string(pos), Identity.value(identity)])
+        add_fact(acc, :ets_call_arg, [id, callee(site), pos, Identity.value(identity)])
     end
   end
 
@@ -591,7 +591,7 @@ defmodule Argus.Extractors.ETS do
         callee = InstrId.func_id(m, f, a)
 
         Enum.reduce(0..(min(a, @max_args) - 1)//1, acc, fn pos, inner ->
-          tid_arg(inner, instrs, idx, {:x, pos}, [func_id, callee, to_string(pos)])
+          tid_arg(inner, instrs, idx, {:x, pos}, [func_id, callee, pos])
         end)
       end)
 
@@ -605,7 +605,7 @@ defmodule Argus.Extractors.ETS do
         reduce: facts do
       acc ->
         closure = InstrId.func_id(cmod, cname, carity)
-        tid_arg(acc, instrs, idx, reg, [func_id, closure, to_string(pos)])
+        tid_arg(acc, instrs, idx, reg, [func_id, closure, pos])
     end
   end
 
@@ -699,7 +699,7 @@ defmodule Argus.Extractors.ETS do
   defp key_elements(facts, id, {:ok, elements}) do
     for {element, pos} <- Enum.with_index(elements), reduce: facts do
       acc ->
-        add_fact(acc, :ets_key_element, [id, Integer.to_string(pos), Identity.value(element)])
+        add_fact(acc, :ets_key_element, [id, pos, Identity.value(element)])
     end
   end
 
@@ -877,7 +877,7 @@ defmodule Argus.Extractors.ETS do
           identity = tuple_element_identity(ctx.instrs, ctx.idx, {:x, 1}, pos, ctx.origins),
         source != "dynamic",
         reduce: facts do
-      acc -> add_fact(acc, :ets_value, [id, to_string(pos), Identity.value(identity)])
+      acc -> add_fact(acc, :ets_value, [id, pos, Identity.value(identity)])
     end
   end
 
@@ -887,7 +887,7 @@ defmodule Argus.Extractors.ETS do
   # name arrives from a caller, which `call_arg` can supply.
   defp maybe_table_param(facts, id, "dynamic", ctx) do
     case resolve_to_arg_or_atom(ctx.instrs, ctx.idx, ctx.table) do
-      {:arg, pos} -> add_fact(facts, :ets_operation_param, [id, to_string(pos)])
+      {:arg, pos} -> add_fact(facts, :ets_operation_param, [id, pos])
       _ -> facts
     end
   end

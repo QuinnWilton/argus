@@ -91,9 +91,8 @@ defmodule Argus.Extractors.ShutdownReason do
     facts =
       if length(running) < length(sites) do
         running
-        |> Enum.reduce(add_fact(facts, :shutdown_chooses, [func_id, to_string(pos)]), fn idx,
-                                                                                         acc ->
-          add_fact(acc, :shutdown_runs, [InstrId.mint(func_id, idx), func_id, to_string(pos)])
+        |> Enum.reduce(add_fact(facts, :shutdown_chooses, [func_id, pos]), fn idx, acc ->
+          add_fact(acc, :shutdown_runs, [InstrId.mint(func_id, idx), func_id, pos])
         end)
       else
         facts
@@ -109,8 +108,8 @@ defmodule Argus.Extractors.ShutdownReason do
         add_fact(acc, :shutdown_handed, [
           InstrId.mint(func_id, idx),
           func_id,
-          to_string(pos),
-          to_string(arg)
+          pos,
+          arg
         ])
     end
   end

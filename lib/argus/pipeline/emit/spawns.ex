@@ -87,7 +87,7 @@ defmodule Argus.Pipeline.Emit.Spawns do
   `{id, instruction}` pairs, as the schema orders the columns.
   """
   @spec rows(String.t(), [{String.t(), tuple() | atom()}], [tuple() | atom()]) ::
-          [[String.t()]]
+          [[String.t() | integer()]]
   def rows(func_id, normalized, instrs) do
     normalized
     |> Enum.with_index()
@@ -103,7 +103,7 @@ defmodule Argus.Pipeline.Emit.Spawns do
   end
 
   @spec row(String.t(), String.t(), list(), non_neg_integer(), tuple(), form(), tie()) ::
-          [String.t()]
+          [String.t() | integer()]
   defp row(id, func_id, instrs, idx, {m, f, a}, form, tie) do
     {source, mod, func, arity, param} = runs(instrs, idx, form)
     args = if match?({:mfa, _}, form), do: elem(form, 1) + 2, else: -1
@@ -113,12 +113,12 @@ defmodule Argus.Pipeline.Emit.Spawns do
       func_id,
       mod,
       func,
-      to_string(arity),
+      arity,
       variant(instrs, idx, tie),
       InstrId.func_id(m, f, a),
       source,
-      to_string(param),
-      to_string(args)
+      param,
+      args
     ]
   end
 

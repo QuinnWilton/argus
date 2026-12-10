@@ -465,18 +465,18 @@ defmodule Argus.Extractors.ParamFlow do
         acc =
           Enum.reduce(0..(arity - 1)//1, acc, fn pos, inner ->
             derived = Map.get(site_inputs, "x#{pos}", MapSet.new())
-            inner = emit_call_arg(inner, [func_id, callee, to_string(pos)], derived, pos)
+            inner = emit_call_arg(inner, [func_id, callee, pos], derived, pos)
 
             inner =
               Enum.reduce(derived, inner, fn
                 param, rows when is_integer(param) ->
-                  add_fact(rows, :call_arg_param, [id, func_id, to_string(pos), to_string(param)])
+                  add_fact(rows, :call_arg_param, [id, func_id, pos, param])
 
                 {:runtime, source_func, source}, rows ->
                   add_fact(rows, :call_arg_runtime, [
                     id,
                     func_id,
-                    to_string(pos),
+                    pos,
                     source,
                     source_func
                   ])
@@ -486,7 +486,7 @@ defmodule Argus.Extractors.ParamFlow do
               end)
 
             if sink?,
-              do: emit_sink_arg(inner, [id, func_id, to_string(pos)], derived),
+              do: emit_sink_arg(inner, [id, func_id, pos], derived),
               else: inner
           end)
 
@@ -497,7 +497,7 @@ defmodule Argus.Extractors.ParamFlow do
     Enum.reduce(Apis.element_sink_sites(module_data), facts, fn site, acc ->
       {:x, n} = site.element
       derived = Map.get(inputs_at(inputs, site.func_id, site.idx), "x#{n}", MapSet.new())
-      emit_sink_arg(acc, [InstrId.mint(site.func_id, site.idx), site.func_id, "0"], derived)
+      emit_sink_arg(acc, [InstrId.mint(site.func_id, site.idx), site.func_id, 0], derived)
     end)
   end
 
@@ -511,7 +511,7 @@ defmodule Argus.Extractors.ParamFlow do
           inputs |> inputs_at(func_id, idx) |> Map.get("x1", MapSet.new()),
         reduce: facts do
       acc ->
-        add_fact(acc, :send_arg_param, [InstrId.mint(func_id, idx), func_id, to_string(param)])
+        add_fact(acc, :send_arg_param, [InstrId.mint(func_id, idx), func_id, param])
     end
   end
 
@@ -525,7 +525,7 @@ defmodule Argus.Extractors.ParamFlow do
            site_inputs |> Map.get("x#{coll_pos}", MapSet.new()) |> MapSet.to_list(),
          {:ok, fun_instrs} <- Map.fetch(instrs, func_id),
          closure when is_binary(closure) <- closure_at(fun_instrs, idx, {:x, fun_pos}) do
-      emit_call_arg(facts, [func_id, closure, "0"], MapSet.new(derived), 0)
+      emit_call_arg(facts, [func_id, closure, 0], MapSet.new(derived), 0)
     else
       _ -> facts
     end
@@ -565,7 +565,7 @@ defmodule Argus.Extractors.ParamFlow do
 
                 emit_call_arg(
                   deep,
-                  [func_id, closure, to_string(first + slot)],
+                  [func_id, closure, first + slot],
                   derived,
                   first + slot
                 )
@@ -632,7 +632,7 @@ defmodule Argus.Extractors.ParamFlow do
               add_fact(inner, :sink_arg_bounded, [
                 InstrId.mint(func_id, idx),
                 func_id,
-                to_string(pos),
+                pos,
                 argument_bound(bound, existing_name?(mfa, Map.get(bounds, idx, %{})))
               ])
           end
@@ -703,7 +703,7 @@ defmodule Argus.Extractors.ParamFlow do
   defp emit_sequence_bounds(facts, module_data, sinks) do
     finite =
       MapSet.new(
-        for [id, _func, "0", {:by_values}] <- Map.get(facts, :sink_arg_bounded, []), do: id
+        for [id, _func, 0, {:by_values}] <- Map.get(facts, :sink_arg_bounded, []), do: id
       )
 
     candidates =
@@ -716,7 +716,7 @@ defmodule Argus.Extractors.ParamFlow do
     module_data
     |> SequenceBounds.bounded_sites(candidates)
     |> Enum.reduce(facts, fn {func, idx}, acc ->
-      add_fact(acc, :sink_arg_bounded, [InstrId.mint(func, idx), func, "0", {:by_values}])
+      add_fact(acc, :sink_arg_bounded, [InstrId.mint(func, idx), func, 0, {:by_values}])
     end)
   end
 
@@ -825,7 +825,7 @@ defmodule Argus.Extractors.ParamFlow do
 
       Enum.reduce(0..(min(arity, @max_args) - 1)//1, acc, fn pos, inner ->
         if Enum.all?(sites, &literal_list_arg?(tuple, &1.idx, {:x, pos})),
-          do: add_fact(inner, :call_arg_allowlist, [caller, callee, to_string(pos)]),
+          do: add_fact(inner, :call_arg_allowlist, [caller, callee, pos]),
           else: inner
       end)
     end)
@@ -861,7 +861,7 @@ defmodule Argus.Extractors.ParamFlow do
         add_fact(acc, :call_arg_config, prefix)
 
       param, acc when is_integer(param) ->
-        add_fact(acc, :call_arg_derived, prefix ++ [to_string(param)])
+        add_fact(acc, :call_arg_derived, prefix ++ [param])
 
       _origin, acc ->
         acc
@@ -878,7 +878,7 @@ defmodule Argus.Extractors.ParamFlow do
         add_fact(acc, :sink_arg_config, prefix)
 
       param, acc when is_integer(param) ->
-        add_fact(acc, :sink_arg_derived, prefix ++ [to_string(param)])
+        add_fact(acc, :sink_arg_derived, prefix ++ [param])
 
       _origin, acc ->
         acc

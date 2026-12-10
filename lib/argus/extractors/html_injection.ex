@@ -68,12 +68,12 @@ defmodule Argus.Extractors.HtmlInjection do
               id,
               func,
               InstrId.func_id(mod, fun, arity),
-              to_string(pos)
+              pos
             ])
 
           if SecurityValues.safe_at?(instrs, site.idx, {:x, pos}, "html_text", types) or
                Proof.safe_at?(proofs, func, site.idx, {:x, pos}),
-             do: add_fact(acc, :html_input_escaped, [id, func, to_string(pos)]),
+             do: add_fact(acc, :html_input_escaped, [id, func, pos]),
              else: acc
         end)
     end

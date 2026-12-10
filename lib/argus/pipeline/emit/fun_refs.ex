@@ -68,13 +68,13 @@ defmodule Argus.Pipeline.Emit.FunRefs do
   duplicates.
   """
   @spec handed_rows(String.t(), [{String.t(), tuple() | atom()}], [tuple() | atom()]) ::
-          [[String.t()]]
+          [[String.t() | non_neg_integer()]]
   def handed_rows(func_id, normalized, instrs) do
     normalized
     |> Enum.with_index()
     |> Enum.flat_map(fn {{id, instr}, idx} ->
       for {_kind, callee, pos} <- handed(instrs, idx, instr),
-          do: [id, func_id, callee, to_string(pos)]
+          do: [id, func_id, callee, pos]
     end)
     |> Enum.uniq()
     |> Enum.sort()

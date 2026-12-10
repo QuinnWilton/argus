@@ -272,9 +272,10 @@ field is one and an integer where it is a number. Where its rows are taken
 (`Argus.Pipeline`) each value becomes its id, in decimal, and each different value,
 at any depth, a row of its constructor's *given relation*
 (`type__constructor__given`: the id, then the fields), among the producer's own
-rows (`Argus.Values.encode/2`). Everything past that point holds text: a module's
-pack, a fact file, an engine's input. A term that is no value of its column's type
-fails the producer's step by name, as any malformed row does.
+rows (`Argus.Values.encode/2`). A column of a number is handed the same way, the
+integer, and spelled there in decimal. Everything past that point holds text: a
+module's pack, a fact file, an engine's input. A term that is no value of its
+column's type fails the producer's step by name, as any malformed row does.
 
 The ids are computed without Herbrand's code, because extraction is versioned by
 the code it reaches (`Herbrand.BoundaryTest`); a property holds them to
@@ -282,8 +283,8 @@ the code it reaches (`Herbrand.BoundaryTest`); a property holds them to
 
 Every producer's rows are read against the declared types (`Argus.Pipeline`):
 every producer hands a function, which is a value. A producer that hands a tuple
-where no column is declared of a value fails its step, as any row that holds a
-non-string does.
+where no column is declared of a value fails its step, as one that hands an
+integer to a column of text or text to a column of a number does.
 
 `Argus.Facts.decode/2` reads a facts map back: a column of a union type as the
 value, from the given rows the facts hold. An id whose given row is missing, and an

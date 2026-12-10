@@ -423,7 +423,7 @@ defmodule Argus.Analyses.CouplingTest do
     defp coupling_rows(facts) do
       # A value is written as extraction writes it: its id in the column,
       # its row in the constructor's given relation.
-      raw = Argus.Values.encode(facts, Argus.Values.declared())
+      raw = Argus.Test.Facts.encode(facts)
       assert {:ok, results} = Argus.Test.Memo.run_rules(raw, :coupling)
       results["sibling_dependency"] || []
     end

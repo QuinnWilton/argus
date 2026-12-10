@@ -178,6 +178,16 @@ defmodule Argus.Schema do
               end)}
            end)
 
+  # The kinds of column that hold an integer, and the relations that
+  # have such a column, each with its columns.
+  @number_kinds [:number, :int64, :label]
+
+  @numeric (for %{name: name, fields: fields} <- @all_relations,
+                Enum.any?(fields, fn {_field, kind, _doc} -> kind in @number_kinds end),
+                into: %{} do
+              {name, Enum.map(fields, fn {field, kind, _doc} -> {field, kind} end)}
+            end)
+
   # Every column of a type names a type that is declared: held here,
   # once, so that no run checks the schema's own columns again
   # (`Argus.Values.declared/1`).
@@ -302,6 +312,15 @@ defmodule Argus.Schema do
   """
   @spec valued() :: %{atom() => [{atom(), field_type()}]}
   def valued, do: Reads.record("valued", @valued)
+
+  @doc """
+  The relations with a column of a number (`:number`, `:int64` or
+  `:label`), each with its columns (`columns/1`'s): the relations whose
+  facts a producer hands integers in, which `Argus.Values.encode/2`
+  spells as text.
+  """
+  @spec numeric() :: %{atom() => [{atom(), field_type()}]}
+  def numeric, do: Reads.record("numeric", @numeric)
 
   @typedoc "A closed type: its name, the words it lists and what it is for."
   @type closed :: %{name: atom(), members: [String.t(), ...], doc: String.t()}
@@ -543,6 +562,7 @@ defmodule Argus.Schema do
       "in_process_only" -> in_process_only()
       "types" -> types()
       "valued" -> valued()
+      "numeric" -> numeric()
       "datalog_types" -> datalog_types()
       "types_file" -> types_file()
       "sealed" -> sealed()

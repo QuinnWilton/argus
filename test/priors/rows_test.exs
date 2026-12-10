@@ -73,8 +73,8 @@ defmodule Argus.Priors.RowsTest do
                  field,
                  "secret",
                  "credential",
-                 "600",
-                 "600"
+                 600,
+                 600
                ]
              )
 

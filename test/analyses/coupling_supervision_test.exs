@@ -202,7 +202,7 @@ defmodule Argus.Analyses.CouplingSupervisionTest do
     defp dependency_rows(facts, reason \\ "restart_policy") do
       # A source is written as extraction writes it: its id in the column,
       # its row in the constructor's given relation.
-      raw = Argus.Values.encode(facts, Argus.Values.declared())
+      raw = Argus.Test.Facts.encode(facts)
       assert {:ok, results} = Argus.Test.Memo.run_rules(raw, :coupling)
 
       results

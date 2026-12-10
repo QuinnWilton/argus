@@ -152,7 +152,7 @@ defmodule Argus.Priors.Questions.ProcessRole do
     |> Enum.flat_map(fn {%{id: mod}, i} ->
       case answers["api_messages_a_process__#{i}"] do
         %{"noul" => p} when is_number(p) ->
-          [[mod, Integer.to_string(Argus.Priors.Questions.Sensitivity.permille(p))]]
+          [[mod, Argus.Priors.Questions.Sensitivity.permille(p)]]
 
         _ ->
           []

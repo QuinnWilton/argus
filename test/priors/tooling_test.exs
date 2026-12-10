@@ -92,7 +92,7 @@ defmodule Argus.Priors.Questions.ToolingTest do
       "probabilities" => %{"development" => 0.6, "test" => 0.3, "product" => 0.1}
     }
 
-    assert [[mod, "development", "600", "900"]] = Tooling.rows([s], %{"kind__0" => answer})
+    assert [[mod, "development", 600, 900]] = Tooling.rows([s], %{"kind__0" => answer})
     assert mod == s.id
 
     assert Tooling.rows([s], %{"kind__0" => %{"choice" => "x", "probabilities" => %{}}}) == []

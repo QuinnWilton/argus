@@ -27,38 +27,38 @@ defmodule Argus.Extractors.SupervisionTest do
       for {mod, sup, strategy, site, children} <- [
             {F.GoodSupervisor, "Argus.Test.Fixtures.GoodSupervisor", "one_for_one", "init/1",
              [
-               ["0", "Argus.Test.Fixtures.WorkerA", "own", "worker"],
-               ["1", "Argus.Test.Fixtures.WorkerB", "own", "worker"]
+               [0, "Argus.Test.Fixtures.WorkerA", "own", "worker"],
+               [1, "Argus.Test.Fixtures.WorkerB", "own", "worker"]
              ]},
             # The strategy of a flags tuple built at run time is still its
             # literal first element.
             {:flags_runtime_sup, ":flags_runtime_sup", "one_for_all", "init/1",
-             [["0", ":flags_runtime_child", "permanent", "worker"]]},
+             [[0, ":flags_runtime_child", "permanent", "worker"]]},
             # A supervisor that declares no behaviour and starts itself as
             # one.
             {:bless_bare_sup, ":bless_bare_sup", "one_for_one", "init/1",
              [
-               ["0", ":bless_caller", "permanent", "worker"],
-               ["1", ":bless_callee", "permanent", "worker"]
+               [0, ":bless_caller", "permanent", "worker"],
+               [1, ":bless_callee", "permanent", "worker"]
              ]},
             # An Application's tree is wired in start/2, not init/1.
             {F.AppSupervisor, "Argus.Test.Fixtures.AppSupervisor", "one_for_one", "start/2",
              [
-               ["0", "Argus.Test.Fixtures.WorkerA", "own", "worker"],
-               ["1", "Argus.Test.Fixtures.WorkerB", "own", "worker"]
+               [0, "Argus.Test.Fixtures.WorkerA", "own", "worker"],
+               [1, "Argus.Test.Fixtures.WorkerB", "own", "worker"]
              ]},
             # Map specs built with put_map_assoc keep their order and
             # their restart and type.
             {F.MapSpecSupervisor, "Argus.Test.Fixtures.MapSpecSupervisor", "one_for_one",
              "init/1",
              [
-               ["0", "Argus.Test.Fixtures.WorkerA", "permanent", "worker"],
-               ["1", "Argus.Test.Fixtures.WorkerB", "transient", "worker"]
+               [0, "Argus.Test.Fixtures.WorkerA", "permanent", "worker"],
+               [1, "Argus.Test.Fixtures.WorkerB", "transient", "worker"]
              ]},
             # The child is the module a PartitionSupervisor wraps, not
             # PartitionSupervisor.
             {F.PartitionSupervisorParent, "Argus.Test.Fixtures.PartitionSupervisorParent",
-             "one_for_one", "init/1", [["0", "Argus.Test.Fixtures.WorkerA", "own", "worker"]]},
+             "one_for_one", "init/1", [[0, "Argus.Test.Fixtures.WorkerA", "own", "worker"]]},
             # A DynamicSupervisor has no static child specs.
             {F.SelfAnchoringDynSup, "Argus.Test.Fixtures.SelfAnchoringDynSup", "one_for_one",
              "init/1", []}
@@ -264,8 +264,8 @@ defmodule Argus.Extractors.SupervisionTest do
       # Each child registers under Registry.via(_, role): the runtime
       # registry name is dropped, the role is kept.
       assert Enum.sort(Supervision.extract(nursery)[:supervisor_child_name]) == [
-               [sup, "0", foreman],
-               [sup, "1", "Argus.Test.Fixtures.ViaApp.Registry.via(Midwife)"]
+               [sup, 0, foreman],
+               [sup, 1, "Argus.Test.Fixtures.ViaApp.Registry.via(Midwife)"]
              ]
 
       # The start_child's target, read through a local helper, is the
@@ -336,9 +336,9 @@ defmodule Argus.Extractors.SupervisionTest do
         |> Enum.sort()
 
       assert children == [
-               {"0", "Task.Supervisor"},
-               {"1", "Argus.Test.Fixtures.DefaultProducer"},
-               {"2", "Argus.Test.Fixtures.WorkerA"}
+               {0, "Task.Supervisor"},
+               {1, "Argus.Test.Fixtures.DefaultProducer"},
+               {2, "Argus.Test.Fixtures.WorkerA"}
              ]
     end
   end
@@ -352,7 +352,7 @@ defmodule Argus.Extractors.SupervisionTest do
 
       rows =
         for [_sup, pos, child | _] <- Map.get(facts, :supervisor_child, []),
-            do: {String.to_integer(pos), child}
+            do: {pos, child}
 
       {rows |> Enum.sort() |> Enum.map(&elem(&1, 1)),
        Map.has_key?(facts, :supervisor_children_open)}
@@ -387,7 +387,7 @@ defmodule Argus.Extractors.SupervisionTest do
 
       rows =
         for [_sup, pos, child, restart, type] <- Map.get(facts, :supervisor_child, []),
-            do: {String.to_integer(pos), {child, restart, type}}
+            do: {pos, {child, restart, type}}
 
       {rows |> Enum.sort() |> Enum.map(&elem(&1, 1)),
        Map.has_key?(facts, :supervisor_children_open)}
@@ -450,8 +450,8 @@ defmodule Argus.Extractors.SupervisionTest do
         for [_sup, pos, name] <- facts[:supervisor_child_name], do: {pos, name}
 
       assert Enum.sort(names) == [
-               {"0", inspect(Specs.FirstPool)},
-               {"1", inspect(Specs.SecondPool)}
+               {0, inspect(Specs.FirstPool)},
+               {1, inspect(Specs.SecondPool)}
              ]
 
       refute Map.has_key?(facts, :supervisor_children_open)
@@ -588,7 +588,7 @@ defmodule Argus.Extractors.SupervisionTest do
         for [_sup, pos, form] <- Supervision.extract(data)[:supervisor_child_form],
             do: {pos, form}
 
-      assert Enum.sort(forms) == [{"0", "explicit"}, {"1", "explicit"}]
+      assert Enum.sort(forms) == [{0, "explicit"}, {1, "explicit"}]
     end
   end
 
@@ -646,7 +646,7 @@ defmodule Argus.Extractors.SupervisionTest do
       assert Enum.sort(
                for [_, pos, _, restart, _] <- facts[:supervisor_child], do: {pos, restart}
              ) ==
-               [{"0", "own"}, {"1", "own"}]
+               [{0, "own"}, {1, "own"}]
 
       assert Enum.sort(
                for [_, _, pos, key, value] <- facts[:shorthand_option], do: {pos, key, value}

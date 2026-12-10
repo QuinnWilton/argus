@@ -34,7 +34,7 @@ defmodule Argus.Priors.Questions.SensitivityAnswersTest do
     %{
       rows:
         Map.new(rows, fn [_, mod, field, kind, detail, _dp, p] ->
-          {{mod, field}, {kind, detail, String.to_integer(p)}}
+          {{mod, field}, {kind, detail, p}}
         end)
     }
   end

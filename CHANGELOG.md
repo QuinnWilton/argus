@@ -39,8 +39,29 @@ nothing untrue ([reviewing a project's design](docs/guides/design-review.md)).
 - `Argus.Config.Source.mix_file/1` reads a project's `argus:` keyword from
   its `mix.exs` without running it, for a project reviewed from outside.
 
+### Changed
+
+- An extractor hands a column the schema declares a number (`:number`,
+  `:int64`, `:label`) the integer, as it hands a union's column the
+  value, and the pipeline writes it in decimal where it takes the
+  extractor's rows (`Argus.Values.encode/2`): the facts written hold the
+  same rows, though an extractor that sorts its rows now orders a number
+  by its value, not by its digits. A cell of another kind than its column's, text in a number's
+  column or an integer in a column of text, fails that extractor on the
+  module, as an `extraction_error` that names the relation, the column
+  and the row. `Argus.Extractor` ("What a cell holds") says what each
+  column holds.
+
 ### Upgrading
 
+- An extractor of a package's own that spells a number as text
+  (`Integer.to_string(pos)`) in a column the schema or its own
+  `c:Argus.Extractor.declarations/0` declares a `:number`, `:int64` or
+  `:label` hands the integer instead: text there fails the extractor on
+  every module. `Argus.Extractor.Resolve.timeout_ms/3` answers the
+  integer (`-1` for `:infinity`, `0` where it cannot be read) where it
+  answered its digits, and `Argus.Priors.rows/2` a permille as an
+  integer.
 - A project that names no analyses, or names `:default`, now reports the
   design review's `private_candidate` and `constant_argument` findings,
   each `:info`. A list without `:default` leaves them out, and `ignore:`

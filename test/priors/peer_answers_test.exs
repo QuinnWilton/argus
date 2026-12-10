@@ -60,7 +60,7 @@ defmodule Argus.Priors.Questions.PeerAnswersTest do
     answer = %{"choice" => "remote", "probabilities" => %{"remote" => 0.6, "local" => 0.3}}
 
     assert PeerAnswers.rows([server], %{"peer__0" => answer}) ==
-             [["server", inspect(ServerC), "remote", "600", "300"]]
+             [["server", inspect(ServerC), "remote", 600, 300]]
 
     assert PeerAnswers.rows([server], %{"peer__0" => %{"choice" => "x", "probabilities" => %{}}}) ==
              []

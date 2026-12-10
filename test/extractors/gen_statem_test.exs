@@ -89,7 +89,7 @@ defmodule Argus.Extractors.GenStatemTest do
       facts = GenStatem.extract(disassemble(Argus.Test.Fixtures.PrivateHelperStatem))
 
       assert Map.get(facts, :statem_helper_transition, []) == []
-      assert [[_mod, func, "1"]] = facts[:statem_target_param]
+      assert [[_mod, func, 1]] = facts[:statem_target_param]
       assert func =~ ":finalize/3"
     end
 
@@ -100,7 +100,7 @@ defmodule Argus.Extractors.GenStatemTest do
         for [_mod, func, pos] <- facts[:statem_target_param],
             do: {func |> String.split(":") |> List.last(), pos}
 
-      assert Enum.sort(params) == [{"next_state/2", "0"}, {"step_down/2", "0"}]
+      assert Enum.sort(params) == [{"next_state/2", 0}, {"step_down/2", 0}]
     end
   end
 

@@ -575,7 +575,7 @@ defmodule Argus.Extractors.ErrorHandling do
   defp emit_timer_tag(facts, _id, nil), do: facts
 
   defp emit_timer_tag(facts, id, {tag, arity}),
-    do: add_fact(facts, :timer_tag, [id, tag, to_string(arity)])
+    do: add_fact(facts, :timer_tag, [id, tag, arity])
 
   # Where the timer ref goes after the arming call: returned by the
   # function (a helper like `defp arm(ms), do: Process.send_after(...)`),
@@ -1556,7 +1556,7 @@ defmodule Argus.Extractors.ErrorHandling do
     instrs
     |> Answers.function_answers()
     |> Enum.reduce(facts, fn {site, depth}, acc ->
-      add_fact(acc, :answers_call, [func_id, InstrId.mint(func_id, site), to_string(depth)])
+      add_fact(acc, :answers_call, [func_id, InstrId.mint(func_id, site), depth])
     end)
   end
 

@@ -96,8 +96,8 @@ defmodule Argus.Extractors.Arguments do
         |> Map.merge(captured(func, origins))
         |> Map.merge(made(instrs, func, made_by))
         |> Enum.reduce(facts, fn {relation, rows}, facts ->
-          encoded = encode(rows)
-          Map.update(facts, relation, encoded, &(encoded ++ &1))
+          listed = Enum.map(rows, &Tuple.to_list/1)
+          Map.update(facts, relation, listed, &(listed ++ &1))
         end)
       else
         facts
@@ -191,19 +191,5 @@ defmodule Argus.Extractors.Arguments do
       :error ->
         %{}
     end
-  end
-
-  # A kernel's typed rows as the text every fact is written as. A value
-  # of a union type (`arg_tuple`'s identity) is handed on as it is.
-  defp encode(rows) do
-    Enum.map(rows, fn row ->
-      row
-      |> Tuple.to_list()
-      |> Enum.map(fn
-        value when is_binary(value) -> value
-        value when is_integer(value) -> Integer.to_string(value)
-        value when is_tuple(value) -> value
-      end)
-    end)
   end
 end

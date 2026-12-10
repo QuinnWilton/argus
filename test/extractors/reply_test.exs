@@ -80,7 +80,7 @@ defmodule Argus.Extractors.ReplyTest do
         |> Enum.map(fn [_id, _func, callback, ms] -> {callback, ms} end)
         |> Enum.sort()
 
-      assert timeouts == [{"handle_call", "10"}, {"handle_info", "5000"}, {"init", "0"}]
+      assert timeouts == [{"handle_call", 10}, {"handle_info", 5000}, {"init", 0}]
     end
 
     test "a return folded into one literal still yields its tag" do

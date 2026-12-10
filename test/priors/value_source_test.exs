@@ -100,7 +100,7 @@ defmodule Argus.Priors.Questions.ValueSourceTest do
       }
     }
 
-    assert [[^func, ^sink, "configured", "600", "900"]] =
+    assert [[^func, ^sink, "configured", 600, 900]] =
              subjects |> Enum.take(1) |> ValueSource.rows(%{"source__0" => answer})
 
     assert ValueSource.rows(Enum.take(subjects, 1), %{

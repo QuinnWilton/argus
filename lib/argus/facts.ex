@@ -32,7 +32,8 @@ defmodule Argus.Facts do
   ID already, and stays as it is: an id is digits alone, which no
   function's ID is. The same holds of every type host code holds as
   text (`Argus.Values.spelled?/1`): a module's column in the emitter's
-  `spawn_call` holds the text the emitter wrote.
+  `spawn_call` holds the text the emitter wrote. A number's column of
+  such rows holds the integer the producer handed, and is that integer.
 
   ## A part of the facts
 
@@ -58,13 +59,21 @@ defmodule Argus.Facts do
   @type t :: %{atom() => [row()]}
 
   @typedoc """
-  The raw facts: each relation's rows as lists of text, as an extractor
-  emits them and a `.facts` file holds them.
+  The raw facts: each relation's rows as lists of cells. A `.facts`
+  file holds every cell as text. A producer (an extractor, the
+  emitter) hands a column of text its string, a column of a number
+  (`:number`, `:int64`, `:label`) its integer, and a column of a union
+  type its value (`Argus.Values`); the pipeline spells each integer and
+  each value as the text a file holds (`Argus.Values.encode/2`) where
+  it takes the producer's rows.
   """
-  @type raw :: %{atom() => [[String.t()]]}
+  @type raw :: %{atom() => [[cell()]]}
+
+  @typedoc "A raw row's cell: text, an integer or a value (see `t:raw/0`)."
+  @type cell :: String.t() | integer() | Argus.Values.value()
 
   @doc """
-  Decode a raw facts map (`relation => [[String.t()]]`) into typed rows.
+  Decode a raw facts map (`t:raw/0`) into typed rows.
 
   `extractors` are the extractors whose own relations and types the
   facts hold (`c:Argus.Extractor.declarations/0`): their relations are
@@ -75,7 +84,7 @@ defmodule Argus.Facts do
   row would be in, it was cut down before it was decoded, and the error
   names the relation and says how a part is taken (`project/3`).
   """
-  @spec decode(%{atom() => [[String.t()]]}, [module()]) :: t()
+  @spec decode(raw(), [module()]) :: t()
   def decode(raw, extractors \\ []) when is_map(raw) and is_list(extractors) do
     {columns, tables} = columns(raw, extractors)
     values = %{tables: tables, raw: raw, extractors: extractors}
@@ -311,6 +320,13 @@ defmodule Argus.Facts do
 
   defp decode_value(_relation, kind, value) when kind in [:symbol, :module_name], do: value
   defp decode_value(_relation, {:one_of, _type}, value), do: value
+
+  # A producer hands a number's column the integer (`Argus.Values.encode/2`
+  # spells it), and the emitter's rows are decoded before they are
+  # written (`Argus.Pipeline.Typed`).
+  defp decode_value(_relation, kind, value)
+       when kind in [:number, :int64, :label] and is_integer(value),
+       do: value
 
   defp decode_value(relation, kind, value) when kind in [:number, :int64, :label] do
     case Integer.parse(value) do

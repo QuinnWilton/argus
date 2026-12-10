@@ -6,8 +6,9 @@ defmodule Argus.Test.Facts do
   and a function's column the function's ID (`"M:f/1"`). Each is written
   as its id with the row of its constructor's given relation beside it
   (`Argus.Values.encode/3`), so that a program solved over the directory
-  reads what it reads over extracted facts. Every other column is text,
-  as in a `.facts` file.
+  reads what it reads over extracted facts. A number's column takes the
+  integer, as a producer hands it, or its digits, as a `.facts` file
+  holds it, and every other column is text.
 
   Rows a test took from an extraction hold ids already
   (`Argus.Pipeline.extract/2`), and a test may add rows of its own to
@@ -58,9 +59,12 @@ defmodule Argus.Test.Facts do
           fields ->
             valued = for {{_name, {:value, _type}}, at} <- Enum.with_index(fields), do: at
             {ids, values} = Enum.split_with(rows, &ids?(&1, valued))
+            values = Enum.map(values, &numbers(&1, fields, :integer))
             {Map.put(held, relation, ids), Map.put(handed, relation, values)}
         end
       end)
+
+    held = Map.new(held, fn {relation, rows} -> {relation, spelled(relation, rows, declared)} end)
 
     handed
     |> Argus.Values.encode(declared)
@@ -70,6 +74,35 @@ defmodule Argus.Test.Facts do
   end
 
   defp ids?(row, valued), do: Enum.all?(valued, &id?(Enum.at(row, &1)))
+
+  # A row written as it is holds a number's digits, as a file does.
+  defp spelled(relation, rows, declared) do
+    case Map.get(declared.columns, relation) || Map.get(Argus.Schema.numeric(), relation) do
+      nil -> rows
+      fields -> Enum.map(rows, &numbers(&1, fields, :text))
+    end
+  end
+
+  # Each number's cell of a row as the integer `Argus.Values.encode/2`
+  # takes, or as the digits a file holds.
+  defp numbers(row, fields, as) when length(row) == length(fields) do
+    Enum.zip_with(row, fields, fn
+      cell, {_name, kind} when kind in [:number, :int64, :label] -> number(cell, as)
+      cell, _field -> cell
+    end)
+  end
+
+  defp numbers(row, _fields, _as), do: row
+
+  defp number(cell, :integer) when is_binary(cell) do
+    case Integer.parse(cell) do
+      {integer, ""} -> integer
+      _other -> cell
+    end
+  end
+
+  defp number(cell, :text) when is_integer(cell), do: Integer.to_string(cell)
+  defp number(cell, _as), do: cell
 
   defp id?(<<digit, rest::binary>>) when digit in ?0..?9, do: rest == "" or id?(rest)
   defp id?(_other), do: false

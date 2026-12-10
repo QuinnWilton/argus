@@ -183,9 +183,9 @@ defmodule Argus.Extractors.StateGate do
         add_fact(acc, :acquired_if_absent, [
           InstrId.mint(func_id, site),
           func_id,
-          Integer.to_string(pos),
+          pos,
           store,
-          Integer.to_string(arg)
+          arg
         ])
     end
   end

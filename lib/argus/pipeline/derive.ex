@@ -139,7 +139,7 @@ defmodule Argus.Pipeline.Derive do
     sites =
       for held <- kept,
           {site, kind, _fun, block} <- held,
-          do: [InstrId.format(site), kind, block_name(site, block), Integer.to_string(site.idx)]
+          do: [InstrId.format(site), kind, block_name(site, block), site.idx]
 
     flows =
       for [{site, _kind, fun, _block} | _] = held <- kept,

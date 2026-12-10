@@ -76,7 +76,7 @@ defmodule Argus.Priors.Questions.ReadsTest do
     assert Reads.rows(subjects, %{
              "origin__0" => %{"choice" => "storage", "probabilities" => %{"storage" => 0.87}}
            }) ==
-             [[func, "storage", "870"]]
+             [[func, "storage", 870]]
 
     assert Reads.rows(subjects, %{"origin__0" => %{"choice" => "banana", "probabilities" => %{}}}) ==
              []

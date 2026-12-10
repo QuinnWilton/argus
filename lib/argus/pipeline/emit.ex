@@ -10,7 +10,9 @@ defmodule Argus.Pipeline.Emit do
   # ## Fact format
   #
   # Facts are returned as a map from relation name (atom) to a list of rows,
-  # where each row is a list of strings (ready for TSV output).
+  # where each row is a list of cells: a string for a column of text, an
+  # integer for a column of a number, which the pipeline spells as the
+  # text a fact file holds (`Argus.Values.encode/2`).
 
   require Logger
 
@@ -80,9 +82,9 @@ defmodule Argus.Pipeline.Emit do
         add_fact(facts, :inlined, [
           InstrId.mint(func_id, index),
           InstrId.func_id(module, helper, helper_arity),
-          to_string(helper_index),
-          to_string(depth),
-          to_string(at)
+          helper_index,
+          depth,
+          at
         ])
     end
   end
@@ -124,13 +126,13 @@ defmodule Argus.Pipeline.Emit do
         if mode == :in_process do
           acc
         else
-          exported = if MapSet.member?(export_set, {name, arity}), do: "1", else: "0"
+          exported = if MapSet.member?(export_set, {name, arity}), do: 1, else: 0
 
           add_fact(acc, :function_def, [
             func_id,
             mod_str,
             InstrId.name(name),
-            to_string(arity),
+            arity,
             exported
           ])
           |> add_fact(:function_kind, [func_id, function_kind(InstrId.name(name))])
@@ -141,7 +143,7 @@ defmodule Argus.Pipeline.Emit do
       acc =
         if mode == :extracted,
           do: acc,
-          else: add_fact(acc, :function_entry, [func_id, to_string(entry)])
+          else: add_fact(acc, :function_entry, [func_id, entry])
 
       normalized = Normalize.normalize_function(module, func)
       emit_instructions(acc, func_id, normalized, table_of.({name, arity}), mode)
@@ -283,8 +285,8 @@ defmodule Argus.Pipeline.Emit do
 
     Enum.reduce(normalized, facts, fn
       {id, {:loop_rec, {:f, fail}, _dst}}, acc ->
-        blocking = if blocking_wait?(instrs, Map.get(labels, fail)), do: "1", else: "0"
-        add_fact(acc, :receive_start, [id, func_id, blocking, to_string(fail)])
+        blocking = if blocking_wait?(instrs, Map.get(labels, fail)), do: 1, else: 0
+        add_fact(acc, :receive_start, [id, func_id, blocking, fail])
 
       _, acc ->
         acc
@@ -366,7 +368,7 @@ defmodule Argus.Pipeline.Emit do
   # and writes, and where control goes after it (`emit_control/3`);
   # everything else is `emit_specific/4`'s.
   defp emit_instruction_fact(facts, id, func_id, idx, instr, _line, :in_process) do
-    facts = add_fact(facts, :instruction, [id, func_id, to_string(idx), op_name(instr)])
+    facts = add_fact(facts, :instruction, [id, func_id, idx, op_name(instr)])
 
     if marker?(instr),
       do: facts,
@@ -390,7 +392,7 @@ defmodule Argus.Pipeline.Emit do
   defp emit_instruction_fact(facts, id, func_id, idx, instr, line, :all) do
     facts =
       facts
-      |> add_fact(:instruction, [id, func_id, to_string(idx), op_name(instr)])
+      |> add_fact(:instruction, [id, func_id, idx, op_name(instr)])
       |> emit_line_info(id, line)
 
     if marker?(instr) do
@@ -409,7 +411,7 @@ defmodule Argus.Pipeline.Emit do
   # project's instructions, and every site a rule orders is one.
   defp emit_instr_at(facts, id, func_id, idx, instr) do
     if call?(instr),
-      do: add_fact(facts, :instr_at, [id, func_id, to_string(idx)]),
+      do: add_fact(facts, :instr_at, [id, func_id, idx]),
       else: facts
   end
 
@@ -454,7 +456,7 @@ defmodule Argus.Pipeline.Emit do
   # a no-location marker) produce no fact: `line_info` carries source
   # lines, never guesses.
   defp emit_line_info(facts, _id, nil), do: facts
-  defp emit_line_info(facts, id, line), do: add_fact(facts, :line_info, [id, to_string(line)])
+  defp emit_line_info(facts, id, line), do: add_fact(facts, :line_info, [id, line])
 
   # ── Specific emitters ─────────────────────────────────────────────
 
@@ -468,31 +470,31 @@ defmodule Argus.Pipeline.Emit do
 
   # Local calls — modern beam_disasm uses {Module, :func, arity} tuples.
   defp emit_specific(facts, id, func_id, {:call, arity, target}) do
-    add_fact(facts, :local_call, [id, func_id, local_target(target), to_string(arity)])
+    add_fact(facts, :local_call, [id, func_id, local_target(target), arity])
   end
 
   defp emit_specific(facts, id, func_id, {:call_only, arity, target}) do
     facts
-    |> add_fact(:local_call, [id, func_id, local_target(target), to_string(arity)])
+    |> add_fact(:local_call, [id, func_id, local_target(target), arity])
     |> add_fact(:tail_call, [id])
   end
 
   defp emit_specific(facts, id, func_id, {:call_last, arity, target, _dealloc}) do
     facts
-    |> add_fact(:local_call, [id, func_id, local_target(target), to_string(arity)])
+    |> add_fact(:local_call, [id, func_id, local_target(target), arity])
     |> add_fact(:tail_call, [id])
   end
 
   # External calls.
   defp emit_specific(facts, id, func_id, {:call_ext, _arity, {:extfunc, mod, func, arity}}) do
     facts
-    |> add_fact(:remote_call, [id, func_id, inspect(mod), InstrId.name(func), to_string(arity)])
+    |> add_fact(:remote_call, [id, func_id, inspect(mod), InstrId.name(func), arity])
     |> maybe_dynamic(id, func_id, mod, func)
   end
 
   defp emit_specific(facts, id, func_id, {:call_ext_only, _arity, {:extfunc, mod, func, arity}}) do
     facts
-    |> add_fact(:remote_call, [id, func_id, inspect(mod), InstrId.name(func), to_string(arity)])
+    |> add_fact(:remote_call, [id, func_id, inspect(mod), InstrId.name(func), arity])
     |> add_fact(:tail_call, [id])
     |> maybe_dynamic(id, func_id, mod, func)
   end
@@ -504,7 +506,7 @@ defmodule Argus.Pipeline.Emit do
          {:call_ext_last, _arity, {:extfunc, mod, func, arity}, _dealloc}
        ) do
     facts
-    |> add_fact(:remote_call, [id, func_id, inspect(mod), InstrId.name(func), to_string(arity)])
+    |> add_fact(:remote_call, [id, func_id, inspect(mod), InstrId.name(func), arity])
     |> add_fact(:tail_call, [id])
     |> maybe_dynamic(id, func_id, mod, func)
   end
@@ -517,7 +519,7 @@ defmodule Argus.Pipeline.Emit do
       func_id,
       ":erlang",
       to_string(func),
-      to_string(length(args)),
+      length(args),
       fail_label(fail)
     ])
   end
@@ -528,18 +530,18 @@ defmodule Argus.Pipeline.Emit do
       func_id,
       ":erlang",
       to_string(func),
-      to_string(length(args)),
+      length(args),
       fail_label(fail)
     ])
   end
 
   # Exception handling.
   defp emit_specific(facts, id, func_id, {:try, _reg, {:f, handler}}) do
-    add_fact(facts, :try_start, [id, func_id, "try", to_string(handler)])
+    add_fact(facts, :try_start, [id, func_id, "try", handler])
   end
 
   defp emit_specific(facts, id, func_id, {:catch, _reg, {:f, handler}}) do
-    add_fact(facts, :try_start, [id, func_id, "catch", to_string(handler)])
+    add_fact(facts, :try_start, [id, func_id, "catch", handler])
   end
 
   # Dynamic calls.
@@ -593,7 +595,7 @@ defmodule Argus.Pipeline.Emit do
 
   # Label.
   defp emit_control(facts, id, {:label, n}) do
-    add_fact(facts, :label_at, [to_string(n), id])
+    add_fact(facts, :label_at, [n, id])
   end
 
   # Where control goes other than by falling through is one reading,
@@ -611,19 +613,19 @@ defmodule Argus.Pipeline.Emit do
 
     case Argus.Kernels.Cfg.transfer(instr) do
       {:jump, target} ->
-        add_fact(facts, :jump, [id, to_string(target)])
+        add_fact(facts, :jump, [id, target])
 
       {:branch, fail} ->
-        add_fact(facts, :branch, [id, to_string(fail)])
+        add_fact(facts, :branch, [id, fail])
 
       {:select, arms} ->
         Enum.reduce(arms, facts, fn {value, target}, acc ->
-          add_fact(acc, :select_branch, [id, value, to_string(target)])
+          add_fact(acc, :select_branch, [id, value, target])
         end)
 
       {:fail, fail} ->
         if binary_match?(instr),
-          do: add_fact(facts, :bs_start, [id, to_string(fail)]),
+          do: add_fact(facts, :bs_start, [id, fail]),
           else: facts
 
       _other ->
@@ -644,10 +646,10 @@ defmodule Argus.Pipeline.Emit do
   defp binary_match?({:bs_match, _fail, _ctx, _commands}), do: true
   defp binary_match?(_instr), do: false
 
-  # A fail label as the schema's number column: 0 when there is none
+  # A fail label as the schema's label column: 0 when there is none
   # (`{:f, 0}`, `:nofail`, bs_start_match4's `{:atom, :no_fail}`).
-  defp fail_label({:f, label}) when is_integer(label), do: to_string(label)
-  defp fail_label(_no_label), do: "0"
+  defp fail_label({:f, label}) when is_integer(label), do: label
+  defp fail_label(_no_label), do: 0
 
   defp local_target({:f, label}), do: to_string(label)
   defp local_target({_mod, _name, _arity} = mfa), do: format_mfa(mfa)
@@ -657,7 +659,7 @@ defmodule Argus.Pipeline.Emit do
   # register is a frame-relative stack slot that means nothing to a rule
   # matching on an argument position.
   defp maybe_tuple_literal(facts, id, {:x, n}, [{:atom, tag} | rest]) when is_atom(tag),
-    do: add_fact(facts, :tuple_literal, [id, "x#{n}", inspect(tag), to_string(length(rest) + 1)])
+    do: add_fact(facts, :tuple_literal, [id, "x#{n}", inspect(tag), length(rest) + 1])
 
   defp maybe_tuple_literal(facts, _id, _dst, _elements), do: facts
 
@@ -669,7 +671,7 @@ defmodule Argus.Pipeline.Emit do
            id,
            "x#{n}",
            inspect(elem(tuple, 0)),
-           to_string(tuple_size(tuple))
+           tuple_size(tuple)
          ])
 
   defp maybe_literal_tuple(facts, _id, _dst, _src), do: facts
@@ -710,7 +712,7 @@ defmodule Argus.Pipeline.Emit do
       id,
       to_string(test_name),
       format_operand(reg),
-      to_string(fail)
+      fail
     ])
   end
 

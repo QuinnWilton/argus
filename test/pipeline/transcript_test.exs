@@ -61,9 +61,9 @@ defmodule Argus.Pipeline.TranscriptTest do
       for module <- @modules,
           {:ok, [path]} = Disassemble.resolve_paths([module]),
           {:ok, data} = Disassemble.disassemble_path(path),
-          row <- Emit.locations(data.module, data.functions, data.line_table).line_info,
+          [id, line] <- Emit.locations(data.module, data.functions, data.line_table).line_info,
           into: MapSet.new(),
-          do: row
+          do: [id, Integer.to_string(line)]
 
     assert MapSet.new(facts.line_info) == expected
     assert MapSet.size(expected) > 100

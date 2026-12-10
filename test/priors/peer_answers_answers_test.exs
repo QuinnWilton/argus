@@ -33,7 +33,7 @@ defmodule Argus.Priors.Questions.PeerAnswersAnswersTest do
     %{
       rows:
         Map.new(rows, fn [kind, subject, peer, _pp, p] ->
-          {{kind, subject}, {peer, String.to_integer(p)}}
+          {{kind, subject}, {peer, p}}
         end)
     }
   end

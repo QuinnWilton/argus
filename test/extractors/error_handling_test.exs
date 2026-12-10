@@ -108,15 +108,15 @@ defmodule Argus.Extractors.ErrorHandlingTest do
 
     test "an atom, a literal tuple and a built tuple are told apart by their tag and arity" do
       assert tags(UnhandledInfo.WarmUp) == [
-               {"handle_info/2", ":expire", "0"},
-               {"handle_info/2", ":warm_up", "2"},
-               {"init/1", ":expire", "0"},
-               {"init/1", ":warm_up", "2"}
+               {"handle_info/2", ":expire", 0},
+               {"handle_info/2", ":warm_up", 2},
+               {"init/1", ":expire", 0},
+               {"init/1", ":warm_up", 2}
              ]
 
       assert tags(UnhandledInfo.Retry) == [
-               {"handle_info/2", ":backoff", "2"},
-               {"init/1", ":retry", "2"}
+               {"handle_info/2", ":backoff", 2},
+               {"init/1", ":retry", 2}
              ]
     end
 
