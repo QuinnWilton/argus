@@ -34,10 +34,15 @@ defmodule Argus.Test.Kinds do
     |> Enum.sort()
   end
 
-  @doc "`analysis`'s findings over `modules`; the analysis must not degrade."
+  @doc """
+  `analysis`'s findings over `modules`. The analysis must not degrade, and
+  no extraction step may fail on a module: a failed step costs its rows
+  and nothing else (`Argus.Findings`, `extraction_errors`), so a fixture
+  whose extractor raised would be held only by the findings it lost.
+  """
   @spec found([module()], atom()) :: found()
   def found(modules, analysis) do
-    assert {:ok, %Argus.Findings{degraded: [], findings: findings}} =
+    assert {:ok, %Argus.Findings{degraded: [], extraction_errors: [], findings: findings}} =
              Memo.run_analyses(modules, analyses: [analysis])
 
     findings
