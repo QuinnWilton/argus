@@ -5,6 +5,8 @@ which a change appeared; older names and APIs may have changed since then.
 
 ## Unreleased
 
+## 0.28.0 — 2026-12-10
+
 A design review, beside the analyses: code a project carries and no
 longer needs, parameters nothing varies or reads, options and
 configuration nothing reads or gives, servers that hold nothing, and
@@ -12,6 +14,35 @@ docs that name what is gone. Its findings are leads, never defects, and
 the compiler's default analyses report the kinds that were found to
 state nothing untrue ([reviewing a project's
 design](docs/guides/design-review.md)).
+
+Two analyses run where named: `performance`, for lists a loop appends
+to or reads by position and receive loops that grow the stack, and
+`options`, for a keyword option a call writes that nothing reads.
+
+### Upgrading
+
+A project that only runs argus changes nothing but the first two
+items. The rest is for code that brings extractors or analyses of its
+own.
+
+- A project that names no analyses, or names `:default`, now reports the
+  design review's `private_candidate`, `constant_argument`,
+  `unread_parameter` and `unpassed_option` findings, each `:info`. A list
+  without `:default` leaves them out, and `ignore:` takes them by name.
+- presubmit is an optional dependency of argus, where it was a
+  development one: a project that depends on both resolves one version
+  of it (`~> 0.2.0`).
+- An extractor of a package's own that spells a number as text
+  (`Integer.to_string(pos)`) in a column the schema or its own
+  `c:Argus.Extractor.declarations/0` declares a `:number`, `:int64` or
+  `:label` hands the integer instead: text there fails the extractor on
+  every module. `Argus.Extractor.Resolve.timeout_ms/3` answers the
+  integer (`-1` for `:infinity`, `0` where it cannot be read) where it
+  answered its digits, and `Argus.Priors.rows/2` a permille as an
+  integer.
+- Selecting an analysis of a package's own no longer calls its
+  `c:Argus.Analysis.inputs/0`: the run that loads it does.
+  `Argus.Analysis.Packaged.given/1` answers the rows the spec gives.
 
 ### Added
 
@@ -31,9 +62,10 @@ design](docs/guides/design-review.md)).
   name. The `:default` set brings it: exports only their own module calls
   (`private_candidate`), constant arguments (`constant_argument`),
   parameters nothing reads (`unread_parameter`) and options no call gives
-  (`unpassed_option`) run wherever `:default` does, which is where no analyses are named; the
-  other kinds run where named beside it. The build keeps what each
-  source file said, so a compile parses only the files that changed.
+  (`unpassed_option`) run wherever `:default` does, which is where no
+  analyses are named; the other kinds run where named beside it. The
+  build keeps what each source file said, so a compile parses only the
+  files that changed.
 - `c:Argus.Analysis.project_inputs/1`: an analysis of a package's own
   reads rows from the project the run analyzes, once a run, and never
   where a configuration is read.
@@ -65,32 +97,11 @@ design](docs/guides/design-review.md)).
   value, and the pipeline writes it in decimal where it takes the
   extractor's rows (`Argus.Values.encode/2`): the facts written hold the
   same rows, though an extractor that sorts its rows now orders a number
-  by its value, not by its digits. A cell of another kind than its column's, text in a number's
-  column or an integer in a column of text, fails that extractor on the
-  module, as an `extraction_error` that names the relation, the column
-  and the row. `Argus.Extractor` ("What a cell holds") says what each
-  column holds.
-
-### Upgrading
-
-- An extractor of a package's own that spells a number as text
-  (`Integer.to_string(pos)`) in a column the schema or its own
-  `c:Argus.Extractor.declarations/0` declares a `:number`, `:int64` or
-  `:label` hands the integer instead: text there fails the extractor on
-  every module. `Argus.Extractor.Resolve.timeout_ms/3` answers the
-  integer (`-1` for `:infinity`, `0` where it cannot be read) where it
-  answered its digits, and `Argus.Priors.rows/2` a permille as an
-  integer.
-- A project that names no analyses, or names `:default`, now reports the
-  design review's `private_candidate`, `constant_argument`,
-  `unread_parameter` and `unpassed_option` findings, each `:info`. A list
-  without `:default` leaves them out, and `ignore:` takes them by name.
-- Selecting an analysis of a package's own no longer calls its
-  `c:Argus.Analysis.inputs/0`: the run that loads it does.
-  `Argus.Analysis.Packaged.given/1` answers the rows the spec gives.
-- presubmit is an optional dependency of argus, where it was a
-  development one: a project that depends on both resolves one version
-  of it (`~> 0.2.0`).
+  by its value, not by its digits. A cell of another kind than its
+  column's, text in a number's column or an integer in a column of text,
+  fails that extractor on the module, as an `extraction_error` that
+  names the relation, the column and the row. `Argus.Extractor` ("What a
+  cell holds") says what each column holds.
 
 ## 0.27.0 — 2026-12-08
 
