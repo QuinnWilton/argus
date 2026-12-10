@@ -99,6 +99,10 @@ defmodule Argus.Rules.Types do
   # What a TLS connection's options say of peer verification, or `absent` where they say nothing.
   type tls_setting :: one_of("none", "peer", "absent")
 
+  # How a loop keeps a list it reads by position unchanged: a parameter its
+  # recursion hands back as it was, or a value a closure captured.
+  type index_loop :: one_of("recursion", "captured")
+
   # How a loop carries what an append answers: back to its own call
   # (`recursion`), as its answer (`answer`), or appended to as its own
   # call's answer (`body`).

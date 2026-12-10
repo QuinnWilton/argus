@@ -895,6 +895,14 @@ defmodule Argus.Schema.Types do
         members: ["none", "peer", "absent"]
       },
       %{
+        name: :index_loop,
+        doc: """
+        How a loop keeps a list it reads by position unchanged: a parameter its
+        recursion hands back as it was, or a value a closure captured.
+        """,
+        members: ["recursion", "captured"]
+      },
+      %{
         name: :append_carry,
         doc: """
         How a loop carries what an append answers: back to its own call

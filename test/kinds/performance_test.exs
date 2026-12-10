@@ -53,6 +53,23 @@ defmodule Argus.Kinds.PerformanceTest do
     end
   end
 
+  describe "a list read by position in a loop" do
+    test "is reported when a recursion keeps it unchanged", %{found: found} do
+      assert_reports(found, Fixture.IndexesInRecursion, {:sum, 3}, "list_indexed_in_loop")
+    end
+
+    test "is reported when a fun a library runs captured it", %{found: found} do
+      assert "list_indexed_in_loop" in kinds(found, Fixture.IndexesInFold)
+    end
+
+    test "is not when the loop walks it, reads each element, or shortens it",
+         %{found: found} do
+      refute_reports(found, Fixture.WalksWithHead)
+      refute_reports(found, Fixture.IndexesItsElement)
+      refute_reports(found, Fixture.DropsAsItGoes)
+    end
+  end
+
   describe "a receive loop" do
     test "is reported when it calls itself inside a try", %{found: found} do
       assert_reports(found, Fixture.ReceivesInTry, {:loop, 1}, "receive_loop_grows")

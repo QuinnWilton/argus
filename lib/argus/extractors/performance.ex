@@ -32,7 +32,7 @@ defmodule Argus.Extractors.Performance do
   alias Argus.InstrId
 
   @impl true
-  def relations, do: [:loop_append, :fixed_list, :list_from, :fixed_answer]
+  def relations, do: [:loop_append, :fixed_list, :list_from, :fixed_answer, :loop_index]
 
   @impl true
   @spec extract(Argus.Extractor.module_data()) :: Argus.Facts.raw()
@@ -46,6 +46,7 @@ defmodule Argus.Extractors.Performance do
         |> loop_appends(functions, reads)
         |> Enum.reduce(%{}, &Facts.add_fact(&2, :loop_append, &1))
         |> fixed_lists(mod, functions, reads)
+        |> loop_indexes(mod, functions, reads)
     end
   end
 
@@ -292,5 +293,96 @@ defmodule Argus.Extractors.Performance do
       {_, {:ok, m, f, a}} -> {m, f, a} in @fixed_calls
       _none -> false
     end
+  end
+
+  # ── Lists read by position in a loop ─────────────────────────────────
+
+  # The calls that walk a list from its head to a position: the list's
+  # argument and the position's. A position the code writes costs the
+  # same on every step, and is left out (`Enum.at(list, 0)`).
+  @walks %{
+    {Enum, :at, 2} => {0, 1},
+    {Enum, :at, 3} => {0, 1},
+    {Enum, :fetch, 2} => {0, 1},
+    {Enum, :fetch!, 2} => {0, 1},
+    {Enum, :drop, 2} => {0, 1},
+    {Enum, :slice, 2} => {0, 1},
+    {Enum, :slice, 3} => {0, 1},
+    {:lists, :nth, 2} => {1, 0},
+    {:lists, :nthtail, 2} => {1, 0}
+  }
+
+  defp loop_indexes(facts, mod, functions, reads) do
+    captured = captured_counts(functions)
+
+    for {:function, name, arity, _entry, instrs} <- functions,
+        func_id = InstrId.func_id(mod, name, arity),
+        code = List.to_tuple(instrs),
+        func_reads = Map.get(reads, func_id, %{}),
+        kept = kept_params({mod, name, arity}, code, func_reads, Map.get(captured, {name, arity})),
+        map_size(kept) > 0,
+        idx <- 0..(tuple_size(code) - 1)//1,
+        reg <- walked(elem(code, idx), code, func_reads, idx),
+        [{:param, k}] <- [Origins.origins(code, func_reads, idx, reg)],
+        {:ok, how} <- [Map.fetch(kept, k)],
+        uniq: true do
+      [InstrId.mint(func_id, idx), func_id, how]
+    end
+    |> Enum.reduce(facts, &Facts.add_fact(&2, :loop_index, &1))
+  end
+
+  # How many values each closure of the module captures, by its
+  # function: the parameters after the fun's own arguments.
+  defp captured_counts(functions) do
+    for {:function, _name, _arity, _entry, instrs} <- functions,
+        {:make_fun3, {_mod, f, a}, _index, _uniq, _dst, {:list, env}} <- instrs,
+        env != [],
+        into: %{},
+        do: {{f, a}, length(env)}
+  end
+
+  # The parameters a loop keeps unchanged: those every call of the
+  # function itself hands back as they were, where it makes one, and
+  # those a closure captured.
+  defp kept_params({_mod, _name, arity} = self, code, reads, captured) do
+    self_calls =
+      for idx <- 0..(tuple_size(code) - 1)//1, self_call?(elem(code, idx), self), do: idx
+
+    recursion =
+      if self_calls == [] do
+        %{}
+      else
+        for k <- 0..(arity - 1)//1,
+            Enum.all?(self_calls, &(Origins.origins(code, reads, &1, "x#{k}") == [{:param, k}])),
+            into: %{},
+            do: {k, "recursion"}
+      end
+
+    closure =
+      if captured,
+        do: for(k <- (arity - captured)..(arity - 1)//1, into: %{}, do: {k, "captured"}),
+        else: %{}
+
+    Map.merge(closure, recursion)
+  end
+
+  defp walked(instr, code, reads, idx) do
+    with {:ok, m, f, a} <- Helpers.match_remote_call(instr),
+         {:ok, {list, at}} <- Map.fetch(@walks, {m, f, a}),
+         false <- literal?(code, reads, idx, "x#{at}") do
+      ["x#{list}"]
+    else
+      _other -> []
+    end
+  end
+
+  defp literal?(code, reads, idx, reg) do
+    origins = Origins.origins(code, reads, idx, reg)
+
+    origins != [] and
+      Enum.all?(origins, fn
+        {:def, d} -> literal_move?(elem(code, d))
+        {:param, _k} -> false
+      end)
   end
 end

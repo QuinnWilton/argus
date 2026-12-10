@@ -21,7 +21,7 @@ it and the limits to consider when reviewing it.
 | [Effects](analyses/effects.md) | Effects inside a transaction that a rollback cannot undo. |
 | [Unsafe input](analyses/unsafe-input.md) | Resource exhaustion, code/command/SQL/HTML injection, upload path traversal and unenforced cryptographic verification. |
 | [Exposure](analyses/exposure.md) | Inspect-visible secrets and TLS verification settings. |
-| [Performance](analyses/performance.md) | Lists appended to in loops, and receive loops that grow the stack. |
+| [Performance](analyses/performance.md) | Lists appended to or read by position in loops, and receive loops that grow the stack. |
 | [Coverage](analyses/coverage.md) | Facts the analysis could not recover; opt-in and informational. |
 
 Each entry names its output relation and relevant discriminator, such as kind,

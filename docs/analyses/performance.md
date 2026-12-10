@@ -46,6 +46,32 @@ list read from configuration through the project's own helper, a few
 attachments, a relationship path a handful deep. Read each with the list's
 size in mind.
 
+## Lists read by position in a loop
+
+`list_indexed_in_loop` · **warning**
+
+A loop that reads a list it keeps unchanged at a position it computes:
+`Enum.at(list, i)`, `Enum.fetch/2`, `Enum.drop/2`, `Enum.slice/2,3`,
+`:lists.nth/2`, `:lists.nthtail/2`. A list has no index: each read walks it
+from its head to the position, so a loop stepping through the positions is
+quadratic in the list's length. The list is one the loop keeps unchanged:
+
+- **`recursion`:** a parameter every call the function makes of itself
+  hands back as it was (`sum(list, i + 1, ...)`).
+- **`fold`:** a value a closure captured, which a library runs on each
+  element (`Enum.map(0..n, fn i -> Enum.at(list, i) end)`).
+
+A read at a position the code writes (`Enum.at(list, 0)`) costs the same on
+every step, and is not reported, nor is a read of each element itself or
+of a list the loop shortens as it goes. A list reached through each
+element (`Enum.at(site.instrs, site.idx)`) is not seen as the same list
+every step, and is not reported.
+
+Walk the list with the loop instead (`[head | tail]`,
+`Enum.with_index/1`, `Enum.zip/2`), or turn it into a tuple (`elem/2`) or
+a map once, before the loop. Like an append, a short list costs nothing
+worth a change.
+
 ## A receive loop that grows the stack
 
 `receive_loop_grows` · **warning**

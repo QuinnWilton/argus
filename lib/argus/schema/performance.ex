@@ -62,6 +62,21 @@ defmodule Argus.Schema.Performance do
         A function every value of which is a list whose length the code fixes, as \
         `fixed_list` reads one.
         """
+      },
+      %{
+        name: :loop_index,
+        layer: 2,
+        fields: [
+          {:id, :instr_id, "the read by position"},
+          {:func, :func_id, "function making it"},
+          {:how, {:one_of, :index_loop}, "recursion | captured"}
+        ],
+        doc: """
+        A call that reads a list at a position the code computes (`Enum.at/2`, \
+        `:lists.nth/2`, `Enum.drop/2`, ...), on a list a loop keeps unchanged: `recursion`, a parameter every call `func` makes of \
+        itself hands back as it was; `captured`, a value the closure `func` captured, \
+        the same on every call a library makes of it.
+        """
       }
     ])
   end

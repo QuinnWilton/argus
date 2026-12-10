@@ -77,6 +77,34 @@ defmodule Argus.Test.Fixtures.Kinds.Performance do
       do: Enum.reduce(list, [], fn x, acc -> [prefix ++ [x] | acc] end)
   end
 
+  defmodule IndexesInRecursion do
+    @moduledoc "Reads its list by position as it counts, and checks its length each step."
+    def sum(list, i, acc) when i < length(list), do: sum(list, i + 1, acc + Enum.at(list, i))
+    def sum(_list, _i, acc), do: acc
+  end
+
+  defmodule IndexesInFold do
+    @moduledoc "Reads a list it captured by position from a fun `Enum.map/2` runs."
+    def pairs(list), do: Enum.map(0..(length(list) - 2)//1, fn i -> {Enum.at(list, i), i} end)
+  end
+
+  defmodule WalksWithHead do
+    @moduledoc "Walks its list by its head: no read by position."
+    def sum([head | tail], acc), do: sum(tail, acc + head)
+    def sum([], acc), do: acc
+  end
+
+  defmodule IndexesItsElement do
+    @moduledoc "Reads each element by position: the element changes on each step."
+    def firsts(rows), do: Enum.map(rows, fn row -> Enum.at(row, 0) end)
+  end
+
+  defmodule DropsAsItGoes do
+    @moduledoc "Reads the head of a list it shortens on each step."
+    def heads([]), do: []
+    def heads(list), do: [Enum.at(list, 0) | heads(Enum.drop(list, 1))]
+  end
+
   defmodule ReceivesInTry do
     @moduledoc "Loops from inside a try: the call is not the last thing the function does."
     def loop(state) do

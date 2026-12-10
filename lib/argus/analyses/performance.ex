@@ -7,6 +7,9 @@ defmodule Argus.Analyses.Performance do
   # - `append_in_loop(func, site, how)` — a list a loop carries and appends
   #   to (`acc ++ [x]`, `f(t) ++ [h]`), copied on every step: quadratic in
   #   its length.
+  # - `list_indexed_in_loop(func, site, how)` — a list a loop keeps
+  #   unchanged and reads at a position it computes (`Enum.at/2`), walked
+  #   from its head on every step.
   # - `receive_loop_grows(func, site)` — a function that receives and calls
   #   itself other than last, growing the stack each time it loops.
   #
@@ -21,7 +24,8 @@ defmodule Argus.Analyses.Performance do
   def name, do: :performance
 
   @impl true
-  def description, do: "lists appended to in loops, and receive loops that grow the stack"
+  def description,
+    do: "lists appended to or read by position in loops, and receive loops that grow the stack"
 
   @impl true
   def rules, do: Argus.Rules.Analyses.Performance
@@ -47,6 +51,16 @@ defmodule Argus.Analyses.Performance do
         ],
         key: [:func],
         doc: "A list a loop carries and appends to, copied on each step."
+      },
+      %{
+        name: :list_indexed_in_loop,
+        fields: [
+          {:func, :symbol, "the looping function"},
+          {:site, :symbol, "the read by position"},
+          {:how, :symbol, "recursion | fold"}
+        ],
+        key: [:func],
+        doc: "A list a loop keeps unchanged and reads by position, walked on each step."
       },
       %{
         name: :receive_loop_grows,
@@ -88,6 +102,24 @@ defmodule Argus.Analyses.Performance do
       at: Findings.at_instr(site),
       at_label: "copies the accumulated list",
       help: ["prepend (`[x | acc]`) and reverse once when the loop ends"]
+    )
+  end
+
+  def finding(:list_indexed_in_loop, [func, site, how]) do
+    loop = if how == "fold", do: "a fun a library runs on each element", else: "its own recursion"
+
+    Findings.new(
+      :warning,
+      "List read by position in a loop",
+      "#{func} reads a list at a position it computes, in #{loop}, " <>
+        "which keeps the list unchanged: each read walks the list " <>
+        "from its head, so the loop's time is quadratic in its length.",
+      at: Findings.at_instr(site),
+      at_label: "walks the list on every step",
+      help: [
+        "walk the list with the loop (`[head | tail]`, `Enum.with_index/1`)",
+        "or turn it into a tuple (`elem/2`) or a map once, before the loop"
+      ]
     )
   end
 

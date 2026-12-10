@@ -1,8 +1,9 @@
 defmodule Argus.Rules.Analyses.Performance do
   @moduledoc """
   Code whose cost grows with its data or with its process's life: a list a
-  loop appends to, which it copies on every step, and a receive loop that
-  grows the stack for every message it loops on.
+  loop appends to, which it copies on every step, a list a loop reads by
+  position, which it walks on every step, and a receive loop that grows
+  the stack for every message it loops on.
   """
 
   use Herbrand.Rules
@@ -63,6 +64,26 @@ defmodule Argus.Rules.Analyses.Performance do
   rule fixed_fold(id, f) do
     list_from(id, f, g)
     fixed_answer(g)
+  end
+
+  # ── Reading a list by position in a loop ────────────────────────
+
+  @doc """
+  A loop that reads a list it keeps unchanged at a position it computes
+  (`Enum.at/2`, `:lists.nth/2`): each read walks the list from its head, so the loop's time is quadratic in its
+  length. `how` is `recursion` for a function handing the list back to
+  itself, `fold` for a closure a library runs on each element (loop_index,
+  element_fun).
+  """
+  relation list_indexed_in_loop(func: func_id, site: instr_id, how: symbol)
+  output list_indexed_in_loop
+
+  rule list_indexed_in_loop(f, id, "recursion"),
+    do: loop_index(id: id, func: f, how: "recursion")
+
+  rule list_indexed_in_loop(f, id, "fold") do
+    loop_index(id: id, func: l, how: "captured")
+    element_fun(caller: f, fun: l)
   end
 
   # ── A receive loop's stack ───────────────────────────────────────
